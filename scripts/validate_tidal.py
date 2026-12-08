@@ -419,7 +419,7 @@ def fig_gradient_validation(output_dir):
     vel = jnp.zeros((n, 3))
 
     def bound_mass(rt):
-        return jnp.sum(apply_tidal_truncation(pos, vel, masses, rt)[2])
+        return jnp.sum(apply_tidal_truncation(pos, vel, masses, rt, grad_width=0.05)[2])
 
     rts = np.linspace(4.0, 30.0, 14)
     dM_ad = np.array([float(jax.grad(bound_mass)(float(rt))) for rt in rts])

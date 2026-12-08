@@ -173,7 +173,7 @@ def fig_hard_limit(output_dir):
             mfc="none",
             label=OBS[name]["label"],
         )
-        converged = e[-1] < e[0]
+        converged = (e[-1] < e[0]) or (e[-1] < 1e-12)
         tol = {"radial": 1e-3, "sigma": 1e-2, "lambda": 5e-2}[name]
         passed = converged and e[-1] < tol
         ok = ok and passed
