@@ -44,7 +44,7 @@ source_ids = ["progenaxderivations"]
 symbol_ids = ["SYM-u", "SYM-a"]
 expression = "a*sqrt(u**Rational(2,3)/(1-u**Rational(2,3)))"
 returns = "radius"
-note = "Local inversion of enclosed-mass fraction; a>0 and 0<u<1. Production clips u to [1e-7,1-1e-7] before evaluation; clipping is not part of this continuum relation."
+note = "Local inversion of enclosed-mass fraction; a>0 and 0<u<1. Production clips u to [1e-12,1-1e-12] before evaluation; clipping is not part of this continuum relation."
 
 [[equation]]
 id = "EQ-PLUMMER-ESCAPE-SPEED"

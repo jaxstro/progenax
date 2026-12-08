@@ -91,7 +91,7 @@ m_{\rm eq} \;=\; \bar m\,\frac{\big(g+\tfrac52\big)\big(g+\tfrac72\big)}{\hat\ph
 ```
 
 *Symbols:* $T$: one half sum_i m_i |v_i|^2 in the model rest frame [mass times velocity squared]; $A_0$: G/(9 r_c mu_tot), squared-velocity normalization per unit catalogue mass [velocity squared / mass]; $K_1$: sum_j pi_j m_j q_j [mass]; $K_2$: sum_j pi_j m_j^2 q_j [mass squared]; $q_j$: E[w_j^2 u^2 | j], the conditional dimensionless squared-speed moment [dimensionless].
-*Assumes:* Independent labels; retain component/total-mass correlation; no recentering or virial rescale; Local derivation; numerical precision qualified only at the retained isotropic four-component Engine A configuration.
+*Assumes:* Independent labels; retain component/total-mass correlation; no recentering or virial rescale; Local derivation; verified across Engine A isotropic/anisotropic (N=1e5) and Engine B Plummer/EFF isotropic/anisotropic (N=1e4) via coupled antithetic expectation and conditional/deterministic moment oracles.
 *Derivation:* [theory page](../10-theory/populations/index.md#finite-population-expectations).
 
 ### Sources

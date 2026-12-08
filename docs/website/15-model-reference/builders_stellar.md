@@ -25,14 +25,14 @@ The one-call IC convenience layer: build_cluster and the six named wrappers (Plu
 | Use it for | Not for |
 |---|---|
 | ✓ the recommended one-call entry point for standard cluster ICs | ✗ custom profile/DF cross-pairings (compose build_spatial_ic directly) |
-| ✓ Q=0.5 (default) sets the sampled energy ratio; Q=None skips velocity rescaling | ✗ tidal_radius on non-Plummer profiles (they carry a native r_t; the kwarg is Plummer-only by design) |
+| ✓ Q=None (default) preserves DF-sampled velocities; pass Q=0.5 (or a target Q) for explicit virial rescaling | ✗ tidal_radius on non-Plummer profiles (they carry a native r_t; the kwarg is Plummer-only by design) |
 
 ### Parameters
 
 | Name | Meaning | Units | Typical range | Code |
 |---|---|---|---|---|
 | `profile` | which model family to build (see that family's card for its physics) | — | — | `build_cluster(profile=...) / build_king_cluster(...) etc.` |
-| `Q` | optional velocity-rescale target T/abs(V); None skips rescaling | dimensionless | 0.5 (default); None skips velocity rescaling | `build_cluster(Q=...)` |
+| `Q` | optional velocity-rescale target T/abs(V); None skips rescaling | dimensionless | None (default preserves DF-sampled velocities); pass 0.5 for explicit virial rescaling | `build_cluster(Q=...)` |
 | `units` | UnitSystem for supplied masses, profile lengths, times and explicit G; generated M_sun masses are converted at the boundary | chosen mass, length and time units; stellar_radii stays R_sun | STELLAR (default), PLANETARY, CGS | `build_cluster(units=...)` |
 
 ### Equations

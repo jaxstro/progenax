@@ -112,7 +112,7 @@ def test_sampler_scale_and_clipping(sampler_equations, rh):
             profile.enclosed_mass_fraction(radii), u, rtol=1e-6, atol=1e-8
         )
         assert jnp.allclose(tangent, radii / rh, rtol=1e-6, atol=1e-8)
-        eps = 1e-7
+        eps = 1e-12
         edge = jnp.array([0.0, eps / 2, 2 * eps, 1 - 2 * eps, 1 - eps / 2, 1.0])
         values, dh = jax.jvp(
             lambda h: sampler(h, edge), (jnp.asarray(rh),), (jnp.array(1.0),)

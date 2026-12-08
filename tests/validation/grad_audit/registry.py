@@ -294,9 +294,8 @@ def _eff_velocities_a(a):
 # ---------------------------------------------------------------------------
 # This is the flagship CLAUDE.md promise: jax.grad(loss)(r_h) flows through the
 # WHOLE assembly — profile.sample_positions x velocity_df.sample_velocities ->
-# to_com_frame -> virial_scale to Q=0.5. r_h enters BOTH the profile and the DF,
-# and virial scaling couples r_h into the velocities as well (it rescales speeds
-# to hit Q=T/|V|, and |V| depends on the positions which scale with r_h). G is
+# to_com_frame (Q=None default preserves DF-sampled velocities; G is explicit).
+# r_h enters BOTH the profile and the DF, and DF escape speeds scale with r_h.
 # explicit (STELLAR.G); build_spatial_ic splits the frozen key internally (the
 # same pos/vel decorrelation the per-channel cases do by hand). tol=1e-3: the
 # path is NOT pure closed-form (virial rescale + COM centering), so the FD band
@@ -693,7 +692,7 @@ def _cluster_a_r_a(r_a):
 # the headline parameter for the binary-cluster forward model.
 #
 # r_h enters ONLY the spatial assembly (PlummerProfile.sample_positions x
-# PlummerVelocityDF.sample_velocities, then virial-scaled to Q=0.5). The IMF mass
+# PlummerVelocityDF.sample_velocities, Q=None default). The IMF mass
 # sampling and the companion (P, q, e) draws are r_h-INDEPENDENT — masses/orbits do
 # not depend on r_h — so the is_binary multiplicity mask and every categorical /
 # Heaviside selection are r_h-invariant. The discreteness CANNOT move with r_h, so
@@ -714,7 +713,7 @@ def _cluster_a_r_a(r_a):
 #
 # Config = the known-clean test_binary_cluster.py::test_grad_through_r_h:
 # IndependentCompanions(fbin=0.5, q~Flat(q_min=0.2), P~LogUniform[2,4], e~Thermal),
-# target=Systems(100), units=STELLAR, Q=0.5 (default). reduce=mean_radius (r_h sets
+# target=Systems(100), units=STELLAR, Q=None (default). reduce=mean_radius (r_h sets
 # the spatial scale, so the positions carry the gradient).
 #
 # MEASURED (theta0=r_h=1.0, h=1e-4, mean_radius over ICResult.positions), 5 seeds:
@@ -1237,7 +1236,7 @@ def _differential_R_peak(R_peak):
 # NOT a weakened tol).
 #
 # CONFIG: a Plummer IC built end-to-end (build_spatial_ic: profile x DF ->
-# COM-center -> virial-scale to Q=0.5), N=2000 stars (well-occupied bins under the
+# COM-center, Q=None default), N=2000 stars (well-occupied bins under the
 # n_min=30 floor), and K=7 frozen edges [0, 0.4, 0.8, 1.2, 1.8, 2.6, 4.0, 8.0]
 # spanning the populated radii. Baseline occupancy @ r_h=1: bins
 # [206, 588, 435, 332, 206, 116, 85] (32 stars beyond r=8). G is explicit (STELLAR.G).
@@ -1883,7 +1882,7 @@ REGISTRY: list[Case] = [
         tol=1e-3,
     ),
     # --- build_spatial_ic end-to-end (Task 1.4): the headline assembly path ---
-    # profile x DF -> sample -> COM-center -> virial-scale to Q=0.5, all in r_h.
+    # profile x DF -> sample -> COM-center (Q=None default), all in r_h.
     # positions channel (COM centering preserves the radial scaling with r_h):
     Case(
         id="build_spatial_ic[Plummer]",

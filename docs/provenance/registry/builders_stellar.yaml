@@ -18,7 +18,7 @@
   when_to_use:
     good_for:
       - "the recommended one-call entry point for standard cluster ICs"
-      - "Q=0.5 (default) sets the sampled energy ratio; Q=None skips velocity rescaling"
+      - "Q=None (default) preserves DF-sampled velocities; pass Q=0.5 (or a target Q) for explicit virial rescaling"
     not_for:
       - "custom profile/DF cross-pairings (compose build_spatial_ic directly)"
       - "tidal_radius on non-Plummer profiles (they carry a native r_t; the kwarg is Plummer-only by design)"
@@ -31,7 +31,7 @@
     - name: Q
       meaning: "optional velocity-rescale target T/abs(V); None skips rescaling"
       units: dimensionless
-      typical_range: "0.5 (default); None skips velocity rescaling"
+      typical_range: "None (default preserves DF-sampled velocities); pass 0.5 for explicit virial rescaling"
       code_arg: "build_cluster(Q=...)"
     - name: units
       meaning: "UnitSystem for supplied masses, profile lengths, times and explicit G; generated M_sun masses are converted at the boundary"

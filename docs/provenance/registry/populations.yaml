@@ -114,7 +114,7 @@
         K1: {latex: 'K_1', meaning: "sum_j pi_j m_j q_j", units: mass}
         K2: {latex: 'K_2', meaning: "sum_j pi_j m_j^2 q_j", units: "mass squared"}
         q: {latex: 'q_j', meaning: "E[w_j^2 u^2 | j], the conditional dimensionless squared-speed moment", units: dimensionless}
-      assumptions: ["Independent labels; retain component/total-mass correlation; no recentering or virial rescale", "Local derivation; numerical precision qualified only at the retained isotropic four-component Engine A configuration"]
+      assumptions: ["Independent labels; retain component/total-mass correlation; no recentering or virial rescale", "Local derivation; verified across Engine A isotropic/anisotropic (N=1e5) and Engine B Plummer/EFF isotropic/anisotropic (N=1e4) via coupled antithetic expectation and conditional/deterministic moment oracles"]
       theory_ref: "10-theory/populations/index.md#finite-population-expectations"
   code_refs:
     - "cluster/multicomponent.py::MultiComponentCluster"
