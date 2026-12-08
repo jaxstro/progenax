@@ -895,32 +895,68 @@ class MultiComponentCluster(eqx.Module):
         G: float,
         *,
         n_realizations: int,
+        method: str = "coupled",
+        n_probes: int = 64,
+        antithetic: bool | None = None,
     ):
         """Estimate a scalar population observable with first-order AD.
 
         ``observable(ICResult)`` must return a scalar and have valid pathwise
         derivatives within each fixed component assignment. The returned value
-        is its mean over ``n_realizations`` independent clusters of ``n_stars``
-        stars. ``G`` is explicit, as in :meth:`sample_cluster`.
+        is its mean over ``n_realizations`` clusters of ``n_stars`` stars.
+        ``G`` is explicit, as in :meth:`sample_cluster`.
 
-        Forward or reverse AD combines the continuous sampling derivative with
-        the categorical probability score, including the effect of all labels
-        on the sampled total mass and velocity normalization. A leave-one-out
-        baseline reduces score variance without changing its expectation.
-        Unlike differentiating :meth:`sample_cluster`, this includes changes in
-        component assignment probabilities. Random keys and sample counts are
-        held fixed during differentiation; estimates still have sampling error.
+        ``method="coupled"`` (default) combines the pathwise derivative with
+        exact finite-population coupled single-star replacement across components
+        using ``n_probes`` LMS-scrambled 6-D Sobol draws per realization across
+        both Engine A and Engine B (isotropic and anisotropic). When
+        ``antithetic`` is ``None`` (default), ``method="coupled"`` pairs consecutive
+        realizations antithetically across component assignment, radial quantile,
+        speed quantile, and anisotropy-angle uniforms while preserving exact
+        unbiasedness (any leftover realization when ``n_realizations`` is odd
+        is drawn independently). Pass ``antithetic=False`` for independent
+        :meth:`sample_cluster` draws. ``method="score"`` retains the
+        leave-one-out REINFORCE estimator, requires ``n_realizations >= 2``, and
+        does not support ``antithetic=True``.
 
-        Requires at least two realizations. Higher derivatives are unsupported.
-        Discontinuous observables (for example hard spatial cuts) need their own
-        boundary treatment and are not made differentiable by this estimator.
-        Constructor AD mode and fit-convergence requirements still apply.
+        Higher derivatives are unsupported. Discontinuous observables (for
+        example hard spatial cuts) need their own boundary treatment and are
+        not made differentiable by this estimator. Constructor AD mode and
+        fit-convergence requirements still apply.
         """
-        if n_realizations < 2:
-            raise ValueError("n_realizations must be at least 2")
-        if n_stars < 1:
-            raise ValueError("n_stars must be positive")
-        return _estimate_expectation(self, observable, key, n_stars, G, n_realizations)
+        if method not in ("coupled", "score"):
+            raise ValueError("method must be 'coupled' or 'score'")
+        if antithetic is not None and not isinstance(antithetic, bool):
+            raise ValueError("antithetic must be a bool or None")
+        use_antithetic = (method == "coupled") if antithetic is None else antithetic
+        if method == "score" and use_antithetic:
+            raise ValueError(
+                "antithetic pairing is only supported for method='coupled'"
+            )
+        if not isinstance(n_stars, int) or isinstance(n_stars, bool) or n_stars < 1:
+            raise ValueError("n_stars must be a positive static integer")
+        if not isinstance(n_probes, int) or isinstance(n_probes, bool) or n_probes < 1:
+            raise ValueError("n_probes must be a positive static integer")
+        min_realizations = 1 if method == "coupled" else 2
+        if (
+            not isinstance(n_realizations, int)
+            or isinstance(n_realizations, bool)
+            or n_realizations < min_realizations
+        ):
+            raise ValueError(
+                f"n_realizations must be at least {min_realizations} for method={method!r}"
+            )
+        return _estimate_expectation(
+            self,
+            observable,
+            key,
+            n_stars,
+            G,
+            n_realizations,
+            method=method,
+            n_probes=n_probes,
+            antithetic=use_antithetic,
+        )
 
     def estimate_population_moments(
         self,
@@ -999,24 +1035,19 @@ class MultiComponentCluster(eqx.Module):
         squared and mass times velocity squared; supply consistent ``G``.
         The kinetic observable is 2T/n_stars, not divided by catalogue mass.
 
-        For Engine A, sum over component labels analytically. Mass squared is
-        deterministic. Kinetic energy uses ``draws_per_component`` conditional
+        Both Engine A (isotropic and anisotropic) and Engine B (isotropic and
+        anisotropic) sum over component labels analytically so ``total_mass_squared``
+        is deterministic and retains exact component/total-mass covariance.
+        For Engine A, kinetic energy uses ``draws_per_component`` conditional
         samples per component in each of ``n_realizations`` independent
-        integration realizations. These draws do not form a physical catalogue;
-        ``n_stars`` sets the separate target population. Exact finite-population
-        weights retain component/total-mass correlation in velocity scaling.
+        integration realizations. For Engine B, kinetic energy integrates the
+        clipped Eddington DF speed moments with analytical OM directional weights
+        and 4-point Gauss-Legendre radial quadrature (deterministic; ``key``,
+        ``n_realizations``, and ``draws_per_component`` do not alter it).
 
-        First-order forward/reverse qualification covers the isotropic
-        four-component Maschberger model over 0.1-20 solar masses with alpha=2.3,
-        delta=0.4, W0=5, g=1, fit_tol=1e-10, n_iter=60 and a 100000-star target.
-        The qualified exposure uses eight batches of four realizations and
-        25000 draws/component. Broader Engine A domains, higher derivatives and
-        Engine B use of this method are unqualified. Existing constructor
-        AD-mode and fit-convergence requirements apply. The general scalar
-        ``estimate_expectation`` API retains its observable-dependent variance.
+        Higher derivatives are unsupported. Existing constructor AD-mode and
+        fit-convergence requirements apply.
         """
-        if self.engine != "A":
-            raise ValueError("estimate_mass_squared_and_kinetic supports Engine A only")
         for name, value in (
             ("n_stars", n_stars),
             ("n_realizations", n_realizations),

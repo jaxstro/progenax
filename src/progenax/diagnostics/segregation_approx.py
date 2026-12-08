@@ -84,9 +84,7 @@ def _safe_distance_matrix(u: Float[Array, "N D"]) -> Float[Array, "N N"]:
     diff = u[:, None, :] - u[None, :, :]
     dist_sq = jnp.sum(diff**2, axis=-1)
     positive = dist_sq > 0.0
-    return jnp.where(
-        positive, jnp.sqrt(jnp.where(positive, dist_sq, 1.0) + 1e-24), 0.0
-    )
+    return jnp.where(positive, jnp.sqrt(jnp.where(positive, dist_sq, 1.0) + 1e-24), 0.0)
 
 
 def radial_concentration_approx(
@@ -170,7 +168,9 @@ def _softmin_nn_distance(xy: Float[Array, "N d"], beta: ArrayLike) -> Float[Arra
     logits = -dist / (scale * beta)
     max_logit = jnp.max(jnp.where(off_diag, logits, -jnp.inf), axis=1, keepdims=True)
     exp_logits = jnp.where(off_diag, jnp.exp(logits - max_logit), 0.0)
-    s = exp_logits / jnp.sum(exp_logits, axis=1, keepdims=True)  # (N, N) soft 1-NN selector
+    s = exp_logits / jnp.sum(
+        exp_logits, axis=1, keepdims=True
+    )  # (N, N) soft 1-NN selector
     return jnp.sum(s * dist, axis=1)  # (N,)
 
 
@@ -292,7 +292,9 @@ def sigma_m_approx(
     dist = _safe_distance_matrix(xy)
     off_diag = ~jnp.eye(N, dtype=bool)
     dist_no_self = jnp.where(off_diag, dist, jnp.max(dist) + 1.0)
-    dist_sorted = jnp.sort(dist_no_self, axis=1)  # ascending; differentiable order statistic
+    dist_sorted = jnp.sort(
+        dist_no_self, axis=1
+    )  # ascending; differentiable order statistic
     r_k = dist_sorted[:, k - 1]  # k-th nearest real neighbour (self masked out)
 
     sigma = (k - 1) / jnp.maximum(jnp.pi * r_k**2, 1e-24)

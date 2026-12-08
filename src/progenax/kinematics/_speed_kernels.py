@@ -27,6 +27,16 @@ _N_C = 128  # cos(theta) grid (anisotropic conditional)
 _ORACLE_BATCH = 2048  # lax.map chunk size for the per-star quadrature oracles
 
 
+def _sample_costheta_given_u_uniform(
+    u_ang: Float[Array, ""], u: Float[Array, ""], s: Float[Array, ""], n_c: int
+) -> Float[Array, ""]:
+    """Anisotropic angular conditional evaluated at explicit uniform draw ``u_ang``."""
+    beta_u = s**2 * u**2 / 2.0
+    c_grid = jnp.linspace(-1.0, 1.0, n_c)
+    w_c = jnp.maximum(jnp.exp(-beta_u * (1.0 - c_grid**2)), 0.0)
+    return inverse_cdf_draw(w_c, c_grid, u_ang)
+
+
 def _sample_costheta_given_u(
     key: PRNGKeyArray, u: Float[Array, ""], s: Float[Array, ""], n_c: int
 ) -> Float[Array, ""]:
@@ -36,10 +46,12 @@ def _sample_costheta_given_u(
     `_sample_speed_angle`, shared with the table-accelerated sampler
     (`AnisoSpeedCDFTable` draws u; the angle uses quadrature -- cheap exp
     arithmetic, no special functions)."""
-    beta_u = s**2 * u**2 / 2.0
-    c_grid = jnp.linspace(-1.0, 1.0, n_c)
-    w_c = jnp.maximum(jnp.exp(-beta_u * (1.0 - c_grid**2)), 0.0)
-    return inverse_cdf_draw(w_c, c_grid, jax.random.uniform(key))
+    return _sample_costheta_given_u_uniform(jax.random.uniform(key), u, s, n_c)
 
 
-__all__ = ["_N_C", "_ORACLE_BATCH", "_sample_costheta_given_u"]
+__all__ = [
+    "_N_C",
+    "_ORACLE_BATCH",
+    "_sample_costheta_given_u",
+    "_sample_costheta_given_u_uniform",
+]

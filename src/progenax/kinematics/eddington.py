@@ -158,6 +158,28 @@ def _df_speed_second_moment(psi, energy, df):
     return jnp.sum(weight * speed**4) / jnp.where(norm > 0, norm, 1.0)
 
 
+def _sample_speed_from_f_table_uniform(
+    u_speed: Float[Array, ""],
+    Psi_r: Float[Array, ""],
+    E_grid: Float[Array, "n_e"],
+    f_grid: Float[Array, "n_e"],
+    n_w: int = 256,
+    *,
+    uniform_energy_grid: bool = False,
+) -> Float[Array, ""]:
+    """Sample one speed s ~ s^2 f(Psi_r - s^2/2) at explicit uniform draw ``u_speed``."""
+    E_scale = E_grid[-1]
+    Psi_safe = jnp.maximum(Psi_r, 1e-12 * E_scale)
+    w_grid = jnp.linspace(0.0, jnp.sqrt(2.0 * Psi_safe), n_w)
+    interp = _interp_uniform if uniform_energy_grid else jnp.interp
+    f_at = interp(Psi_r - w_grid**2 / 2.0, E_grid, f_grid)
+    p = jnp.maximum(w_grid**2 * f_at, 0.0)
+    s = inverse_cdf_draw(p, w_grid, u_speed)
+    # MANDATORY bound guard: zero total weight clamps to grid[-1], not 0
+    # (see numerics.inverse_cdf_draw docstring).
+    return jnp.where(Psi_r > 1e-6 * E_scale, s, 0.0)
+
+
 def sample_speed_from_f_table(
     key: PRNGKeyArray,
     Psi_r: Float[Array, ""],
@@ -179,16 +201,14 @@ def sample_speed_from_f_table(
     The sqrt floor is 1e-12 times E_grid[-1]; the zero-speed cutoff is 1e-6
     times E_grid[-1]. These relative thresholds preserve energy-scale covariance.
     """
-    E_scale = E_grid[-1]
-    Psi_safe = jnp.maximum(Psi_r, 1e-12 * E_scale)
-    w_grid = jnp.linspace(0.0, jnp.sqrt(2.0 * Psi_safe), n_w)
-    interp = _interp_uniform if uniform_energy_grid else jnp.interp
-    f_at = interp(Psi_r - w_grid**2 / 2.0, E_grid, f_grid)
-    p = jnp.maximum(w_grid**2 * f_at, 0.0)
-    s = inverse_cdf_draw(p, w_grid, jax.random.uniform(key))
-    # MANDATORY bound guard: zero total weight clamps to grid[-1], not 0
-    # (see numerics.inverse_cdf_draw docstring).
-    return jnp.where(Psi_r > 1e-6 * E_scale, s, 0.0)
+    return _sample_speed_from_f_table_uniform(
+        jax.random.uniform(key),
+        Psi_r,
+        E_grid,
+        f_grid,
+        n_w=n_w,
+        uniform_energy_grid=uniform_energy_grid,
+    )
 
 
 def assign_om_directions(

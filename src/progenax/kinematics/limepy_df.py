@@ -92,9 +92,7 @@ def _sample_speed_angle(
     u_r = u * c
     one_minus_c2 = 1.0 - c**2
     pos_sin = one_minus_c2 > 0.0
-    u_t = u * jnp.where(
-        pos_sin, jnp.sqrt(jnp.where(pos_sin, one_minus_c2, 1.0)), 0.0
-    )
+    u_t = u * jnp.where(pos_sin, jnp.sqrt(jnp.where(pos_sin, one_minus_c2, 1.0)), 0.0)
     bound = W > 0.0
     return jnp.where(bound, u_r, 0.0), jnp.where(bound, u_t, 0.0)
 

@@ -175,9 +175,7 @@ class KingVelocityDF(eqx.Module):
         )
 
     @classmethod
-    def from_profile(
-        cls, profile, *, speed_method: str = "table"
-    ) -> "KingVelocityDF":
+    def from_profile(cls, profile, *, speed_method: str = "table") -> "KingVelocityDF":
         """Construct a matched DF reusing an existing ``KingProfile`` ODE grid."""
         obj = cls.__new__(cls)
         obj._init_from_grid(

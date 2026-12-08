@@ -190,7 +190,9 @@ def q_approx_fast(
         )
 
         # 4. Compute distances in normalized coordinates
-        u_sentinel = jnp.concatenate([u, jnp.zeros((1, u.shape[1]), dtype=u.dtype)], axis=0)
+        u_sentinel = jnp.concatenate(
+            [u, jnp.zeros((1, u.shape[1]), dtype=u.dtype)], axis=0
+        )
         cand_pos = u_sentinel[cand_idx]  # [N, Cand_max, D]
         diff = u[:, None, :] - cand_pos
         cand_sq = jnp.sum(diff**2, axis=-1)
@@ -242,9 +244,7 @@ def _compute_s_bar_subsampled(
         diffs = xy[idx_i] - xy[idx_j]
         dist_sq = jnp.sum(diffs**2, axis=-1)
         pos_d = dist_sq > 0.0
-        dists = jnp.where(
-            pos_d, jnp.sqrt(jnp.where(pos_d, dist_sq, 1.0) + 1e-24), 0.0
-        )
+        dists = jnp.where(pos_d, jnp.sqrt(jnp.where(pos_d, dist_sq, 1.0) + 1e-24), 0.0)
         return jnp.mean(dists) / R_cluster
 
     # n_pairs and max_pairs are STATIC Python ints; a Python if avoids tracing
