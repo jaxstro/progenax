@@ -8,7 +8,7 @@ owns categorical assignment, conditional phase-space draws, and score correction
 import equinox as eqx
 import jax
 import jax.numpy as jnp
-from jaxstro.numerics import gauss_legendre_nodes
+from jaxstro.quad import gauss_legendre_nodes
 from jaxtyping import PRNGKeyArray
 
 from progenax.builders import ICResult

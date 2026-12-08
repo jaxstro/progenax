@@ -143,13 +143,19 @@ class TestTruncationBoundMass:
         )
 
     def test_bound_mass_differentiable_in_rt(self):
-        """d(bound mass)/d(r_t) is finite and positive (straight-through surrogate)."""
+        """Opt-in grad_width>0 gives finite positive d(bound mass)/d(r_t); default None stops it."""
         pos, vel, m = self._plummer()
 
-        def bound_mass(r_t):
+        def bound_mass_stopped(r_t):
             return jnp.sum(apply_tidal_truncation(pos, vel, m, r_t)[2])
 
-        g = jax.grad(bound_mass)(10.0)
+        def bound_mass_surrogate(r_t):
+            return jnp.sum(apply_tidal_truncation(pos, vel, m, r_t, grad_width=0.05)[2])
+
+        g_stopped = jax.grad(bound_mass_stopped)(10.0)
+        assert jnp.isfinite(g_stopped) and float(g_stopped) == 0.0
+
+        g = jax.grad(bound_mass_surrogate)(10.0)
         assert jnp.isfinite(g) and float(g) > 0.0, f"d(M_bound)/d(r_t) = {g}"
 
 

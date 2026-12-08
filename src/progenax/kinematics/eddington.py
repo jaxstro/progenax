@@ -25,8 +25,8 @@ See docs/website/99-bibliography/per-paper/merritt-1985.md.
 
 import jax
 import jax.numpy as jnp
-from jaxstro.numerics import gauss_legendre_nodes
 from jaxstro.numerics.sampling import inverse_cdf_draw
+from jaxstro.quad import gauss_legendre_nodes
 from jaxtyping import Array, Float, PRNGKeyArray
 
 

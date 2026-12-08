@@ -71,6 +71,24 @@ def soft_mass_weights(
     return jax.nn.sigmoid((masses - m_cut) / tau)
 
 
+def _normalize_xy(xy: Float[Array, "N D"]) -> Float[Array, "N D"]:
+    """Center and normalize positions by max radius so observables are unit-invariant."""
+    rel = xy - jnp.mean(xy, axis=0)
+    max_r_sq = jnp.max(jnp.sum(rel**2, axis=1))
+    scale = jnp.sqrt(jnp.where(max_r_sq > 0.0, max_r_sq, 1.0))
+    return rel / scale
+
+
+def _safe_distance_matrix(u: Float[Array, "N D"]) -> Float[Array, "N N"]:
+    """Pairwise Euclidean distances on dimensionless ``u`` with finite AD at 0."""
+    diff = u[:, None, :] - u[None, :, :]
+    dist_sq = jnp.sum(diff**2, axis=-1)
+    positive = dist_sq > 0.0
+    return jnp.where(
+        positive, jnp.sqrt(jnp.where(positive, dist_sq, 1.0) + 1e-24), 0.0
+    )
+
+
 def radial_concentration_approx(
     positions: Float[Array, "N D"],
     masses: Float[Array, "N"],
@@ -109,18 +127,20 @@ def radial_concentration_approx(
     Returns:
         Scalar concentration ``C``.
     """
-    xy = _project(positions, project_to_2d)
+    xy = _normalize_xy(_project(positions, project_to_2d))
     w = soft_mass_weights(masses, m_cut, tau)
     W = jnp.sum(w)
 
     # Mass-weighted centroid (segregation is measured about the massive population's
-    # center; translation-equivariant).
+    # center; translation-equivariant and unit-invariant via _normalize_xy).
     center = jnp.sum(w[:, None] * xy, axis=0) / W
-    r = jnp.sqrt(jnp.sum((xy - center) ** 2, axis=1) + 1e-12)
+    r_sq = jnp.sum((xy - center) ** 2, axis=1)
+    pos_r = r_sq > 0.0
+    r = jnp.where(pos_r, jnp.sqrt(jnp.where(pos_r, r_sq, 1.0) + 1e-24), 0.0)
 
     r_massive = jnp.sum(w * r) / W
     r_all = jnp.mean(r)
-    return calibration * r_massive / (r_all + 1e-12)
+    return calibration * r_massive / jnp.maximum(r_all, 1e-12)
 
 
 def _softmin_nn_distance(xy: Float[Array, "N d"], beta: ArrayLike) -> Float[Array, "N"]:
@@ -137,16 +157,20 @@ def _softmin_nn_distance(xy: Float[Array, "N d"], beta: ArrayLike) -> Float[Arra
     size-invariance are *forward* properties (the scale enters as a ratio with ``dist``),
     so they are unaffected by whether the scale's derivative flows.
     """
-    N = xy.shape[0]
-    diff = xy[:, None, :] - xy[None, :, :]
-    dist = jnp.sqrt(jnp.sum(diff**2, axis=-1) + 1e-12)  # (N, N)
-    dist = dist + jnp.eye(N) * 1e10  # exclude self
+    u = _normalize_xy(xy)
+    N = u.shape[0]
+    off_diag = ~jnp.eye(N, dtype=bool)
+    dist = _safe_distance_matrix(u)
+    dist_no_self = jnp.where(off_diag, dist, jnp.max(dist) + 1.0)
     # Scale-relative temperature: normalise by the median hard 1-NN distance. The median
     # scale depends on the positions, so its derivative is a genuine part of d(softmin)/d(x):
     # a stop_gradient here omitted ~27% of the true gradient at the default beta=0.1
     # (audit finding, Anna-ratified). Let it flow -- the forward value is identical.
-    scale = jnp.median(jnp.min(dist, axis=1)) + 1e-12
-    s = jax.nn.softmax(-dist / (scale * beta), axis=1)  # (N, N) soft 1-NN selector
+    scale = jnp.maximum(jnp.median(jnp.min(dist_no_self, axis=1)), 1e-12)
+    logits = -dist / (scale * beta)
+    max_logit = jnp.max(jnp.where(off_diag, logits, -jnp.inf), axis=1, keepdims=True)
+    exp_logits = jnp.where(off_diag, jnp.exp(logits - max_logit), 0.0)
+    s = exp_logits / jnp.sum(exp_logits, axis=1, keepdims=True)  # (N, N) soft 1-NN selector
     return jnp.sum(s * dist, axis=1)  # (N,)
 
 
@@ -261,18 +285,18 @@ def sigma_m_approx(
     Returns:
         Scalar correlation ``S``.
     """
-    xy = _project(positions, project_to_2d)
+    xy = _normalize_xy(_project(positions, project_to_2d))
     N = xy.shape[0]
     w = soft_mass_weights(masses, m_cut, tau)
 
-    diff = xy[:, None, :] - xy[None, :, :]
-    dist = jnp.sqrt(jnp.sum(diff**2, axis=-1) + 1e-12)
-    dist = dist + jnp.eye(N) * 1e10  # exclude self before sorting
-    dist_sorted = jnp.sort(dist, axis=1)  # ascending; differentiable order statistic
+    dist = _safe_distance_matrix(xy)
+    off_diag = ~jnp.eye(N, dtype=bool)
+    dist_no_self = jnp.where(off_diag, dist, jnp.max(dist) + 1.0)
+    dist_sorted = jnp.sort(dist_no_self, axis=1)  # ascending; differentiable order statistic
     r_k = dist_sorted[:, k - 1]  # k-th nearest real neighbour (self masked out)
 
-    sigma = (k - 1) / (jnp.pi * r_k**2 + 1e-12)
-    log_sigma = jnp.log(sigma + 1e-12)
+    sigma = (k - 1) / jnp.maximum(jnp.pi * r_k**2, 1e-24)
+    log_sigma = jnp.log(jnp.maximum(sigma, 1e-24))
     return calibration * _weighted_pearson(w, log_sigma)
 
 
@@ -283,10 +307,13 @@ def _exact_radial_concentration(xy, massive, m_cut):
     """Hard-cut radial concentration (NumPy) -- the tau->0 limit of the surrogate."""
     import numpy as np
 
+    rel = xy - xy.mean(axis=0)
+    L = float(np.sqrt((rel**2).sum(axis=1).max()))
+    u = rel / (L if L > 0.0 else 1.0)
     sel = massive
-    center = xy[sel].mean(axis=0)
-    r = np.sqrt(((xy - center) ** 2).sum(axis=1))
-    return float(r[sel].mean() / (r.mean() + 1e-12))
+    center = u[sel].mean(axis=0)
+    r = np.sqrt(((u - center) ** 2).sum(axis=1))
+    return float(r[sel].mean() / max(float(r.mean()), 1e-24))
 
 
 def _exact_sigma_m(xy, massive, k):
@@ -294,11 +321,14 @@ def _exact_sigma_m(xy, massive, k):
     import numpy as np
     from scipy.spatial import cKDTree
 
-    tree = cKDTree(xy)
-    dists, _ = tree.query(xy, k=k + 1)  # +1 includes self at distance 0
+    rel = xy - xy.mean(axis=0)
+    L = float(np.sqrt((rel**2).sum(axis=1).max()))
+    u = rel / (L if L > 0.0 else 1.0)
+    tree = cKDTree(u)
+    dists, _ = tree.query(u, k=k + 1)  # +1 includes self at distance 0
     r_k = dists[:, k]  # k-th nearest real neighbour
-    sigma = (k - 1) / (np.pi * r_k**2 + 1e-12)
-    log_sigma = np.log(sigma + 1e-12)
+    sigma = (k - 1) / np.maximum(np.pi * r_k**2, 1e-24)
+    log_sigma = np.log(np.maximum(sigma, 1e-24))
     return float(np.corrcoef(massive.astype(float), log_sigma)[0, 1])
 
 

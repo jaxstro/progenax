@@ -21,9 +21,9 @@ classifiers = [
 dependencies = [
     "jax>=0.11.0",
     "jaxlib>=0.11.0",
-    "equinox>=0.11.0",
+    "equinox>=0.13.8",
     "jaxtyping>=0.3.11",
-    "diffrax>=0.4.0",
+    "diffrax>=0.6",
     "jaxstro",
 ]
 
@@ -155,10 +155,9 @@ exclude_lines = [
 ]
 
 [tool.ruff]
-target-version = "py311"
+target-version = "py313"
 line-length = 88
 src = ["src", "tests"]
-fix = true
 
 [tool.ruff.lint]
 select = ["E", "F", "I"]  # pyflakes, pycodestyle errors, isort (matches jaxstro/fluxax)

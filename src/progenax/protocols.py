@@ -86,11 +86,11 @@ class VelocityDF(Protocol):
 
 @runtime_checkable
 class IMFProtocol(Protocol):
-    """
-    Protocol for Initial Mass Functions.
+    """Protocol for Initial Mass Functions (number density over [m_min, m_max] [M_sun]).
 
     All IMF classes must implement these methods for consistent API
     and protocol-based composition (e.g., TruncatedIMF wrapping).
+    Probability normalization counts stars rather than weighting by mass.
 
     Attributes:
         m_min: Minimum mass in distribution [M_sun]
@@ -101,15 +101,15 @@ class IMFProtocol(Protocol):
     m_max: float
 
     def logpdf(self, m: Float[Array, "..."]) -> Float[Array, "..."]:
-        """Log probability density (normalized over [m_min, m_max])."""
+        """Natural log of normalized number density per solar mass on [m_min, m_max]."""
         ...
 
     def cdf(self, m: Float[Array, "..."]) -> Float[Array, "..."]:
-        """Cumulative distribution function."""
+        """Normalized cumulative number fraction at mass ``m``."""
         ...
 
     def ppf(self, u: Float[Array, "..."]) -> Float[Array, "..."]:
-        """Percent point function (inverse CDF). Differentiable on (0, 1).
+        """Inverse CDF mapping quantiles ``u`` in [0, 1] to masses [M_sun]. Differentiable on (0, 1).
 
         u may be clamped to (eps, 1-eps) internally so gradients stay finite at the
         open boundary of unbounded-support distributions.
@@ -117,11 +117,11 @@ class IMFProtocol(Protocol):
         ...
 
     def sample(self, key: PRNGKeyArray, n: int) -> Float[Array, "n"]:
-        """Draw n samples using reparameterization trick."""
+        """Draw ``n`` masses [M_sun] using the reparameterization trick (static ``n``)."""
         ...
 
     def mean_mass(self) -> Float[Array, ""]:
-        """Expected mass E[m] over domain."""
+        """Expected mass E[m] over [m_min, m_max] [M_sun]."""
         ...
 
 

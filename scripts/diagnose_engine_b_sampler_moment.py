@@ -13,7 +13,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 from diagnose_engine_b_population_moments import model_at
-from jaxstro.numerics.integration import cumulative_trapz
+from jaxstro.quad import cumulative_trapezoid as cumulative_trapz
 
 from progenax.cluster._radial_cdf import inverse_cdf_second_moments
 

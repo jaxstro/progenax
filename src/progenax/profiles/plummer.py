@@ -113,8 +113,8 @@ class PlummerProfile(eqx.Module):
         """
         # Clamp u to prevent numerical issues at boundaries
         # As u → 1: u^(2/3) → 1, so 1 - u^(2/3) → 0, causing r → ∞
-        # Use eps=1e-7 to work in both float32 and float64 modes
-        eps = 1e-7
+        # Use eps=1e-12 in float64 to preserve tail sampling without overflow
+        eps = 1e-12
         u_clamped = jnp.clip(u, eps, 1.0 - eps)
 
         # Inverse CDF formula

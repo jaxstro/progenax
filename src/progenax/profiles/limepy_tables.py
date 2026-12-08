@@ -11,7 +11,7 @@ Speed-CDF tables use their separately documented grids and quadrature rules.
 import equinox as eqx
 import jax
 import jax.numpy as jnp
-from jaxstro.numerics import gauss_legendre_nodes
+from jaxstro.quad import gauss_legendre_nodes
 from jaxtyping import Array, Float
 
 from progenax.profiles.limepy import (

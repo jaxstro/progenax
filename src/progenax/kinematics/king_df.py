@@ -129,9 +129,6 @@ class KingVelocityDF(eqx.Module):
             raise ValueError(
                 f"speed_method must be 'table' or 'quadrature', got {speed_method!r}"
             )
-        self.speed_method = speed_method
-        self.W0 = jnp.asarray(W0)
-        self.r_c = jnp.asarray(r_c)
         # Auto-size the ODE domain from W0 (matches KingProfile.from_W0_rc) so the
         # matched DF stays self-consistent for high-concentration models.
         auto_xi_max, auto_n_points = _auto_ode_domain(W0)
@@ -148,6 +145,24 @@ class KingVelocityDF(eqx.Module):
             adjoint=adjoint,
         )
         _require_tidal_crossing(psi_raw)
+        self._init_from_grid(W0, r_c, xi_grid, psi_grid, speed_method=speed_method)
+
+    def _init_from_grid(
+        self,
+        W0: ArrayLike,
+        r_c: ArrayLike,
+        xi_grid: Float[Array, "n_ode"],
+        psi_grid: Float[Array, "n_ode"],
+        *,
+        speed_method: str = "table",
+    ) -> None:
+        if speed_method not in ("table", "quadrature"):
+            raise ValueError(
+                f"speed_method must be 'table' or 'quadrature', got {speed_method!r}"
+            )
+        self.speed_method = speed_method
+        self.W0 = jnp.asarray(W0)
+        self.r_c = jnp.asarray(r_c)
         self.xi_grid = xi_grid
         self.psi_grid = psi_grid
         # Table cached at construction (depends only on W0; g=1 is the exact
@@ -158,6 +173,21 @@ class KingVelocityDF(eqx.Module):
             if speed_method == "table"
             else None
         )
+
+    @classmethod
+    def from_profile(
+        cls, profile, *, speed_method: str = "table"
+    ) -> "KingVelocityDF":
+        """Construct a matched DF reusing an existing ``KingProfile`` ODE grid."""
+        obj = cls.__new__(cls)
+        obj._init_from_grid(
+            profile.W0,
+            profile.r_c,
+            profile.xi_grid,
+            profile.psi_grid,
+            speed_method=speed_method,
+        )
+        return obj
 
     def _sigma(self, M_total: Float[Array, ""], G: ArrayLike) -> Float[Array, ""]:
         """Self-consistent central velocity scale sigma = sqrt(G M / (9 r_c mu(W0)))."""
@@ -216,7 +246,9 @@ def _sample_velocities_core(
     """
     N = positions.shape[0]
     M_total = jnp.sum(masses)
-    radii = jnp.linalg.norm(positions, axis=1)
+    r_sq = jnp.sum(positions**2, axis=1)
+    r_pos = r_sq > 0.0
+    radii = jnp.where(r_pos, jnp.sqrt(jnp.where(r_pos, r_sq, 1.0)), 0.0)
 
     # Local dimensionless potential W(r) = psi(r) from the King ODE.
     W = jnp.interp(radii / df.r_c, df.xi_grid, df.psi_grid, left=df.W0, right=0.0)

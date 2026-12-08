@@ -9,10 +9,6 @@ sigmoid. At low temperature, each star is essentially binary or single,
 but the gradient is nonzero — concentrated on marginal stars near the
 threshold.
 
-# TODO: Future refactor — split binary.py into a binary/ subpackage
-# (mass_ratio.py, fraction.py, model.py, differentiable.py).
-# Not worth doing now with April 28 proposal deadline.
-
 References:
     Moe & Di Stefano (2017) ApJS 230, 15 — mass-dependent binary statistics
     Kingma & Welling (2014) ICLR — reparameterization trick
@@ -22,6 +18,8 @@ import equinox as eqx
 import jax
 import jax.numpy as jnp
 from jaxtyping import Array, Float
+
+from progenax.numerics import power_integral_stable, power_ppf_stable
 
 
 class DifferentiableBinaryFraction(eqx.Module):
@@ -97,12 +95,14 @@ class DifferentiableBinaryModel(eqx.Module):
         gamma_intercept: power-law q slope intercept (c)
         gamma_slope: power-law q slope mass dependence (d)
         temperature: sigmoid sharpness (lower = closer to hard threshold)
+        q_min: lower mass-ratio support bound (default 0.01; supports gamma <= -1)
     """
 
     binary_fraction: DifferentiableBinaryFraction
     gamma_intercept: float
     gamma_slope: float
     temperature: float
+    q_min: float = 0.01
 
     def sample_systems(
         self,
@@ -130,19 +130,17 @@ class DifferentiableBinaryModel(eqx.Module):
         # Smooth threshold (reparameterized Bernoulli)
         soft_weights = jax.nn.sigmoid((f_b - u_binary) / self.temperature)
 
-        # Mass-dependent q distribution (reparameterized power law)
+        # Mass-dependent q distribution (reparameterized power law on [q_min, 1.0])
         # gamma(m) = c + d * log10(m)
         gamma = self.gamma_intercept + self.gamma_slope * jnp.log10(
             jnp.maximum(m1, 1e-10)
         )
-        # Inverse CDF of power law p(q) ~ q^gamma on [0, 1]:
-        # q = u^(1/(gamma+1))
-        # Clamp gamma > -0.99 to avoid division by zero
-        gamma_safe = jnp.maximum(gamma, -0.99)
-        q = u_q ** (1.0 / (gamma_safe + 1.0))
-
-        # Clamp q to [0.01, 1] for physical validity
-        q = jnp.clip(q, 0.01, 1.0)
+        # Normalized power-law PPF over [q_min, 1.0], smooth through gamma = -1
+        # (exponent e = gamma + 1 = 0 uses expm1/log1p limits in power_*_stable).
+        e = gamma + 1.0
+        norm = power_integral_stable(self.q_min, 1.0, e)
+        u_clamped = jnp.clip(u_q, 0.0, 1.0)
+        q = jnp.clip(power_ppf_stable(self.q_min, u_clamped * norm, e), self.q_min, 1.0)
         m2 = q * m1
 
         return m2, soft_weights

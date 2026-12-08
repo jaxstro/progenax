@@ -75,24 +75,22 @@ def q_approx_naive(
         return jnp.array(0.79)
 
     def normal_case(_):
-        # 1. Compute all pairwise distances [N, N]
-        diff = xy[:, None, :] - xy[None, :, :]  # [N, N, D]
-        dist_sq = jnp.sum(diff**2, axis=-1)  # [N, N]
-        dist = jnp.sqrt(dist_sq + 1e-12)
+        # Normalize positions by cluster bounding radius so self-mask and floors
+        # are strictly dimensionless and unit-invariant across pc, kpc, AU, and cm.
+        u, R_cluster = _normalize_positions(xy)
 
-        # 2. Find 1-NN distance (exclude self with large value on diagonal)
-        dist_no_self = dist + jnp.eye(N) * 1e10
+        # 1. Compute all dimensionless pairwise distances [N, N]
+        dist = _safe_distance_matrix(u)
+
+        # 2. Find 1-NN distance (exclude self with a finite upper bound > max(dist))
+        off_diag = ~jnp.eye(N, dtype=bool)
+        dist_no_self = jnp.where(off_diag, dist, jnp.max(dist) + 1.0)
         nn_dist = jnp.min(dist_no_self, axis=1)  # [N]
 
         # 3. Approximate MST length: L_MST ~ (N-1) * mean(d_1NN)
         L_approx = (N - 1) * jnp.mean(nn_dist)
 
-        # 4. Cluster geometry
-        center = jnp.mean(xy, axis=0)
-        radii = jnp.sqrt(jnp.sum((xy - center) ** 2, axis=1))
-        R_cluster = jnp.maximum(jnp.max(radii), 1e-10)
-
-        # Approximate area (bounding circle)
+        # 4. Cluster geometry (u is already centered with max radius R_cluster)
         A_approx = jnp.pi * R_cluster**2
 
         # 5. m_bar approximation
@@ -105,7 +103,7 @@ def q_approx_naive(
         s_bar = s_raw / R_cluster
 
         # 7. Q = calibration * m_bar / s_bar
-        return calibration * m_bar / (s_bar + 1e-10)
+        return calibration * m_bar / jnp.maximum(s_bar, 1e-12)
 
     return jax.lax.cond(N < 3, degenerate_case, normal_case, operand=None)
 
@@ -140,16 +138,8 @@ def q_approx_fast(
     # Handle 2D/3D input
     if positions.shape[1] == 2:
         xy = positions
-        pos_3d = jnp.concatenate(
-            [positions, jnp.zeros((positions.shape[0], 1))], axis=1
-        )
     elif positions.shape[1] == 3:
-        if project_to_2d:
-            xy = positions[:, :2]
-            pos_3d = jnp.concatenate([xy, jnp.zeros((positions.shape[0], 1))], axis=1)
-        else:
-            xy = positions
-            pos_3d = positions
+        xy = positions[:, :2] if project_to_2d else positions
     else:
         raise ValueError("positions must be (N, 2) or (N, 3)")
 
@@ -165,21 +155,29 @@ def q_approx_fast(
         return jnp.array(0.79)
 
     def normal_case(_):
-        # 1. Build spatial grid
-        pos_min = pos_3d.min(axis=0)
-        pos_max = pos_3d.max(axis=0)
-        L_box = (pos_max - pos_min).max() * 1.01
+        u, R_cluster = _normalize_positions(xy)
+        if u.shape[1] == 2:
+            u_3d = jnp.concatenate([u, jnp.zeros((N, 1), dtype=u.dtype)], axis=1)
+        else:
+            u_3d = u
+
+        # 1. Build spatial grid on unitless normalized coordinates
+        pos_min = u_3d.min(axis=0)
+        pos_max = u_3d.max(axis=0)
+        L_box = jnp.maximum((pos_max - pos_min).max() * 1.01, 1e-6)
         center = (pos_min + pos_max) / 2
 
         bin_of = assign_particles_to_bins(
-            pos_3d, L_box=L_box, Nbins_per_dim=nbins_per_dim, box_center=center
+            u_3d, L_box=L_box, Nbins_per_dim=nbins_per_dim, box_center=center
         )
 
         particle_ids = jnp.arange(N, dtype=jnp.int32)
         bin_members, bin_mask = fill_bins(particle_ids, bin_of, Nbins=Nbins, Bcap=Bcap)
 
         # 2. Add sentinel position
-        pos_with_sentinel = jnp.concatenate([pos_3d, jnp.zeros((1, 3))], axis=0)
+        pos_with_sentinel = jnp.concatenate(
+            [u_3d, jnp.zeros((1, 3), dtype=u.dtype)], axis=0
+        )
 
         # 3. Get kNN candidates
         cand_idx, cand_mask = approx_knn_candidates(
@@ -191,11 +189,15 @@ def q_approx_fast(
             K_target=6,
         )
 
-        # 4. Compute distances in the selected coordinate dimension.
-        xy_sentinel = jnp.concatenate([xy, jnp.zeros((1, xy.shape[1]))], axis=0)
-        cand_pos = xy_sentinel[cand_idx]  # [N, Cand_max, D]
-        diff = xy[:, None, :] - cand_pos
-        cand_dist = jnp.sqrt(jnp.sum(diff**2, axis=-1) + 1e-12)
+        # 4. Compute distances in normalized coordinates
+        u_sentinel = jnp.concatenate([u, jnp.zeros((1, u.shape[1]), dtype=u.dtype)], axis=0)
+        cand_pos = u_sentinel[cand_idx]  # [N, Cand_max, D]
+        diff = u[:, None, :] - cand_pos
+        cand_sq = jnp.sum(diff**2, axis=-1)
+        pos_c = cand_sq > 0.0
+        cand_dist = jnp.where(
+            pos_c, jnp.sqrt(jnp.where(pos_c, cand_sq, 1.0) + 1e-24), 0.0
+        )
         cand_dist = jnp.where(cand_mask, cand_dist, jnp.inf)
 
         # 5. Find 1-NN distance
@@ -205,18 +207,15 @@ def q_approx_fast(
         L_approx = (N - 1) * jnp.mean(nn_dist)
 
         # 7. Cluster geometry
-        center_2d = jnp.mean(xy, axis=0)
-        radii = jnp.sqrt(jnp.sum((xy - center_2d) ** 2, axis=1))
-        R_cluster = jnp.maximum(jnp.max(radii), 1e-10)
         A_approx = jnp.pi * R_cluster**2
 
         # 8. m_bar
         m_bar = L_approx / jnp.sqrt(N * A_approx)
 
         # 9. s_bar (subsampled for large N)
-        s_bar = _compute_s_bar_subsampled(xy, R_cluster, max_pairs=10000)
+        s_bar = _compute_s_bar_subsampled(u, R_cluster, max_pairs=10000)
 
-        return calibration * m_bar / (s_bar + 1e-10)
+        return calibration * m_bar / jnp.maximum(s_bar, 1e-12)
 
     return jax.lax.cond(N < 3, degenerate_case, normal_case, operand=None)
 
@@ -231,8 +230,7 @@ def _compute_s_bar_subsampled(
     n_pairs = N * (N - 1) // 2
 
     def exact():
-        diff = xy[:, None, :] - xy[None, :, :]
-        dist = jnp.sqrt(jnp.sum(diff**2, axis=-1) + 1e-12)
+        dist = _safe_distance_matrix(xy)
         triu_mask = jnp.triu(jnp.ones((N, N), dtype=bool), k=1)
         return jnp.sum(dist * triu_mask) / n_pairs / R_cluster
 
@@ -242,7 +240,12 @@ def _compute_s_bar_subsampled(
         idx_j = (jnp.arange(n_sample) * 7919 + 1) % N
         idx_j = jnp.where(idx_i == idx_j, (idx_j + 1) % N, idx_j)
         diffs = xy[idx_i] - xy[idx_j]
-        return jnp.mean(jnp.sqrt(jnp.sum(diffs**2, axis=-1) + 1e-12)) / R_cluster
+        dist_sq = jnp.sum(diffs**2, axis=-1)
+        pos_d = dist_sq > 0.0
+        dists = jnp.where(
+            pos_d, jnp.sqrt(jnp.where(pos_d, dist_sq, 1.0) + 1e-24), 0.0
+        )
+        return jnp.mean(dists) / R_cluster
 
     # n_pairs and max_pairs are STATIC Python ints; a Python if avoids tracing
     # and compiling the O(N^2) exact() branch when subsampling (audit J6 — saves
@@ -250,6 +253,25 @@ def _compute_s_bar_subsampled(
     if n_pairs <= max_pairs:
         return exact()
     return subsampled()
+
+
+def _normalize_positions(
+    xy: Float[Array, "N D"],
+) -> tuple[Float[Array, "N D"], Float[Array, ""]]:
+    """Center and scale projected positions by max radius for unit invariance."""
+    rel = xy - jnp.mean(xy, axis=0)
+    max_r_sq = jnp.max(jnp.sum(rel**2, axis=1))
+    positive = max_r_sq > 0.0
+    scale = jnp.sqrt(jnp.where(positive, max_r_sq, 1.0))
+    return rel / scale, jnp.where(positive, 1.0, 1e-12)
+
+
+def _safe_distance_matrix(u: Float[Array, "N D"]) -> Float[Array, "N N"]:
+    """Pairwise Euclidean distances on dimensionless ``u`` with finite AD at 0."""
+    diff = u[:, None, :] - u[None, :, :]
+    dist_sq = jnp.sum(diff**2, axis=-1)
+    positive = dist_sq > 0.0
+    return jnp.where(positive, jnp.sqrt(jnp.where(positive, dist_sq, 1.0) + 1e-24), 0.0)
 
 
 def q_approx(

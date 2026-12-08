@@ -90,7 +90,11 @@ def _sample_speed_angle(
     c = _sample_costheta_given_u(key_c, u, s, n_c)
 
     u_r = u * c
-    u_t = u * jnp.sqrt(jnp.maximum(1.0 - c**2, 0.0))
+    one_minus_c2 = 1.0 - c**2
+    pos_sin = one_minus_c2 > 0.0
+    u_t = u * jnp.where(
+        pos_sin, jnp.sqrt(jnp.where(pos_sin, one_minus_c2, 1.0)), 0.0
+    )
     bound = W > 0.0
     return jnp.where(bound, u_r, 0.0), jnp.where(bound, u_t, 0.0)
 
@@ -163,12 +167,8 @@ class LIMEPYVelocityDF(eqx.Module):
             raise ValueError(
                 f"speed_method must be 'table' or 'quadrature', got {speed_method!r}"
             )
-        self.speed_method = speed_method
         is_aniso = r_a is not None
-        self.W0 = jnp.asarray(W0, dtype=jnp.float64)
-        self.g = jnp.asarray(g, dtype=jnp.float64)
-        self.r_c = jnp.asarray(r_c, dtype=jnp.float64)
-        self.r_a = jnp.asarray(jnp.inf if r_a is None else r_a, dtype=jnp.float64)
+        r_c_arr = jnp.asarray(r_c, dtype=jnp.float64)
         ra_hat = None if r_a is None else r_a / r_c
         xi_grid, psi_grid, psi_raw = solve_limepy_profile(
             W0,
@@ -179,16 +179,51 @@ class LIMEPYVelocityDF(eqx.Module):
             adjoint=adjoint,
         )
         _require_tidal_crossing(psi_raw)
-        self.xi_grid = xi_grid
-        self.psi_grid = psi_grid
         # Feed UNCLAMPED psi_raw so d(r_t)/dW0 flows (the clamp zeros the crossing
         # node's gradient). Forward r_t is the interpolated crossing.
-        self.r_t = self.r_c * _find_tidal_radius(xi_grid, psi_raw)
+        r_t_arr = r_c_arr * _find_tidal_radius(xi_grid, psi_raw)
+        r_a_arr = jnp.asarray(jnp.inf if r_a is None else r_a, dtype=jnp.float64)
+        self._init_from_grid(
+            W0,
+            g,
+            r_c_arr,
+            r_a_arr,
+            r_t_arr,
+            xi_grid,
+            psi_grid,
+            is_aniso=is_aniso,
+            speed_method=speed_method,
+        )
+
+    def _init_from_grid(
+        self,
+        W0: ArrayLike,
+        g: ArrayLike,
+        r_c: ArrayLike,
+        r_a: ArrayLike,
+        r_t: ArrayLike,
+        xi_grid: Float[Array, "n_ode"],
+        psi_grid: Float[Array, "n_ode"],
+        *,
+        is_aniso: bool,
+        speed_method: str = "table",
+    ) -> None:
+        if speed_method not in ("table", "quadrature"):
+            raise ValueError(
+                f"speed_method must be 'table' or 'quadrature', got {speed_method!r}"
+            )
+        self.speed_method = speed_method
+        self.W0 = jnp.asarray(W0, dtype=jnp.float64)
+        self.g = jnp.asarray(g, dtype=jnp.float64)
+        self.r_c = jnp.asarray(r_c, dtype=jnp.float64)
+        self.r_a = jnp.asarray(r_a, dtype=jnp.float64)
+        self.xi_grid = xi_grid
+        self.psi_grid = psi_grid
+        self.r_t = jnp.asarray(r_t, dtype=jnp.float64)
 
         # mu = int rho_tilde xi^2 dxi, rho_tilde normalized to 1 at the centre.
         if is_aniso:
-            # is_aniso == (r_a is not None), so ra_hat = r_a / r_c is not None here.
-            assert ra_hat is not None
+            ra_hat = self.r_a / self.r_c
             rho0 = _aniso_density_scalar(self.W0, jnp.asarray(0.0), self.g)
             rho_tilde = _aniso_density_vec(psi_grid, xi_grid / ra_hat, self.g) / rho0
         else:
@@ -199,12 +234,6 @@ class LIMEPYVelocityDF(eqx.Module):
         self.mu = jnp.trapezoid(rho_tilde * xi_grid**2, xi_grid)
         self.is_aniso = is_aniso
 
-        # Build the speed-CDF table ONCE here: it depends only on
-        # (W0, r_t/r_a, g), all fixed at construction. Pre-fix it was rebuilt
-        # inside EVERY sample_velocities call (~0.4 s + build transients per
-        # call at W0=7); caching also removes the small-N per-call penalty.
-        # Differentiable: the table leaves are functions of (W0, g, r_a), so
-        # gradients flow through construction exactly as before.
         if speed_method == "table":
             if is_aniso:
                 p_box = jnp.maximum(self.r_t / self.r_a, 1e-3)
@@ -213,6 +242,25 @@ class LIMEPYVelocityDF(eqx.Module):
                 self.speed_table = SpeedCDFTable.build(self.W0, self.g)
         else:
             self.speed_table = None  # quadrature oracle needs no table
+
+    @classmethod
+    def from_profile(
+        cls, profile, *, speed_method: str = "table"
+    ) -> "LIMEPYVelocityDF":
+        """Construct a matched DF reusing an existing ``LIMEPYProfile`` ODE grid."""
+        obj = cls.__new__(cls)
+        obj._init_from_grid(
+            profile.W0,
+            profile.g,
+            profile.r_c,
+            profile.r_a,
+            profile.r_t,
+            profile.xi_grid,
+            profile.psi_grid,
+            is_aniso=profile.is_aniso,
+            speed_method=speed_method,
+        )
+        return obj
 
     def _s(self, M_total: Float[Array, ""], G: ArrayLike) -> Float[Array, ""]:
         """Self-consistent central velocity scale s = sqrt(G M / (9 r_c mu))."""
@@ -258,7 +306,9 @@ def _sample_velocities_core(
     """
     N = positions.shape[0]
     M_total = jnp.sum(masses)
-    radii = jnp.linalg.norm(positions, axis=1)
+    r_sq = jnp.sum(positions**2, axis=1)
+    r_pos = r_sq > 0.0
+    radii = jnp.where(r_pos, jnp.sqrt(jnp.where(r_pos, r_sq, 1.0)), 0.0)
     W = jnp.interp(radii / df.r_c, df.xi_grid, df.psi_grid, left=df.W0, right=0.0)
     W = jnp.maximum(W, 0.0)
     s = df._s(M_total, G)
@@ -281,7 +331,11 @@ def _sample_velocities_core(
                 lambda kk, uu, pp: _sample_costheta_given_u(kk, uu, pp, _N_C)
             )(ku_kc[:, 1], u_sp, s_local)
             u_r = u_sp * cos_t
-            u_t = u_sp * jnp.sqrt(jnp.maximum(1.0 - cos_t**2, 0.0))
+            one_minus_c2 = 1.0 - cos_t**2
+            pos_sin = one_minus_c2 > 0.0
+            u_t = u_sp * jnp.where(
+                pos_sin, jnp.sqrt(jnp.where(pos_sin, one_minus_c2, 1.0)), 0.0
+            )
         else:
             # Bounded-memory oracle: lax.map in chunks of _ORACLE_BATCH stars
             # (vmap within each chunk) instead of one vmap over all N,
@@ -295,10 +349,21 @@ def _sample_velocities_core(
             )
         v_r, v_t = s * u_r, s * u_t
         # v_r along r_hat (signed); v_t in a random azimuth perpendicular to r_hat.
-        r_hat = positions / (radii[:, None] + 1e-30)
+        r_pos_col = r_pos[:, None]
+        r_hat_nonzero = positions / jnp.where(r_pos_col, radii[:, None], 1.0)
+        fallback_r_hat = jnp.broadcast_to(
+            jnp.array([1.0, 0.0, 0.0], dtype=positions.dtype), positions.shape
+        )
+        r_hat = jnp.where(r_pos_col, r_hat_nonzero, fallback_r_hat)
         rand = jax.random.normal(key_dir, (N, 3))
         rand = rand - jnp.sum(rand * r_hat, axis=1, keepdims=True) * r_hat
-        t_hat = rand / (jnp.linalg.norm(rand, axis=1, keepdims=True) + 1e-30)
+        t_sq = jnp.sum(rand**2, axis=1, keepdims=True)
+        t_pos = t_sq > 0.0
+        t_norm = jnp.where(t_pos, jnp.sqrt(jnp.where(t_pos, t_sq, 1.0)), 1.0)
+        fallback_t_hat = jnp.broadcast_to(
+            jnp.array([0.0, 1.0, 0.0], dtype=positions.dtype), positions.shape
+        )
+        t_hat = jnp.where(t_pos, rand / t_norm, fallback_t_hat)
         return v_r[:, None] * r_hat + v_t[:, None] * t_hat
 
     # Isotropic: speed * isotropic direction.

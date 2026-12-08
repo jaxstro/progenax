@@ -67,9 +67,7 @@ def matched_velocity_df(
     `from_W0_rc(..., r_a=...)`), so passing `anisotropy_radius` for those is an ERROR
     (no silent ignore).
 
-    Caveat: King/Michie/LIMEPY DFs re-solve their ODE at DEFAULT domains (consistent
-    with the default profile constructors). A profile built with a custom `xi_max`
-    cannot round-trip that domain (not stored as a field) — hand-compose for that case.
+    Returns the equilibrium velocity DF whose scale params and ODE grid match ``profile``.
     """
     if isinstance(profile, PlummerProfile):
         return PlummerVelocityDF(r_h=profile.r_h, anisotropy_radius=anisotropy_radius)
@@ -89,14 +87,11 @@ def matched_velocity_df(
             f"{type(profile).__name__}.from_W0_rc(..., r_a=...))."
         )
     if isinstance(profile, KingProfile):
-        return KingVelocityDF(W0=profile.W0, r_c=profile.r_c)
+        return KingVelocityDF.from_profile(profile)
     if isinstance(profile, MichieProfile):
-        return MichieVelocityDF(W0=profile.W0, r_c=profile.r_c, r_a=profile.r_a)
+        return MichieVelocityDF.from_profile(profile)
     if isinstance(profile, LIMEPYProfile):
-        # LIMEPY stores r_a=inf for the isotropic model; the DF wants r_a=None there.
-        # Branch on the STATIC is_aniso flag (not a traced jnp.isfinite).
-        r_a = profile.r_a if profile.is_aniso else None
-        return LIMEPYVelocityDF(W0=profile.W0, g=profile.g, r_c=profile.r_c, r_a=r_a)
+        return LIMEPYVelocityDF.from_profile(profile)
     raise TypeError(
         f"matched_velocity_df: unknown profile type {type(profile).__name__}. "
         f"Supported: Plummer, EFF, King, Michie, LIMEPY."
@@ -129,7 +124,7 @@ def build_cluster(
     n: Optional[int] = None,
     imf=None,
     units=None,
-    Q: Optional[float] = 0.5,
+    Q: Optional[float] = None,
     anisotropy_radius: Optional[Float[Array, ""]] = None,
     tidal_radius: Optional[Float[Array, ""]] = None,
     rotation: Optional[Union[float, RotationSpec]] = None,
@@ -158,8 +153,9 @@ def build_cluster(
             DEFAULT_UNITS (STELLAR: M_sun, pc, Myr). Supplied masses, profile
             lengths and modifier parameters must use this system's units.
         Q: Target energy ratio T/abs(V), with T the kinetic energy and V the
-            gravitational potential energy. Default 0.5 rescales velocities;
-            None skips this rescaling while retaining center-of-mass subtraction.
+            gravitational potential energy. Default None skips post-hoc velocity
+            rescaling while preserving center-of-mass subtraction; pass 0.5 for
+            explicit equilibrium rescaling.
         anisotropy_radius: Osipkov-Merritt radius in profile length units for
             Plummer/EFF; None is isotropic. Michie/LIMEPY use their profile's r_a.
         tidal_radius: Optional Plummer cut radius in profile length units.
@@ -188,8 +184,8 @@ def build_cluster(
         its output stays in R_sun. Profile/DF domain restrictions still apply.
         A target Q sets an energy ratio; it does not certify stationarity.
         Rotation changes that ratio after any requested rescaling. Hard tidal
-        cuts use the existing straight-through gradient surrogate, not the
-        derivative of a smooth physical selection.
+        cuts stop membership gradients by default (`grad_width=None` in
+        :func:`apply_tidal_truncation`).
     """
     units = DEFAULT_UNITS if units is None else units
     mass_scale_to_msun = units.mass_scale_cgs / STELLAR.mass_scale_cgs
@@ -328,8 +324,8 @@ def build_plummer_cluster(*, key, masses=None, n=None, r_h=1.0, imf=None, **kw):
         r_h: Three-dimensional half-mass radius in length units, default 1.0.
         imf: Optional mass sampler; requires ``n``.
         **kw: :func:`build_cluster` options, including units, Q, anisotropy_radius,
-            tidal_radius, rotation, revirialize and softening. Q defaults to 0.5;
-            use Q=None to skip velocity rescaling.
+            tidal_radius, rotation, revirialize and softening. Q defaults to None
+            (no post-hoc velocity rescaling); pass Q=0.5 to rescale.
 
     Returns:
         :class:`ICResult` with the units, shapes and modifier behavior documented
@@ -350,8 +346,9 @@ def build_king_cluster(*, key, masses=None, n=None, W0=7.0, r_c=1.0, imf=None, *
         W0: Dimensionless central potential, default 7.0.
         r_c: King core-radius scale in length units, default 1.0.
         imf: Optional mass sampler; requires ``n``.
-        **kw: :func:`build_cluster` options. Q defaults to 0.5; Q=None skips
-            velocity rescaling. anisotropy_radius and tidal_radius are rejected.
+        **kw: :func:`build_cluster` options. Q defaults to None (no post-hoc
+            velocity rescaling); pass Q=0.5 to rescale. anisotropy_radius and
+            tidal_radius are rejected.
 
     Returns:
         :class:`ICResult` with the units, shapes and modifier behavior documented
@@ -386,8 +383,9 @@ def build_eff_cluster(
         r_t: Prescribed truncation radius in length units, default 10.0.
         imf: Optional mass sampler; requires ``n``.
         **kw: :func:`build_cluster` options, including anisotropy_radius for
-            Osipkov-Merritt velocities. Q defaults to 0.5; Q=None skips velocity
-            rescaling. The additional tidal_radius modifier is rejected.
+            Osipkov-Merritt velocities. Q defaults to None (no post-hoc velocity
+            rescaling); pass Q=0.5 to rescale. The additional tidal_radius modifier
+            is rejected.
 
     Returns:
         :class:`ICResult` with the units, shapes and modifier behavior documented
@@ -416,8 +414,9 @@ def build_michie_cluster(
         r_c: Core-radius scale in length units, default 1.0.
         r_a: Intrinsic Michie anisotropy radius in length units, default 8.0.
         imf: Optional mass sampler; requires ``n``.
-        **kw: :func:`build_cluster` options. Q defaults to 0.5; Q=None skips
-            velocity rescaling. anisotropy_radius and tidal_radius are rejected.
+        **kw: :func:`build_cluster` options. Q defaults to None (no post-hoc
+            velocity rescaling); pass Q=0.5 to rescale. anisotropy_radius and
+            tidal_radius are rejected.
 
     Returns:
         :class:`ICResult` with the units, shapes and modifier behavior documented
@@ -453,8 +452,9 @@ def build_limepy_cluster(
         r_a: Intrinsic anisotropy radius in length units; default None is
             isotropic. Use this parameter rather than anisotropy_radius.
         imf: Optional mass sampler; requires ``n``.
-        **kw: :func:`build_cluster` options. Q defaults to 0.5; Q=None skips
-            velocity rescaling. anisotropy_radius and tidal_radius are rejected.
+        **kw: :func:`build_cluster` options. Q defaults to None (no post-hoc
+            velocity rescaling); pass Q=0.5 to rescale. anisotropy_radius and
+            tidal_radius are rejected.
 
     Returns:
         :class:`ICResult` with the units, shapes and modifier behavior documented
@@ -488,7 +488,7 @@ class ClusterParams(eqx.Module):
     anisotropy_radius: Optional[Float[Array, ""]] = None
     tidal_radius: Optional[Float[Array, ""]] = None
     rotation: Optional[Union[float, RotationSpec]] = None
-    Q: Optional[float] = 0.5
+    Q: Optional[float] = None
 
 
 def build_cluster_from_params(

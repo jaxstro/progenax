@@ -66,7 +66,7 @@ def df_speed_moment(theta, *, n_w=400, n_r=6000, sampler_table=False, r_a_j=None
                 jnp.interp(psi - w**2 / 2, state.E_grid, state.f_j_grid[j]), 0.0
             )
             if sampler_table:
-                from jaxstro.numerics.integration import cumulative_trapz
+                from jaxstro.quad import cumulative_trapezoid as cumulative_trapz
 
                 cdf = cumulative_trapz(w**2 * f, dx=w[1] - w[0])
                 cdf = cdf / (cdf[-1] + 1e-30)

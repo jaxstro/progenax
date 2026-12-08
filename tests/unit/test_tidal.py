@@ -96,12 +96,39 @@ class TestTidalTruncation:
         assert retained.shape == (3,)
         assert retained[0] <= retained[1] <= retained[2]
 
-    def test_retained_mass_grad_wrt_r_t_finite_positive(self):
-        """The capability a hard cut lacks: nonzero gradient w.r.t. r_t."""
+    def test_default_grad_width_none_stops_membership_gradient(self):
+        """By default (grad_width=None), membership gradient wrt r_t is stopped."""
         pos, vel, m = self._system(N=200)
         g = jax.grad(lambda r_t: apply_tidal_truncation(pos, vel, m, r_t)[2].sum())(3.0)
         assert jnp.isfinite(g)
+        assert float(g) == 0.0
+
+    def test_retained_mass_grad_wrt_r_t_finite_positive(self):
+        """Opt-in grad_width>0 provides the straight-through surrogate gradient wrt r_t."""
+        pos, vel, m = self._system(N=200)
+        g = jax.grad(
+            lambda r_t: apply_tidal_truncation(pos, vel, m, r_t, grad_width=0.05)[
+                2
+            ].sum()
+        )(3.0)
+        assert jnp.isfinite(g)
         assert g > 0.0  # widening the truncation radius retains more mass
+
+    def test_origin_position_gradient_is_finite_and_invalid_bounds_raise(self):
+        """Zero-radius particle gradient stays finite; non-positive r_t/grad_width raise."""
+        import pytest
+
+        pos = jnp.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [5.0, 0.0, 0.0]])
+        vel = jnp.zeros_like(pos)
+        m = jnp.ones(3)
+        g0 = jax.grad(
+            lambda p: apply_tidal_truncation(p, vel, m, 3.0, grad_width=0.05)[2].sum()
+        )(pos)
+        assert jnp.all(jnp.isfinite(g0))
+        with pytest.raises(ValueError, match="r_t must be > 0"):
+            apply_tidal_truncation(pos, vel, m, 0.0)
+        with pytest.raises(ValueError, match="grad_width must be > 0"):
+            apply_tidal_truncation(pos, vel, m, 3.0, grad_width=0.0)
 
     def test_surrogate_matches_logistic_derivative(self):
         """Self-consistency: d(weight)/d(r_t) == sigma(1-sigma)/w (the surrogate)."""

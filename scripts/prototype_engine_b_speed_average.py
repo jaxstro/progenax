@@ -3,7 +3,7 @@
 import jax
 import jax.numpy as jnp
 import numpy as np
-from jaxstro.numerics.integration import cumulative_trapz
+from jaxstro.quad import cumulative_trapezoid as cumulative_trapz
 
 from progenax.cluster._radial_cdf import (
     component_linear_quantile,

@@ -160,7 +160,7 @@ class ICResult(eqx.Module):
     velocities: Float[Array, "N 3"]
     masses: Float[Array, "N"]
     stellar_radii: Float[Array, "N"]
-    ids: Optional[Float[Array, "N"]] = None
+    ids: Optional[Int[Array, "N"]] = None
     primordial_system_id: Optional[Int[Array, "N"]] = None
     is_primordial_secondary: Optional[Bool[Array, "N"]] = None
     component_id: Optional[Int[Array, "N"]] = None
@@ -300,7 +300,7 @@ def build_spatial_ic(
     velocity_df: VelocityDF,
     key: PRNGKeyArray,
     G: float,
-    Q: Optional[float] = 0.5,
+    Q: Optional[float] = None,
     softening: float = 0.0,
     id_offset: int = 0,
     *,
@@ -316,7 +316,9 @@ def build_spatial_ic(
         velocity_df: Velocity distribution function (must implement VelocityDF protocol)
         key: JAX random key
         G: Gravitational constant (REQUIRED - no default)
-        Q: Virial ratio target Q = T/|V| (0.5 for equilibrium, None to disable)
+        Q: Virial ratio target Q = T/|V| (None by default: preserves matched-DF
+            velocities without post-hoc O(N^2) rescaling; pass 0.5 for explicit
+            equilibrium rescaling)
         softening: Softening length used ONLY to virial-scale the IC under the same
             force law it will be integrated with (default: 0.0 = exact Newtonian,
             matching the analytic equilibrium DFs and collisional integration).

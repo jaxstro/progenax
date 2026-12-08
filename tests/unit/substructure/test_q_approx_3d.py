@@ -18,11 +18,9 @@ def test_fast_q_preserves_three_dimensional_candidate_coordinates():
         [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
     )
     # All four nearest-neighbor distances are 1. The six pair distances are
-    # three 1s and three sqrt(2)s; cluster radius cancels in this Q convention.
-    # Include the documented arithmetic regularizers: squared-distance 1e-12
-    # and the 1e-10 denominator offset. The bounding radius is sqrt(11)/4.
-    nearest = jnp.sqrt(1.0 + 1e-12)
-    mean_distance = (nearest + jnp.sqrt(2.0 + 1e-12)) / 2
-    radius = jnp.sqrt(11.0) / 4
-    expected = 3 * nearest / (2 * jnp.sqrt(jnp.pi) * (mean_distance + 1e-10 * radius))
+    # three 1s and three sqrt(2)s; after center-and-radius normalization, the
+    # cluster radius cancels cleanly without a native-unit 1e-12/1e-10 bias.
+    nearest = 1.0
+    mean_distance = (1.0 + jnp.sqrt(2.0)) / 2.0
+    expected = 3.0 * nearest / (2.0 * jnp.sqrt(jnp.pi) * mean_distance)
     assert jnp.allclose(_q_3d(positions), expected, rtol=2e-14, atol=0.0)

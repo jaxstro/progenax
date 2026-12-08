@@ -760,27 +760,25 @@ class MultiComponentCluster(eqx.Module):
             # engine == "B" guarantees engine_b was populated at construction.
             assert self.engine_b is not None
             return engine_b_component_virials(self.engine_b)
-        r = jnp.linspace(1e-3, self.r_t, n)
-        psi = jnp.interp(
-            r / self.r_c, self.xi_grid, self.psi_grid, left=self.W0, right=0.0
-        )
+        xi_t = self.r_t / self.r_c
+        xi = jnp.linspace(1e-5 * xi_t, xi_t, n)
+        psi = jnp.interp(xi, self.xi_grid, self.psi_grid, left=self.W0, right=0.0)
         rescale = self.rescale_j
         # per-component mass density rho_j = alpha_j rho_hat_j (norm cancels in Q_j)
         rho_j = _grid_density_components(
-            psi, r / self.r_c, rescale, self.W0, self.g, self.ra_hat_j, self.is_aniso
+            psi, xi, rescale, self.W0, self.g, self.ra_hat_j, self.is_aniso
         )
-        rho_j = jnp.where(r[None, :] <= self.r_t, rho_j, 0.0) * self.alpha_j[:, None]
+        rho_j = jnp.where(xi[None, :] <= xi_t, rho_j, 0.0) * self.alpha_j[:, None]
         rho_tot = jnp.sum(rho_j, axis=0)
 
-        integ = 4.0 * jnp.pi * r**2 * rho_tot
-        dr = r[1] - r[0]
-        M_enc = cumulative_trapezoid(integ, dx=dr)
-        # Normalize to total mass M=1 so the velocity scale s^2 = 1/(9 mu_tot) is
-        # consistent with the potential (G = M = r_c = 1). W_j carries two powers
-        # of this normalization (rho_j and M_enc), T_j one (rho_j).
+        integ = 4.0 * jnp.pi * xi**2 * rho_tot
+        dxi = xi[1] - xi[0]
+        M_enc = cumulative_trapezoid(integ, dx=dxi)
+        # Normalize to total mass M=1 in G = M = r_c = 1 units so W_j and T_j
+        # share the same dimensionless length coordinate xi = r / r_c.
         norm = 1.0 / M_enc[-1]
         rho_j = rho_j * norm
-        dphi_dr = (M_enc * norm) / jnp.maximum(r, 1e-6) ** 2  # G=1
+        dphi_dxi = (M_enc * norm) / jnp.maximum(xi, 1e-12 * xi_t) ** 2  # G=1, r_c=1
 
         s2 = 1.0 / (9.0 * self.mu_tot)  # G=M=r_c=1
         Qs = []
@@ -788,7 +786,7 @@ class MultiComponentCluster(eqx.Module):
             W_j = rescale[j] * psi
             s_j2 = s2 * self.w_j[j] ** 2
             if self.is_aniso:
-                p_j = (r / self.r_c) / self.ra_hat_j[j]
+                p_j = xi / self.ra_hat_j[j]
                 v2hat = jax.vmap(lambda w, pp: _aniso_v2hat_scalar(w, pp, self.g))(
                     W_j, p_j
                 )
@@ -799,8 +797,8 @@ class MultiComponentCluster(eqx.Module):
                     / jnp.maximum(lowered_exponential(self.g + 1.5, W_j), 1e-300)
                 )
             v2 = s_j2 * jnp.where(W_j > 0.0, v2hat, 0.0)
-            T = jnp.trapezoid(0.5 * rho_j[j] * v2 * 4.0 * jnp.pi * r**2, r)
-            W = jnp.trapezoid(-rho_j[j] * r * dphi_dr * 4.0 * jnp.pi * r**2, r)
+            T = jnp.trapezoid(0.5 * rho_j[j] * v2 * 4.0 * jnp.pi * xi**2, xi)
+            W = jnp.trapezoid(-rho_j[j] * xi * dphi_dxi * 4.0 * jnp.pi * xi**2, xi)
             Qs.append(T / jnp.abs(W))
         return jnp.stack(Qs)
 

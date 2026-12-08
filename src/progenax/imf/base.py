@@ -9,7 +9,6 @@ differentiation, enabling gradients w.r.t. both samples and IMF parameters.
 """
 
 from abc import abstractmethod
-from typing import Protocol, runtime_checkable
 
 import equinox as eqx
 import jax
@@ -17,108 +16,7 @@ import jax.numpy as jnp
 from jaxstro.numerics.rootfinding import newton_ppf
 from jaxtyping import Array, ArrayLike, Float, PRNGKeyArray
 
-# ============================================================================
-# IMFProtocol - Runtime-checkable Protocol for Type-Safe Composition
-# ============================================================================
-
-
-@runtime_checkable
-class IMFProtocol(Protocol):
-    """Interface for scalar stellar-mass distributions used by TruncatedIMF.
-
-    Mass arguments, bounds and returned masses use solar masses. Probability
-    normalization counts stars, rather than weighting them by mass.
-
-    Attributes:
-        m_min: Lower mass bound [M_sun].
-        m_max: Upper mass bound [M_sun].
-
-    Runtime protocol checks test attribute presence. Numerical accuracy, parameter
-    domains and differentiation limits belong to each concrete implementation.
-    """
-
-    m_min: float
-    m_max: float
-
-    def logpdf(self, m: Float[Array, "..."]) -> Float[Array, "..."]:
-        """Evaluate the natural log of the normalized number density in mass.
-
-        Args:
-            m: Masses [M_sun], scalar or array, within [m_min, m_max].
-
-        Returns:
-            Log-density values with the shape of ``m``. Exponentiating gives a
-            probability density per solar mass, normalized on [m_min, m_max].
-
-        Notes:
-            Out-of-range masking depends on the implementation. TruncatedIMF
-            explicitly returns negative infinity outside its mass bounds.
-        """
-        ...
-
-    def cdf(self, m: Float[Array, "..."]) -> Float[Array, "..."]:
-        """Evaluate the normalized cumulative number fraction at mass m.
-
-        Args:
-            m: Masses [M_sun], scalar or array, within [m_min, m_max].
-
-        Returns:
-            Dimensionless cumulative probabilities with the shape of ``m``.
-
-        Notes:
-            Out-of-range handling depends on the implementation. TruncatedIMF
-            returns zero below its lower bound and one above its upper bound.
-        """
-        ...
-
-    def ppf(self, u: Float[Array, "..."]) -> Float[Array, "..."]:
-        """Map cumulative number fractions to masses using the inverse CDF.
-
-        Args:
-            u: Dimensionless quantiles in [0, 1], scalar or array.
-
-        Returns:
-            Masses [M_sun] with the shape of ``u``.
-
-        Notes:
-            Consult the concrete implementation for inversion precision and
-            differentiation limits. Endpoint handling can include clipping;
-            supplying zero or one need not return the exact mass bound.
-        """
-        ...
-
-    def sample(self, key: PRNGKeyArray, n: int) -> Float[Array, "n"]:
-        """Draw n masses from the normalized number distribution.
-
-        Args:
-            key: JAX random key. Reusing a key with the same implementation,
-                parameters and count repeats the draw.
-            n: Nonnegative sample count; static under JIT because it sets the
-                output shape.
-
-        Returns:
-            Mass array of shape (n,) [M_sun]. The realized total mass varies.
-
-        Notes:
-            The sampling algorithm and its pathwise differentiation limits
-            belong to the concrete implementation.
-        """
-        ...
-
-    def mean_mass(self) -> Float[Array, ""]:
-        """Return the probability-weighted expected stellar mass.
-
-        Returns:
-            Scalar expected mass [M_sun], integrating mass times the normalized
-            number density over [m_min, m_max].
-
-        Notes:
-            Analytic and numerical implementations have their own precision
-            and parameter-domain limits; the expectation requires a finite
-            first moment.
-        """
-        ...
-
+from progenax.protocols import IMFProtocol as IMFProtocol
 
 # ============================================================================
 # PPF Newton Solver

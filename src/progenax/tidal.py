@@ -10,11 +10,13 @@ References:
         jacobi_radius_isothermal
 """
 
-from typing import Tuple
+from typing import Optional, Tuple
 
 import jax
 import jax.numpy as jnp
 from jaxtyping import Array, Float
+
+from .numerics import require_positive
 
 
 def jacobi_radius(
@@ -133,19 +135,22 @@ def apply_tidal_truncation(
     velocities: Float[Array, "N 3"],
     masses: Float[Array, "N"],
     r_t: float,
-    grad_width: float = 0.05,
+    grad_width: Optional[float] = None,
 ) -> Tuple[
     Float[Array, "N 3"], Float[Array, "N 3"], Float[Array, "N"], Float[Array, "N"]
 ]:
-    """Sharp tidal membership cut with static shape and a surrogate tangent.
+    """Sharp tidal membership cut with static shape and explicit AD boundary.
 
-    Particles with ``r > r_t`` are "removed" by setting their mass to zero, so
+    Particles with ``r > r_t`` are removed by setting their mass to zero, so
     they contribute nothing to mass-weighted quantities (energy, virial, COM).
-    The forward pass is an EXACT hard cut; the backward pass uses a logistic
-    straight-through surrogate (width ``grad_width * r_t``) for derivatives of
-    membership with respect to ``r_t`` and particle radius. It is an estimator,
-    not the ordinary derivative of the hard cut. Unlike boolean-mask indexing,
-    the output keeps a static shape ``N`` under JAX transformations.
+    The forward pass is an exact hard cut.
+
+    By default (``grad_width=None``), the membership weight carries zero gradient
+    (``jax.lax.stop_gradient``) because the discrete step has no continuous
+    reparameterization derivative for individual particles. Passing a positive
+    ``grad_width`` enables a logistic straight-through surrogate (width
+    ``grad_width * r_t``) strictly for gradient-based optimization loops; do not
+    use ``grad_width > 0`` for Fisher forecasts or parameter uncertainty estimation.
 
     .. warning::
        The survivors keep the velocities they were drawn with for the UNtruncated
@@ -159,10 +164,11 @@ def apply_tidal_truncation(
         positions: Particle positions (N, 3)
         velocities: Particle velocities (N, 3)
         masses: Particle masses (N,)
-        r_t: Tidal truncation radius [same length units as ``positions``]
-        grad_width: Surrogate-gradient smoothing scale as a fraction of ``r_t``
-            (default 0.05). Changes the surrogate tangent for membership, never
-            the exact forward cut. The width's own tangent is ignored.
+        r_t: Positive tidal truncation radius [same length units as ``positions``]
+        grad_width: Optional surrogate-gradient smoothing scale as a fraction of
+            ``r_t`` (default ``None``, which stops membership gradients). When
+            positive, enables the straight-through surrogate tangent without
+            changing the exact forward cut. The width's own tangent is ignored.
 
     Returns:
         Tuple ``(positions, velocities, masses_truncated, keep_mask)``, all
@@ -179,9 +185,16 @@ def apply_tidal_truncation(
         Sharp cutoff. For a physically smooth truncation consistent with King
         models, use the King profile directly.
     """
-    radii = jnp.linalg.norm(positions, axis=1)
-    width = grad_width * r_t
-    weights = _truncation_weight(r_t - radii, width)
+    require_positive(r_t, "r_t")
+    r_sq = jnp.sum(positions**2, axis=1)
+    nonzero = r_sq > 0.0
+    radii = jnp.where(nonzero, jnp.sqrt(jnp.where(nonzero, r_sq, 1.0)), 0.0)
+    if grad_width is None:
+        weights = jax.lax.stop_gradient(jnp.where(radii <= r_t, 1.0, 0.0))
+    else:
+        require_positive(grad_width, "grad_width")
+        width = grad_width * r_t
+        weights = _truncation_weight(r_t - radii, width)
     masses_truncated = masses * weights
     keep_mask = radii <= r_t
     return positions, velocities, masses_truncated, keep_mask

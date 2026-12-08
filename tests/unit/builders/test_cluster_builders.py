@@ -115,10 +115,13 @@ def test_build_cluster_is_bit_identical_to_manual_base_case():
     # The linchpin: build_cluster(profile, masses, key) MUST equal the manual
     # build_spatial_ic composition exactly (pure sugar, no physics drift).
     p = PlummerProfile(r_h=1.0)
-    ic = build_cluster(p, masses=_M, key=_K)  # units=None -> STELLAR
+    ic = build_cluster(p, masses=_M, key=_K)  # units=None -> STELLAR, Q=None
     df = matched_velocity_df(p)
-    manual = build_spatial_ic(p, _M, df, _K, G=STELLAR.G, Q=0.5)
+    manual = build_spatial_ic(p, _M, df, _K, G=STELLAR.G, Q=None)
     _assert_ic_equal(ic, manual)
+    ic_scaled = build_cluster(p, masses=_M, key=_K, Q=0.5)
+    manual_scaled = build_spatial_ic(p, _M, df, _K, G=STELLAR.G, Q=0.5)
+    _assert_ic_equal(ic_scaled, manual_scaled)
 
 
 def test_units_none_resolves_to_default_stellar():
@@ -277,6 +280,7 @@ def test_revirialize_rescales_survivors_to_Q():
         key=_K,
         tidal_radius=2.0,
         revirialize=True,
+        Q=0.5,
     )
     keep = ic.masses > 0
     pos, vel, m = ic.positions[keep], ic.velocities[keep], ic.masses[keep]

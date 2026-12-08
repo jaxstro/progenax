@@ -26,13 +26,13 @@ References:
 """
 
 import functools
-from typing import SupportsFloat, Tuple, cast
+from typing import Literal, NamedTuple, SupportsFloat, Tuple, cast, overload
 
 import diffrax
 import equinox as eqx
 import jax
 import jax.numpy as jnp
-from jaxtyping import Array, ArrayLike, Float, PRNGKeyArray
+from jaxtyping import Array, ArrayLike, Bool, Float, Int, PRNGKeyArray
 
 from progenax.profiles._spherical_poisson import (
     poisson_second_derivative,
@@ -603,9 +603,10 @@ def _iterate_alpha(
         )
         return updated, iteration + 1, jnp.max(jnp.abs(realized - f_target))
 
-    return jax.lax.while_loop(cond, body, (f_target, jnp.array(0), jnp.array(jnp.inf)))[
-        0
-    ]
+    final_alpha, final_iter, _ = jax.lax.while_loop(
+        cond, body, (f_target, jnp.array(0), jnp.array(jnp.inf))
+    )
+    return final_alpha, final_iter
 
 
 def _implicit_alpha_tangent(residual, alpha, parameters, tangents):
@@ -675,7 +676,7 @@ def _solve_alpha_iso_jvp(
     primals,
     tangents,
 ):
-    alpha = _solve_alpha_iso(
+    alpha, n_iter = _solve_alpha_iso(
         *primals, ra_hat, eta, xi_max, n_points, aniso_method, tol, max_iter, rtol, atol
     )
 
@@ -696,7 +697,8 @@ def _solve_alpha_iso_jvp(
             atol,
         )
 
-    return alpha, _implicit_alpha_tangent(residual, alpha, primals, tangents)
+    alpha_dot = _implicit_alpha_tangent(residual, alpha, primals, tangents)
+    return (alpha, n_iter), (alpha_dot, jnp.zeros((), dtype=jax.dtypes.float0))
 
 
 @functools.partial(jax.custom_jvp, nondiff_argnums=(7, 8, 9, 10, 11, 12, 13))
@@ -738,7 +740,7 @@ def _solve_alpha_aniso(
 def _solve_alpha_aniso_jvp(
     xi_max, n_points, aniso_method, tol, max_iter, rtol, atol, primals, tangents
 ):
-    alpha = _solve_alpha_aniso(
+    alpha, n_iter = _solve_alpha_aniso(
         *primals, xi_max, n_points, aniso_method, tol, max_iter, rtol, atol
     )
 
@@ -759,7 +761,66 @@ def _solve_alpha_aniso_jvp(
             atol,
         )
 
-    return alpha, _implicit_alpha_tangent(residual, alpha, primals, tangents)
+    alpha_dot = _implicit_alpha_tangent(residual, alpha, primals, tangents)
+    return (alpha, n_iter), (alpha_dot, jnp.zeros((), dtype=jax.dtypes.float0))
+
+
+class AlphaSolveDiagnostics(NamedTuple):
+    """Diagnostic summary returned by :func:`find_alpha_for_masses`.
+
+    Attributes:
+        residual: Maximum absolute fractional mass residual max_j |f_j' - f_j|.
+        n_iter: Number of stabilized fixed-point iterations executed.
+        converged: Traced boolean indicating ``residual <= tol``.
+    """
+
+    residual: Float[Array, ""]
+    n_iter: Int[Array, ""]
+    converged: Bool[Array, ""]
+
+
+@overload
+def find_alpha_for_masses(
+    m_j: Float[Array, "n_comp"],
+    M_j: Float[Array, "n_comp"],
+    W0: ArrayLike,
+    g: ArrayLike,
+    delta: ArrayLike,
+    n_iter: int = 30,
+    xi_max: float = 300.0,
+    n_points: int = 2000,
+    ra_hat=None,
+    eta: float = 0.0,
+    aniso_method: str = "table",
+    tol: float = 1e-6,
+    *,
+    rtol: float = 1e-8,
+    atol: float = 1e-10,
+    adjoint=None,
+    return_diagnostics: Literal[False] = False,
+) -> Tuple[Float[Array, "n_comp"], Float[Array, ""]]: ...
+
+
+@overload
+def find_alpha_for_masses(
+    m_j: Float[Array, "n_comp"],
+    M_j: Float[Array, "n_comp"],
+    W0: ArrayLike,
+    g: ArrayLike,
+    delta: ArrayLike,
+    n_iter: int = 30,
+    xi_max: float = 300.0,
+    n_points: int = 2000,
+    ra_hat=None,
+    eta: float = 0.0,
+    aniso_method: str = "table",
+    tol: float = 1e-6,
+    *,
+    rtol: float = 1e-8,
+    atol: float = 1e-10,
+    adjoint=None,
+    return_diagnostics: Literal[True],
+) -> Tuple[Float[Array, "n_comp"], AlphaSolveDiagnostics]: ...
 
 
 def find_alpha_for_masses(
@@ -779,7 +840,11 @@ def find_alpha_for_masses(
     rtol: float = 1e-8,
     atol: float = 1e-10,
     adjoint=None,
-) -> Tuple[Float[Array, "n_comp"], Float[Array, ""]]:
+    return_diagnostics: bool = False,
+) -> (
+    Tuple[Float[Array, "n_comp"], Float[Array, ""]]
+    | Tuple[Float[Array, "n_comp"], AlphaSolveDiagnostics]
+):
     """Find the central density fractions alpha_j that reproduce target masses M_j (Layer B).
 
     Fixed-point iteration on the realized mass fractions, with the stabilized update of
@@ -826,7 +891,7 @@ def find_alpha_for_masses(
     if ra_hat is None:
         # iso: eta passed bare -- it is nondiff here; jnp.asarray(eta) would become a
         # tracer under jit in a nondiff_argnums slot and crash jit(grad).
-        alpha = _solve_alpha_iso(
+        alpha, n_steps = _solve_alpha_iso(
             m_j,
             M_j,
             W0,
@@ -843,7 +908,7 @@ def find_alpha_for_masses(
             atol,
         )
     else:
-        alpha = _solve_alpha_aniso(
+        alpha, n_steps = _solve_alpha_aniso(
             m_j,
             M_j,
             W0,
@@ -875,6 +940,12 @@ def find_alpha_for_masses(
         adjoint=adjoint,
     )
     residual = jnp.max(jnp.abs(f_real - M_j / jnp.sum(M_j)))
+    if return_diagnostics:
+        return alpha, AlphaSolveDiagnostics(
+            residual=residual,
+            n_iter=jnp.asarray(n_steps),
+            converged=residual <= tol,
+        )
     return alpha, residual
 
 
@@ -920,6 +991,7 @@ def _bin_imf(imf, n_comp: int, m_range):
 
 
 __all__ = [
+    "AlphaSolveDiagnostics",
     "solve_multicomponent_limepy",
     "solve_multimass_limepy",
     "find_alpha_for_masses",

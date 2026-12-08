@@ -47,7 +47,7 @@ import equinox as eqx
 import jax
 import jax.numpy as jnp
 from jax.custom_derivatives import SymbolicZero
-from jaxstro.numerics import gauss_legendre_nodes
+from jaxstro.quad import gauss_legendre_nodes
 from jaxtyping import Array, ArrayLike, Bool, Float, PRNGKeyArray
 
 from progenax.profiles._spherical_poisson import (

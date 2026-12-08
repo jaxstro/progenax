@@ -797,14 +797,10 @@ def _build_cataloged_binary_cluster_rh(r_h):
 # AD and FD, and r_c is machine-exact (4.9e-12). Michie (fixed xi_max=800) and LIMEPY (fixed
 # xi_max=300) use FIXED domains, so their W0 IS consistent (measured clean).
 #
-# TIDAL_RADIUS is INTENTIONALLY NOT a consistent Case here: it flows through
-# apply_tidal_truncation's straight-through surrogate (an exact hard cut forward + a logistic
-# grad backward), which is DELIBERATELY not FD-consistent (the AD is the smooth surrogate
-# ~109.6; the finite-N FD is a discrete bin-crossing staircase 0/33/67/117). apply_tidal_
-# truncation is EXEMPT_HELPER in the manifest for exactly this reason, and build_cluster's
-# tidal channel inherits that. It is instead covered by a dedicated LIVE-gradient teeth test
-# (test_grad_audit.py::test_cluster_tidal_gradient_has_teeth) that asserts |AD|>eps + finite
-# (catching a silent-zero regression) WITHOUT a false FD-consistency claim.
+# TIDAL_RADIUS is not an FD-consistent Case here: build_cluster uses apply_tidal_truncation
+# with grad_width=None (stopped membership gradient). Opt-in grad_width>0 attaches a
+# logistic straight-through surrogate strictly for optimization, tested in
+# test_grad_audit.py::test_cluster_tidal_gradient_has_teeth alongside the default stop.
 # ---------------------------------------------------------------------------
 def _bc_plummer_rh(r_h):
     return build_cluster(PlummerProfile(r_h=r_h), masses=_MASSES, key=_KEY).positions

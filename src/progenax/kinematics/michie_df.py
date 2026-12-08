@@ -141,10 +141,6 @@ class MichieVelocityDF(eqx.Module):
             raise ValueError(
                 f"speed_method must be 'table' or 'quadrature', got {speed_method!r}"
             )
-        self.speed_method = speed_method
-        self.W0 = jnp.asarray(W0)
-        self.r_c = jnp.asarray(r_c)
-        self.r_a = jnp.asarray(r_a)
         # psi_raw (unclamped) feeds _find_tidal_radius below so the cached
         # aniso-table box edge p_box carries d/dW0 (audit Task 1.2b).
         # psi_grid (clamped) is stored + used for mu / density as before.
@@ -156,11 +152,36 @@ class MichieVelocityDF(eqx.Module):
             adjoint=adjoint,
         )
         _require_tidal_crossing(psi_raw)
+        r_c_a = jnp.asarray(r_c)
+        r_t_a = r_c_a * _find_tidal_radius(xi_grid, psi_raw)
+        self._init_from_grid(
+            W0, r_c_a, r_a, r_t_a, xi_grid, psi_grid, speed_method=speed_method
+        )
+
+    def _init_from_grid(
+        self,
+        W0: ArrayLike,
+        r_c: ArrayLike,
+        r_a: ArrayLike,
+        r_t: ArrayLike,
+        xi_grid: Float[Array, "n_ode"],
+        psi_grid: Float[Array, "n_ode"],
+        *,
+        speed_method: str = "table",
+    ) -> None:
+        if speed_method not in ("table", "quadrature"):
+            raise ValueError(
+                f"speed_method must be 'table' or 'quadrature', got {speed_method!r}"
+            )
+        self.speed_method = speed_method
+        self.W0 = jnp.asarray(W0)
+        self.r_c = jnp.asarray(r_c)
+        self.r_a = jnp.asarray(r_a)
         self.xi_grid = xi_grid
         self.psi_grid = psi_grid
         # mu = int rho_tilde xi^2 dxi (rho_tilde normalised to 1 at centre).
-        rho0 = michie_density(W0, 0.0)
-        s_grid = xi_grid / (r_a / r_c)
+        rho0 = michie_density(self.W0, 0.0)
+        s_grid = xi_grid / (self.r_a / self.r_c)
         rho_tilde = jnp.where(
             rho0 > 0.0,
             jax.vmap(michie_density)(psi_grid, s_grid)
@@ -169,17 +190,31 @@ class MichieVelocityDF(eqx.Module):
         )
         self.mu = jnp.trapezoid(rho_tilde * xi_grid**2, xi_grid)
         # Aniso table cached at construction (depends only on (W0, r_t/r_a);
-        # g=1 is the exact Michie reduction) -- pre-fix it was rebuilt every
-        # sample_velocities call. Box covers every star: W <= W0, p <= r_t/r_a.
+        # g=1 is the exact Michie reduction) -- box covers every star: W <= W0, p <= r_t/r_a.
         if speed_method == "table":
-            p_box = jnp.maximum(
-                self.r_c * _find_tidal_radius(xi_grid, psi_raw) / self.r_a, 1e-3
-            )
+            p_box = jnp.maximum(jnp.asarray(r_t) / self.r_a, 1e-3)
             self.speed_table = AnisoSpeedCDFTable.build(
                 self.W0, p_box, jnp.asarray(1.0)
             )
         else:
             self.speed_table = None
+
+    @classmethod
+    def from_profile(
+        cls, profile, *, speed_method: str = "table"
+    ) -> "MichieVelocityDF":
+        """Construct a matched DF reusing an existing ``MichieProfile`` ODE grid."""
+        obj = cls.__new__(cls)
+        obj._init_from_grid(
+            profile.W0,
+            profile.r_c,
+            profile.r_a,
+            profile.r_t,
+            profile.xi_grid,
+            profile.psi_grid,
+            speed_method=speed_method,
+        )
+        return obj
 
     def sample_velocities(
         self,
@@ -214,7 +249,9 @@ def _sample_velocities_core(
     """
     N = positions.shape[0]
     M_total = jnp.sum(masses)
-    radii = jnp.linalg.norm(positions, axis=1)
+    r_sq = jnp.sum(positions**2, axis=1)
+    r_pos = r_sq > 0.0
+    radii = jnp.where(r_pos, jnp.sqrt(jnp.where(r_pos, r_sq, 1.0)), 0.0)
 
     W = jnp.interp(radii / df.r_c, df.xi_grid, df.psi_grid, left=df.W0, right=0.0)
     W = jnp.maximum(W, 0.0)
@@ -238,7 +275,11 @@ def _sample_velocities_core(
             ku_kc[:, 1], u_sp, s
         )
         ur = u_sp * cos_t
-        ut = u_sp * jnp.sqrt(jnp.maximum(1.0 - cos_t**2, 0.0))
+        one_minus_c2 = 1.0 - cos_t**2
+        pos_sin = one_minus_c2 > 0.0
+        ut = u_sp * jnp.where(
+            pos_sin, jnp.sqrt(jnp.where(pos_sin, one_minus_c2, 1.0)), 0.0
+        )
     else:
         # Bounded-memory oracle: lax.map in chunks of _ORACLE_BATCH stars
         # (vmap within each chunk) instead of one vmap over all N.
@@ -251,10 +292,21 @@ def _sample_velocities_core(
     v_t = sigma * ut
 
     # v_r along r_hat (signed), v_t in a random azimuthal direction perp to r_hat.
-    r_hat = positions / (radii[:, None] + 1e-30)
+    r_pos_col = r_pos[:, None]
+    r_hat_nonzero = positions / jnp.where(r_pos_col, radii[:, None], 1.0)
+    fallback_r_hat = jnp.broadcast_to(
+        jnp.array([1.0, 0.0, 0.0], dtype=positions.dtype), positions.shape
+    )
+    r_hat = jnp.where(r_pos_col, r_hat_nonzero, fallback_r_hat)
     rand = jax.random.normal(key_dir, (N, 3))
     rand = rand - jnp.sum(rand * r_hat, axis=1, keepdims=True) * r_hat
-    t_hat = rand / (jnp.linalg.norm(rand, axis=1, keepdims=True) + 1e-30)
+    t_sq = jnp.sum(rand**2, axis=1, keepdims=True)
+    t_pos = t_sq > 0.0
+    t_norm = jnp.where(t_pos, jnp.sqrt(jnp.where(t_pos, t_sq, 1.0)), 1.0)
+    fallback_t_hat = jnp.broadcast_to(
+        jnp.array([0.0, 1.0, 0.0], dtype=positions.dtype), positions.shape
+    )
+    t_hat = jnp.where(t_pos, rand / t_norm, fallback_t_hat)
     return v_r[:, None] * r_hat + v_t[:, None] * t_hat
 
 
