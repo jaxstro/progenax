@@ -4,7 +4,7 @@ Coverage-gap tests for the unnormalized log-PDF / CDF building blocks that the
 base-class normalization and PPF solver rely on.
 
 These assert real behavior:
-- `_shared_grid_cdf_unnorm` reproduces an analytic power-law CDF and its boundaries.
+- `_composite_gl_cdf_unnorm` reproduces an analytic power-law CDF and its boundaries.
 - TaperedPowerLaw / Schechter `_logpdf_unnorm` stay finite at edges.
 - `_cdf_unnorm` is shape-preserving and EXACTLY monotone (shared-grid construction).
 - The full normalized CDF round-trips with the PPF (cdf(ppf(u)) ~= u).
@@ -12,12 +12,13 @@ These assert real behavior:
 
 import jax
 import jax.numpy as jnp
+import pytest
 
 from progenax.imf.smooth import (
     Maschberger,
     Schechter,
     TaperedPowerLaw,
-    _shared_grid_cdf_unnorm,
+    _composite_gl_cdf_unnorm,
 )
 
 # =============================================================================
@@ -25,9 +26,9 @@ from progenax.imf.smooth import (
 # =============================================================================
 
 
-class TestSharedGridCdfUnnorm:
-    """The shared-grid cumulative CDF matches an analytic power-law integral and is
-    monotone + boundary-correct on the production path."""
+class TestCompositeGLCdfUnnorm:
+    """The composite Gauss-Legendre CDF matches analytic and 40-digit references to
+    < 1e-14 relative, and is boundary-correct on the production path."""
 
     def test_matches_powerlaw_cdf(self):
         """int_{m_min}^m s^-alpha ds = (m^(1-a) - m_min^(1-a))/(1-alpha)."""
@@ -38,11 +39,35 @@ class TestSharedGridCdfUnnorm:
             return -alpha * jnp.log(m)
 
         m = jnp.linspace(0.2, 50.0, 25)
-        numeric = _shared_grid_cdf_unnorm(log_pdf, m, m_min, m_max, n_points=8000)
+        numeric = _composite_gl_cdf_unnorm(log_pdf, m, m_min, m_max)
         p = 1.0 - alpha
         analytic = (m**p - m_min**p) / p
         rel_err = jnp.abs(numeric - analytic) / jnp.abs(analytic)
-        assert jnp.all(rel_err < 2e-3), f"max rel err {float(jnp.max(rel_err)):.2e}"
+        assert jnp.all(rel_err < 1e-14), f"max rel err {float(jnp.max(rel_err)):.2e}"
+
+    @pytest.mark.parametrize(
+        "alpha,m_peak,beta,m_lo,m_hi",
+        [(2.3, 0.3, 2.0, 0.01, 300.0), (2.3, 0.3, 6.0, 0.01, 300.0),
+         (1.3, 0.5, 1.0, 0.01, 1000.0), (2.3, 0.3, 2.0, 0.01, 1000.0)],
+    )
+    def test_tapered_matches_40_digit_reference(self, alpha, m_peak, beta, m_lo, m_hi):
+        mp = pytest.importorskip("mpmath")
+        mp.mp.dps = 40
+
+        def log_pdf(m):
+            return -alpha * jnp.log(m) + jnp.log(-jnp.expm1(-((m / m_peak) ** beta)))
+
+        def ref(mq):
+            f = lambda s: s ** (-alpha) * (1 - mp.exp(-((s / m_peak) ** beta)))  # noqa: E731
+            pts = sorted({mp.mpf(m_lo), mp.mpf(min(max(m_peak, m_lo), mq)), mp.mpf(mq)})
+            return float(mp.quad(f, pts))
+
+        mq = jnp.array([0.02, 0.3, 1.0, 30.0, m_hi * 0.999])
+        num = _composite_gl_cdf_unnorm(log_pdf, mq, m_lo, m_hi)
+        exact = jnp.array([ref(float(x)) for x in mq])
+        assert jnp.all(jnp.abs(num / exact - 1.0) < 1e-13), num / exact - 1.0
+        finer = _composite_gl_cdf_unnorm(log_pdf, mq, m_lo, m_hi, n_cells=1024)
+        assert jnp.all(jnp.abs(finer / num - 1.0) < 1e-14)
 
     def test_boundaries(self):
         """m <= m_min -> 0; m >= m_max -> the full integral; monotone throughout."""
@@ -51,11 +76,11 @@ class TestSharedGridCdfUnnorm:
             return -2.3 * jnp.log(m + 1e-30)
 
         assert (
-            float(_shared_grid_cdf_unnorm(log_pdf, jnp.array(0.005), 0.01, 100.0))
+            float(_composite_gl_cdf_unnorm(log_pdf, jnp.array(0.005), 0.01, 100.0))
             == 0.0
         )
-        full = float(_shared_grid_cdf_unnorm(log_pdf, jnp.array(100.0), 0.01, 100.0))
-        beyond = float(_shared_grid_cdf_unnorm(log_pdf, jnp.array(200.0), 0.01, 100.0))
+        full = float(_composite_gl_cdf_unnorm(log_pdf, jnp.array(100.0), 0.01, 100.0))
+        beyond = float(_composite_gl_cdf_unnorm(log_pdf, jnp.array(200.0), 0.01, 100.0))
         assert beyond == full and full > 0.0
 
     def test_shape_preserved(self):
@@ -64,8 +89,8 @@ class TestSharedGridCdfUnnorm:
         def log_pdf(m):
             return -2.3 * jnp.log(m + 1e-30)
 
-        assert _shared_grid_cdf_unnorm(log_pdf, jnp.array(1.0), 0.01, 100.0).ndim == 0
-        assert _shared_grid_cdf_unnorm(
+        assert _composite_gl_cdf_unnorm(log_pdf, jnp.array(1.0), 0.01, 100.0).ndim == 0
+        assert _composite_gl_cdf_unnorm(
             log_pdf, jnp.ones((4, 3)), 0.01, 100.0
         ).shape == (4, 3)
 

@@ -1,6 +1,6 @@
 """Initial Mass Functions (IMFs) for stellar population synthesis."""
 
-from .base import BaseIMF, IMFProtocol, _ppf_newton
+from .base import BaseIMF, IMFProtocol, _ppf_certified
 from .binary import (
     BinaryIMF,
     ConstantBinaryFraction,
@@ -64,7 +64,7 @@ __all__ = [
     # Base classes
     "IMFProtocol",
     "BaseIMF",
-    "_ppf_newton",
+    "_ppf_certified",
     "TruncatedIMF",
     # Power-law IMFs
     "PowerLawIMF",

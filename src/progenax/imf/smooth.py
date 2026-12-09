@@ -3,9 +3,9 @@ Smooth IMF families: Maschberger, TaperedPowerLaw, Schechter.
 
 Maschberger uses an analytic primitive and inverse CDF for alpha != 1,
 beta != 1 and positive mass scale/support. TaperedPowerLaw and Schechter
-integrate a shared 4000-node log-spaced CDF grid, interpolate it to query
-masses, and inherit BaseIMF's fixed-iteration Newton inverse. Their mean
-masses use the base class's separate log-spaced trapezoidal integral.
+integrate their CDF by composite Gauss-Legendre in ln m (exact to < 1e-14 and
+consistent with ``logpdf``) and inherit BaseIMF's certified inverse CDF. Their
+mean masses still use the base class's separate log-spaced trapezoidal integral.
 
 These numerical paths have different precision and derivative contracts.
 The IMF validation owners record the tested configurations; a smooth density
@@ -13,37 +13,56 @@ alone does not certify every parameter or boundary derivative.
 """
 
 import jax.numpy as jnp
+import numpy as np
 from jaxtyping import Array, ArrayLike, Float
 
 from .base import BaseIMF
 
 
-def _shared_grid_cdf_unnorm(
-    log_pdf_fn, m, m_min: float, m_max: float, n_points: int = 4000
-):
-    """Unnormalized CDF int_{m_min}^m pdf dm' via one shared cumulative-trapezoid grid.
+# Composite Gauss-Legendre resolution for the smooth-IMF CDFs. Measured against
+# 40-digit mpmath quadrature (tests/unit/imf/test_smooth.py): the CDF is exact to
+# |dF/F| < 1e-14 over [m_min, m] for log-mass ranges up to ln(1e5) and taper
+# sharpness beta <= 6, and halving the cell width changes F by < 1e-15.
+_GL_CELLS = 512
+_GL_NODES = 8
 
-    A single (log-spaced) grid is evaluated once, then
 
-        cdf = cumsum( 0.5 (f_i + f_{i+1}) dm_i ),   f = pdf = exp(log_pdf) >= 0,
+def _composite_gl_cdf_unnorm(log_pdf_fn, m, m_min, m_max, n_cells: int = _GL_CELLS):
+    """Unnormalized CDF ``int_{m_min}^m pdf dm'`` by composite Gauss-Legendre in ln m.
 
-    is interpolated to the query masses ``m``. Each increment is non-negative, so the
-    CDF is **monotone by construction** to machine precision -- no per-upper-limit
-    re-gridding (the old approach re-gridded [m_min, m_val] for every query, which is
-    O(N * n_points) and gave ~1e-4 non-monotonic wiggle over the steep m^-alpha spike).
-    Cost is O(n_points + N), and it is smooth/differentiable (cumsum + interp, no
-    argmax/argsort). Log-spacing concentrates nodes on the low-mass spike. Queries below
-    m_min map to 0; above m_max to the total integral.
-
-    Works for any ``m`` shape (jnp.interp preserves it).
+    The log-mass interval is split into ``n_cells`` equal cells; each cell integral
+    of ``pdf(m) m`` over ``t = ln m`` uses an 8-node Gauss-Legendre rule, and a query
+    adds the partial-cell integral from the cell's left edge to ``ln m`` with the
+    same rule. The result is continuous across cell edges, its derivative in ``m``
+    equals ``pdf(m)`` to quadrature accuracy (so the inverse-CDF implicit derivative
+    is consistent with ``logpdf``), and it is differentiable in the IMF parameters.
+    Queries below ``m_min`` give 0 and above ``m_max`` the total.
     """
-    grid = jnp.exp(jnp.linspace(jnp.log(m_min), jnp.log(m_max), n_points))
-    pdf = jnp.exp(log_pdf_fn(grid))
-    dgrid = jnp.diff(grid)
-    cdf_grid = jnp.concatenate(
-        [jnp.zeros(1, dtype=pdf.dtype), jnp.cumsum(0.5 * (pdf[1:] + pdf[:-1]) * dgrid)]
-    )
-    return jnp.interp(jnp.asarray(m), grid, cdf_grid, left=0.0, right=cdf_grid[-1])
+    x_gl, w_gl = np.polynomial.legendre.leggauss(_GL_NODES)
+    x_gl = jnp.asarray(x_gl)
+    w_gl = jnp.asarray(w_gl)
+    t_lo = jnp.log(m_min)
+    t_hi = jnp.log(m_max)
+    width = (t_hi - t_lo) / n_cells
+
+    def integrand(t):
+        return jnp.exp(log_pdf_fn(jnp.exp(t)) + t)
+
+    def gl(a, b):
+        half = 0.5 * (b - a)
+        nodes = 0.5 * (a + b)[..., None] + half[..., None] * x_gl
+        return half * jnp.sum(w_gl * integrand(nodes), axis=-1)
+
+    edges = t_lo + width * jnp.arange(n_cells + 1)
+    cell = gl(edges[:-1], edges[1:])
+    f_nodes = jnp.concatenate([jnp.zeros(1, dtype=cell.dtype), jnp.cumsum(cell)])
+
+    m = jnp.asarray(m)
+    t = jnp.log(jnp.where((m > m_min) & (m < m_max), m, jnp.exp(t_lo + 0.5 * width)))
+    k = jnp.clip(jnp.floor((t - t_lo) / width).astype(jnp.int32), 0, n_cells - 1)
+    left = t_lo + width * k
+    inside = f_nodes[k] + gl(left, t)
+    return jnp.where(m <= m_min, 0.0, jnp.where(m >= m_max, f_nodes[-1], inside))
 
 
 class Maschberger(BaseIMF):
@@ -184,8 +203,8 @@ class TaperedPowerLaw(BaseIMF):
     creating a smooth turnover. Functional form: the tapered power law of
     Parravano, McKee & Hollenbach (2011) (cf. Maschberger 2013, Eq. 12).
 
-    No closed-form CDF inverse: the CDF uses the shared cumulative-trapezoid grid
-    and ``ppf`` is the inherited BaseIMF fixed-iteration Newton solver (unlike
+    No closed-form CDF inverse: the CDF is a composite Gauss-Legendre integral
+    and ``ppf`` is the inherited certified inverse-CDF solver (unlike
     Maschberger, which has an analytic quantile). Differentiable and JIT-safe.
 
     Attributes:
@@ -210,12 +229,12 @@ class TaperedPowerLaw(BaseIMF):
         return powerlaw + taper
 
     def _cdf_unnorm(self, m: ArrayLike) -> Float[Array, "..."]:
-        """Unnormalized CDF via the shared cumulative-trapezoid grid (monotone by
-        construction). Analytical primitive exists but the gamma recurrence for
-        negative shape parameters (alpha > 1) is numerically unstable; the shared-grid
-        integral is robust, monotone, and differentiable.
+        """Unnormalized CDF by composite Gauss-Legendre in ln m (exact to < 1e-14).
+
+        The analytic primitive needs an incomplete gamma function of negative shape
+        (alpha > 1), whose recurrence is numerically unstable.
         """
-        return _shared_grid_cdf_unnorm(self._logpdf_unnorm, m, self.m_min, self.m_max)
+        return _composite_gl_cdf_unnorm(self._logpdf_unnorm, m, self.m_min, self.m_max)
 
 
 class Schechter(BaseIMF):
@@ -226,8 +245,8 @@ class Schechter(BaseIMF):
     Originally developed for galaxy luminosity functions (Schechter 1976),
     also used for IMFs in extreme environments or IGIMF theory.
 
-    No closed-form CDF inverse: the CDF uses the shared cumulative-trapezoid grid and
-    ``ppf`` is the inherited BaseIMF fixed-iteration Newton solver. Differentiable/JIT-safe.
+    No closed-form CDF inverse: the CDF is a composite Gauss-Legendre integral and
+    ``ppf`` is the inherited certified inverse-CDF solver. Differentiable/JIT-safe.
 
     WARNING: Default parameters (α=2.3, m_star=100) give a function
     that is essentially just a power-law since the cutoff is far above
@@ -256,10 +275,8 @@ class Schechter(BaseIMF):
         return -self.alpha * jnp.log(m + 1e-30) - m / self.m_star
 
     def _cdf_unnorm(self, m: ArrayLike) -> Float[Array, "..."]:
-        """Unnormalized CDF via the shared cumulative-trapezoid grid (monotone by
-        construction); see TaperedPowerLaw._cdf_unnorm.
-        """
-        return _shared_grid_cdf_unnorm(self._logpdf_unnorm, m, self.m_min, self.m_max)
+        """Unnormalized CDF by composite Gauss-Legendre; see TaperedPowerLaw._cdf_unnorm."""
+        return _composite_gl_cdf_unnorm(self._logpdf_unnorm, m, self.m_min, self.m_max)
 
 
 __all__ = ["Maschberger", "TaperedPowerLaw", "Schechter"]

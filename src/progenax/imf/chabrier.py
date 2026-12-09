@@ -22,7 +22,7 @@ from typing import Tuple
 import equinox as eqx
 import jax
 import jax.numpy as jnp
-from jaxstro.numerics.rootfinding import newton_ppf
+from jaxstro.numerics.rootfinding import certified_ppf
 from jaxtyping import Array, ArrayLike, Float, PRNGKeyArray
 
 from progenax.numerics import power_integral_stable, power_ppf_stable, require_positive
@@ -309,7 +309,7 @@ class ChabrierIMF(eqx.Module):
         )
 
     def ppf(self, u: Float[Array, "..."]) -> Float[Array, "..."]:
-        """Inverse CDF (percent point function) via Newton iteration.
+        """Inverse CDF (percent point function) via the certified bracketed solver.
 
         Uses custom initial guess optimized for lognormal+power-law shape.
 
@@ -329,7 +329,7 @@ class ChabrierIMF(eqx.Module):
         - For u < p_ln (lognormal region): use lognormal inverse
         - For u >= p_ln (power-law region): use power-law inverse
         """
-        u = jnp.clip(jnp.asarray(u), 1e-10, 1.0 - 1e-10)
+        u = jnp.asarray(u)
 
         # Compute probability in lognormal region
         I_ln, I_pl, Z = self._compute_normalization()
@@ -357,7 +357,7 @@ class ChabrierIMF(eqx.Module):
 
         # Power-law initial guess: for u in [p_ln, 1]
         # Scale u to [0, 1] within power-law region
-        u_pl_scaled = jnp.clip((u - p_ln) / (1.0 - p_ln + 1e-10), 0.0, 1.0)
+        u_pl_scaled = jnp.clip((u - p_ln) / (1.0 - p_ln), 0.0, 1.0)
         exp = 1.0 - self.alpha
         m0_pl = power_ppf_stable(
             self.m_trans,
@@ -370,20 +370,16 @@ class ChabrierIMF(eqx.Module):
         is_lognormal = u < p_ln
         m0 = jnp.where(is_lognormal, m0_ln, m0_pl)
 
-        # 30 fixed iterations (vs 20 in BaseIMF): the two-component lognormal+power-law
-        # CDF has a sharp slope change at m_trans, so the worst-case starting guess needs
-        # a few extra Newton steps to converge across the join. The Newton loop itself is
-        # jaxstro's generic newton_ppf (JIT-safe, no while_loop); only the two-component
-        # initial guess above is Chabrier-specific and stays local.
-        return newton_ppf(
+        # The two-component guess above is only a starting point; the root is
+        # certified and differentiated by jaxstro's certified_ppf.
+        return certified_ppf(
+            lambda m, p: p.cdf(m),
+            self,
             u,
-            self.cdf,
+            self.m_min,
+            self.m_max,
+            pdf=lambda m, p: jnp.exp(p.logpdf(m)),
             x0=m0,
-            lo=self.m_min,
-            hi=self.m_max,
-            pdf=lambda m: jnp.exp(self.logpdf(m)),
-            n_iter=30,
-            pdf_floor=1e-30,
         )
 
     def sample(self, key: PRNGKeyArray, n: int) -> Float[Array, "n"]:

@@ -4,8 +4,9 @@ Base infrastructure for Initial Mass Functions (IMFs).
 Provides the core protocol and abstract base class for all IMF
 implementations, enabling differentiable sampling with multiple modes.
 
-The Newton solver for inverse CDF uses fixed iterations with automatic
-differentiation, enabling gradients w.r.t. both samples and IMF parameters.
+The inverse CDF is jaxstro's ``certified_ppf``: a bracketed Newton-bisection
+solve run to convergence in mass, with the exact implicit-function derivative
+w.r.t. both the uniform draw and the IMF parameters.
 """
 
 from abc import abstractmethod
@@ -13,7 +14,7 @@ from abc import abstractmethod
 import equinox as eqx
 import jax
 import jax.numpy as jnp
-from jaxstro.numerics.rootfinding import newton_ppf
+from jaxstro.numerics.rootfinding import certified_ppf
 from jaxtyping import Array, ArrayLike, Float, PRNGKeyArray
 
 from progenax.protocols import IMFProtocol as IMFProtocol
@@ -23,42 +24,35 @@ from progenax.protocols import IMFProtocol as IMFProtocol
 # ============================================================================
 
 
-def _ppf_newton(imf: "BaseIMF", u: Float[Array, "..."]) -> Float[Array, "..."]:
-    """
-    Inverse CDF via fixed Newton iteration.
+def _ppf_certified(imf: "BaseIMF", u: Float[Array, "..."]) -> Float[Array, "..."]:
+    """Inverse CDF ``m = F^{-1}(u)`` on ``[m_min, m_max]``.
 
-    Thin wrapper over jaxstro's generic ``newton_ppf`` solver: supplies the
-    IMF's CDF, a log-space initial guess, and the [m_min, m_max] bounds.
-    The Newton loop (fixed iterations, safe division, clip-to-bounds) lives
-    in jaxstro.numerics.rootfinding.newton_ppf — JIT-safe, no convergence
-    loops. Initial guess uses linear interpolation in log-mass space.
-
-    Gradients flow through all iterations via automatic differentiation,
-    enabling differentiation w.r.t. both u and IMF parameters.
+    Delegates to ``jaxstro.numerics.rootfinding.certified_ppf``: converged to a
+    few ulp in mass (or to the CDF's rounding limit), NaN for ``u`` outside
+    ``[0, 1]`` or a failed solve, and differentiated by the implicit function
+    theorem, ``dm = (du - dF/dtheta . dtheta) / f(m)``. The IMF module itself is
+    the differentiated parameter pytree. The log-uniform starting point is used
+    only when ``m_min > 0``; otherwise the solver starts at the bracket midpoint.
 
     Args:
         imf: IMF instance
         u: Uniform samples in [0, 1]
 
     Returns:
-        Mass values m such that CDF(m) ≈ u
+        Mass values m with CDF(m) = u
     """
-    # Initial guess: linear interpolation in log-mass space
-    log_m_min = jnp.log(jnp.maximum(imf.m_min, 1e-10))
-    log_m_max = jnp.log(imf.m_max)
-    log_m0 = log_m_min + u * (log_m_max - log_m_min)
-    m0 = jnp.exp(log_m0)
-
-    # pdf = exp(logpdf); explicit form matches the original (avoids AD of cdf).
-    return newton_ppf(
+    u = jnp.asarray(u)
+    log_lo = jnp.log(jnp.where(imf.m_min > 0, imf.m_min, 1.0))
+    log_hi = jnp.log(imf.m_max)
+    m0 = jnp.where(imf.m_min > 0, jnp.exp(log_lo + u * (log_hi - log_lo)), jnp.nan)
+    return certified_ppf(
+        lambda m, p: p.cdf(m),
+        imf,
         u,
-        imf.cdf,
+        imf.m_min,
+        imf.m_max,
+        pdf=lambda m, p: jnp.exp(p.logpdf(m)),
         x0=m0,
-        lo=imf.m_min,
-        hi=imf.m_max,
-        pdf=lambda m: jnp.exp(imf.logpdf(m)),
-        n_iter=20,
-        pdf_floor=1e-30,
     )
 
 
@@ -132,8 +126,8 @@ class BaseIMF(eqx.Module):
         return jnp.where(jnp.isnan(value), jnp.nan, masked)
 
     def ppf(self, u: Float[Array, "..."]) -> Float[Array, "..."]:
-        """Inverse CDF via Newton solver."""
-        return _ppf_newton(self, u)
+        """Inverse CDF via the certified bracketed solver (implicit derivative)."""
+        return _ppf_certified(self, u)
 
     def sample(self, key: PRNGKeyArray, n: int) -> Float[Array, "n"]:
         """Sample n masses via reparameterization trick."""
@@ -307,4 +301,4 @@ class BaseIMF(eqx.Module):
         return jax.lax.fori_loop(0, max_steps, newton_step, q0)
 
 
-__all__ = ["IMFProtocol", "BaseIMF", "_ppf_newton"]
+__all__ = ["IMFProtocol", "BaseIMF", "_ppf_certified"]
