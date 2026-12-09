@@ -169,7 +169,6 @@ ALLOWLIST_NON_COEFFICIENT: dict[str, dict[float, str]] = {
     },
     "src/progenax/imf/chabrier.py": {
         100.0: "default m_max [Msun] (range default)",
-        30.0: "internal sampling/grid size (numerical-method literal)",
         4000.0: "shared-grid CDF n_points (numerical-method literal)",
         10.0: "log base / decade arithmetic (jnp.log(10.0)); not a coefficient",
     },
@@ -181,7 +180,8 @@ ALLOWLIST_NON_COEFFICIENT: dict[str, dict[float, str]] = {
         "Maschberger-table coefficient)",
         100.0: "default m_max / m_star [Msun] (range default)",
         300.0: "internal grid size (numerical-method literal)",
-        4000.0: "shared-grid CDF n_points (numerical-method literal)",
+        512.0: "composite Gauss-Legendre cell count for the smooth-IMF CDFs (numerical-method "
+        "literal; convergence measured against 40-digit mpmath, tests/unit/imf/test_smooth.py)",
     },
     "src/progenax/imf/environment/coefficients.py": {
         # (none — every citable literal here is a Marks/Jerabkova coefficient in PROVENANCE)

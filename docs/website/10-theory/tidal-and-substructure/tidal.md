@@ -142,14 +142,29 @@ positions, velocities, masses_trunc, keep_mask = apply_tidal_truncation(
 #   keep_mask             : bool (N,), True where r <= r_t
 ```
 
-**Implementation detail.** The forward pass is an *exact* hard
-Heaviside cut. The mass-zeroing is wrapped in a `@jax.custom_jvp`
-straight-through surrogate: the backward pass replaces the
-membership tangent with a logistic bump (width `grad_width * r_t`, default
-5%). A fixed-catalogue hard cut is piecewise constant between crossings
-and discontinuous at them; this straight-through tangent is an estimator,
-not its ordinary derivative. The static output shape supports JAX transforms; use `keep_mask` to filter *number*-based downstream
-quantities that would otherwise still see the zero-mass ghosts.
+**Implementation detail.** The forward pass is an *exact* hard Heaviside cut
+with a static output shape; use `keep_mask` to filter *number*-based downstream
+quantities that would otherwise still see the zero-mass ghosts. The membership of a
+fixed catalogue is piecewise constant in $r_t$ and in the positions, so it has no
+pointwise derivative: differentiating through the cut raises a `ValueError` rather
+than returning a silent zero. An optimization-only straight-through surrogate is
+available with `grad_width > 0`; it is not a derivative and must not enter a Fisher
+matrix.
+
+**Differentiable tidal radius.** For $\partial/\partial r_t$ draw from the truncated
+profile instead: `build_cluster(PlummerProfile(...), tidal_radius=r_t)` sets
+$r_i = F^{-1}\!\left(u_i F(r_t)\right)$ with $F(r) = r^3/(r^2+a^2)^{3/2}$, so every
+radius is smooth in $r_t$ with the exact pathwise derivative
+$\partial r_i/\partial r_t = u_i f(r_t)/f(r_i)$, $f = dF/dr$. Averaged over the
+draw this reproduces the boundary-flux identity
+$\frac{d}{dr_t}\langle r^2\rangle = \frac{f(r_t)}{F(r_t)}\left(r_t^2 - \langle r^2\rangle\right)$
+to $2\times10^{-9}$ (200-node Gauss–Legendre in $u$). By default the $N$ supplied
+masses are kept (`tidal_mass="fixed"`, for inference); `tidal_mass="parent"` treats
+them as the parent of mass $M$, each star weighted by $F(r_t)$, so the bound mass is
+$M F(r_t)$. Velocities come from the parent Plummer DF; the removed shell raises the
+potential inside $r_t$ by $G M_{\rm p} a^2/(r_t^2+a^2)^{3/2}$, and the build reports the
+mass fraction left unbound ($2.5\times10^{-5}$ at $r_t = 2$ pc for $r_h = 1$ pc,
+measured over $8\times10^4$ stars).
 
 ```{warning}
 **A spatial cut does not construct a stationary DF.** The survivors retain

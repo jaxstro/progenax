@@ -1,5 +1,6 @@
 import jax
 import jax.numpy as jnp
+import numpy as np
 import pytest
 from jaxstro.units import STELLAR
 
@@ -169,7 +170,7 @@ def test_mass_spec_error_imf_without_n():
 
 
 # ===========================================================================
-# Batch 3: Modifiers — RotationSpec, anisotropy/tidal/rotation, revirialize,
+# Batch 3: Modifiers — RotationSpec, anisotropy/tidal/rotation,
 #          and the Q=None faithful-unscaled-equilibrium path (Anna-ratified A/B).
 # ===========================================================================
 from progenax.builders_cluster import RotationSpec
@@ -195,11 +196,12 @@ def test_anisotropy_unsupported_model_errors():
         )
 
 
-def test_tidal_zeroes_outer_masses():
+def test_tidal_draw_keeps_all_stars_inside_r_t():
+    # Truncated draw: every star is drawn inside r_t; only the COM shift moves it.
     ic = build_cluster(PlummerProfile(r_h=1.0), masses=_M, key=_K, tidal_radius=1.5)
+    np.testing.assert_array_equal(ic.masses, _M)
     radii = jnp.linalg.norm(ic.positions, axis=1)
-    assert bool(jnp.all(ic.masses[radii > 1.5] == 0.0))  # ghosts
-    assert bool(jnp.any(ic.masses[radii <= 1.5] > 0.0))  # survivors kept
+    assert float(radii.max()) <= 1.5 * (1.0 + 3.0 / np.sqrt(_M.shape[0]))
 
 
 def test_tidal_double_truncation_errors_for_king():
@@ -241,8 +243,21 @@ def test_tidal_double_truncation_errors_for_eff():
 def test_tidal_allowed_for_plummer_only():
     # Plummer is the one untruncated profile -> tidal_radius is valid (no raise).
     ic = build_cluster(PlummerProfile(r_h=1.0), masses=_M, key=_K, tidal_radius=2.0)
-    radii = jnp.linalg.norm(ic.positions, axis=1)
-    assert bool(jnp.all(ic.masses[radii > 2.0] == 0.0))
+    assert 0.0 <= float(ic.unbound_mass_fraction) < 0.05
+
+
+def test_tidal_parent_mode_weights_by_enclosed_fraction():
+    # tidal_mass="parent": the supplied masses describe the parent; kept mass M F(r_t).
+    p = PlummerProfile(r_h=1.0)
+    ic = build_cluster(p, masses=_M, key=_K, tidal_radius=2.0, tidal_mass="parent")
+    F = float(p.enclosed_mass_fraction(2.0))
+    np.testing.assert_allclose(float(ic.masses.sum()), F * float(_M.sum()), rtol=1e-13)
+    np.testing.assert_allclose(ic.stellar_radii, build_cluster(p, masses=_M, key=_K).stellar_radii)
+
+
+def test_tidal_mass_unknown_mode_errors():
+    with pytest.raises(ValueError, match="tidal_mass"):
+        build_cluster(PlummerProfile(r_h=1.0), masses=_M, key=_K, tidal_radius=2.0, tidal_mass="x")
 
 
 def _Lz(ic):
@@ -270,24 +285,16 @@ def test_rotation_spec_differential_injects_Lz():
     assert _Lz(ic) > 0.0
 
 
-def test_revirialize_rescales_survivors_to_Q():
-    # After a tidal cut, survivors are super-virial (S4); revirialize=True restores Q≈0.5.
+def test_tidal_Q_applies_to_truncated_cluster():
+    # Q, if given, rescales the truncated cluster itself (no separate revirialize step).
     from progenax import compute_kinetic_energy, compute_potential_energy
 
     ic = build_cluster(
-        PlummerProfile(r_h=1.0),
-        masses=jnp.ones(2000),
-        key=_K,
-        tidal_radius=2.0,
-        revirialize=True,
-        Q=0.5,
+        PlummerProfile(r_h=1.0), masses=jnp.ones(2000), key=_K, tidal_radius=2.0, Q=0.5
     )
-    keep = ic.masses > 0
-    pos, vel, m = ic.positions[keep], ic.velocities[keep], ic.masses[keep]
-    T = compute_kinetic_energy(vel, m)
-    V = compute_potential_energy(pos, m, G=STELLAR.G)
-    Q = float(T / jnp.abs(V))
-    assert Q == pytest.approx(0.5, abs=0.05)
+    T = compute_kinetic_energy(ic.velocities, ic.masses)
+    V = compute_potential_energy(ic.positions, ic.masses, G=STELLAR.G)
+    assert float(T / jnp.abs(V)) == pytest.approx(0.5, rel=1e-12)
 
 
 # --- Addition A: Q=None faithful unscaled equilibrium ----------------------
@@ -315,19 +322,6 @@ def test_Q_none_skips_scaling_for_plummer():
     ic_none = build_cluster(p, masses=_M, key=_K, Q=None)
     ic_half = build_cluster(p, masses=_M, key=_K, Q=0.5)
     assert not bool(jnp.allclose(ic_none.velocities, ic_half.velocities))
-
-
-# --- Addition B: revirialize + Q=None is an explicit error -----------------
-def test_revirialize_with_Q_none_errors():
-    with pytest.raises(ValueError, match="revirialize.*Q|numeric Q"):
-        build_cluster(
-            PlummerProfile(r_h=1.0),
-            masses=_M,
-            key=_K,
-            tidal_radius=1.5,
-            revirialize=True,
-            Q=None,
-        )
 
 
 # ===========================================================================

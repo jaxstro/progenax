@@ -142,21 +142,42 @@ class TestTruncationBoundMass:
             f"bound fractions {bound / n} vs analytic Plummer {frac_analytic}"
         )
 
-    def test_bound_mass_differentiable_in_rt(self):
-        """Opt-in grad_width>0 gives finite positive d(bound mass)/d(r_t); default None stops it."""
-        pos, vel, m = self._plummer()
+    def test_truncated_draw_mean_square_radius_derivative(self):
+        """d E[r^2]/d r_t = f(r_t)/F(r_t) (r_t^2 - E[r^2]) for the truncated Plummer draw.
 
-        def bound_mass_stopped(r_t):
-            return jnp.sum(apply_tidal_truncation(pos, vel, m, r_t)[2])
+        The pathwise derivative dr_i/dr_t = u_i f(r_t)/f(r_i), averaged over u with
+        200-node Gauss-Legendre (the integrand has an u^{1/3} endpoint), must reproduce
+        the boundary-flux identity obtained by differentiating
+        E[r^2] = int_0^{r_t} r^2 f(r) dr / F(r_t).
+        """
+        from progenax import PlummerProfile
 
-        def bound_mass_surrogate(r_t):
-            return jnp.sum(apply_tidal_truncation(pos, vel, m, r_t, grad_width=0.05)[2])
+        p = PlummerProfile(r_h=1.0)
+        x, w = np.polynomial.legendre.leggauss(200)
+        u, w = jnp.asarray(0.5 * (x + 1.0)), jnp.asarray(0.5 * w)
+        f = jax.grad(p.enclosed_mass_fraction)
 
-        g_stopped = jax.grad(bound_mass_stopped)(10.0)
-        assert jnp.isfinite(g_stopped) and float(g_stopped) == 0.0
+        def mean_r2(r_t):
+            return jnp.sum(w * p.sample_radii_truncated(u, r_t) ** 2)
 
-        g = jax.grad(bound_mass_surrogate)(10.0)
-        assert jnp.isfinite(g) and float(g) > 0.0, f"d(M_bound)/d(r_t) = {g}"
+        for r_t in (1.0, 2.0, 4.0):
+            lhs = jax.grad(mean_r2)(r_t)
+            rhs = f(r_t) / p.enclosed_mass_fraction(r_t) * (r_t**2 - mean_r2(r_t))
+            assert abs(float(lhs / rhs) - 1.0) < 1e-8, (r_t, lhs, rhs)
+
+    def test_truncated_draw_radial_distribution(self):
+        """Radii follow F(r)/F(r_t) on [0, r_t]: KS test at N = 1e5 (before COM shift)."""
+        from scipy import stats
+
+        from progenax import PlummerProfile
+
+        p = PlummerProfile(r_h=1.0)
+        r_t = 2.0
+        u = jax.random.uniform(jax.random.PRNGKey(7), (100_000,))
+        r = np.asarray(p.sample_radii_truncated(u, r_t))
+        assert r.max() <= r_t
+        cdf = lambda x: np.asarray(p.enclosed_mass_fraction(x) / p.enclosed_mass_fraction(r_t))
+        assert stats.kstest(r, cdf).pvalue > 1e-3
 
 
 if __name__ == "__main__":

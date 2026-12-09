@@ -104,8 +104,7 @@ def test_grad_through_build_cluster_from_params_bites_each_channel():
     chosen so that channel actually carries the gradient:
 
       - r_h (profile leaf):        d<radius>/d r_h            (positions scale with r_h)
-      - tidal_radius (default grad_width=None stops membership gradient;
-            explicit apply_tidal_truncation(..., grad_width=0.05) carries surrogate)
+      - tidal_radius:              d<radius>/d r_t            (truncated draw, exact)
       - rotation omega (overlay):  d L_z / d omega            (L_z = omega * Sigma m R^2)
 
     Each gradient must be finite AND non-zero, proving the wrapper differentiates through
@@ -125,31 +124,17 @@ def test_grad_through_build_cluster_from_params_bites_each_channel():
     g_rh = jax.grad(loss_rh)(1.0)
     assert jnp.isfinite(g_rh) and abs(g_rh) > 1e-6, f"r_h gradient dead: {g_rh}"
 
-    # (2) tidal_radius channel stops membership gradients by default (grad_width=None);
-    # opt-in apply_tidal_truncation(..., grad_width=0.05) retains the surrogate.
-    from progenax import apply_tidal_truncation
-
+    # (2) tidal_radius -> mean radius: the truncated draw is smooth in r_t.
     def loss_rt(r_t):
         p = ClusterParams(profile=PlummerProfile(r_h=1.0), tidal_radius=r_t)
         ic = build_cluster_from_params(p, masses=m, key=_K)
-        return jnp.sum(ic.masses)
+        return jnp.mean(jnp.linalg.norm(ic.positions, axis=1))
 
     g_rt = jax.grad(loss_rt)(1.5)
-    assert jnp.isfinite(g_rt) and abs(g_rt) < 1e-12, (
-        f"tidal_radius gradient should be stopped by default, got {g_rt}"
-    )
-
-    ic_base = build_cluster(PlummerProfile(r_h=1.0), masses=m, key=_K)
-    g_surrogate = jax.grad(
-        lambda r_t: jnp.sum(
-            apply_tidal_truncation(
-                ic_base.positions, ic_base.velocities, ic_base.masses, r_t, grad_width=0.05
-            )[2]
-        )
-    )(1.5)
-    assert jnp.isfinite(g_surrogate) and abs(g_surrogate) > 1e-6, (
-        f"opt-in tidal surrogate gradient dead: {g_surrogate}"
-    )
+    h = 1e-5
+    fd = (loss_rt(1.5 + h) - loss_rt(1.5 - h)) / (2 * h)
+    assert jnp.isfinite(g_rt) and g_rt > 0.0, f"tidal_radius gradient dead: {g_rt}"
+    assert abs(g_rt / fd - 1.0) < 1e-6, (g_rt, fd)
 
     # (3) rotation omega channel -> L_z (the solid-body overlay injects angular momentum).
     def loss_omega(omega):

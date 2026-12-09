@@ -96,12 +96,22 @@ class TestTidalTruncation:
         assert retained.shape == (3,)
         assert retained[0] <= retained[1] <= retained[2]
 
-    def test_default_grad_width_none_stops_membership_gradient(self):
-        """By default (grad_width=None), membership gradient wrt r_t is stopped."""
+    def test_default_membership_derivative_raises(self):
+        """By default, differentiating the cut wrt r_t or positions raises (no silent 0)."""
+        import pytest
+
         pos, vel, m = self._system(N=200)
-        g = jax.grad(lambda r_t: apply_tidal_truncation(pos, vel, m, r_t)[2].sum())(3.0)
-        assert jnp.isfinite(g)
-        assert float(g) == 0.0
+        with pytest.raises(ValueError, match="no pointwise derivative"):
+            jax.grad(lambda r_t: apply_tidal_truncation(pos, vel, m, r_t)[2].sum())(3.0)
+        with pytest.raises(ValueError, match="no pointwise derivative"):
+            jax.grad(lambda p: apply_tidal_truncation(p, vel, m, 3.0)[2].sum())(pos)
+
+    def test_default_mass_gradient_passes_membership(self):
+        """d(kept mass)/d(m_i) = membership, with r_t and positions held fixed."""
+        pos, vel, m = self._system(N=200)
+        g = jax.grad(lambda mm: apply_tidal_truncation(pos, vel, mm, 3.0)[2].sum())(m)
+        keep = jnp.linalg.norm(pos, axis=1) <= 3.0
+        assert bool(jnp.all(g == jnp.where(keep, 1.0, 0.0)))
 
     def test_retained_mass_grad_wrt_r_t_finite_positive(self):
         """Opt-in grad_width>0 provides the straight-through surrogate gradient wrt r_t."""

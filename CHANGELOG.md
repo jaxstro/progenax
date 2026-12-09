@@ -10,6 +10,25 @@ earlier release-candidate work addressed findings from the 2026-06-11 adversaria
 (`docs/reviews/2026-06-11-prerelease-adversarial-audit.md`), moving progenax from Beta
 toward Release Candidate. Finding IDs (R*, J*, S*, A*, T*, D*, M*) refer to that report.
 
+### December 2026 submission-readiness fixes
+
+- **Differentiable tidal radius (breaking, pre-release).** `build_cluster(...,
+  tidal_radius=r_t)` now draws radii from the Plummer profile truncated at `r_t`,
+  `r_i = F^{-1}(u_i F(r_t))`, so every star is drawn inside `r_t` and `d/dr_t` is the
+  exact pathwise derivative (previously a post-hoc cut whose `r_t` gradient was a
+  silent zero). New `tidal_mass="fixed"` (default: N supplied masses kept) or
+  `"parent"` (masses describe the parent; per-star weight `F(r_t)`). `ICResult` gains
+  `unbound_mass_fraction`. `revirialize` is removed: `Q` now applies to the truncated
+  cluster directly. The grad audit gains the FD-consistent case
+  `build_cluster[Plummer+tidal]`.
+- `apply_tidal_truncation` now raises when differentiated through the membership step
+  (`r_t` or positions) instead of returning zero; `grad_width>0` stays an
+  optimization-only surrogate.
+- All IMF inverse CDFs use Jaxstro's certified bracketed solver with an exact implicit
+  derivative; the `u` clip in Chabrier is gone. Tapered and Schechter CDFs use
+  composite Gauss-Legendre in `ln m` (exact to `1e-14`), replacing a 4000-node
+  trapezoid table that biased `dm/dalpha` by 0.15%.
+
 ### November 2026 numerical and release review
 
 - Correct the regular central curvature and finite-radius initialization of King,

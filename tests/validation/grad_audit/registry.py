@@ -409,9 +409,13 @@ def _chabrier_ppf_alpha(alpha):
     return ChabrierIMF(alpha=alpha).ppf(_U)
 
 
-# H6 probe: d(ppf)/d(m_c) with u pinned to the m_min floor (tiny u). The Newton clamp
-# at chabrier.py:371 is the suspect; measured BENIGN (live gradient, ratio ~1).
-_H6_U = jnp.array([1e-12])
+# H6 probe: d(ppf)/d(m_c) at u just above 0, so the mass sits at the m_min floor.
+# u = 1e-10: m - m_min = 1.6e-11 Msun, resolvable in float64 (ulp(0.08) = 1.4e-17).
+# The old u clip at 1e-10 is gone (certified solver, 2026-12-09); at u = 1e-12 the
+# mass offset is 1.6e-13 and a finite difference in m_c moves m by about one ulp, so
+# FD is roundoff-limited there. AD scales linearly in u as it must (measured
+# AD(1e-12)/AD(1e-10) = 0.0099999742).
+_H6_U = jnp.array([1e-10])
 
 
 def _chabrier_ppf_mc_boundary(m_c):
@@ -796,10 +800,10 @@ def _build_cataloged_binary_cluster_rh(r_h):
 # AD and FD, and r_c is machine-exact (4.9e-12). Michie (fixed xi_max=800) and LIMEPY (fixed
 # xi_max=300) use FIXED domains, so their W0 IS consistent (measured clean).
 #
-# TIDAL_RADIUS is not an FD-consistent Case here: build_cluster uses apply_tidal_truncation
-# with grad_width=None (stopped membership gradient). Opt-in grad_width>0 attaches a
-# logistic straight-through surrogate strictly for optimization, tested in
-# test_grad_audit.py::test_cluster_tidal_gradient_has_teeth alongside the default stop.
+# TIDAL_RADIUS is an FD-consistent Case: build_cluster draws radii from the Plummer profile
+# truncated at r_t, r_i = F^{-1}(u_i F(r_t)), smooth in r_t at fixed key (2026-12-09).
+# Positions and velocities (the parent DF evaluated at the parent mass M/F(r_t)) both
+# depend on r_t; the audit reduces positions.
 # ---------------------------------------------------------------------------
 def _bc_plummer_rh(r_h):
     return build_cluster(PlummerProfile(r_h=r_h), masses=_MASSES, key=_KEY).positions
@@ -811,6 +815,13 @@ def _bc_plummer_om(r_a):
     return build_cluster(
         PlummerProfile(r_h=1.0), masses=_MASSES, key=_KEY, anisotropy_radius=r_a
     ).velocities
+
+
+def _bc_plummer_rt(r_t):
+    # Truncated draw; r_t=2.0 (about 2.6 Plummer scale radii) keeps a smooth boundary flux.
+    return build_cluster(
+        PlummerProfile(r_h=1.0), masses=_MASSES, key=_KEY, tidal_radius=r_t
+    ).positions
 
 
 def _bc_plummer_omega(omega):
@@ -1952,7 +1963,7 @@ REGISTRY: list[Case] = [
     # mechanism (core.py audit_entry_point) only overrides theta/tol/expect, it always
     # calls case.fn, so the edge reused the baseline _chabrier_ppf_mc (full _U draw) at
     # theta=0.08==theta0 and emitted a DUPLICATE row that never ran the boundary probe.
-    # MEASURED BENIGN: AD=9.343597e-11 vs FD=9.346690e-11 (|ratio-1|=3.3e-4) -- the
+    # MEASURED BENIGN at u=1e-10: AD=9.343591e-11 vs FD=9.346690e-11 (|ratio-1|=3.3e-4) -- the
     # gradient is LIVE and FD-consistent even at the m_min floor; the Newton clamp does
     # NOT zero it. |AD|=9.34e-11 is genuinely tiny (the sample is pinned at the floor, so
     # m_c barely moves it) but strictly non-zero and FD-matched -- the teeth are in the
@@ -2615,6 +2626,15 @@ REGISTRY: list[Case] = [
         reduce=mean_speed,
         tol=1e-3,
     ),  # 4.7e-6
+    Case(
+        id="build_cluster[Plummer+tidal]",
+        direction="params->IC",
+        fn=_bc_plummer_rt,
+        param="r_t",
+        theta0=2.0,
+        reduce=mean_radius,
+        tol=1e-5,
+    ),
     Case(
         id="build_cluster[Plummer+rotation]",
         direction="params->IC",

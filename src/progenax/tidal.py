@@ -14,6 +14,7 @@ from typing import Optional, Tuple
 
 import jax
 import jax.numpy as jnp
+from jax.custom_derivatives import SymbolicZero
 from jaxtyping import Array, Float
 
 from .numerics import require_positive
@@ -130,6 +131,36 @@ def _truncation_weight_jvp(primals, tangents):
     return primal_out, surrogate * sd_dot
 
 
+@jax.custom_jvp
+def _membership_no_derivative(signed_dist: Float[Array, "N"]) -> Float[Array, "N"]:
+    """Hard membership ``1[signed_dist >= 0]`` that refuses differentiation.
+
+    The membership of a fixed catalogue is piecewise constant in ``r_t`` and in
+    the positions; its derivative is zero almost everywhere plus delta functions at
+    crossings, so no pointwise tangent is correct. Any non-zero tangent raises at
+    trace time instead of returning a silent zero.
+    """
+    return jnp.where(signed_dist >= 0.0, 1.0, 0.0)
+
+
+def _membership_no_derivative_jvp(primals, tangents):
+    (signed_dist,) = primals
+    (sd_dot,) = tangents
+    if not isinstance(sd_dot, SymbolicZero):
+        raise ValueError(
+            "apply_tidal_truncation: the membership of a fixed catalogue has no "
+            "pointwise derivative with respect to r_t or the positions (it jumps at "
+            "crossings). For d/dr_t draw from the truncated profile instead: "
+            "build_cluster(PlummerProfile(...), tidal_radius=r_t), whose radii are "
+            "smooth in r_t. grad_width>0 gives a surrogate for optimization only."
+        )
+    primal_out = _membership_no_derivative(signed_dist)
+    return primal_out, jnp.zeros_like(primal_out)
+
+
+_membership_no_derivative.defjvp(_membership_no_derivative_jvp, symbolic_zeros=True)
+
+
 def apply_tidal_truncation(
     positions: Float[Array, "N 3"],
     velocities: Float[Array, "N 3"],
@@ -145,12 +176,14 @@ def apply_tidal_truncation(
     they contribute nothing to mass-weighted quantities (energy, virial, COM).
     The forward pass is an exact hard cut.
 
-    By default (``grad_width=None``), the membership weight carries zero gradient
-    (``jax.lax.stop_gradient``) because the discrete step has no continuous
-    reparameterization derivative for individual particles. Passing a positive
-    ``grad_width`` enables a logistic straight-through surrogate (width
-    ``grad_width * r_t``) strictly for gradient-based optimization loops; do not
-    use ``grad_width > 0`` for Fisher forecasts or parameter uncertainty estimation.
+    By default (``grad_width=None``), differentiating through the membership step
+    (with respect to ``r_t`` or to positions that can cross it) raises
+    ``ValueError`` at trace time: a fixed catalogue's membership has no pointwise
+    derivative, and a silent zero would be wrong. For an exact ``d/dr_t`` draw from
+    the truncated profile (``build_cluster(..., tidal_radius=r_t)``). Passing a
+    positive ``grad_width`` enables a logistic straight-through surrogate (width
+    ``grad_width * r_t``) for optimization loops only; it is not a derivative and
+    is invalid for Fisher forecasts or parameter uncertainties.
 
     .. warning::
        The survivors keep the velocities they were drawn with for the UNtruncated
@@ -166,7 +199,7 @@ def apply_tidal_truncation(
         masses: Particle masses (N,)
         r_t: Positive tidal truncation radius [same length units as ``positions``]
         grad_width: Optional surrogate-gradient smoothing scale as a fraction of
-            ``r_t`` (default ``None``, which stops membership gradients). When
+            ``r_t`` (default ``None``: differentiating the membership raises). When
             positive, enables the straight-through surrogate tangent without
             changing the exact forward cut. The width's own tangent is ignored.
 
@@ -190,7 +223,7 @@ def apply_tidal_truncation(
     nonzero = r_sq > 0.0
     radii = jnp.where(nonzero, jnp.sqrt(jnp.where(nonzero, r_sq, 1.0)), 0.0)
     if grad_width is None:
-        weights = jax.lax.stop_gradient(jnp.where(radii <= r_t, 1.0, 0.0))
+        weights = _membership_no_derivative(r_t - radii)
     else:
         require_positive(grad_width, "grad_width")
         width = grad_width * r_t

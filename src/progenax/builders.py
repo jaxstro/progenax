@@ -154,6 +154,9 @@ class ICResult(eqx.Module):
             None for single-population ICs. Like primordial_system_id, this is
             **PROVENANCE at t=0** — a label of the generating component, not a
             dynamical invariant.
+        unbound_mass_fraction: For a tidally truncated Plummer build, the mass
+            fraction with non-negative energy in the truncated potential (the
+            velocities come from the parent DF). None otherwise.
     """
 
     positions: Float[Array, "N 3"]
@@ -164,6 +167,7 @@ class ICResult(eqx.Module):
     primordial_system_id: Optional[Int[Array, "N"]] = None
     is_primordial_secondary: Optional[Bool[Array, "N"]] = None
     component_id: Optional[Int[Array, "N"]] = None
+    unbound_mass_fraction: Optional[Float[Array, ""]] = None
 
 
 def compute_stellar_radii(masses: Float[Array, "N"]) -> Float[Array, "N"]:

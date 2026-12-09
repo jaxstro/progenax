@@ -124,6 +124,48 @@ class PlummerProfile(eqx.Module):
 
         return radii
 
+    def sample_radii_truncated(
+        self, u: Float[Array, "N"], r_t: Float[Array, ""]
+    ) -> Float[Array, "N"]:
+        """Radii drawn from the Plummer profile truncated at ``r_t``.
+
+        ``r_i = F^{-1}(u_i F(r_t))`` with ``F(r) = r^3/(r^2+a^2)^{3/2}`` and the
+        analytic inverse ``r = a y^{1/3} / sqrt(1 - y^{2/3})`` at ``y = u F(r_t) < 1``.
+        Every radius lies in ``[0, r_t]`` and is a smooth function of ``r_t`` at
+        fixed ``u``: ``dr_i/dr_t = u_i f(r_t) / f(r_i)`` with ``f = dF/dr``, the
+        exact pathwise derivative (its expectation carries the boundary flux).
+        """
+        y = u * self.enclosed_mass_fraction(r_t)
+        positive = y > 0.0
+        y_safe = jnp.where(positive, y, 0.5)
+        y13 = jnp.cbrt(y_safe)
+        r = self.a * y13 / jnp.sqrt(1.0 - y13 * y13)
+        return jnp.where(positive, r, 0.0)
+
+    def sample_positions_truncated(
+        self,
+        masses: Float[Array, "N"],
+        key: PRNGKeyArray,
+        r_t: Float[Array, ""],
+    ) -> Float[Array, "N 3"]:
+        """Positions from the Plummer profile truncated at ``r_t`` (isotropic angles).
+
+        Uses the same key split as :meth:`sample_positions`, so at fixed key the
+        truncated and untruncated draws share every uniform deviate.
+        """
+        N = len(masses)
+        key_r, key_theta, key_phi = jax.random.split(key, 3)
+        u = jax.random.uniform(key_r, (N,))
+        radii = self.sample_radii_truncated(u, r_t)
+        cos_theta = jax.random.uniform(key_theta, (N,), minval=-1.0, maxval=1.0)
+        phi = jax.random.uniform(key_phi, (N,), minval=0.0, maxval=2 * jnp.pi)
+        sin_theta = jnp.sqrt(1.0 - cos_theta**2)
+        return jnp.stack(
+            [radii * sin_theta * jnp.cos(phi), radii * sin_theta * jnp.sin(phi),
+             radii * cos_theta],
+            axis=1,
+        )
+
     def characteristic_radius(self) -> Float[Array, ""]:
         """
         Return characteristic radius (r_h for Plummer).

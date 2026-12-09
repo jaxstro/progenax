@@ -293,9 +293,8 @@ SYMBOL_CATEGORY: dict[str, str] = {
     "build_limepy_cluster": AUDITED,  # LIMEPY family through the alias (W0)
     "build_cluster_from_params": AUDITED,  # ClusterParams theta-PyTree wrapper (r_h)
     # build_plummer_cluster / matched_velocity_df: gradient path is identical to / subsumed
-    # by build_cluster[Plummer] (audited). The tidal_radius channel inherits apply_tidal_
-    # truncation's EXEMPT_HELPER straight-through status (covered by a LIVE-gradient teeth test,
-    # NOT an FD-consistent Case — see test_grad_audit.py::test_cluster_tidal_gradient_has_teeth).
+    # by build_cluster[Plummer] (audited). The tidal_radius channel is the truncated draw,
+    # audited as the FD-consistent Case build_cluster[Plummer+tidal].
     "build_plummer_cluster": EXEMPT_HELPER,
     "matched_velocity_df": EXEMPT_HELPER,  # factory pairing profile->equilibrium DF
     "RotationSpec": EXEMPT_CONTAINER,  # rotation-overlay spec PyTree

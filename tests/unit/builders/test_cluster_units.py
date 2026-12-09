@@ -73,7 +73,7 @@ def test_cluster_mass_sources_preserve_physical_units(units, source, Q, toleranc
 def test_cgs_modifier_labels_use_solar_mass(modifier, tolerances):
     kwargs = {"key": _KEY, "masses": _MASSES, "Q": 0.5}
     if modifier in ("tidal", "both"):
-        kwargs.update(tidal_radius=1.5, revirialize=True)
+        kwargs["tidal_radius"] = 1.5
     if modifier in ("rotation", "both"):
         kwargs["rotation"] = 0.2
     reference = build_cluster(PlummerProfile(r_h=1.0), **kwargs)
@@ -87,7 +87,7 @@ def test_cgs_modifier_labels_use_solar_mass(modifier, tolerances):
     )
     _assert_same_physical_ic(actual, reference, CGS, tolerances)
     if modifier in ("tidal", "both"):
-        assert bool(jnp.any(actual.masses == 0.0))
+        assert actual.unbound_mass_fraction is not None
         np.testing.assert_array_equal(actual.stellar_radii[actual.masses == 0.0], 0.0)
 
 

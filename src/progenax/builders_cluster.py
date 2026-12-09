@@ -16,7 +16,7 @@ import jax.numpy as jnp
 from jaxstro.units import STELLAR
 from jaxtyping import Array, ArrayLike, Float, PRNGKeyArray
 
-from .builders import ICResult, build_spatial_ic, virial_scale
+from .builders import ICResult, build_spatial_ic
 from .defaults import DEFAULT_UNITS
 from .kinematics import (
     EFFVelocityDF,
@@ -36,7 +36,7 @@ from .profiles import (
 )
 from .protocols import SpatialProfile, VelocityDF
 from .stellar import zams_radius
-from .tidal import apply_tidal_truncation
+from .numerics import require_positive
 
 __all__ = [
     "build_cluster",
@@ -127,8 +127,8 @@ def build_cluster(
     Q: Optional[float] = None,
     anisotropy_radius: Optional[Float[Array, ""]] = None,
     tidal_radius: Optional[Float[Array, ""]] = None,
+    tidal_mass: str = "fixed",
     rotation: Optional[Union[float, RotationSpec]] = None,
-    revirialize: bool = False,
     softening: float = 0.0,
 ) -> ICResult:
     """Build a single-population IC with a scale-matched velocity distribution.
@@ -158,24 +158,37 @@ def build_cluster(
             explicit equilibrium rescaling.
         anisotropy_radius: Osipkov-Merritt radius in profile length units for
             Plummer/EFF; None is isotropic. Michie/LIMEPY use their profile's r_a.
-        tidal_radius: Optional Plummer cut radius in profile length units.
-            Stars outside it become zero-mass entries with the same array shape.
-            Native truncated profiles reject this additional cut.
+        tidal_radius: Optional Plummer truncation radius ``r_t`` in profile length
+            units. Radii are drawn from the truncated profile,
+            ``r_i = F^{-1}(u_i F(r_t))``, so all N stars are drawn inside ``r_t``
+            (before the centre-of-mass shift, which moves them by
+            ``O(r_t/sqrt(N))``) and every radius is a smooth function of ``r_t``
+            (exact pathwise derivative). Velocities are drawn from the parent (untruncated)
+            Plummer DF at each radius; this is NOT a stationary equilibrium, and
+            the result reports the mass fraction unbound in the truncated
+            potential. Q, if given, is applied to the truncated cluster. Native
+            truncated profiles reject this modifier.
+        tidal_mass: What ``r_t`` holds fixed. ``"fixed"`` (default, for
+            inference on an observed catalogue): the N supplied masses are kept,
+            so the total mass does not depend on ``r_t`` and the parent Plummer
+            has mass ``M/F(r_t)``. ``"parent"`` (forward models of a stripped
+            cluster): the supplied masses describe the parent of mass ``M``; each
+            star carries the mass weight ``m_i F(r_t)``, so the bound mass is
+            ``M F(r_t)`` and ``dM/dr_t = M f(r_t)`` (the boundary flux) appears
+            exactly. Stellar radii always use the supplied masses.
         rotation: Optional angular frequency (inverse time units) for a
-            solid-body overlay, or a :class:`RotationSpec`. Applied after cuts.
-        revirialize: If True, rescale velocities to Q after a tidal cut and
-            before rotation. Requires numeric Q when a cut is requested.
-            Default False.
+            solid-body overlay, or a :class:`RotationSpec`. Applied last.
         softening: Length used for potential energy during rescaling, default
             0.0. It is not stored on the returned IC.
 
     Returns:
         :class:`ICResult` with positions and velocities (N, 3), masses (N,)
-        and ZAMS stellar radii (N,) [R_sun]. Tidal cuts retain N entries.
+        and ZAMS stellar radii (N,) [R_sun]. With ``tidal_radius`` it also carries
+        ``unbound_mass_fraction``.
 
     Raises:
         ValueError: Incompatible mass/count/IMF selection, unsupported anisotropy
-            or tidal modifier, or a tidal revirialization request with Q=None.
+            or tidal modifier, or an unknown ``tidal_mass``.
         TypeError: Profile type unsupported by :func:`matched_velocity_df`.
 
     Notes:
@@ -183,9 +196,9 @@ def build_cluster(
         labels, native masses are converted to M_sun before :func:`zams_radius`;
         its output stays in R_sun. Profile/DF domain restrictions still apply.
         A target Q sets an energy ratio; it does not certify stationarity.
-        Rotation changes that ratio after any requested rescaling. Hard tidal
-        cuts stop membership gradients by default (`grad_width=None` in
-        :func:`apply_tidal_truncation`).
+        Rotation changes that ratio after any requested rescaling. To cut an
+        existing catalogue use :func:`apply_tidal_truncation`, whose membership
+        step refuses differentiation.
     """
     units = DEFAULT_UNITS if units is None else units
     mass_scale_to_msun = units.mass_scale_cgs / STELLAR.mass_scale_cgs
@@ -193,29 +206,108 @@ def build_cluster(
         masses, n, imf, key, mass_scale_to_msun=mass_scale_to_msun
     )
     df = matched_velocity_df(profile, anisotropy_radius)
+    if tidal_radius is None:
+        ic = build_spatial_ic(
+            profile,
+            masses,
+            df,
+            key_spatial,
+            G=units.G,
+            Q=Q,
+            softening=softening,
+            mass_scale_to_msun=mass_scale_to_msun,
+        )
+    else:
+        ic = _build_truncated_plummer(
+            profile,
+            masses,
+            df,
+            key_spatial,
+            tidal_radius,
+            tidal_mass,
+            G=units.G,
+            Q=Q,
+            softening=softening,
+            mass_scale_to_msun=mass_scale_to_msun,
+        )
+
+    if rotation is None:
+        return ic  # base case: bit-identical to build_spatial_ic without rotation
+    return _apply_rotation(ic, rotation)
+
+
+class _TruncatedPlummerPositions(eqx.Module):
+    """Spatial sampler for a Plummer profile truncated at ``r_t`` (internal)."""
+
+    profile: PlummerProfile
+    r_t: Float[Array, ""]
+
+    def sample_positions(self, masses, key):
+        return self.profile.sample_positions_truncated(masses, key, self.r_t)
+
+
+class _ParentMassDF(eqx.Module):
+    """Velocity DF evaluated for the parent cluster of mass ``sum(masses) * factor``."""
+
+    df: VelocityDF
+    factor: Float[Array, ""]
+
+    def sample_velocities(self, positions, masses, key, G):
+        return self.df.sample_velocities(positions, masses * self.factor, key, G=G)
+
+
+def _plummer_unbound_mass_fraction(positions, velocities, masses, a, r_t, M_parent, G):
+    """Mass fraction with E >= 0 in the truncated Plummer potential.
+
+    Inside ``r_t`` the truncated potential is the parent's plus the constant
+    ``G M_p a^2 / (r_t^2 + a^2)^{3/2}`` removed with the outer shell.
+    """
+    r2 = jnp.sum(positions**2, axis=1)
+    s3 = (r_t**2 + a**2) ** 1.5
+    phi = -G * M_parent / jnp.sqrt(r2 + a**2) + G * M_parent * a**2 / s3
+    energy = 0.5 * jnp.sum(velocities**2, axis=1) + phi
+    return jnp.sum(jnp.where(energy >= 0.0, masses, 0.0)) / jnp.sum(masses)
+
+
+def _build_truncated_plummer(
+    profile, masses, df, key, tidal_radius, tidal_mass, *, G, Q, softening,
+    mass_scale_to_msun,
+):
+    if isinstance(profile, _TRUNCATED_PROFILES):
+        raise ValueError(
+            f"{type(profile).__name__} is already tidally truncated (native r_t); passing "
+            f"tidal_radius would double-truncate. For a stationary truncated equilibrium set "
+            f"r_t on the profile instead."
+        )
+    if not isinstance(profile, PlummerProfile):
+        raise ValueError(
+            f"tidal_radius is implemented for PlummerProfile only, got {type(profile).__name__}"
+        )
+    if tidal_mass not in ("fixed", "parent"):
+        raise ValueError(f"tidal_mass must be 'fixed' or 'parent', got {tidal_mass!r}")
+    require_positive(tidal_radius, "tidal_radius")
+    r_t = jnp.asarray(tidal_radius, dtype=jnp.result_type(float))
+    F_t = profile.enclosed_mass_fraction(r_t)
+    kept = masses if tidal_mass == "fixed" else masses * F_t
     ic = build_spatial_ic(
-        profile,
-        masses,
-        df,
-        key_spatial,
-        G=units.G,
+        _TruncatedPlummerPositions(profile, r_t),
+        kept,
+        _ParentMassDF(df, 1.0 / F_t),
+        key,
+        G=G,
         Q=Q,
         softening=softening,
         mass_scale_to_msun=mass_scale_to_msun,
     )
-
-    if tidal_radius is None and rotation is None:
-        return ic  # base case: bit-identical to build_spatial_ic
-    return _apply_modifiers(
+    unbound = _plummer_unbound_mass_fraction(
+        ic.positions, ic.velocities, ic.masses, profile.a, r_t,
+        jnp.sum(kept) / F_t, G,
+    )
+    return eqx.tree_at(
+        lambda x: (x.stellar_radii, x.unbound_mass_fraction),
         ic,
-        profile,
-        tidal_radius,
-        rotation,
-        revirialize,
-        Q,
-        units.G,
-        softening,
-        mass_scale_to_msun=mass_scale_to_msun,
+        (zams_radius(masses * mass_scale_to_msun), unbound),
+        is_leaf=lambda x: x is None,
     )
 
 
@@ -258,60 +350,22 @@ class RotationSpec(eqx.Module):
 _TRUNCATED_PROFILES = (KingProfile, LIMEPYProfile, MichieProfile, EFFProfile)
 
 
-def _apply_modifiers(
-    ic,
-    profile,
-    tidal_radius,
-    rotation,
-    revirialize,
-    Q,
-    G,
-    softening,
-    *,
-    mass_scale_to_msun,
-):
-    positions, velocities, masses = ic.positions, ic.velocities, ic.masses
-
-    if tidal_radius is not None:
-        if isinstance(profile, _TRUNCATED_PROFILES):
-            raise ValueError(
-                f"{type(profile).__name__} is already tidally truncated (native r_t); passing "
-                f"tidal_radius would double-truncate. For a stationary truncated equilibrium set "
-                f"r_t on the profile instead (it is the recommended route — no audit-S4 issue)."
-            )
-        if revirialize and Q is None:
-            raise ValueError("revirialize=True needs a numeric Q target; got Q=None")
-        positions, velocities, masses, _keep = apply_tidal_truncation(
-            positions, velocities, masses, tidal_radius
-        )
-        if revirialize:
-            velocities = virial_scale(positions, velocities, masses, Q, G, softening)
-
-    if rotation is not None:
-        spec = (
-            RotationSpec(omega=rotation)
-            if not isinstance(rotation, RotationSpec)
-            else rotation
-        )
-        if spec.kind == "solid":
-            velocities = apply_solid_body_rotation(
-                velocities, positions, spec.omega, spec.axis
-            )
-        else:
-            velocities = apply_differential_rotation(
-                velocities, positions, spec.v_peak, spec.R_peak, spec.axis
-            )
-
-    return ICResult(
-        positions=positions,
-        velocities=velocities,
-        masses=masses,
-        stellar_radii=zams_radius(masses * mass_scale_to_msun),
-        ids=ic.ids,
-        primordial_system_id=ic.primordial_system_id,
-        is_primordial_secondary=ic.is_primordial_secondary,
-        component_id=ic.component_id,
+def _apply_rotation(ic, rotation):
+    positions, velocities = ic.positions, ic.velocities
+    spec = (
+        RotationSpec(omega=rotation)
+        if not isinstance(rotation, RotationSpec)
+        else rotation
     )
+    if spec.kind == "solid":
+        velocities = apply_solid_body_rotation(
+            velocities, positions, spec.omega, spec.axis
+        )
+    else:
+        velocities = apply_differential_rotation(
+            velocities, positions, spec.v_peak, spec.R_peak, spec.axis
+        )
+    return eqx.tree_at(lambda x: x.velocities, ic, velocities)
 
 
 def build_plummer_cluster(*, key, masses=None, n=None, r_h=1.0, imf=None, **kw):
@@ -324,7 +378,7 @@ def build_plummer_cluster(*, key, masses=None, n=None, r_h=1.0, imf=None, **kw):
         r_h: Three-dimensional half-mass radius in length units, default 1.0.
         imf: Optional mass sampler; requires ``n``.
         **kw: :func:`build_cluster` options, including units, Q, anisotropy_radius,
-            tidal_radius, rotation, revirialize and softening. Q defaults to None
+            tidal_radius, tidal_mass, rotation and softening. Q defaults to None
             (no post-hoc velocity rescaling); pass Q=0.5 to rescale.
 
     Returns:
@@ -480,8 +534,8 @@ class ClusterParams(eqx.Module):
     """Differentiable θ-PyTree: profile + named modifier knobs (see design doc).
 
     jax.grad over a ClusterParams gives joint gradients over the profile's float leaves AND
-    any non-None modifier (the structure declares which params are free). `revirialize`/
-    `softening` are static force-model config -> kwargs of build_cluster_from_params, not fields.
+    any non-None modifier (the structure declares which params are free). `tidal_mass`/
+    `softening` are static config -> kwargs of build_cluster_from_params, not fields.
     """
 
     profile: SpatialProfile
@@ -499,7 +553,7 @@ def build_cluster_from_params(
     n=None,
     imf=None,
     units=None,
-    revirialize: bool = False,
+    tidal_mass: str = "fixed",
     softening: float = 0.0,
 ) -> ICResult:
     """Unpack a ClusterParams θ-PyTree into build_cluster (the inference forward map)."""
@@ -514,6 +568,6 @@ def build_cluster_from_params(
         tidal_radius=params.tidal_radius,
         rotation=params.rotation,
         Q=params.Q,
-        revirialize=revirialize,
+        tidal_mass=tidal_mass,
         softening=softening,
     )

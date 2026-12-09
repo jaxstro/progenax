@@ -141,7 +141,7 @@ MODEL_INVARIANTS: dict[str, dict[str, str]] = {
         "bit-identical to the manual build_spatial_ic composition (pure sugar, no drift)": "tests/unit/builders/test_cluster_builders.py::test_build_cluster_is_bit_identical_to_manual_base_case",
         # QUOTED WITNESS: build_cluster(p, masses, key) compared field-by-field (== on
         # positions/velocities/masses/stellar_radii) to build_spatial_ic(p, M, df, K, Q=0.5)
-        "tidal modifier zeroes outer masses beyond r_t": "tests/unit/builders/test_cluster_builders.py::test_tidal_zeroes_outer_masses",
+        "tidal modifier draws every star inside r_t (truncated Plummer)": "tests/unit/builders/test_cluster_builders.py::test_tidal_draw_keeps_all_stars_inside_r_t",
         "OM anisotropy modifier threads into the DF (radial velocity bias)": "tests/unit/builders/test_cluster_builders.py::test_anisotropy_threads_into_df_radial_bias",
     },
     "build_plummer_cluster": {
