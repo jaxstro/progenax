@@ -175,8 +175,9 @@ def _sample_speed_from_f_table_uniform(
     f_at = interp(Psi_r - w_grid**2 / 2.0, E_grid, f_grid)
     p = jnp.maximum(w_grid**2 * f_at, 0.0)
     s = inverse_cdf_draw(p, w_grid, u_speed)
-    # MANDATORY bound guard: zero total weight clamps to grid[-1], not 0
-    # (see numerics.inverse_cdf_draw docstring).
+    # Bound guard: an empty speed range (zero total weight) is NaN from
+    # inverse_cdf_draw; such lanes are masked to zero speed here. The threshold is
+    # a fixed constant and is replaced by the scaled-variable draw in fix-plan P5.
     return jnp.where(Psi_r > 1e-6 * E_scale, s, 0.0)
 
 

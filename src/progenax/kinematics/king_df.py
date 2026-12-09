@@ -58,8 +58,9 @@ def _sample_unit_speed(
     g = jnp.maximum(g, 0.0)  # numerically non-negative on [0, sqrt(2W)]
 
     u = inverse_cdf_draw(g, u_grid, jax.random.uniform(key))
-    # MANDATORY bound guard: zero total weight clamps to grid[-1], not 0
-    # (see numerics.inverse_cdf_draw docstring).
+    # Bound guard: an empty speed range (zero total weight) is NaN from
+    # inverse_cdf_draw; such lanes are masked to zero speed here. The threshold is
+    # a fixed constant and is replaced by the scaled-variable draw in fix-plan P5.
     return jnp.where(W > 1e-6, u, 0.0)
 
 

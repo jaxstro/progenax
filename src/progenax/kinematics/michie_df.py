@@ -65,8 +65,9 @@ def _sample_ur_ut(key, W, s, n_t: int = _N_T, n_r: int = _N_R):
     g = jnp.maximum(jnp.exp(W_pos - (u_r**2 + ut**2) / 2.0) - 1.0, 0.0)
     ur = inverse_cdf_draw(g, u_r, jax.random.uniform(key_r))
 
-    # MANDATORY bound guard: zero total weight clamps to grid[-1], not 0
-    # (see numerics.inverse_cdf_draw docstring).
+    # Bound guard: an empty speed range (zero total weight) is NaN from
+    # inverse_cdf_draw; such lanes are masked to zero speed here. The threshold is
+    # a fixed constant and is replaced by the scaled-variable draw in fix-plan P5.
     bound = W > 1e-6
     return jnp.where(bound, ur, 0.0), jnp.where(bound, ut, 0.0)
 

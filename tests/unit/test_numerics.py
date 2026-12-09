@@ -1,9 +1,10 @@
-"""Parity tests for the trapezoid and inverse-CDF primitives progenax takes from
+"""Tests for the trapezoid and inverse-CDF primitives progenax takes from
 jaxstro, and for the power-law helpers in progenax.numerics.
 
-These helpers must be BIT-IDENTICAL to the inline patterns they replace
-(same op order: pairwise average -> cumsum -> concat zero), because five
-Poisson passes and eight speed-CDF kernels migrate onto them.
+The cumulative trapezoid must be bit-identical to the inline pattern it
+replaced. The inverse-CDF draw inverts the tabulated piecewise-linear density
+exactly (jaxstro >= the certified-sampling change) and returns NaN when the
+table admits no draw.
 """
 
 import jax
@@ -56,35 +57,34 @@ class TestCumulativeTrapezoid:
 
 
 class TestInverseCdfDraw:
-    def test_matches_king_sample_unit_speed_pattern(self):
-        """Reproduces the king_df._sample_unit_speed CDF+interp chain exactly."""
+    def test_king_speed_draw_inverts_tabulated_cdf_exactly(self):
+        """For the king_df unit-speed weight, the draw x satisfies
+        int_0^x p = u * int p exactly for the piecewise-linear tabulated density."""
         W = 4.0
         n_u = 256
         u_grid = jnp.linspace(0.0, jnp.sqrt(2.0 * W), n_u)
         wgt = jnp.maximum(u_grid**2 * (jnp.exp(W - u_grid**2 / 2.0) - 1.0), 0.0)
-        du = u_grid[1] - u_grid[0]
-        cdf = jnp.concatenate(
-            [jnp.zeros(1), jnp.cumsum(0.5 * (wgt[1:] + wgt[:-1])) * du]
-        )
-        cdf = cdf / (cdf[-1] + 1e-30)
-        unif = jnp.asarray(0.37)
-        expected = jnp.interp(unif, cdf, u_grid)
-        ours = inverse_cdf_draw(wgt, u_grid, unif)
-        np.testing.assert_array_equal(np.asarray(ours), np.asarray(expected))
+        cell = 0.5 * (wgt[1:] + wgt[:-1]) * jnp.diff(u_grid)
+        cdf = jnp.concatenate([jnp.zeros(1), jnp.cumsum(cell)])
+        for unif in (0.01, 0.37, 0.93):
+            x = inverse_cdf_draw(wgt, u_grid, jnp.asarray(unif))
+            k = int(jnp.searchsorted(u_grid, x, side="right")) - 1
+            s = x - u_grid[k]
+            slope = (wgt[k + 1] - wgt[k]) / (u_grid[k + 1] - u_grid[k])
+            F = cdf[k] + wgt[k] * s + 0.5 * slope * s**2
+            np.testing.assert_allclose(float(F / cdf[-1]), unif, rtol=0, atol=1e-14)
 
     def test_uniform_weight_is_identity(self):
-        """Flat weight => draw is linear in unif (CDF of uniform)."""
+        """Flat weight => draw is exactly linear in unif."""
         grid = jnp.linspace(0.0, 1.0, 200)
         out = inverse_cdf_draw(jnp.ones(200), grid, jnp.asarray(0.25))
-        np.testing.assert_allclose(float(out), 0.25, atol=1e-3)
+        np.testing.assert_allclose(float(out), 0.25, atol=1e-15)
 
-    def test_zero_weight_draws_grid_end_callers_must_guard(self):
-        """All-zero weight => interp against a zero CDF clamps to grid[-1].
-        This pins the documented behavior: the +reg guard prevents NaN but
-        does NOT make the draw physical — callers keep their W-bound guard."""
+    def test_zero_weight_is_nan_not_a_fabricated_endpoint(self):
+        """All-zero weight admits no draw: NaN (the checked form flags it)."""
         grid = jnp.linspace(0.0, 2.0, 64)
         out = inverse_cdf_draw(jnp.zeros(64), grid, jnp.asarray(0.37))
-        np.testing.assert_array_equal(np.asarray(out), np.asarray(grid[-1]))
+        assert np.isnan(float(out))
 
     def test_differentiable_in_weight_parameter(self):
         def f(scale):

@@ -3,8 +3,9 @@
 The cumulative trapezoid and inverse-CDF draw that progenax uses come from
 jaxstro directly: ``jaxstro.quad.cumulative_trapezoid`` (dx-outside ordering:
 pairwise average, cumsum, one scalar dx multiply, leading zero) and
-``jaxstro.numerics.sampling.inverse_cdf_draw``. ``tests/unit/test_numerics.py``
-pins both against the inline patterns they replaced.
+``jaxstro.numerics.sampling.inverse_cdf_draw`` (exact inversion of the tabulated
+piecewise-linear density; NaN when the table admits no draw).
+``tests/unit/test_numerics.py`` pins both.
 
 The former dx-inside sites (``profiles/density_poisson.py``, ``profiles/api.py``,
 ``kinematics/eff_df.py``) multiplied dx inside the cumsum; against the dx-outside
