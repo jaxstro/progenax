@@ -9,14 +9,23 @@ Reference: Tout et al. (1996), MNRAS 281, 257 (Tables 1 & 2). Coefficients verif
 cell-by-cell vs the held PDF (75/75 exact) — see
 ``docs/core-papers/tout1996_zams_coefficients_verified.md``.
 
-Valid range: 0.1 <= M/Msun <= 100, 1e-4 <= Z <= 0.03 (~5% MS accuracy). ``Z`` is
-clipped to [1e-4, 0.03] because the paper forbids metallicity extrapolation — the
-rational functions go negative outside that range (Tout+1996 p. 262).
+Fitted range: 0.1 <= M/Msun <= 100, 1e-4 <= Z <= 0.03 (Tout+1996 Sec. 5). A ``Z``
+outside [1e-4, 0.03] raises: the paper says metallicity extrapolation "should be
+avoided at all costs" because the coefficients can turn negative (p. 262). Mass
+extrapolation gives "inaccurate but still reasonable numbers" (p. 262); progenax
+uses it down to the hydrogen-burning limit, 0.08 Msun (R = 0.10 Rsun at Z = 0.02).
+Checked 2026-12-10 against the held PDF (sha256 3394aa62...): all 75 Table 1/2
+coefficients and nu equal; over 1e-4 <= Z <= 0.03 every coefficient is positive, so
+both denominators are positive for all M > 0; L and R are positive and L increases
+on 0.01-150 Msun. R(M) dips between 1.3 and 1.6 Msun at Z <= 3e-4, inside the fitted
+range (the low-Z ZAMS feature the paper notes near 1.33 Msun).
 """
 
+import equinox as eqx
 import jax
 import jax.numpy as jnp
 from jaxstro.constants import G_CGS, LSUN_ERG_S, MSUN_G, RSUN_CM, SIGMA_SB
+from jaxstro.numerics.rootfinding import certified_ppf
 from jaxtyping import Array, Float
 
 __all__ = [
@@ -70,7 +79,7 @@ _TOUT_R_COEFFS = (
 # fmt: on
 _TOUT_R_NU = 0.01077422  # Tout+1996 Table 2, Z-independent scalar nu
 
-_INVERSE_NEWTON_ITERS = 20  # quadratic convergence; ~6-8 reach machine precision
+_Z_MIN, _Z_MAX = 1e-4, 0.03  # Tout+1996 fitted metallicity range
 
 
 def _metallicity_coeffs(
@@ -80,7 +89,13 @@ def _metallicity_coeffs(
     # Convert at call time so importing progenax.stellar before x64 is enabled never
     # freezes coefficients as float32.
     coeffs = jnp.asarray(coeff_matrix, dtype=float)
-    log_Z = jnp.log10(jnp.clip(Z, 1e-4, 0.03) / _Z_SUN)
+    Z = jnp.asarray(Z, dtype=float)
+    Z = eqx.error_if(
+        Z,
+        (Z < _Z_MIN) | (Z > _Z_MAX),
+        "Tout+1996 ZAMS fits are defined only for 1e-4 <= Z <= 0.03",
+    )
+    log_Z = jnp.log10(Z / _Z_SUN)
     basis = log_Z ** jnp.arange(5)  # (5,)
     return coeffs @ basis  # (n,)
 
@@ -88,29 +103,29 @@ def _metallicity_coeffs(
 def zams_luminosity(mass: Float[Array, "..."], Z: float = 0.02) -> Float[Array, "..."]:
     """ZAMS luminosity [L_sun] from mass [M_sun] and metallicity Z. Tout+1996 Table 1.
 
-    Elementwise over ``mass``; ``Z`` is clipped to [1e-4, 0.03] (default 0.02).
-    Fitted on M in [0.1, 100] M_sun; values outside that mass interval are smooth
-    rational-function extrapolations with no accuracy guarantee. Differentiable.
+    Elementwise over ``mass``; ``Z`` in [1e-4, 0.03] (default 0.02), else an error.
+    Fitted on M in [0.1, 100] M_sun; outside it the rational function is a mass
+    extrapolation (see module docstring). Differentiable.
     """
     M = jnp.asarray(mass, float)
     a, b, g, d, e, z, h = _metallicity_coeffs(_TOUT_L_COEFFS, Z)
     num = a * M**5.5 + b * M**11
     den = g + M**3 + d * M**5 + e * M**7 + z * M**8 + h * M**9.5
-    return num / jnp.maximum(den, 1e-10)
+    return num / den
 
 
 def zams_radius(mass: Float[Array, "..."], Z: float = 0.02) -> Float[Array, "..."]:
     """ZAMS radius [R_sun] from mass [M_sun] and metallicity Z. Tout+1996 Table 2.
 
-    Elementwise over ``mass``; ``Z`` is clipped to [1e-4, 0.03] (default 0.02).
-    Fitted on M in [0.1, 100] M_sun; values outside that mass interval are smooth
-    rational-function extrapolations with no accuracy guarantee. Differentiable.
+    Elementwise over ``mass``; ``Z`` in [1e-4, 0.03] (default 0.02), else an error.
+    Fitted on M in [0.1, 100] M_sun; outside it the rational function is a mass
+    extrapolation (see module docstring). Differentiable.
     """
     M = jnp.asarray(mass, float)
     th, io, ka, la, mu, xi, om, pi_ = _metallicity_coeffs(_TOUT_R_COEFFS, Z)
     num = th * M**2.5 + io * M**6.5 + ka * M**11 + la * M**19 + mu * M**19.5
     den = _TOUT_R_NU + xi * M**2 + om * M**8.5 + M**18.5 + pi_ * M**19.5
-    return num / jnp.maximum(den, 1e-10)
+    return num / den
 
 
 def zams_effective_temperature(
@@ -139,40 +154,31 @@ def zams_surface_gravity(
     return jnp.log10(G_CGS * M_cgs / R_cgs**2)
 
 
-def _inverse_scalar(L_target: Float[Array, ""], Z: float) -> Float[Array, ""]:
-    """Scalar Newton solve for M s.t. zams_luminosity(M,Z) = L_target.
-
-    Fixed-iteration ``lax.scan`` (NOT while_loop) so the invert is differentiable.
-    The scalar ``zams_luminosity`` has scalar output, so its ``jax.grad`` is the
-    Newton slope dL/dM.
-    """
-    L_safe = jnp.clip(L_target, 1e-15, 1e8)
-    # Homology-motivated initial guess: low mass L~M^5.5, high mass L~M^3.5.
-    m0 = jnp.clip(
-        jnp.where(L_safe < 1e-3, L_safe ** (1 / 5.5), L_safe ** (1 / 3.5)),
-        0.005,
-        125.0,
-    )
-    dLdm = jax.grad(lambda m: zams_luminosity(m, Z))
-
-    def step(m, _):
-        resid = zams_luminosity(m, Z) - L_target
-        slope = dLdm(m)
-        m_new = m - resid / jnp.where(jnp.abs(slope) > 1e-30, slope, 1e-30)
-        return jnp.clip(m_new, 0.005, 150.0), None
-
-    m_final, _ = jax.lax.scan(step, m0, None, length=_INVERSE_NEWTON_ITERS)
-    return m_final
+def _log_l_fraction(log_m, args):
+    """Monotone map ln M -> [0, 1]: (ln L(M) - ln L(m_lo)) / (ln L(m_hi) - ln L(m_lo))."""
+    Z, log_l_lo, log_l_hi = args
+    return (jnp.log(zams_luminosity(jnp.exp(log_m), Z)) - log_l_lo) / (log_l_hi - log_l_lo)
 
 
 def inverse_zams_luminosity(
-    L_target: Float[Array, "..."], Z: float = 0.02
+    L_target: Float[Array, "..."],
+    Z: float = 0.02,
+    *,
+    m_lo: float = 0.08,
+    m_hi: float = 100.0,
 ) -> Float[Array, "..."]:
-    """Invert L(M,Z): find M [M_sun] s.t. zams_luminosity(M,Z) = L_target.
+    """Invert L(M, Z): the mass [M_sun] with ``zams_luminosity(M, Z) = L_target``.
 
-    Array-aware (vmaps the scalar Newton core internally) and differentiable via the
-    fixed-iteration ``lax.scan`` Newton. Returns a scalar for scalar input.
+    L increases with M (checked on 0.01-150 Msun for the whole Z range), so the
+    inverse is a bracketed root on ``[m_lo, m_hi]``, solved to convergence in ln M
+    with the certified solver; the derivative is exact (implicit function theorem).
+    NaN, never a clipped mass, when ``L_target`` lies outside ``[L(m_lo), L(m_hi)]``.
     """
     L = jnp.asarray(L_target, float)
-    out = jax.vmap(lambda Lt: _inverse_scalar(Lt, Z))(L.reshape(-1))
-    return out.reshape(L.shape)
+    log_lo, log_hi = jnp.log(m_lo), jnp.log(m_hi)
+    log_l_lo = jnp.log(zams_luminosity(m_lo, Z))
+    log_l_hi = jnp.log(zams_luminosity(m_hi, Z))
+    u = (jnp.log(L) - log_l_lo) / (log_l_hi - log_l_lo)
+    args = (jnp.asarray(Z, float), log_l_lo, log_l_hi)
+    log_m = certified_ppf(_log_l_fraction, args, u, log_lo, log_hi)
+    return jnp.exp(log_m)

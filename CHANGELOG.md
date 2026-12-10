@@ -12,6 +12,13 @@ toward Release Candidate. Finding IDs (R*, J*, S*, A*, T*, D*, M*) refer to that
 
 ### December 2026 submission-readiness fixes
 
+- **ZAMS relations (Tout et al. 1996).** All 75 coefficients and nu re-checked against the
+  held PDF. A metallicity outside 1e-4 <= Z <= 0.03 now raises instead of being clipped
+  (the paper forbids metallicity extrapolation). The denominator floor is removed: every
+  coefficient is positive over the fitted Z range, so both denominators are positive for
+  M > 0. `inverse_zams_luminosity` is a certified bracketed root in ln M on [m_lo, m_hi]
+  (default 0.08-100 Msun) with the exact implicit derivative, replacing 20 clamped Newton
+  steps; NaN outside the bracket.
 - **Exact MST statistics with exact derivatives.** `progenax.diagnostics.q_parameter`
   (Cartwright & Whitworth 2004) and `lambda_msr` (Allison et al. 2009, Eq. 1) build the
   exact Euclidean MST in JAX (Prim, O(N^2) time, O(N) memory) and differentiate the tree

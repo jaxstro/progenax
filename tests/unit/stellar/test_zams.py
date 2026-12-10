@@ -101,12 +101,21 @@ class TestMetallicityDependence:
         R_lowZ = zams_radius(jnp.array(1.0), Z=0.0005)
         assert jnp.isfinite(R_lowZ) and R_lowZ > 0
 
-    def test_Z_clipped_no_extrapolation_blowup(self):
-        # Z far outside [1e-4, 0.03] is clipped, so output stays finite/positive
-        L_hiZ = zams_luminosity(jnp.array(1.0), Z=0.5)
-        L_loZ = zams_luminosity(jnp.array(1.0), Z=1e-8)
-        assert jnp.isfinite(L_hiZ) and L_hiZ > 0
-        assert jnp.isfinite(L_loZ) and L_loZ > 0
+    def test_Z_outside_fitted_range_raises(self):
+        # Tout+1996 p. 262: metallicity extrapolation "should be avoided at all costs".
+        import equinox as eqx
+
+        for Z in (0.5, 1e-8):
+            with pytest.raises(eqx.EquinoxRuntimeError):
+                zams_luminosity(jnp.array(1.0), Z=Z)
+
+    def test_inverse_is_exact_and_nan_outside_bracket(self):
+        m = jnp.geomspace(0.08, 100.0, 50)
+        assert float(jnp.max(jnp.abs(inverse_zams_luminosity(zams_luminosity(m)) / m - 1))) < 1e-13
+        # implicit derivative: dM/dL = 1 / (dL/dM)
+        dm = jax.grad(lambda L: inverse_zams_luminosity(L))(zams_luminosity(2.0))
+        assert float(dm * jax.grad(zams_luminosity)(2.0)) == pytest.approx(1.0, rel=1e-12)
+        assert bool(jnp.isnan(inverse_zams_luminosity(zams_luminosity(200.0))))
 
 
 class TestValidRange:
