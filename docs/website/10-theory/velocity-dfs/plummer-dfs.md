@@ -70,8 +70,8 @@ and collecting constants ($\tfrac{1}{\sqrt8 \pi^2} \cdot \tfrac{3}{4\pi}
 with $\mathcal{E} = -E = GM/\sqrt{r^2 + a^2} - \tfrac{1}{2}v^2$. The
 $\mathcal{E}^{7/2}$ exponent is the signature of the Plummer profile —
 it follows directly from $\rho \propto \Psi^5$ and the Abel-integral
-$\frac{1}{2}$-power kernel of {eq}`eddington`. The sampling method below distinguishes the isotropic law from the numerically inverted
-Osipkov–Merritt speed law.
+$\frac{1}{2}$-power kernel of {eq}`eddington`. The sampling method below distinguishes the isotropic Beta law from the
+Osipkov–Merritt speed law, whose closed-form CDF is inverted by a certified root.
 
 
 ```{figure} ../figures/eddington_triptych.webp
@@ -171,8 +171,13 @@ link these relations to symbolic checks and sampler-scale tests.
 
 The isotropic implementation calls `jax.random.beta`, computes
 $v=v_{\mathrm{esc}}\sqrt z$, and samples an isotropic direction. The
-Osipkov–Merritt branch evaluates its analytic DF on a local dimensionless
-speed grid and numerically inverts the resulting cumulative distribution.
+Osipkov–Merritt branch writes the conditional speed CDF in closed form: in
+$z = q^2$, $q = s/\sqrt{2\Psi}$, the weight $q^2(1-q^2)^{3/2}[A(1-q^2)^2 + B]$
+integrates to $A\,B(\tfrac32,\tfrac92)\,I_z(\tfrac32,\tfrac92) + B\,B(\tfrac32,\tfrac52)\,I_z(\tfrac32,\tfrac52)$,
+with $I_z$ the regularized incomplete beta function, $A=(1-a^2/r_a^2)\psi^2$ and
+$B=\tfrac{63}{4}a^2/r_a^2$. A certified root inverts it to a few ulp, with the
+implicit derivative in $\Psi$ and $r_a$; the drawn speeds reproduce the CDF to
+$10^{-13}$.
 
 ```{figure} ../figures/plummer_velocity_components.webp
 :label: fig-plummer-velocity-components

@@ -128,7 +128,7 @@ Internally (Merritt 1985):
    inversion of $\rho_Q$ for EFF. The potential $\Psi(r)$ is unchanged
    (set by the true mass density).
 2. At each radius sample a speed $s$ from $s^2 f(\Psi - s^2/2)$ by
-   a tabulated inverse CDF in the Plummer OM branch. The isotropic Plummer
+   inverting its closed-form CDF (incomplete beta functions) in the Plummer OM branch. The isotropic Plummer
    branch instead uses the Beta speed law described on [](plummer-dfs.md).
 3. Split $s$ *isotropically in the stretched frame*
    $w_t = v_t\sqrt{1+r^2/r_a^2}$, then un-stretch the tangential

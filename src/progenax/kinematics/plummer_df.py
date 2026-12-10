@@ -7,29 +7,57 @@ Implements VelocityDF protocol for use with IC assembly.
 import equinox as eqx
 import jax
 import jax.numpy as jnp
-from jaxstro.numerics.sampling import inverse_cdf_draw
+from jax.scipy.special import betainc
+from jaxstro.numerics.rootfinding import certified_ppf
 from jaxtyping import Array, ArrayLike, Float, PRNGKeyArray
 
 from progenax.kinematics.eddington import assign_om_directions
 from progenax.numerics import require_positive
 
 
-def _om_speed_quantile(uniform, psi, rho_a):
-    """Invert the OM auxiliary-speed CDF (Merritt 1985, Eq. 45).
+# Beta-function normalisations B(3/2, 9/2) = 7 pi/256 and B(3/2, 5/2) = pi/16.
+_BETA_92 = 7.0 * jnp.pi / 256.0
+_BETA_52 = jnp.pi / 16.0
 
-    uniform is in [0,1], psi=Psi/sigma0^2 in (0,6], rho_a=(a/r_a)^2
-    in [0,16/9]. The returned speed is in units of sigma0.
 
-    Evaluate the analytic DF on q=s/sqrt(2 psi) in [0,1]. The common
-    psi^(3/2) factor cancels on normalization. Inversion uses 256 points;
-    its derivatives are piecewise smooth between interpolation knots.
+def _om_speed_cdf(q, params):
+    """Exact OM conditional speed CDF in q = s / sqrt(2 psi) (Merritt 1985, Eq. 45).
+
+    The weight q^2 (1-q^2)^{3/2} [A (1-q^2)^2 + B] integrates to regularized
+    incomplete beta functions in z = q^2: A B(3/2,9/2) I_z(3/2,9/2) + B B(3/2,5/2)
+    I_z(3/2,5/2), normalised by its value at z = 1 (exactly 1 at q = 1).
     """
-    q = jnp.linspace(0.0, 1.0, 256)
+    A, B = params
+    z = q * q
+    a9 = A * _BETA_92
+    b5 = B * _BETA_52
+    return (a9 * betainc(1.5, 4.5, z) + b5 * betainc(1.5, 2.5, z)) / (a9 + b5)
+
+
+def _om_speed_pdf(q, params):
+    A, B = params
+    w = 1.0 - q * q
+    return 2.0 * q * q * w**1.5 * (A * w * w + B) / (A * _BETA_92 + B * _BETA_52)
+
+
+def _om_speed_quantile(uniform, psi, rho_a):
+    """Invert the OM conditional speed CDF exactly (Merritt 1985, Eq. 45).
+
+    uniform is in [0,1], psi = Psi/sigma0^2 in (0,6], rho_a = (a/r_a)^2 in
+    [0,16/9]. Returns the speed in units of sigma0. The CDF is closed form
+    (``_om_speed_cdf``); the certified root solve returns the quantile to a
+    few ulp with its implicit derivative in psi and rho_a. The end points
+    u = 0 and u = 1 map exactly to q = 0 and q = 1, where the density vanishes.
+    """
     A = (1.0 - rho_a) * psi**2
     B = (63.0 / 4.0) * rho_a
-    # Scale out amplitude before integration; A can be negative for r_a<a.
-    weight = q**2 * (1.0 - q**2) ** 1.5 * (A * (1.0 - q**2) ** 2 + B) / (psi**2 + B)
-    return jnp.sqrt(2.0 * psi) * inverse_cdf_draw(weight, q, uniform)
+    u = jnp.asarray(uniform)
+    end = (u <= 0.0) | (u >= 1.0)
+    q = certified_ppf(
+        _om_speed_cdf, (A, B), jnp.where(end, 0.5, u), 0.0, 1.0, pdf=_om_speed_pdf
+    )
+    q = jnp.where(end, jnp.where(u <= 0.0, 0.0, 1.0), q)
+    return jnp.sqrt(2.0 * psi) * q
 
 
 class PlummerVelocityDF(eqx.Module):
@@ -150,8 +178,8 @@ class PlummerVelocityDF(eqx.Module):
         Sample velocities from Plummer distribution function.
 
         The default branch uses the exact isotropic Beta speed law. The OM
-        branch numerically inverts its analytic DF and applies a Cartesian
-        direction stretch.
+        branch inverts its closed-form conditional speed CDF (certified root,
+        a few ulp) and applies a Cartesian direction stretch.
 
         Args:
             positions: Particle positions (N, 3) [length units]

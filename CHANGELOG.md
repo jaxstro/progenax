@@ -12,6 +12,12 @@ toward Release Candidate. Finding IDs (R*, J*, S*, A*, T*, D*, M*) refer to that
 
 ### December 2026 submission-readiness fixes
 
+- **Plummer Osipkov-Merritt speed draw exact.** The conditional speed CDF of the OM
+  Plummer DF (Merritt 1985, Eq. 45) is closed form, two regularized incomplete beta
+  functions in q^2; the draw now inverts it with the certified root (implicit
+  derivative in psi and r_a) instead of a 256-point table. CDF error of the drawn
+  speeds below 1e-13 for r_a/a = 0.75-10 at r/a = 0-1000 (was gated at 1e-4).
+
 - **Multimass central-fraction fit to the Poisson tolerance.** `find_alpha_for_masses`
   and `MultiComponentCluster.from_imf` now stop at 1e-10 in component mass fraction
   (was 1e-6) with a 200-iteration cap (was 30); `from_imf` still refuses a fit that

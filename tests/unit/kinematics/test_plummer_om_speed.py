@@ -57,7 +57,9 @@ def test_om_quantiles_against_independent_cdf(ra_over_a):
         A = (1 - rho) * psi**2 * beta(1.5, 4.5)
         B = 15.75 * rho * beta(1.5, 2.5)
         actual = (A * betainc(1.5, 4.5, z) + B * betainc(1.5, 2.5, z)) / (A + B)
-        assert np.max(abs(actual - np.asarray(uniforms))) < 1e-4
+        # Closed-form CDF, certified inverse: rounding level (was 1e-4 for the
+        # former 256-point table).
+        assert np.max(abs(actual - np.asarray(uniforms))) < 1e-13
 
 
 @pytest.mark.parametrize("ra", [None, 1.5])

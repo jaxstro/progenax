@@ -107,7 +107,7 @@ Merritt (1985), AJ, 90, 1027, Eq. 42 - explicit isotropic Plummer DF f(E) âˆ (â
 >>> velocities = velocity_df.sample_velocities(positions, masses, key_vel, G=STELLAR.G)
 ```
 
-*Source: [`src/progenax/kinematics/plummer_df.py#L35`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/plummer_df.py#L35)*
+*Source: [`src/progenax/kinematics/plummer_df.py#L63`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/plummer_df.py#L63)*
 
 (api-kinematics-plummervelocitydf-sample_velocities)=
 ### `PlummerVelocityDF.sample_velocities`
@@ -121,8 +121,8 @@ sample_velocities(self, positions: Float[Array, 'N 3'], masses: Float[Array, 'N'
 Sample velocities from Plummer distribution function.
 
 The default branch uses the exact isotropic Beta speed law. The OM
-branch numerically inverts its analytic DF and applies a Cartesian
-direction stretch.
+branch inverts its closed-form conditional speed CDF (certified root,
+a few ulp) and applies a Cartesian direction stretch.
 
 **Args**
 
@@ -144,7 +144,7 @@ Cartesian velocities (N, 3) [velocity units]
 - All velocities satisfy v < v_esc (bound particles)
 - Finite samples fluctuate around the analytical moments.
 
-*Source: [`src/progenax/kinematics/plummer_df.py#L142`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/plummer_df.py#L142)*
+*Source: [`src/progenax/kinematics/plummer_df.py#L170`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/plummer_df.py#L170)*
 
 (api-kinematics-kingvelocitydf)=
 ## `kinematics.KingVelocityDF`
