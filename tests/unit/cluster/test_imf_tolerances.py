@@ -1,4 +1,4 @@
-"""One tolerance pair must cover the IMF fit, implicit AD and final solve."""
+"""One Poisson tolerance must cover the IMF fit, implicit AD and final solve."""
 
 import inspect
 
@@ -23,30 +23,26 @@ def _model(alpha, *, r_a=None, adjoint=None, **kwargs):
         m_range=(0.1, 20.0),
         r_a=r_a,
         n_iter=60,
-        xi_max=80.0,
-        n_ode_points=500,
-        n_grid=100,
         adjoint=adjoint,
         **kwargs,
     )
 
 
-def test_tolerances_are_keyword_only_with_existing_defaults():
+def test_tolerance_is_keyword_only_with_existing_default():
     for function in (
         cluster.MultiComponentCluster.from_imf,
         solver.find_alpha_for_masses,
         solver.solve_multimass_limepy,
     ):
         parameters = inspect.signature(function).parameters
-        for name, value in (("rtol", 1e-10), ("atol", 1e-12)):
-            assert name in parameters
-            assert parameters[name].kind == inspect.Parameter.KEYWORD_ONLY
-            assert parameters[name].default == value
+        assert "atol" not in parameters  # absolute tolerance is 1e-4 rtol W0
+        assert parameters["rtol"].kind == inspect.Parameter.KEYWORD_ONLY
+        assert parameters["rtol"].default == 1e-10
 
 
 def test_omitted_and_explicit_defaults_are_identical():
     implicit = _model(jnp.array(2.3))
-    explicit = _model(jnp.array(2.3), rtol=1e-10, atol=1e-12)
+    explicit = _model(jnp.array(2.3), rtol=1e-10)
     for actual, expected in zip(jax.tree.leaves(implicit), jax.tree.leaves(explicit)):
         np.testing.assert_array_equal(actual, expected)
 
@@ -59,7 +55,7 @@ def test_tighter_tolerances_reach_every_poisson_solve(monkeypatch, r_a, mode):
     original = solver.solve_multicomponent_limepy
 
     def recorded(*args, **kwargs):
-        calls.append((kwargs.get("rtol"), kwargs.get("atol")))
+        calls.append(kwargs.get("rtol"))
         return original(*args, **kwargs)
 
     monkeypatch.setattr(solver, "solve_multicomponent_limepy", recorded)
@@ -67,12 +63,10 @@ def test_tighter_tolerances_reach_every_poisson_solve(monkeypatch, r_a, mode):
     adjoint = diffrax.ForwardMode() if mode == "forward" else None
 
     def evaluate(alpha):
-        model = _model(
-            alpha, r_a=r_a, adjoint=adjoint, fit_tol=1e-9, rtol=1e-11, atol=1e-13
-        )
+        model = _model(alpha, r_a=r_a, adjoint=adjoint, fit_tol=1e-9, rtol=1e-11)
         return jnp.sum(model.alpha_j * model.m_j) + model.mu_tot
 
     transform = {"jit": lambda f: f, "forward": jax.jacfwd, "reverse": jax.jacrev}[mode]
     value = jax.block_until_ready(jax.jit(transform(evaluate))(jnp.array(2.3)))
     assert jnp.isfinite(value)
-    assert calls and set(calls) == {(1e-11, 1e-13)}
+    assert calls and set(calls) == {1e-11}

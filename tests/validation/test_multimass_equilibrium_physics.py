@@ -84,19 +84,18 @@ def test_per_component_dispersion_matches_equilibrium_df(isotropic_models):
         core = sel & (r < 1.0)
         assert core.sum() > 80
         rmid = float(np.median(r[core]))
-        Wj = float(model.rescale_j[j]) * float(
-            jnp.interp(rmid, model.xi_grid, model.psi_grid)
-        )
+        Wj = float(model.rescale_j[j]) * float(model.solution.potential(rmid))
         sig_meas = np.sqrt(v2[core].mean() / 3.0)
         np.testing.assert_allclose(sig_meas, analytic(jnp.asarray(Wj), s_j), rtol=0.07)
 
 
 def test_theoretical_component_virial_is_exactly_half(isotropic_models):
-    """Independent continuum component virials agree with one half within 2e-3."""
+    """Component virials from the solve's kinetic and potential-energy states
+    equal one half to the ODE tolerance (was a radial trapezoid, gate 2e-3)."""
     for delta in (0.0, 0.3, 0.5, 0.6):
         Qj = np.asarray(isotropic_models(delta).component_virial_ratios())
         np.testing.assert_allclose(
-            Qj, 0.5, atol=2e-3, err_msg=f"delta={delta}: Q_j={Qj}"
+            Qj, 0.5, atol=1e-9, err_msg=f"delta={delta}: Q_j={Qj}"
         )
 
 
@@ -125,12 +124,8 @@ def _analytic_beta_meanfield(model, j, rr):
     """DF anisotropy beta_j(r) = 1 - <v_t^2>/(2<v_r^2>) by direct (u,c) quadrature of the
     LIMEPY phase-space weight u^2 E_gamma(g, W_j - u^2/2) exp(-(p_j^2/2) u^2 (1-c^2)) --
     the mean-field ground truth (no sampling) the sampled beta must reproduce."""
-    psi = float(
-        jnp.interp(
-            rr / model.r_c, model.xi_grid, model.psi_grid, left=model.W0, right=0.0
-        )
-    )
-    W_j = float(model.rescale_j[j]) * max(psi, 0.0)
+    psi = float(model.solution.potential(rr / model.r_c))
+    W_j = float(model.rescale_j[j]) * psi
     p = (rr / float(model.r_c)) / float(model.ra_hat_j[j])
     u = jnp.linspace(0.0, jnp.sqrt(2.0 * W_j), 400)
     c = jnp.linspace(-1.0, 1.0, 240)
@@ -155,8 +150,6 @@ def test_anisotropic_sampled_cluster_is_equilibrium_and_correctly_anisotropic():
             r_a=r_a,
             eta=0.0,
             r_c=1.0,
-            xi_max=800.0,
-            n_ode_points=3000,
         )
         Qs = []
         for s in range(3):
@@ -176,8 +169,6 @@ def test_anisotropic_sampled_cluster_is_equilibrium_and_correctly_anisotropic():
         r_a=r_a,
         eta=0.0,
         r_c=1.0,
-        xi_max=800.0,
-        n_ode_points=3000,
     )
     p, v, m = _sample(model, 0, n=60000)
     r = np.asarray(jnp.linalg.norm(p, axis=1))
@@ -199,25 +190,25 @@ def test_anisotropic_sampled_cluster_is_equilibrium_and_correctly_anisotropic():
 def test_delta0_is_single_mass_and_segregation_grows():
     """delta=0 produces no segregation (light/heavy half-mass ratio = 1); the ratio
     increases monotonically with delta -- segregation is a controlled delta effect."""
+    from jaxstro.numerics.rootfinding import certified_ppf
+
     from progenax.profiles.limepy_multimass import solve_multimass_limepy
 
     def half_mass_ratio(delta):
-        xi, psi, _, rho_j = solve_multimass_limepy(
-            ALPHA_J, M_J, W0, GG, delta, 300.0, 3000
-        )
+        sol = solve_multimass_limepy(ALPHA_J, M_J, W0, GG, delta)
 
-        def rh(rho):
-            integ = rho * xi**2
-            Mc = jnp.concatenate(
-                [
-                    jnp.zeros(1),
-                    jnp.cumsum(0.5 * (integ[1:] + integ[:-1]) * jnp.diff(xi)),
-                ]
+        def rh(j):
+            return certified_ppf(
+                lambda x, s: s.component_mass(x)[j] / s.nu_j[j],
+                sol,
+                jnp.asarray(0.5),
+                jnp.zeros(()),
+                sol.xi_t,
             )
-            return jnp.interp(0.5 * Mc[-1], Mc, xi)
 
-        return float(rh(rho_j[0]) / rh(rho_j[1]))
+        return float(rh(0) / rh(1))
 
     ratios = [half_mass_ratio(d) for d in (0.0, 0.2, 0.4, 0.6)]
-    assert abs(ratios[0] - 1.0) < 1e-3
+    # delta = 0: both components have the same density shape exactly
+    assert abs(ratios[0] - 1.0) < 1e-12
     assert np.all(np.diff(ratios) > 0), f"segregation not monotonic: {ratios}"

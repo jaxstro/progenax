@@ -285,6 +285,7 @@ Total API entries: **440**, including public methods and documented properties.
 | [`mst_length`](diagnostics.md#api-diagnostics-mst_length) | function | `progenax.diagnostics` |
 | [`MultiComponentCluster`](cluster.md#api-cluster-multicomponentcluster) | class | `progenax.cluster` |
 | [`MultiComponentCluster.alpha_j`](cluster.md#api-cluster-multicomponentcluster-alpha_j) | property | `progenax.cluster` |
+| [`MultiComponentCluster.component_cdf`](cluster.md#api-cluster-multicomponentcluster-component_cdf) | method | `progenax.cluster` |
 | [`MultiComponentCluster.component_virial_ratios`](cluster.md#api-cluster-multicomponentcluster-component_virial_ratios) | method | `progenax.cluster` |
 | [`MultiComponentCluster.estimate_expectation`](cluster.md#api-cluster-multicomponentcluster-estimate_expectation) | method | `progenax.cluster` |
 | [`MultiComponentCluster.estimate_mass_squared_and_kinetic`](cluster.md#api-cluster-multicomponentcluster-estimate_mass_squared_and_kinetic) | method | `progenax.cluster` |
@@ -295,16 +296,15 @@ Total API entries: **440**, including public methods and documented properties.
 | [`MultiComponentCluster.from_mass_segregation`](cluster.md#api-cluster-multicomponentcluster-from_mass_segregation) | classmethod | `progenax.cluster` |
 | [`MultiComponentCluster.g`](cluster.md#api-cluster-multicomponentcluster-g) | property | `progenax.cluster` |
 | [`MultiComponentCluster.mu_tot`](cluster.md#api-cluster-multicomponentcluster-mu_tot) | property | `progenax.cluster` |
-| [`MultiComponentCluster.psi_grid`](cluster.md#api-cluster-multicomponentcluster-psi_grid) | property | `progenax.cluster` |
 | [`MultiComponentCluster.r_c`](cluster.md#api-cluster-multicomponentcluster-r_c) | property | `progenax.cluster` |
 | [`MultiComponentCluster.ra_hat_j`](cluster.md#api-cluster-multicomponentcluster-ra_hat_j) | property | `progenax.cluster` |
 | [`MultiComponentCluster.rescale_j`](cluster.md#api-cluster-multicomponentcluster-rescale_j) | property | `progenax.cluster` |
 | [`MultiComponentCluster.residual`](cluster.md#api-cluster-multicomponentcluster-residual) | property | `progenax.cluster` |
 | [`MultiComponentCluster.sample_cluster`](cluster.md#api-cluster-multicomponentcluster-sample_cluster) | method | `progenax.cluster` |
+| [`MultiComponentCluster.solution`](cluster.md#api-cluster-multicomponentcluster-solution) | property | `progenax.cluster` |
 | [`MultiComponentCluster.total_density`](cluster.md#api-cluster-multicomponentcluster-total_density) | method | `progenax.cluster` |
 | [`MultiComponentCluster.W0`](cluster.md#api-cluster-multicomponentcluster-w0) | property | `progenax.cluster` |
 | [`MultiComponentCluster.w_j`](cluster.md#api-cluster-multicomponentcluster-w_j) | property | `progenax.cluster` |
-| [`MultiComponentCluster.xi_grid`](cluster.md#api-cluster-multicomponentcluster-xi_grid) | property | `progenax.cluster` |
 | [`per_group_virial_ratio`](dynamics.md#api-dynamics-per_group_virial_ratio) | function | `progenax.dynamics` |
 | [`periapsis_contact_margin`](binaries.md#api-binaries-periapsis_contact_margin) | function | `progenax.binaries` |
 | [`period_to_semimajor_axis`](binaries.md#api-binaries-period_to_semimajor_axis) | function | `progenax.binaries` |

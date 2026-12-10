@@ -79,7 +79,7 @@
   validation:
     - "tests/validation/test_imf_physics.py::TestSalpeterSlope::test_salpeter_high_mass_slope"
     - "tests/validation/test_imf_physics.py::TestKroupaBreakpoints::test_kroupa_segment_slopes"
-    - "tests/validation/test_imf_physics.py::TestMeanMassAccuracy::test_mean_mass_resolution_converged"
+    - "tests/validation/test_imf_physics.py::TestMeanMassAccuracy::test_mean_mass_exact"
   status: verified
   deviations: []
 
@@ -196,7 +196,7 @@
   validation:
     - "tests/validation/test_imf_physics.py::TestMaschbergerProperties::test_maschberger_peak_mass"
     - "tests/validation/test_imf_physics.py::TestMaschbergerProperties::test_maschberger_high_mass_salpeter"
-    - "tests/validation/test_imf_physics.py::TestMeanMassAccuracy::test_mean_mass_resolution_converged"
+    - "tests/validation/test_imf_physics.py::TestMeanMassAccuracy::test_mean_mass_exact"
   status: verified
   deviations: []
 

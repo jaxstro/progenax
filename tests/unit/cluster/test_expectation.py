@@ -31,9 +31,6 @@ def two_comp_engine_a_iso():
         alpha_j=jnp.array([0.5, 0.5]),
         m_j=jnp.array([1.0, 2.0]),
         w_j=jnp.array([1.0, 0.9]),
-        n_ode_points=1500,
-        n_grid=600,
-        xi_max=800.0,
     )
 
 
@@ -47,9 +44,6 @@ def two_comp_engine_a_aniso():
         m_j=jnp.array([1.0, 2.0]),
         w_j=jnp.array([1.0, 0.9]),
         ra_hat_j=jnp.array([10.0, 12.0]),
-        n_ode_points=1500,
-        n_grid=600,
-        xi_max=800.0,
     )
 
 
@@ -736,9 +730,6 @@ def test_named_mass_kinetic_contract_and_single_component_homology():
         alpha_j=jnp.array([1.0]),
         m_j=jnp.array([1.7]),
         w_j=jnp.array([1.0]),
-        n_ode_points=1500,
-        n_grid=600,
-        xi_max=800.0,
     )
     model_b = MultiComponentCluster.from_density_profiles(
         profiles=[PlummerProfile(r_h=1.2)],

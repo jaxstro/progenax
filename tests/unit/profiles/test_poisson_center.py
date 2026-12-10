@@ -117,8 +117,8 @@ def _central_solves(w):
             solve_limepy_profile(w, 1.0).raw_potential(xi),
             solve_limepy_profile(w, 1.0, 100.0).raw_potential(xi),
             solve_multicomponent_limepy(
-                jnp.array([0.3, 0.7]), jnp.ones(2), w, 1.0, xi_max=0.01, n_points=6
-            )[2][jnp.array([0, -1])],
+                jnp.array([0.3, 0.7]), jnp.ones(2), w, 1.0
+            ).raw_potential(xi),
         )
     )
 

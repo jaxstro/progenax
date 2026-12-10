@@ -398,7 +398,7 @@ def test_grad_df_moment_michie_wrt_W0():
     from progenax import MichieVelocityDF, df_moment_dispersion
 
     def f(W0):
-        df = MichieVelocityDF(W0=W0, r_c=1.0, r_a=5.0, xi_max=800.0, n_ode_points=3000)
+        df = MichieVelocityDF(W0=W0, r_c=1.0, r_a=5.0)
         return jnp.sum(
             df_moment_dispersion(
                 df, jnp.array([2.0, 13.0, 25.0]), 400.0, G_STELLAR
@@ -420,7 +420,7 @@ def test_grad_df_moment_michie_high_W0_ad_correct():
     from progenax import MichieVelocityDF, df_moment_dispersion
 
     def f(W0):
-        df = MichieVelocityDF(W0=W0, r_c=1.0, r_a=5.0, xi_max=800.0, n_ode_points=3000)
+        df = MichieVelocityDF(W0=W0, r_c=1.0, r_a=5.0)
         # r=20 is deep interior at W0=7 (r_t ~ 545, so ~0.037 r_t); well inside r_t
         return jnp.sum(
             df_moment_dispersion(df, jnp.array([20.0]), 400.0, G_STELLAR).sigma_r

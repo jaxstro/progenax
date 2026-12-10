@@ -30,7 +30,7 @@ import equinox as eqx
 import jax
 import jax.numpy as jnp
 from jaxstro.numerics.rootfinding import certified_ppf
-from jaxtyping import Array, ArrayLike, Bool, Float, PRNGKeyArray
+from jaxtyping import Array, ArrayLike, Float, PRNGKeyArray
 
 from progenax.numerics import require_positive
 from progenax.profiles._spherical_poisson import (
@@ -201,114 +201,6 @@ def solve_king_profile(W0: ArrayLike, *, adjoint=None) -> TidalPoissonSolution:
         xi_start=xi_start,
         adjoint=adjoint,
     )
-
-
-def _has_tidal_crossing(psi_raw: Float[Array, "n_points"]) -> Bool[Array, ""]:
-    """Whether a finite raw potential starts positive and brackets a tidal zero."""
-    return (
-        jnp.all(jnp.isfinite(psi_raw))
-        & (psi_raw[0] > 0.0)
-        & jnp.any((psi_raw[:-1] > 0.0) & (psi_raw[1:] <= 0.0))
-    )
-
-
-def _raise_if_unresolved_tidal_crossing(invalid) -> None:
-    # A vmapped cond may execute both branches. Recheck the callback argument
-    # instead of treating callback execution itself as evidence of failure.
-    if bool(invalid):
-        raise ValueError(
-            "Self-consistent profile requires a finite raw potential with a "
-            "positive centre and an actual tidal crossing. The finite ODE "
-            "domain has not established that crossing; check xi_max, "
-            "n_ode_points and any anisotropy."
-        )
-
-
-def _require_tidal_crossing(psi_raw: Float[Array, "n_points"]) -> None:
-    """Reject an unresolved factory solve, including derivative-only JIT outputs.
-
-    The ordered effect retains the check when AD discards all primal values.
-    No derivative of the potential or its tidal root is modified.
-    """
-    invalid = jax.lax.stop_gradient(~_has_tidal_crossing(psi_raw))
-    if _is_concrete(invalid):
-        _raise_if_unresolved_tidal_crossing(invalid)
-    else:
-        jax.lax.cond(
-            invalid,
-            lambda flag: jax.debug.callback(
-                _raise_if_unresolved_tidal_crossing, flag, ordered=True
-            ),
-            lambda flag: None,
-            invalid,
-        )
-
-
-def _find_tidal_radius(
-    xi_grid: Float[Array, "n_points"],
-    psi_grid: Float[Array, "n_points"],
-    slopes: Float[Array, "n_points"] | None = None,
-) -> Float[Array, ""]:
-    """Locate the first zero of an unclamped, decreasing potential.
-
-    Radii must increase strictly. The cubic Hermite on the crossing cell uses the
-    ODE's own nodal slopes ``slopes = dpsi/dxi`` when given (fourth order); without
-    them, monotone Fritsch-Carlson slopes from the data. Shared nodal slopes keep the
-    derivative continuous as a simple root crosses a saved node.
-    Root derivatives follow the implicit equation, including slope dependence.
-    A flat multiple root is outside this differentiable contract.
-
-    No crossing returns the last radius; a nonpositive first potential returns
-    the first radius. Supply negative potentials beyond the tidal boundary to
-    retain its parameter sensitivity; a clipped zero plateau loses that information.
-    """
-    x, y = xi_grid, psi_grid
-    h = jnp.diff(x)
-    d = jnp.diff(y) / h
-    same = d[:-1] * d[1:] > 0
-    a = jnp.where(same, d[:-1], 1.0)
-    b = jnp.where(same, d[1:], 1.0)
-    w1 = 2 * h[1:] + h[:-1]
-    w2 = h[1:] + 2 * h[:-1]
-    interior = jnp.where(same, (w1 + w2) / (w1 / a + w2 / b), 0.0)
-    if slopes is None:
-        slopes = jnp.concatenate((d[:1], interior, d[-1:]))
-    crossed = y <= 0
-    j = jnp.clip(jnp.argmax(crossed), 1, len(x) - 1)
-    i = j - 1
-    width = x[j] - x[i]
-
-    def polynomial(t):
-        return (
-            (2 * t**3 - 3 * t * t + 1) * y[i]
-            + (t**3 - 2 * t * t + t) * width * slopes[i]
-            + (-2 * t**3 + 3 * t * t) * y[j]
-            + (t**3 - t * t) * width * slopes[j]
-        )
-
-    def solve(f, guess):
-        del guess
-
-        def step(_, bracket):
-            lo, hi = bracket
-            mid = (lo + hi) / 2
-            positive = f(mid) > 0
-            return jnp.where(positive, mid, lo), jnp.where(positive, hi, mid)
-
-        lo, hi = jax.lax.fori_loop(0, 48, step, (jnp.array(0.0), jnp.array(1.0)))
-        return (lo + hi) / 2
-
-    # The selected polynomial, including its nodal slopes, carries parameter AD.
-    # A no-crossing input uses an inactive well-conditioned linear polynomial.
-    active = jnp.any(crossed) & (y[0] > 0)
-
-    def f(t):
-        return jnp.where(active, polynomial(t), 0.5 - t)
-
-    t = jax.lax.custom_root(
-        f, jnp.array(0.5), solve, lambda lin, rhs: rhs / lin(jnp.array(1.0))
-    )
-    return jnp.where(active, x[i] + width * t, jnp.where(y[0] <= 0, x[0], x[-1]))
 
 
 def king_mu(solution: TidalPoissonSolution) -> Float[Array, ""]:

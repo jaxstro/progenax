@@ -301,31 +301,24 @@ $$\frac{\partial\xi_t}{\partial W_0}
 =-\frac{\partial\psi/\partial W_0}{\partial\psi/\partial\xi}
 \Bigg|_{\xi_t}.$$
 
-The shared root helper uses a monotone cubic with common slopes at neighboring
-saved nodes. This keeps the first root derivative continuous when the zero
-crosses a node. A bracketed solve locates the zero; `jax.lax.custom_root`
-differentiates its implicit equation, including the nodal slopes, rather than
-the bisection decisions. Accuracy still depends on the ODE solution and saved grid.
+The Poisson equation is integrated by an adaptive Runge–Kutta method from the
+regular centre; an event on $W$ stops the integration where the solver's
+continuous (dense) solution reaches zero, and a Newton iteration on that
+solution locates $\xi_t$. The derivative above is applied by the
+implicit-function theorem, not by differentiating the event's iterations. The
+only error is the ODE tolerance (relative $10^{-10}$; measured $\xi_t$ to
+$8\times10^{-11}$ against an independent DOP853 solve).
 
 ### Shared implementation
 
-King, Michie, LIMEPY, and multi-component Engine A use
-`_find_tidal_radius` with the unclamped potential. Engine A also interpolates
-that unclamped potential for radial CDF construction and velocity sampling;
-physical density and speed support is restricted to the nonnegative-potential domain. The helper returns the domain endpoint if no
-crossing exists; that fallback is not evidence of a physically truncated model.
-A flat multiple zero is outside the differentiable root contract.
-
-The finite-model factories `KingProfile.from_W0_rc`, `MichieProfile.from_W0_rc`
-and `LIMEPYProfile.from_W0_rc`, the standalone `KingVelocityDF`, `MichieVelocityDF`
-and `LIMEPYVelocityDF` constructors, and completed Engine A models require finite
-saved potential values, a positive first value and an adjacent
-positive-to-nonpositive bracket. This is the structural $W=0$ crossing condition;
-it introduces no endpoint tolerance. Construction rejects a failed condition in
-eager, compiled and supported first-order differentiated calls. Raw solvers and
-manual constructors receiving precomputed profile arrays retain their separate
-diagnostic contracts. Passing the factory check does not establish saved-grid,
-ODE, observable or derivative accuracy; those still require convergence checks.
+King, Michie, LIMEPY and multi-component Engine A share this solve
+(`solve_to_tidal_radius`). Their densities, mass profiles and potentials are
+evaluated on the continuous solution; Engine A carries each component's mass,
+second radial moment and virial integrals as additional ODE states. A potential
+that never reaches zero within the integration bound has no finite tidal
+radius, and construction refuses it in eager, compiled, vmapped and
+differentiated calls. A flat multiple zero is outside the differentiable root
+contract.
 
 ### Science cases it enables
 

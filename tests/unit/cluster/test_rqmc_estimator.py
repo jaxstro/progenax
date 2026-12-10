@@ -25,8 +25,6 @@ def _build_a(th):
         W0=5.0,
         g=1.0,
         r_c=th["r_c"],
-        n_ode_points=1500,
-        n_grid=600,
     )
 
 

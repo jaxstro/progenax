@@ -63,24 +63,18 @@ def _analytic_sigma1d(W_j, s_j):
 
 
 def _half_mass_r(model, j):
-    r = model._r_grid
-    psi = jnp.interp(
-        r / model.r_c, model.xi_grid, model.psi_grid, left=model.W0, right=0.0
-    )
-    from progenax.profiles.limepy import limepy_density_hat
+    """Half-mass radius of component j: certified inverse of its exact mass profile."""
+    from jaxstro.numerics.rootfinding import certified_ppf
 
-    rho = limepy_density_hat(model.rescale_j[j] * psi, model.g) / limepy_density_hat(
-        model.rescale_j[j] * model.W0, model.g
+    sol = model.solution
+    xi_h = certified_ppf(
+        lambda x, s: s.component_mass(x)[j] / s.nu_j[j],
+        sol,
+        jnp.asarray(0.5),
+        jnp.zeros(()),
+        sol.xi_t,
     )
-    rho = jnp.where(r <= model.r_t, rho, 0.0)
-    integrand = rho * r**2
-    M = jnp.concatenate(
-        [
-            jnp.zeros(1),
-            jnp.cumsum(0.5 * (integrand[1:] + integrand[:-1]) * jnp.diff(r)),
-        ]
-    )
-    return float(jnp.interp(0.5 * M[-1], M, r))
+    return float(model.r_c * xi_h)
 
 
 def main():
@@ -109,18 +103,12 @@ def main():
     axA, axB, axC, axD = axes.ravel()
 
     # (a) per-component density profiles (analytic), normalized to centre
-    from progenax.profiles.limepy import limepy_density_hat
-
     rr = jnp.linspace(0.02, float(model.r_t), 400)
-    psi_rr = jnp.interp(
-        rr / model.r_c, model.xi_grid, model.psi_grid, left=model.W0, right=0.0
-    )
+    rho_rr = model.solution.density_components(rr / model.r_c)
     for j, (mj, col, lab) in enumerate(
         [(M_J[0], LCOL, "light"), (M_J[1], HCOL, "heavy")]
     ):
-        rho = limepy_density_hat(
-            model.rescale_j[j] * psi_rr, model.g
-        ) / limepy_density_hat(model.rescale_j[j] * model.W0, model.g)
+        rho = rho_rr[:, j]
         axA.plot(
             np.asarray(rr),
             np.asarray(rho / rho[0]),
@@ -151,7 +139,7 @@ def main():
                 continue
             rmid = float(np.median(r[m]))
             Wj = float(model.rescale_j[j]) * float(
-                jnp.interp(rmid, model.xi_grid, model.psi_grid)
+                model.solution.potential(rmid / model.r_c)
             )
             rc_.append(rmid)
             sig_m.append(np.sqrt(v2[m].mean() / 3.0))

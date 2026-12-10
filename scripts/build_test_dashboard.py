@@ -55,7 +55,6 @@ RELEASED_VALIDATION_SCRIPTS = (
     "validate_binaries.py",
     "validate_cluster_builders.py",
     "validate_cluster_ic.py",
-    "validate_df_tables.py",
     "validate_eff.py",
     "validate_environment.py",
     "validate_equipartition_saturation.py",

@@ -48,7 +48,7 @@ MODEL_INVARIANTS: dict[str, dict[str, str]] = {
         "spatial isotropy (component means ~ 0)": "tests/validation/test_plummer_physics.py::TestPlummerDensityProfile::test_positions_isotropic",
     },
     "KingProfile": {
-        "ODE solution / boundary conditions psi(0)=W0, psi->0 at r_t": "tests/validation/test_king_physics.py::TestKingODESolution::test_boundary_conditions",
+        "ODE solution: W(0)=W0, monotone decrease, W(r_t)=0 on the continuous solution": "tests/validation/test_king_physics.py::TestKingODESolution::test_centre_monotone_and_tidal_zero",
         "tidal truncation (100% of mass within r_t)": "tests/validation/test_king_physics.py::TestKingTidalTruncation::test_all_particles_within_tidal_radius",
         "density monotone-decreasing (lowered-Maxwellian shape)": "tests/validation/test_king_physics.py::TestKingDensityProfile::test_density_decreases_with_radius",
         "concentration c(W0)=log10(r_t/r_c) vs King (1966) Table II": "tests/validation/test_king_physics.py::test_concentration_matches_king1966_table_ii",
@@ -98,7 +98,7 @@ MODEL_INVARIANTS: dict[str, dict[str, str]] = {
     # =========================== IMFs ================================================
     "PowerLawIMF": {
         "Salpeter (1955) high-mass slope alpha = 2.35": "tests/validation/test_imf_physics.py::TestSalpeterSlope::test_salpeter_high_mass_slope",
-        "exact analytic mean mass (vs fine log-grid reference)": "tests/validation/test_imf_physics.py::TestMeanMassAccuracy::test_mean_mass_resolution_converged",
+        "exact mean mass (vs adaptive quadrature, 1e-13)": "tests/validation/test_imf_physics.py::TestMeanMassAccuracy::test_mean_mass_exact",
         "Kroupa (2001) breakpoint masses + segment slopes + PDF continuity": "tests/validation/test_imf_physics.py::TestKroupaBreakpoints::test_kroupa_segment_slopes",
         "massive-star rarity scales correctly with slope": "tests/validation/test_imf_physics.py::TestIMFMassiveStars::test_massive_more_common_with_lower_alpha",
     },
@@ -106,12 +106,12 @@ MODEL_INVARIANTS: dict[str, dict[str, str]] = {
         "Chabrier (2003) characteristic mass m_c = 0.08 + lognormal width sigma = 0.69": "tests/validation/test_imf_physics.py::TestChabrierParameters::test_chabrier_characteristic_mass",
         "high-mass slope = Chabrier (2003) Table 1 (x=1.3 => alpha=2.3)": "tests/validation/test_imf_physics.py::TestChabrierParameters::test_chabrier_high_mass_slope",
         "lognormal<->power-law value-continuous at m_trans=1 Msun (A_pl)": "tests/validation/test_imf_physics.py::TestChabrierParameters::test_chabrier_pdf_continuous_at_mtrans",
-        "resolution-converged mean mass (vs fine log-grid reference)": "tests/validation/test_imf_physics.py::TestMeanMassAccuracy::test_mean_mass_resolution_converged",
+        "exact mean mass (vs adaptive quadrature, 1e-13)": "tests/validation/test_imf_physics.py::TestMeanMassAccuracy::test_mean_mass_exact",
     },
     "Maschberger": {
         "Maschberger (2013) peak mass mu = 0.2 Msun": "tests/validation/test_imf_physics.py::TestMaschbergerProperties::test_maschberger_peak_mass",
         "high-mass slope ~ 2.3 (near Salpeter)": "tests/validation/test_imf_physics.py::TestMaschbergerProperties::test_maschberger_high_mass_salpeter",
-        "resolution-converged mean mass (vs fine log-grid reference)": "tests/validation/test_imf_physics.py::TestMeanMassAccuracy::test_mean_mass_resolution_converged",
+        "exact mean mass (vs adaptive quadrature, 1e-13)": "tests/validation/test_imf_physics.py::TestMeanMassAccuracy::test_mean_mass_exact",
     },
     "TruncatedIMF": {
         # TruncatedIMF re-normalizes a base IMF over a narrower [m_min, m_max]. The

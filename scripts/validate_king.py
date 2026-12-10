@@ -85,20 +85,6 @@ def _half_unit(x):
     return 0.5 * 10.0 ** (np.floor(np.log10(x)) - 3)
 
 
-def _ode_domain(c_ref):
-    """ODE integration domain (xi_max, n_points) adequate for a King model whose
-    tidal radius is c_ref = r_t/r_c. The domain must exceed xi_t or the profile
-    pins to the integration boundary and under-estimates the concentration
-    (verified: W0=12 needs xi_max>=800, W0=15 needs xi_max>=3000). Tiers below
-    are the empirically-checked configurations.
-    """
-    if c_ref <= 250.0:
-        return 400.0, 8000
-    if c_ref <= 600.0:
-        return 800.0, 12000
-    return 3000.0, 24000
-
-
 def _direct_velocity_integral(W, n_v=100_000):
     """Independent oracle: rho(W) propto int_0^sqrt(2W) v^2 (e^{W-v^2/2}-1) dv.
 
@@ -121,8 +107,7 @@ def fig_concentration(output_dir):
     xi_ref = np.array([TABLE_II[w] for w in W0s])
     xi_prog = []
     for w in W0s:
-        xi_max, npts = _ode_domain(TABLE_II[w])
-        prof = KingProfile.from_W0_rc(float(w), 1.0, xi_max=xi_max, n_ode_points=npts)
+        prof = KingProfile.from_W0_rc(float(w), 1.0)
         xi_prog.append(float(prof.r_t / prof.r_c))
     xi_prog = np.array(xi_prog)
     c_prog = np.log10(xi_prog)
@@ -204,7 +189,7 @@ def fig_density_oracle(output_dir):
     print("FIG 2: density shape vs direct-velocity-integral oracle (W0=7)")
     print("=" * 60)
 
-    prof = KingProfile.from_W0_rc(7.0, 1.0, xi_max=400.0, n_ode_points=8000)
+    prof = KingProfile.from_W0_rc(7.0, 1.0)
     r_t = float(prof.r_t)
     r = jnp.linspace(0.02 * r_t, 0.9 * r_t, 25)
     xi = r / prof.r_c
@@ -375,7 +360,7 @@ def fig_velocity_equilibrium(output_dir):
     q_pass = abs(Q - 0.5) < 4.0 * Q_sem
 
     # ODE boundary condition psi(0) = W0, and velocity isotropy <v_i^2> spread.
-    ode_bc = float(jnp.abs(prof.psi_grid[0] - prof.W0))
+    ode_bc = float(jnp.abs(prof.potential(jnp.asarray(0.0)) - prof.W0))
     v2c = np.asarray(jnp.mean(vel_d**2, axis=0))
     iso_spread = float(np.max(np.abs(v2c - v2c.mean())) / v2c.mean())
     # Each axis against a third of <v^2>, in standard errors of that difference.
@@ -533,7 +518,7 @@ def fig_w0_sweep(output_dir):
     )
     y_floor = 1e-12
     for W0, col in zip(W0s, colors):
-        prof = KingProfile.from_W0_rc(W0, 1.0, xi_max=400.0, n_ode_points=8000)
+        prof = KingProfile.from_W0_rc(W0, 1.0)
         xi_t = float(prof.r_t / prof.r_c)
         d = (xi_t - TABLE_II[W0]) / _half_unit(TABLE_II[W0])
         ok = abs(d) <= 1.0

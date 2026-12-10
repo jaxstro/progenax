@@ -8,9 +8,7 @@ from pathlib import Path
 import diffrax
 import jax
 import jax.numpy as jnp
-from demo_delta_recovery import _moment_ratio
 
-from progenax.cluster._radial_cdf import potential_interp, radial_second_moments
 from progenax.cluster.multicomponent import MultiComponentCluster
 from progenax.cluster.sampling import (
     _expectation_with_score,
@@ -18,7 +16,6 @@ from progenax.cluster.sampling import (
     _sample_cluster_arrays_given_components,
 )
 from progenax.imf.smooth import Maschberger
-from progenax.profiles.limepy import lowered_exponential
 
 N = 100_000
 R = 4
@@ -52,7 +49,7 @@ def build_model(
 
 def sampled(theta):
     model = build_model(theta)
-    logp = jax.nn.log_softmax(jnp.log(model.N_frac_j + 1e-30))
+    logp = jnp.log(model.N_frac_j / jnp.sum(model.N_frac_j))
 
     def draw(key):
         pos, vel, mass, _, labels = _sample_cluster_arrays(model, key, N, 1.0)
@@ -79,15 +76,14 @@ def conditional_sampled(theta, key=KEY, *, analytic_radius=False):
     the original exposure for reproduction; neither changes velocity sampling.
     """
     model = build_model(theta)
-    pi = jax.nn.softmax(jnp.log(model.N_frac_j + 1e-30))
+    pi = model.N_frac_j / jnp.sum(model.N_frac_j)
     labels = jnp.repeat(jnp.arange(4), N // 4)
     mean_mass = jnp.dot(pi, model.m_j)
     stratified_mass = (N // 4) * jnp.sum(model.m_j)
     correction = (model.m_j + (N - 1) * mean_mass) / stratified_mass
     if analytic_radius:
-        exact_radius2 = pi @ radial_second_moments(
-            model._r_grid, model.engine_a.radial_pdf_j
-        )
+        sol = model.solution
+        exact_radius2 = pi @ (model.r_c**2 * sol.kappa_j / sol.nu_j)
 
     def draw(key):
         pos, vel, _, _, _ = _sample_cluster_arrays_given_components(
@@ -102,58 +98,20 @@ def conditional_sampled(theta, key=KEY, *, analytic_radius=False):
     return jnp.mean(values, axis=0), values
 
 
-def reference(
-    theta,
-    *,
-    analytic=False,
-    subdivisions=1,
-    g=1.0,
-    n_components=4,
-    fit_tol=1e-6,
-    n_iter=30,
-):
+def reference(theta, *, g=1.0, n_components=4, fit_tol=1e-6, n_iter=30):
+    """Exact population moments from the coupled solve's ODE states.
+
+    Mean square radius r_c^2 kappa_j/nu_j and mean square speed
+    w_j^2 tau_j/nu_j per component (exact to the ODE tolerance; formerly a
+    trapezoid over the saved radial grid with a subdivision study).
+    """
     model = build_model(
         theta, g=g, n_components=n_components, fit_tol=fit_tol, n_iter=n_iter
     )
-    pi = jax.nn.softmax(jnp.log(model.N_frac_j + 1e-30))
-    r = model._r_grid
-    pdf = model.engine_a.radial_pdf_j
-    norm = jnp.trapezoid(pdf, r, axis=1)
-    if analytic:
-        h = jnp.diff(r)
-        left = r[:-1]
-        # Exact integral of r^2 times the sampler's linear radial PDF in each cell.
-        segment = h * (
-            pdf[:, :-1] * (left**2 + left * h + h**2 / 3)
-            + jnp.diff(pdf, axis=1) * (left**2 / 2 + 2 * left * h / 3 + h**2 / 4)
-        )
-        r2 = jnp.sum(segment, axis=1) / norm
-    else:
-        r2 = jnp.trapezoid(pdf * r**2, r, axis=1) / norm
-    if subdivisions > 1:
-        fractions = jnp.arange(subdivisions) / subdivisions
-        fine_r = (r[:-1, None] + jnp.diff(r)[:, None] * fractions).reshape(-1)
-        fine_pdf = (
-            pdf[:, :-1, None] + jnp.diff(pdf, axis=1)[:, :, None] * fractions
-        ).reshape(n_components, -1)
-        r = jnp.concatenate((fine_r, r[-1:]))
-        pdf = jnp.concatenate((fine_pdf, pdf[:, -1:]), axis=1)
-    psi = potential_interp(
-        r / model.r_c, model.xi_grid, model.engine_a.psi_raw, left=model.W0, right=0.0
-    )
-    W = model.rescale_j[:, None] * jnp.maximum(psi, 0.0)
-    if analytic:
-        safe_W = jnp.where(W > 0, W, 1.0)
-        v2hat = jnp.where(
-            W > 0,
-            3
-            * lowered_exponential(model.g + 2.5, safe_W)
-            / lowered_exponential(model.g + 1.5, safe_W),
-            0.0,
-        )
-    else:
-        v2hat = 3 * jax.vmap(jax.vmap(lambda w: _moment_ratio(w, model.g)))(W)
-    q = model.w_j**2 * jnp.trapezoid(pdf * v2hat, r, axis=1) / norm
+    sol = model.solution
+    pi = model.N_frac_j / jnp.sum(model.N_frac_j)
+    r2 = model.r_c**2 * sol.kappa_j / sol.nu_j
+    q = model.w_j**2 * sol.tau_j / sol.nu_j
     mean_mass = jnp.dot(pi, model.m_j)
     speed = jnp.sum(pi * q * (model.m_j + (N - 1) * mean_mass)) / (
         9 * model.r_c * model.mu_tot
@@ -189,8 +147,8 @@ if __name__ == "__main__":
         x64=True,
         limitations=[
             "Four realizations cannot establish bias or precision.",
-            "Moment quadrature uses production radial density; independent of random inverse sampling, not of the equilibrium solver.",
-            "Reference quadrature convergence remains open. No statistical gate.",
+            "Reference moments are ODE states of the equilibrium solve; independent of random inverse sampling, not of the solver.",
+            "No statistical gate.",
         ],
     )
     ref = jax.jit(reference)

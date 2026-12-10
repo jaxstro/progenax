@@ -21,6 +21,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 import pytest
+from jaxstro.numerics.rootfinding import certified_ppf
 from jaxstro.units import STELLAR
 
 from progenax import EFFProfile, KingProfile, PlummerProfile
@@ -29,8 +30,21 @@ G = STELLAR.G
 
 
 def _component_half_mass_radius(model, j):
-    """Half-mass radius of component j from the model's own mass CDF."""
-    return float(jnp.interp(0.5, model._cdf_j[j], model._r_grid))
+    """Half-mass radius of component j: certified inverse of its exact mass profile."""
+    sol = model.solution
+    xi_h = certified_ppf(
+        lambda x, s: s.component_mass(x)[j] / s.nu_j[j],
+        sol,
+        jnp.asarray(0.5),
+        jnp.zeros(()),
+        sol.xi_t,
+    )
+    return float(model.r_c * xi_h)
+
+
+def _shared_potential(model, r):
+    """Shared W(r) >= 0 of an Engine A model."""
+    return model.solution.potential(jnp.asarray(r) / model.r_c)
 
 
 class TestFromComponents:
@@ -47,8 +61,6 @@ class TestFromComponents:
                 m_j=[1.0, 2.0],
                 W0=5.0,
                 g=1.0,
-                n_ode_points=500,
-                n_grid=100,
             )
 
     @pytest.mark.parametrize(
@@ -97,8 +109,9 @@ class TestFromComponents:
         r = jnp.linspace(0.0, float(king.r_t) * 0.98, 200)
         tot = model.total_density(r)
         ref = king.density(r)
+        # was 3e-3 (grid potential); two independent adaptive solves
         np.testing.assert_allclose(
-            np.asarray(tot / tot[0]), np.asarray(ref / ref[0]), rtol=3e-3, atol=3e-3
+            np.asarray(tot / tot[0]), np.asarray(ref / ref[0]), rtol=0, atol=1e-9
         )
 
     def test_equal_mass_populations_segregate_by_w(self):
@@ -133,10 +146,9 @@ class TestFromComponents:
             W0=7.0,
             g=1.0,
             r_c=1.0,
-            n_ode_points=4000,
         )
         Qj = np.asarray(model.component_virial_ratios())
-        np.testing.assert_allclose(Qj, 0.5, atol=2e-3, err_msg=f"Q_j={Qj}")
+        np.testing.assert_allclose(Qj, 0.5, atol=1e-9, err_msg=f"Q_j={Qj}")
 
     def test_rescale_is_w_inverse_squared(self):
         """The model exposes the velocity-scale ratio w_j and the derived potential
@@ -170,8 +182,6 @@ class TestFromComponents:
                 W0=7.0,
                 g=1.0,
                 r_c=1.0,
-                n_ode_points=1500,
-                n_grid=600,
             )
             ic = model.sample_cluster(jax.random.PRNGKey(0), n_stars=400, G=G)
             return jnp.mean(jnp.sum(ic.velocities**2, axis=1))
@@ -193,37 +203,9 @@ class TestFromComponents:
             g=1.0,
             r_c=1.0,
             ra_hat_j=jnp.array([10.0, 10.0]),
-            xi_max=800.0,
-            n_ode_points=3000,
         )
         Qj = np.asarray(model.component_virial_ratios())
-        np.testing.assert_allclose(Qj, 0.5, atol=3e-3, err_msg=f"aniso Q_j={Qj}")
-
-    @pytest.mark.slow
-    def test_table_model_equilibrium_matches_quadrature_oracle(self):
-        """A table-backed anisotropic model still proves Q_j = 0.5 via the
-        EXACT-quadrature component_virial_ratios (oracle independence), and its
-        mass CDF matches the quadrature-built model to 5e-4."""
-        from progenax.cluster.multicomponent import MultiComponentCluster
-
-        kw = dict(
-            alpha_j=jnp.array([0.6, 0.4]),
-            w_j=jnp.array([1.0, 0.79]),
-            m_j=jnp.array([1.0, 4.0]),
-            W0=7.0,
-            g=1.0,
-            r_c=1.0,
-            ra_hat_j=jnp.array([10.0, 10.0]),
-            xi_max=800.0,
-            n_ode_points=3000,
-        )
-        m_tab = MultiComponentCluster.from_components(**kw)  # default: table
-        m_quad = MultiComponentCluster.from_components(**kw, aniso_method="quadrature")
-        Qj = np.asarray(m_tab.component_virial_ratios())
-        np.testing.assert_allclose(Qj, 0.5, atol=3e-3, err_msg=f"table Q_j={Qj}")
-        np.testing.assert_allclose(
-            np.asarray(m_tab._cdf_j), np.asarray(m_quad._cdf_j), atol=5e-4
-        )
+        np.testing.assert_allclose(Qj, 0.5, atol=1e-9, err_msg=f"aniso Q_j={Qj}")
 
 
 class TestFromMassSegregation:
@@ -241,11 +223,15 @@ class TestFromMassSegregation:
         model = MultiComponentCluster.from_mass_segregation(
             alpha_j=alpha, m_j=m_j, W0=7.0, g=1.0, delta=delta, r_c=1.0
         )
-        _, psi_ref, _, _ = solve_multimass_limepy(
-            alpha, m_j, 7.0, 1.0, delta, 300.0, 2000
-        )
+        ref = solve_multimass_limepy(alpha, m_j, 7.0, 1.0, delta)
+        # rescale_j = (mu_j^-delta)^-2 vs mu_j^(2 delta): equal up to rounding
+        assert float(model.r_t) == pytest.approx(float(ref.xi_t), rel=1e-14)
+        xi = jnp.linspace(0.0, 1.0, 50) * ref.xi_t
         np.testing.assert_allclose(
-            np.asarray(model.psi_grid), np.asarray(psi_ref), rtol=1e-11, atol=1e-11
+            np.asarray(_shared_potential(model, xi)),
+            np.asarray(ref.potential(xi)),
+            rtol=0,
+            atol=1e-13,
         )
         # and the w_j are the equipartition law w_j = mu_j^(-delta)
         bar_m = jnp.sum(m_j * alpha)
@@ -298,12 +284,18 @@ def test_engine_a_shape_rejection_survives_transformations(constructor, mode):
                 w_j=jnp.array([1.0]), **kwargs
             )
         else:
+            from progenax.profiles.limepy_multimass import (
+                solve_multicomponent_limepy,
+            )
+
             model = MultiComponentCluster(
+                alpha_j=kwargs["alpha_j"],
                 w_j=jnp.array([1.0]),
+                m_j=m_j,
                 r_c=1.0,
-                xi_grid=jnp.array([0.0, 1.0]),
-                psi_grid=jnp.array([5.0, 0.0]),
-                **kwargs,
+                solution=solve_multicomponent_limepy(
+                    jnp.array([1.0]), jnp.array([1.0]), 5.0, 1.0
+                ),
             )
         return jnp.sum(model.m_j)
 
@@ -345,7 +337,7 @@ class TestUnequalMassTwoPopulationEquilibrium:
         # Exact statement: every component is in equilibrium in the shared potential.
         Qj_theory = np.asarray(model.component_virial_ratios())
         np.testing.assert_allclose(
-            Qj_theory, 0.5, atol=2e-3, err_msg=f"theoretical Q_j={Qj_theory}"
+            Qj_theory, 0.5, atol=1e-9, err_msg=f"theoretical Q_j={Qj_theory}"
         )
 
         # Sampled statement: global Q AND per-component Q_j (finite-N estimators).
@@ -427,12 +419,7 @@ class TestSampleClusterICResult:
         r = jnp.linalg.norm(ic.positions, axis=1)
         s = jnp.sqrt(G * jnp.sum(ic.masses) / (9.0 * model.r_c * model.mu_tot))
         s_i = s * model.w_j[ic.component_id]
-        W_i = model.rescale_j[ic.component_id] * jnp.maximum(
-            jnp.interp(
-                r / model.r_c, model.xi_grid, model.psi_grid, left=model.W0, right=0.0
-            ),
-            0.0,
-        )
+        W_i = model.rescale_j[ic.component_id] * _shared_potential(model, r)
         v_esc = s_i * jnp.sqrt(2.0 * W_i)
         assert bool(jnp.all(jnp.isfinite(speeds)))
         assert bool(jnp.all(speeds <= v_esc * (1.0 + 1e-12))), (
@@ -470,7 +457,7 @@ class TestFromIMF:
             m_range=(0.1, 20.0),
             r_c=1.0,
         )
-        assert float(model.residual) < 2e-3
+        assert float(model.residual) <= 1e-6
         assert model.m_j.shape == (4,) and model.alpha_j.shape == (4,)
         assert abs(float(jnp.sum(model.alpha_j)) - 1.0) < 1e-9
         # equipartition ordering: heavier bins are colder (smaller w_j)
@@ -540,9 +527,7 @@ class TestSampledEquilibrium:
             )
             sig_meas = float(jnp.sqrt(jnp.mean(v2_j[core]) / 3.0))
             r_mid = float(jnp.median(r_j[core]))
-            W_j = float(model.rescale_j[jc]) * float(
-                jnp.interp(r_mid, model.xi_grid, model.psi_grid)
-            )
+            W_j = float(model.rescale_j[jc]) * float(_shared_potential(model, r_mid))
             sig_pred = analytic_sigma1d(jnp.asarray(W_j), s_j)
             np.testing.assert_allclose(
                 sig_meas,
@@ -567,11 +552,10 @@ class TestSampledEquilibrium:
                 g=1.0,
                 delta=delta,
                 r_c=1.0,
-                n_ode_points=4000,
             )
             Qj = np.asarray(model.component_virial_ratios())
             np.testing.assert_allclose(
-                Qj, 0.5, atol=2e-3, err_msg=f"delta={delta}: theoretical Q_j={Qj}"
+                Qj, 0.5, atol=1e-9, err_msg=f"delta={delta}: theoretical Q_j={Qj}"
             )
 
     def test_sampled_cluster_is_mass_segregated(self):
@@ -631,11 +615,7 @@ def _analytic_beta(model, j, r_eval):
 
     out = []
     for rr in np.atleast_1d(np.asarray(r_eval)):
-        psi = float(
-            jnp.interp(
-                rr / model.r_c, model.xi_grid, model.psi_grid, left=model.W0, right=0.0
-            )
-        )
+        psi = float(_shared_potential(model, rr))
         W_j = float(model.rescale_j[j]) * max(psi, 0.0)
         if W_j <= 0.0:
             out.append(np.nan)
@@ -672,8 +652,6 @@ class TestAnisotropicSampling:
             r_a=r_a,
             eta=eta,
             r_c=1.0,
-            xi_max=800.0,
-            n_ode_points=3000,
         )
 
     def test_aniso_model_is_equilibrium_and_segregated(self):
@@ -681,7 +659,7 @@ class TestAnisotropicSampling:
         (theoretical Q_j = 0.5) AND segregated (heavy more concentrated)."""
         model = self._aniso_model(delta=0.4)
         Qj = np.asarray(model.component_virial_ratios())
-        np.testing.assert_allclose(Qj, 0.5, atol=3e-3, err_msg=f"aniso Q_j={Qj}")
+        np.testing.assert_allclose(Qj, 0.5, atol=1e-9, err_msg=f"aniso Q_j={Qj}")
         assert _component_half_mass_radius(model, 1) < _component_half_mass_radius(
             model, 0
         ), "heavy not more concentrated under anisotropy"
@@ -811,9 +789,6 @@ class TestAnisotropicSampling:
                 r_a=r_a,
                 eta=0.0,
                 r_c=1.0,
-                xi_max=800.0,
-                n_ode_points=2000,
-                n_grid=600,
             )
             ic = model.sample_cluster(jax.random.PRNGKey(0), n_stars=400, G=G)
             r = jnp.linalg.norm(ic.positions, axis=1)
@@ -1210,8 +1185,7 @@ class TestEngineStateGrouping:
             "alpha_j",
             "w_j",
             "ra_hat_j",
-            "xi_grid",
-            "psi_grid",
+            "solution",
             "residual",
         ):
             with pytest.raises(AttributeError, match="Engine A"):
@@ -1236,74 +1210,67 @@ class TestEngineStateGrouping:
 
 
 class TestEngineATruncationGuard:
-    """Engine-A isotropic multi-component models must not silently pin r_t either.
+    """An isotropic multi-component model is integrated to its tidal zero wherever it
+    lies (W0 = 9, g = 2 truncates near 2100 r_c in single-mass LIMEPY); a model with
+    no finite tidal radius (g = 3.4 at W0 = 5) is refused."""
 
-    solve_multicomponent_limepy shares the general-g non-truncation bug: an
-    isotropic high-(W0, g) model (e.g. W0=9, g=2) truncates at xi_t ~ 2100, far
-    beyond the default xi_max=300, so r_t would be pinned to the domain edge. The
-    guard now refuses this eagerly for concrete inputs (audit B3 / S1).
-    """
-
-    def test_pinned_isotropic_multicomponent_raises(self):
+    def test_extended_isotropic_multicomponent_builds(self):
         from progenax import MultiComponentCluster
+        from progenax.profiles.limepy import solve_limepy_profile
 
-        with pytest.raises(ValueError, match="xi_max"):
-            MultiComponentCluster.from_components(
-                alpha_j=jnp.array([0.6, 0.4]),
-                w_j=jnp.array([1.0, 1.0]),
-                m_j=jnp.array([0.4, 5.0]),
-                W0=9.0,
-                g=2.0,
-                r_c=1.0,
-            )
-
-    def test_truncating_multicomponent_builds(self):
-        from progenax import MultiComponentCluster
-
-        # King-like (g=1, W0=7) truncates well inside the default domain.
         model = MultiComponentCluster.from_components(
             alpha_j=jnp.array([0.6, 0.4]),
             w_j=jnp.array([1.0, 1.0]),
             m_j=jnp.array([0.4, 5.0]),
-            W0=7.0,
-            g=1.0,
+            W0=9.0,
+            g=2.0,
             r_c=1.0,
         )
-        assert model is not None
+        assert float(model.r_t) == pytest.approx(
+            float(solve_limepy_profile(9.0, 2.0).xi_t), rel=1e-9
+        )
 
-
-class TestEngineACoreMassResolution:
-    """Engine-A's star-position CDF must resolve the core at high concentration.
-
-    Same linear-grid bug as LIMEPYProfile (audit S2): a W0=12, g=1 model
-    (r_t ~ 548 r_c) built on a linear r-grid under-resolves M(<r) near the
-    centre. The sqrt-stretched grid (r = r_t u^2) + non-uniform trapezoid fixes
-    it. Test: the default-resolution per-component CDF must already match a
-    fine-grid reference at 0.5 r_c.
-    """
-
-    def test_engine_a_core_mass_converged(self):
+    def test_untruncated_multicomponent_raises(self):
         from progenax import MultiComponentCluster
 
-        kw = dict(
+        with pytest.raises(ValueError, match="did not reach zero"):
+            MultiComponentCluster.from_components(
+                alpha_j=jnp.array([0.6, 0.4]),
+                w_j=jnp.array([1.0, 1.0]),
+                m_j=jnp.array([0.4, 5.0]),
+                W0=5.0,
+                g=3.4,
+                r_c=1.0,
+            )
+
+
+class TestEngineACoreMass:
+    """At high concentration (W0 = 12, r_t ~ 548 r_c) the core holds a small mass
+    fraction; the mass profile is an ODE state, so it equals adaptive quadrature of
+    the density at any radius (it was a radial grid that under-resolved the core)."""
+
+    def test_engine_a_core_mass_matches_quadrature(self):
+        from scipy.integrate import quad
+
+        from progenax import MultiComponentCluster
+
+        model = MultiComponentCluster.from_components(
             alpha_j=jnp.array([1.0]),
             w_j=jnp.array([1.0]),
             m_j=jnp.array([1.0]),
             W0=12.0,
             g=1.0,
             r_c=1.0,
-            xi_max=800.0,
-            n_ode_points=8000,
         )
-        coarse = MultiComponentCluster.from_components(n_grid=1000, **kw)
-        fine = MultiComponentCluster.from_components(n_grid=200000, **kw)
-        m_coarse = float(jnp.interp(0.5, coarse._r_grid, coarse._cdf_j[0]))
-        m_fine = float(jnp.interp(0.5, fine._r_grid, fine._cdf_j[0]))
-        rel = abs(m_coarse - m_fine) / m_fine
-        assert rel < 0.02, (
-            f"Engine-A core-mass CDF at 0.5 r_c is {rel:.1%} off the converged "
-            f"value (coarse={m_coarse:.4g}, fine={m_fine:.4g}) — grid under-resolves"
-        )
+        sol = model.solution
+
+        def integrand(x):
+            return float(sol.density_components(jnp.asarray(x))[0]) * x * x
+
+        for r in (0.1, 0.5, 2.0):
+            ref = quad(integrand, 0.0, r, epsabs=0.0, epsrel=1e-12)[0]
+            got = float(sol.component_mass(jnp.asarray(r))[0])
+            assert got == pytest.approx(ref, rel=1e-8), r
 
 
 class TestEngineBCoreMassResolution:

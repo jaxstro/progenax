@@ -1,11 +1,7 @@
 # progenax/src/progenax/profiles/limepy_tables.py
-"""Density and speed-CDF tables for lowered-isothermal models.
+"""Speed-CDF tables for lowered-isothermal models.
 
-The density table interpolates density divided by its analytic isotropic
-value in sqrt(W) and log(1+p^2 W), where W is the relative potential and
-p=r/r_a. The analytic normalization resolves both the escape boundary and
-the deep-potential limit; the even coordinate preserves the zero p derivative.
-Speed-CDF tables use their separately documented grids and quadrature rules.
+Each table uses its separately documented grid and quadrature rule.
 """
 
 import equinox as eqx
@@ -15,10 +11,7 @@ from jaxstro.quad import gauss_legendre_nodes
 from jaxtyping import Array, Float
 
 from progenax.profiles.limepy import (
-    _SPEED_T,
-    _SPEED_WEIGHTS,
     _angle_integral_T,
-    limepy_density_hat,
     lowered_exponential,
 )
 
@@ -62,93 +55,6 @@ def _speed_cdf(W, g, x, beta=0.0, *, angular=None):
     return cumulative.at[..., -1].set(1.0)
 
 
-def _cubic_lagrange_weights(t: Float[Array, ""]) -> Float[Array, "4"]:
-    """Lagrange basis on the uniform 4-point stencil {0, 1, 2, 3} at t in [0, 3].
-
-    Exact for cubics -> O(h^4) interpolation error on smooth data; the stencil
-    is shifted inward at the box edges (one-sided cubic, same order).
-    Differentiable in t.
-    """
-    w0 = -(t - 1.0) * (t - 2.0) * (t - 3.0) / 6.0
-    w1 = t * (t - 2.0) * (t - 3.0) / 2.0
-    w2 = -t * (t - 1.0) * (t - 3.0) / 2.0
-    w3 = t * (t - 1.0) * (t - 2.0) / 6.0
-    return jnp.stack([w0, w1, w2, w3])
-
-
-class AnisoDensityTable(eqx.Module):
-    """Cubic-interpolation table of rho_hat(W, p) for fixed g (one table serves
-    all components of a coupled solve: component j queries
-    (rescale_j*psi, xi/ra_j))."""
-
-    s_nodes: Float[Array, "n_W"]  # sqrt(W) nodes, uniform on [0, sqrt(W_max)]
-    q_nodes: Float[Array, "n_p"]  # log(1+p^2 W) nodes
-    values: Float[Array, "n_W n_p"]  # rho_hat / (sqrt(2*pi) * E_gamma(g+3/2,W))
-    g: Float[Array, ""]
-
-    @classmethod
-    def build(cls, W_max, p_max, g, n_W: int = 160, n_p: int = 160):
-        """Build the factored density on a uniform coupled-coordinate grid.
-
-        W_max and p_max must be positive; both grid sizes must be at least four.
-        The upper potential has the existing 1.001 safety factor. A 128-node
-        Gauss-Legendre speed rule excludes the escape endpoint, including g=0.
-        Rows at W=0 use the analytic limiting ratio. Interior queries and
-        build inputs carry derivatives, including the one-sided g=0 tangent.
-        """
-        s = jnp.linspace(0.0, jnp.sqrt(jnp.asarray(W_max) * 1.001), n_W)
-        q = jnp.linspace(0.0, jnp.log1p((p_max * s[-1]) ** 2), n_p)
-        t = _SPEED_T
-        angular = _angle_integral_T(jnp.expm1(q)[:, None] * t**2)
-        limit = (1.0 - t**2) ** g * jnp.exp(-jax.scipy.special.gammaln(g + 1))
-
-        def row(w):
-            safe = jnp.where(w > 0, w, 1.0)
-            ratio = lowered_exponential(g, safe * (1.0 - t**2)) / safe**g
-            ratio = jnp.where(w > 0, ratio, limit)
-            residual = 2.0**1.5 * jnp.sum(
-                _SPEED_WEIGHTS * t**2 * ratio * angular, axis=1
-            )
-            isotropic = jnp.sqrt(2.0 * jnp.pi) * limepy_density_hat(safe, g)
-            normalization = jnp.where(
-                w > 0,
-                isotropic / safe ** (g + 1.5),
-                jnp.sqrt(2.0 * jnp.pi) * jnp.exp(-jax.scipy.special.gammaln(g + 2.5)),
-            )
-            return residual / normalization
-
-        return cls(s, q, jax.lax.map(row, s**2), jnp.asarray(g))
-
-    def evaluate(self, W, p):
-        """Interpolate density; W<=0 returns zero, and coordinates saturate at edges.
-
-        Four-point tensor-product Lagrange interpolation acts on the anisotropic
-        density ratio. The analytic isotropic density is restored afterward.
-        The differentiable accuracy contract covers interior physical queries.
-        """
-        safe = jnp.where(W > 0, W, 1.0)
-        s = jnp.sqrt(jnp.maximum(W, 1e-12))
-        q = jnp.log1p(p * p * safe)
-        s = jnp.clip(s, self.s_nodes[0], self.s_nodes[-1])
-        q = jnp.clip(q, self.q_nodes[0], self.q_nodes[-1])
-        # Cell widths: the grid is uniform by construction (linspace in build).
-        hs = self.s_nodes[1] - self.s_nodes[0]
-        hq = self.q_nodes[1] - self.q_nodes[0]
-        i = jnp.clip(jnp.searchsorted(self.s_nodes, s) - 1, 0, self.s_nodes.size - 2)
-        j = jnp.clip(jnp.searchsorted(self.q_nodes, q) - 1, 0, self.q_nodes.size - 2)
-        # Center the 4-point stencil on the query cell; shift inward at edges.
-        i0 = jnp.clip(i - 1, 0, self.s_nodes.size - 4)
-        j0 = jnp.clip(j - 1, 0, self.q_nodes.size - 4)
-        ws = _cubic_lagrange_weights((s - self.s_nodes[i0]) / hs)
-        wq = _cubic_lagrange_weights((q - self.q_nodes[j0]) / hq)
-        sub = jax.lax.dynamic_slice(self.values, (i0, j0), (4, 4))
-        v = ws @ sub @ wq
-        v = jnp.maximum(v, 0.0)  # clamp cubic overshoot (rho_hat >= 0 contract)
-        return jnp.where(
-            W > 0.0, v * jnp.sqrt(2.0 * jnp.pi) * limepy_density_hat(safe, self.g), 0.0
-        )
-
-
 class SpeedCDFTable(eqx.Module):
     """Isotropic speed inverse-CDF table u(W, unif) for fixed g (Tranche B).
 
@@ -163,8 +69,7 @@ class SpeedCDFTable(eqx.Module):
     has a W-only prefactor that cancels in the normalized CDF, so each row
     stores the CDF of x^2 E_gamma(g, W(1 - x^2)) alone. The weights are >= 0
     (E_gamma >= 0), so every CDF row is monotone by construction, and LINEAR
-    interpolation of monotone rows stays monotone -- the cubic-overshoot
-    clamp of AnisoDensityTable does not arise here.
+    interpolation of monotone rows stays monotone.
     """
 
     s_nodes: Float[Array, "n_W"]  # sqrt(W) nodes, uniform on [0, sqrt(W_max)]
@@ -302,4 +207,4 @@ class AnisoSpeedCDFTable(eqx.Module):
         return jnp.where(W > 0.0, u, 0.0)
 
 
-__all__ = ["AnisoDensityTable", "AnisoSpeedCDFTable", "SpeedCDFTable"]
+__all__ = ["AnisoSpeedCDFTable", "SpeedCDFTable"]

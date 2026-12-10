@@ -30,10 +30,9 @@ Poisson equation with the -9 right-hand side of the King-radius (r0)
 normalization, so our xi = r/r_c grid and the reference's r/r0 grid are
 directly comparable (config 1 confirms).
 
-Resolution note: parity is measured with a WELL-RESOLVED ours-side ODE grid
-(xi_max ~ 3 x xi_t, n_ode_points >= 4000). The released default (xi_max=300,
-n_ode_points=2000) has ~0.9% pure-interpolation error in the core (grid spacing
-0.15 in xi) -- a grid artifact, not a physics disagreement (measured 2026-06-11).
+Resolution note: since 2026-12-10 progenax evaluates every profile on the
+solver's continuous solution (relative tolerance 1e-10); there is no output grid.
+The 2026-06-11 caches were measured against the earlier grid solve.
 
 Usage:
     env -u VIRTUAL_ENV uv run --no-sync python scripts/validate_limepy_reference.py
@@ -56,7 +55,8 @@ import numpy as np
 
 jax.config.update("jax_enable_x64", True)
 
-from progenax.cluster._radial_cdf import potential_interp
+from jaxstro.numerics.rootfinding import certified_ppf
+
 from progenax.cluster.multicomponent import MultiComponentCluster
 from progenax.imf.smooth import Maschberger
 from progenax.profiles.limepy import _aniso_density_scalar, limepy_density_hat
@@ -96,8 +96,6 @@ CONFIGS = [
         delta=None,
         eta=None,
         ra=None,
-        xi_max=30.0,
-        n_ode=8000,
         gates=dict(rho=2e-5, sig=2e-5, alpha=1e-8, mfrac=1e-8, c=5e-4, rh=1e-4),
     ),
     dict(
@@ -110,8 +108,6 @@ CONFIGS = [
         delta=None,
         eta=None,
         ra=None,
-        xi_max=45.0,
-        n_ode=8000,
         gates=dict(rho=5e-5, sig=2e-5, alpha=1e-8, mfrac=1e-8, c=5e-4, rh=1e-4),
     ),
     dict(
@@ -124,8 +120,6 @@ CONFIGS = [
         delta=0.5,
         eta=None,
         ra=None,
-        xi_max=30.0,
-        n_ode=8000,
         gates=dict(rho=5e-5, sig=3e-4, alpha=5e-4, mfrac=5e-4, c=5e-4, rh=1e-4),
     ),
     dict(
@@ -138,8 +132,6 @@ CONFIGS = [
         delta=0.4,
         eta=None,
         ra=None,
-        xi_max=30.0,
-        n_ode=8000,
         gates=dict(rho=5e-5, sig=3e-4, alpha=5e-4, mfrac=5e-4, c=5e-4, rh=1e-4),
     ),
     dict(
@@ -152,8 +144,6 @@ CONFIGS = [
         delta=0.5,
         eta=0.0,
         ra=5.0,
-        xi_max=30.0,
-        n_ode=6000,
         gates=dict(rho=5e-5, sig=3e-4, alpha=5e-4, mfrac=5e-4, c=5e-4, rh=1e-4),
     ),
     dict(
@@ -166,8 +156,6 @@ CONFIGS = [
         delta=0.5,
         eta=0.5,
         ra=5.0,
-        xi_max=30.0,
-        n_ode=6000,
         gates=dict(rho=5e-5, sig=3e-4, alpha=5e-4, mfrac=5e-4, c=5e-4, rh=1e-4),
     ),
 ]
@@ -329,14 +317,10 @@ def absolute_moments_from_reference(ref, *, n_stars=100_000, gravity=1.0, r_c=1.
 def build_ours(cfg):
     """Build the progenax (Engine A, JAX) model for a config.
 
-    Multimass: find_alpha_for_masses on the SAME (xi_max, n_ode) grid, then
-    from_mass_segregation / from_imf. Anisotropic models keep the default
-    'table' density source for the solve (error budget |psi| <= 1e-4 W0,
-    asserted in tests) -- the parity profiles below are evaluated with the
-    exact quadrature oracle at the solved psi.
+    Multimass: find_alpha_for_masses, then from_mass_segregation. The parity
+    profiles below are evaluated with the quadrature density at the solved psi.
     """
     W0, g = cfg["W0"], cfg["g"]
-    kw = dict(xi_max=cfg["xi_max"], n_ode_points=cfg["n_ode"])
     if cfg["mj"] is None:
         return MultiComponentCluster.from_components(
             alpha_j=jnp.array([1.0]),
@@ -344,7 +328,6 @@ def build_ours(cfg):
             m_j=jnp.array([1.0]),
             W0=W0,
             g=g,
-            **kw,
         )
     if cfg["mj"] == "imf":
         m_j, M_j = _imf_bins()
@@ -358,8 +341,6 @@ def build_ours(cfg):
         W0,
         g,
         cfg["delta"],
-        xi_max=cfg["xi_max"],
-        n_points=cfg["n_ode"],
         ra_hat=ra_hat,
         eta=eta,
     )
@@ -372,7 +353,6 @@ def build_ours(cfg):
         r_a=ra_hat,
         eta=eta,
         r_c=1.0,
-        **kw,
     )
     return model
 
@@ -381,9 +361,7 @@ def ours_profiles(model, xi):
     """(rho_hat_j, sig_hat_j) on xi = r/r0: density and 1-D-dispersion shapes,
     both normalized to 1 at the centre, via the exact quadrature oracle at the
     solved psi(xi). Anisotropic components evaluate at p_j = xi/ra_hat_j."""
-    psi = potential_interp(
-        xi, model.xi_grid, model.engine_a.psi_raw, left=model.W0, right=0.0
-    )
+    psi = model.solution.potential(xi)
     rescale = model.rescale_j
     ra_j = model.ra_hat_j  # inf = isotropic (p_j -> 0)
     rho, sig = [], []
@@ -408,19 +386,18 @@ def ours_profiles(model, xi):
     return jnp.stack(rho), jnp.stack(sig)
 
 
-def ours_mass_profile(model, n=6000):
-    """(r_grid/r0, M(<r)/M_tot, realized mass fractions f_j) from the model's own
-    density components (quadrature oracle), trapezoid cumulative mass."""
-    xg = jnp.linspace(1e-5, float(model.r_t), n)
-    rho_j, _ = ours_profiles(model, xg)
-    w_j = model.alpha_j[:, None] * rho_j  # alpha_j rho_hat_j
-    nu_j = jnp.trapezoid(w_j * xg[None, :] ** 2, xg, axis=1)
-    f_j = nu_j / jnp.sum(nu_j)
-    integ = jnp.sum(w_j, axis=0) * xg**2
-    M = jnp.concatenate(
-        [jnp.zeros(1), jnp.cumsum(0.5 * (integ[1:] + integ[:-1]) * jnp.diff(xg))]
+def ours_half_mass_and_fractions(model):
+    """(r_h/r0, realized mass fractions f_j) from the solve's mass states."""
+    sol = model.solution
+    f_j = sol.alpha_j * sol.nu_j / jnp.sum(sol.alpha_j * sol.nu_j)
+    rh = certified_ppf(
+        lambda x, s: jnp.sum(f_j * s.component_mass(x) / s.nu_j),
+        sol,
+        jnp.asarray(0.5),
+        jnp.zeros(()),
+        sol.xi_t,
     )
-    return xg, M / M[-1], f_j
+    return float(rh), f_j
 
 
 def compare_config(cfg, ref, model):
@@ -438,7 +415,7 @@ def compare_config(cfg, ref, model):
     d_sig = float(jnp.max(jnp.abs(sig_ours - jnp.asarray(sig_ref))))
     d_alpha = float(np.max(np.abs(np.asarray(model.alpha_j) - ref["alpha"])))
 
-    xg, Mcum, f_ours = ours_mass_profile(model)
+    rh_ours, f_ours = ours_half_mass_and_fractions(model)
     f_ref = ref["Mj"] / ref["Mj"].sum()
     d_mfrac = float(np.max(np.abs(np.asarray(f_ours) - f_ref)))
 
@@ -446,7 +423,6 @@ def compare_config(cfg, ref, model):
     c_ref = np.log10(rt_ref / r0)
     d_c = abs(c_ours - c_ref)
 
-    rh_ours = float(jnp.interp(0.5, Mcum, xg))
     rh_ref = float(ref["rh"]) / r0
     d_rh = abs(rh_ours - rh_ref) / rh_ref
 
@@ -566,17 +542,13 @@ def qualify_absolute_reference(output, reference_python):
             maxr=1e10,
             max_step=1e10,
         )
-    grids = dict(
-        production=dict(xi_max=300.0, n_ode_points=2000),
-        resolved=dict(xi_max=30.0, n_ode_points=8000),
-    )
+    grids = dict(continuous=dict())
     sources = [
         WORKER,
         __file__,
         "scripts/qualify_general_observables.py",
         "src/progenax/cluster/multicomponent.py",
         "src/progenax/cluster/sampling.py",
-        "src/progenax/cluster/_radial_cdf.py",
         "src/progenax/profiles/limepy_multimass.py",
         "src/progenax/profiles/limepy.py",
         "src/progenax/profiles/limepy_tables.py",
@@ -623,8 +595,7 @@ def qualify_absolute_reference(output, reference_python):
             meanmassdef="central",
             fit_tol=1e-10,
             n_iter=60,
-            n_grid=1000,
-            radial_subdivisions=4,
+            progenax_solver="continuous solution, rtol 1e-10",
             fd_steps=steps,
             derivative_relative_gate=0.003,
             mass_zero_identity_scaled_gate=1e-8,
@@ -678,7 +649,7 @@ def qualify_absolute_reference(output, reference_python):
                     adjoint=diffrax.ForwardMode(),
                     **grid,
                 )
-                values = reference_model(model, 4)
+                values = reference_model(model)
                 return values, dict(
                     values=values,
                     mu_tot=model.mu_tot,

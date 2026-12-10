@@ -75,7 +75,7 @@ N(<m) / N \;=\; \frac{m^{1-\alpha} - m_{\min}^{1-\alpha}}{m_{\max}^{1-\alpha} - 
 - code: [`PowerLawIMF`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/power_law.py) (`src/progenax/imf/power_law.py`)
 - validation: `tests/validation/test_imf_physics.py::TestSalpeterSlope::test_salpeter_high_mass_slope`
 - validation: `tests/validation/test_imf_physics.py::TestKroupaBreakpoints::test_kroupa_segment_slopes`
-- validation: `tests/validation/test_imf_physics.py::TestMeanMassAccuracy::test_mean_mass_resolution_converged`
+- validation: `tests/validation/test_imf_physics.py::TestMeanMassAccuracy::test_mean_mass_exact`
 
 
 (card-chabrier)=
@@ -173,7 +173,7 @@ m(u) \;=\; \mu\,\biggl[\biggl(\frac{P_{\min} + u\,(P_{\max} - P_{\min})}{C}\bigg
 - code: [`Maschberger`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/smooth.py) (`src/progenax/imf/smooth.py`)
 - validation: `tests/validation/test_imf_physics.py::TestMaschbergerProperties::test_maschberger_peak_mass`
 - validation: `tests/validation/test_imf_physics.py::TestMaschbergerProperties::test_maschberger_high_mass_salpeter`
-- validation: `tests/validation/test_imf_physics.py::TestMeanMassAccuracy::test_mean_mass_resolution_converged`
+- validation: `tests/validation/test_imf_physics.py::TestMeanMassAccuracy::test_mean_mass_exact`
 
 
 (card-tapered_powerlaw)=

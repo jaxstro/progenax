@@ -1,6 +1,6 @@
 ---
 title: Multi-mass LIMEPY equilibrium (Engine A)
-description: "Validation suite for MultiComponentCluster's coupled multi-mass lowered-isothermal (LIMEPY) equilibrium: per-component dispersion vs the analytic DF moment, per-group and global virial ratios across the equipartition range, the anisotropic Michie/Osipkov-Merritt sampler vs the DF's own beta(r), and the differentiable DF-table acceleration layer with quadrature oracles."
+description: "Validation suite for MultiComponentCluster's coupled multi-mass lowered-isothermal (LIMEPY) equilibrium: the coupled Poisson solve against an independent integrator, per-component dispersion vs the analytic DF moment, per-group and global virial ratios across the equipartition range, and the anisotropic Michie/Osipkov-Merritt sampler vs the DF's own beta(r)."
 ---
 # Multi-mass LIMEPY equilibrium (Engine A)
 
@@ -8,29 +8,63 @@ description: "Validation suite for MultiComponentCluster's coupled multi-mass lo
 `.from_mass_segregation` / `.from_imf`) is progenax's differentiable
 multi-component **lowered-isothermal** family ({cite:t}`Gieles2015`, §2.2):
 all components share a potential solved from the coupled Poisson equation.
-This page checks continuum virial relations, sampled moments and table accuracy.
+This page checks the coupled Poisson solve, continuum virial relations and sampled moments.
 The [model page](../10-theory/spatial-profiles/lowered-model-family.md)
 defines the component scales and segregation law. Tests live in
-`tests/validation/test_multimass_equilibrium_physics.py` plus the DF-table
-unit suites (`tests/unit/profiles/test_limepy_tables.py`; table threading in
-`tests/unit/profiles/test_limepy_multimass.py`) — see the
+`tests/validation/test_multimass_equilibrium_physics.py` and the solver suite
+`tests/unit/profiles/test_limepy_multimass.py` — see the
 [test dashboard](test-dashboard.md) for the test inventory. Figures + PASS/FAIL:
 `scripts/validate_multimass_equilibrium.py`,
-`scripts/validate_multimass_anisotropy.py`, `scripts/validate_df_tables.py`.
+`scripts/validate_multimass_anisotropy.py`.
+
+## The coupled Poisson solve
+
+Since 2026-12-10 the coupled equation is integrated by an adaptive Runge–Kutta
+method (Tsit5, relative tolerance $10^{-10}$) from the regular centre until the
+shared potential reaches zero; the tidal radius $\xi_t$ is the root of $W$ on the
+solver's continuous solution and its parameter derivative follows from the
+implicit-function theorem. Besides $W$ and $W'$, the solve carries four
+integrals per component $j$ as ODE states,
+
+```{math}
+\nu_j'=\rho_j\xi^2,\qquad \kappa_j'=\rho_j\xi^4,\qquad
+\tau_j'=\rho_j\langle u^2\rangle_j\xi^2,\qquad \omega_j'=-\rho_j\xi^3W',
+```
+
+so that the component mass profile is $\nu_j(<\xi)$, the mean square radius is
+$r_c^2\kappa_j/\nu_j$, and the component virial ratio is
+$Q_j=\tau_j/(2\,a_j\,\omega_j)$ with $a_j$ the component's potential
+rescaling. Anisotropic densities and speed moments are integrated by Gauss
+quadrature in speed and angle at every right-hand-side evaluation; there is no
+density table and no output grid. Stellar radii are drawn by a certified
+inverse of $\nu_j(<r/r_c)/\nu_j$.
+
+```{note} Measured against an independent integrator, 2026-12-10
+Against SciPy's DOP853 at relative tolerance $10^{-13}$ on the same coupled
+equations: tidal radius to $8\times10^{-11}$, component masses to
+$2\times10^{-10}$, mass profiles to $6\times10^{-11}$ and the potential to
+$1.4\times10^{-11}W_0$. The continuum $Q_j$ equal $1/2$ to $1.3\times10^{-10}$
+(the previous 4,000-point radial trapezoid met a $2\times10^{-3}$ gate). The
+radial observables (component mass inside $0.5\,r_c$, radius enclosing 2.5% of
+each component) have forward, reverse and direct-adjoint derivatives that agree
+with central differences to $2\times10^{-8}$; the previous radial grid met a
+$3\times10^{-3}$ gate. The sampled-moment figures and the derivative matrices
+below were measured with the previous grid solve and are regenerated at the
+next requalification.
+```
 
 ## Current validation checkpoint
 
-```{note} Retained configurations, 2026-09-28
-The equilibrium-physics tests and the equilibrium, anisotropy and DF-table
-figure scripts pass their existing gates with float64 enabled. The figures below
-show the retained exposure rerun on production revision `fb2cfa1`. The checks establish initial-condition accuracy
-within their stated scope, not dynamical stability or full-domain qualification.
+```{note} Retained configurations, 2026-09-28 (previous grid solve)
+The equilibrium-physics tests and the equilibrium and anisotropy figure scripts
+passed their gates with float64 enabled on production revision `fb2cfa1`, with
+the previous grid solve and density table. The figures below show that exposure.
+The checks establish initial-condition accuracy within their stated scope, not
+dynamical stability or full-domain qualification.
 
 The sampled isotropic global virial ratios span 0.497–0.500 across the four
 retained segregation settings. The anisotropic global ratios span approximately
-0.499–0.500. The DF-table check gives a maximum absolute potential difference
-of $1.56\times10^{-7}$ across three models and maximum relative AD/FD difference
-of $1.97\times10^{-6}$ against its existing $10^{-3}$ gradient budget.
+0.499–0.500.
 ```
 
 The anisotropy figure compares the sampled finite-width shells with
@@ -116,11 +150,11 @@ by the magnitude of the gravitational virial term; $Q_j$ is its component counte
 
 | Observable | Acceptance criterion | Exposure |
 |---|---|---|
-| Continuum $Q_j$ | $\lvert Q_j-0.5\rvert<0.002$ | Both components; $\delta=0,0.3,0.5,0.6$ |
+| Continuum $Q_j$ | $\lvert Q_j-0.5\rvert<10^{-9}$ | Both components; $\delta=0,0.3,0.5,0.6$ |
 | Sampled global $Q$ | $\lvert\langle Q\rangle-0.5\rvert<0.03$ | Three seeds, 8,000 stars; $\delta=0,0.3,0.6$ |
 | Core component dispersion | Relative difference below 7% | 40,000 stars; $\delta=0.5$ |
 | Sampled component $Q_j$ | Absolute differences below 0.04 (light), 0.06 (heavy) | Five seeds, 8,000 stars; $\delta=0,0.3,0.5$ |
-| Half-mass-radius ratio | Unity within 0.001 at $\delta=0$; increases across the sweep | $\delta=0,0.2,0.4,0.6$ |
+| Half-mass-radius ratio | Unity within $10^{-12}$ at $\delta=0$; increases across the sweep | $\delta=0,0.2,0.4,0.6$ |
 
 ```{note} Continuum and finite samples
 A component's continuum virial relation and its sampled virial estimate are
@@ -169,53 +203,15 @@ tangential dispersions against shell references. (c) Sampled global virial ratio
 and global-virial gates pass; unresolved heavy shells are not qualified.
 :::
 
-## DF tables — the accelerated path is budget-asserted against its oracle
+## Speed tables
 
-Three table primitives accelerate density and speed calculations
-(`profiles/limepy_tables.py`). `AnisoDensityTable` interpolates the ratio to the
-analytic isotropic density on a $160\times160$ grid in
-$(\sqrt{W},\log(1+p^2W))$, where $W$ is the dimensionless relative potential
-and $p$ is the radius divided by the component anisotropy radius.
-`SpeedCDFTable` uses $256\times384$ potential/speed nodes;
+Two tables still accelerate stellar speed draws (`profiles/limepy_tables.py`):
+`SpeedCDFTable` uses $256\times384$ potential/speed nodes and
 `AnisoSpeedCDFTable` uses $192\times96\times384$ potential/anisotropy/speed
-nodes with the same coupled anisotropy coordinate. Each speed interval uses
-eight interior Gauss–Legendre nodes; cosine-spaced speed nodes resolve both
-endpoints. The angular conditional remains a separate calculation.
-Pointwise density quadrature is selectable with `aniso_method="quadrature"`.
-
-```{note} Retained numerical checks
-Float64 checks on 240 retained density queries give a maximum relative error
-of $1.094\times10^{-6}$ against independent adaptive quadrature (budget
-$10^{-5}$). With the earlier 48-node anisotropy-speed table, on the same 240 configurations the two speed moments differ by
-at most 0.119% (budget 1.5%). These checks cover five truncation indices
-$g\in\{0,0.5,1,2.5,3.5\}$, positive potentials down to $10^{-10}$ and
-radius ratios up to about 200. They are discrete checks, not a guarantee
-over every intervening parameter value.
-```
-
-The current figure script checks density interpolation against direct
-quadrature, potential profiles against quadrature-built models at $W_0=5,7,9$,
-and derivatives against finite differences. The potential budget is
-$10^{-4}W_0$ and the derivative relative-error budget is $10^{-3}$.
-`component_virial_ratios` uses direct velocity quadrature independently of the
-speed-CDF interpolation checked by sampled moments.
-
-Historical timing and memory measurements are not current performance guarantees.
-In particular, the present small-sample break-even point remains unqualified.
-
-:::{figure} figures/df_tables.png
-:label: val-df-tables
-:width: 100%
-
-**DF-table checks, 2026-09-28** (`scripts/validate_df_tables.py`).
-(a) Density errors for the retained 512-by-96 comparison grid and current
-160-by-160 solver grid. (b) Table/quadrature potential differences for three
-models. (c) Local warm timings; a documentation build overlapped this
-run, so these are workload observations rather than an isolated performance
-qualification. (d) Forward-value finite differences and reverse-AD derivatives,
-with maximum relative difference $1.97\times10^{-6}$. All existing script gates
-pass. These timings are not a current break-even or scaling guarantee.
-:::
+nodes, with eight interior Gauss–Legendre nodes per speed interval. Their
+budgets are asserted in `tests/unit/profiles/test_limepy_tables.py`.
+`component_virial_ratios` uses the solve's own kinetic-energy states,
+independently of these tables.
 
 ## Differentiability
 
@@ -255,8 +251,8 @@ $g$ sets the truncation shape, and $\delta$ sets mass-dependent velocity scales.
 
 Each case uses three seeds with 400 stars per seed, forward and reverse AD,
 and finite-difference steps $10^{-4}$ and $10^{-5}$ in float64. The
-$\delta=0$ comparison is one-sided. The ODE uses 1,500 saved nodes and
-`xi_max=800`; the requested minimum radial resolution is 600 intervals.
+$\delta=0$ comparison is one-sided. This matrix was measured with the previous
+grid solve (1,500 saved nodes to $\xi=800$, 600 radial intervals).
 The fit retains its $10^{-6}$ residual target and 60-iteration cap.
 
 :::{note} Bounded result
@@ -374,10 +370,10 @@ with the solved component number probabilities. The reference uses the matching
 central mean-mass convention. Numerical controls, actual fit residuals and source
 identity are saved; the finest reference residual is below $4.4\times10^{-13}$.
 
-| First-order comparison | Maximum nonzero relative derivative difference | Retained gate |
+| First-order comparison (previous grid solve) | Maximum nonzero relative derivative difference | Retained gate |
 |---|---|---|
-| Production grid: 2000 ODE nodes, `xi_max=300` | 0.0000944% | 0.3% |
-| Resolved grid: 8000 ODE nodes, `xi_max=30` | 0.00000447% | 0.3% |
+| 2000 ODE nodes to $\xi=300$ | 0.0000944% | 0.3% |
+| 8000 ODE nodes to $\xi=30$ | 0.00000447% | 0.3% |
 
 Both grids pass at FD steps $10^{-4}$ and $10^{-5}$ in $\alpha$, $\delta$ and
 $W_0$: 24 derivative/identity cells including the scaled $10^{-8}$ mass-zero
@@ -415,8 +411,8 @@ JAX_ENABLE_X64=true PYTHONPATH=src .venv/bin/python scripts/qualify_general_obse
 # retained physics tests (sampling and continuum checks; marked slow)
 JAX_ENABLE_X64=true pytest tests/validation/test_multimass_equilibrium_physics.py -q
 
-# DF-table unit suites (budgets + threading)
-JAX_ENABLE_X64=true pytest tests/unit/profiles/test_limepy_tables.py tests/unit/profiles/test_limepy_multimass.py -q
+# coupled solve against DOP853, and the speed-table budgets
+JAX_ENABLE_X64=true pytest tests/unit/profiles/test_limepy_multimass.py tests/unit/profiles/test_limepy_tables.py -q
 
 # cached independent reference and adapter checks; no reference subprocess
 JAX_ENABLE_X64=true PROGENAX_CLEAR_JAX_CACHES=1 PROGENAX_STRICT_REFS=1 PYTHONPATH=src \
@@ -429,7 +425,6 @@ JAX_ENABLE_X64=true PYTHONPATH=src .venv/bin/python scripts/check_population_mea
 # regenerate the figures with printed PASS/FAIL tables
 env -u VIRTUAL_ENV uv run --no-sync python scripts/validate_multimass_equilibrium.py
 env -u VIRTUAL_ENV uv run --no-sync python scripts/validate_multimass_anisotropy.py
-env -u VIRTUAL_ENV uv run --no-sync python scripts/validate_df_tables.py
 ```
 
 ## Qualification limits
@@ -440,7 +435,7 @@ env -u VIRTUAL_ENV uv run --no-sync python scripts/validate_df_tables.py
 - Natural-population outer-shell occupancy remains sparse. The separate conditional
   moment check covers both components over 0.06–0.95 tidal radii; it does not
   qualify the unsampled central or outermost intervals.
-- Small-sample table efficiency and current memory scaling need isolated measurements.
+- Small-sample speed-table efficiency and current memory scaling need isolated measurements.
 - The nine-case derivative matrix covers fixed realizations and two differentiated
   parameters. The population-moment check above separately qualifies one anisotropic
   configuration; other observables and the broader parameter domain remain unqualified.

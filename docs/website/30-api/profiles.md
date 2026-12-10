@@ -244,7 +244,7 @@ King (1966), AJ, 71, 64
 >>> positions = profile.sample_positions(jnp.ones(100), jax.random.PRNGKey(42))
 ```
 
-*Source: [`src/progenax/profiles/king.py#L328`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/king.py#L328)*
+*Source: [`src/progenax/profiles/king.py#L220`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/king.py#L220)*
 
 (api-profiles-kingprofile-cdf)=
 ### `KingProfile.cdf`
@@ -257,7 +257,7 @@ cdf(self, r: Float[Array, '...']) -> Float[Array, '...']
 
 Mass fraction M(<r)/M = mu(<r/r_c)/mu, exact by Gauss's theorem.
 
-*Source: [`src/progenax/profiles/king.py#L426`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/king.py#L426)*
+*Source: [`src/progenax/profiles/king.py#L318`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/king.py#L318)*
 
 (api-profiles-kingprofile-characteristic_radius)=
 ### `KingProfile.characteristic_radius`
@@ -274,7 +274,7 @@ Return characteristic radius (tidal radius for King).
 
 Tidal radius [length units]
 
-*Source: [`src/progenax/profiles/king.py#L488`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/king.py#L488)*
+*Source: [`src/progenax/profiles/king.py#L380`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/king.py#L380)*
 
 (api-profiles-kingprofile-density)=
 ### `KingProfile.density`
@@ -305,7 +305,7 @@ beyond the tidal radius.
 
 Unnormalized density at each radius (same shape as input)
 
-*Source: [`src/progenax/profiles/king.py#L457`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/king.py#L457)*
+*Source: [`src/progenax/profiles/king.py#L349`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/king.py#L349)*
 
 (api-profiles-kingprofile-from_w0_rc)=
 ### `KingProfile.from_W0_rc`
@@ -341,7 +341,7 @@ Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode()
 for forward AD, or diffrax.DirectAdjoint() for both. Keep this choice
 static under JIT; it does not change the physical equations or tolerances.
 
-*Source: [`src/progenax/profiles/king.py#L371`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/king.py#L371)*
+*Source: [`src/progenax/profiles/king.py#L263`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/king.py#L263)*
 
 (api-profiles-kingprofile-mu)=
 ### `KingProfile.mu`
@@ -354,7 +354,7 @@ mu(self) -> Float[Array, '']
 
 Dimensionless mass mu(W0) = int_0^xi_t rho_tilde xi^2 dxi (`king_mu`).
 
-*Source: [`src/progenax/profiles/king.py#L484`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/king.py#L484)*
+*Source: [`src/progenax/profiles/king.py#L376`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/king.py#L376)*
 
 (api-profiles-kingprofile-potential)=
 ### `KingProfile.potential`
@@ -368,7 +368,7 @@ potential(self, xi: Float[Array, '...']) -> Float[Array, '...']
 Dimensionless potential W(xi), xi = r/r_c, from the ODE's continuous
 solution; 0 at and beyond the tidal radius.
 
-*Source: [`src/progenax/profiles/king.py#L479`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/king.py#L479)*
+*Source: [`src/progenax/profiles/king.py#L371`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/king.py#L371)*
 
 (api-profiles-kingprofile-radial_pdf)=
 ### `KingProfile.radial_pdf`
@@ -381,7 +381,7 @@ radial_pdf(self, r: Float[Array, '...']) -> Float[Array, '...']
 
 dF/dr = rho_tilde(r) xi^2 / (mu r_c), the radius density of the mass CDF.
 
-*Source: [`src/progenax/profiles/king.py#L431`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/king.py#L431)*
+*Source: [`src/progenax/profiles/king.py#L323`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/king.py#L323)*
 
 (api-profiles-kingprofile-sample_positions)=
 ### `KingProfile.sample_positions`
@@ -405,7 +405,7 @@ Sample particle positions from King density profile.
 
 Particle positions [length units]
 
-*Source: [`src/progenax/profiles/king.py#L395`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/king.py#L395)*
+*Source: [`src/progenax/profiles/king.py#L287`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/king.py#L287)*
 
 (api-profiles-solve_king_profile)=
 ## `profiles.solve_king_profile`
@@ -857,7 +857,7 @@ static under JIT; it does not change the physical equations or tolerances.
 *function*
 
 ```python
-solve_multimass_limepy(alpha_j: Float[Array, 'n_comp'], m_j: Float[Array, 'n_comp'], W0: ArrayLike, g: ArrayLike, delta: ArrayLike, xi_max: float = 300.0, n_points: int = 2000, ra_hat: float | None = None, eta: float = 0.0, aniso_method: str = 'table', *, rtol: float = 1e-10, atol: float = 1e-12, adjoint=None) -> Tuple[Float[Array, 'n_points'], Float[Array, 'n_points'], Float[Array, 'n_points'], Float[Array, 'n_comp n_points']]
+solve_multimass_limepy(alpha_j: Float[Array, 'n_comp'], m_j: Float[Array, 'n_comp'], W0: ArrayLike, g: ArrayLike, delta: ArrayLike, ra_hat: ArrayLike | None = None, eta: ArrayLike = 0.0, *, rtol: float = 1e-10, adjoint=None) -> progenax.profiles.limepy_multimass.MultiComponentSolution
 ```
 
 Mass-segregation convenience over solve_multicomponent_limepy (Engine A).
@@ -866,21 +866,10 @@ The Gieles & Zocchi (2015) equipartition parametrization: per-component rescalin
 rescale_j = mu_j^(2 delta), mu_j = m_j / bar_m, bar_m = sum_j m_j alpha_j (central
 density-weighted mean mass, Eq. 26), and per-component anisotropy radius
 hat_r_{a,j} = ra_hat * mu_j^eta (eta=0 = mass-independent, the paper default). At
-delta=0 every rescaling is 1 -- identical to solve_limepy_profile. ra_hat=None is the
-(fast) isotropic case. aniso_method ("table" default, "quadrature" oracle) is passed
-through to solve_multicomponent_limepy; ignored when ra_hat is None.
+delta=0 every rescaling is 1 -- identical to solve_limepy_profile. ra_hat=None is
+the isotropic case. JIT/grad-safe in (alpha_j, m_j, W0, g, delta, ra_hat, eta).
 
-JIT/grad-safe in (alpha_j, m_j, W0, g, delta, ra_hat, eta); n_points, xi_max,
-aniso_method, rtol and atol static. The keyword-only rtol and atol control
-the adaptive Poisson integration, not the saved grid resolution.
-
-Returns (xi_grid, psi_grid, psi_raw, rho_j_grid) as solve_multicomponent_limepy.
-
-Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode()
-for forward AD, or diffrax.DirectAdjoint() for both. Keep this choice
-static under JIT; it does not change the physical equations or tolerances.
-
-*Source: [`src/progenax/profiles/limepy_multimass.py#L375`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy_multimass.py#L375)*
+*Source: [`src/progenax/profiles/limepy_multimass.py#L313`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy_multimass.py#L313)*
 
 (api-profiles-find_alpha_for_masses)=
 ## `profiles.find_alpha_for_masses`
@@ -888,7 +877,7 @@ static under JIT; it does not change the physical equations or tolerances.
 *function*
 
 ```python
-find_alpha_for_masses(m_j: Float[Array, 'n_comp'], M_j: Float[Array, 'n_comp'], W0: ArrayLike, g: ArrayLike, delta: ArrayLike, n_iter: int = 30, xi_max: float = 300.0, n_points: int = 2000, ra_hat=None, eta: float = 0.0, aniso_method: str = 'table', tol: float = 1e-06, *, rtol: float = 1e-10, atol: float = 1e-12, adjoint=None, return_diagnostics: bool = False) -> Union[Tuple[Float[Array, 'n_comp'], Float[Array, '']], Tuple[Float[Array, 'n_comp'], progenax.profiles.limepy_multimass.AlphaSolveDiagnostics]]
+find_alpha_for_masses(m_j: Float[Array, 'n_comp'], M_j: Float[Array, 'n_comp'], W0: ArrayLike, g: ArrayLike, delta: ArrayLike, n_iter: int = 30, ra_hat=None, eta: float = 0.0, tol: float = 1e-06, *, rtol: float = 1e-10, adjoint=None, return_diagnostics: bool = False) -> Union[Tuple[Float[Array, 'n_comp'], Float[Array, '']], Tuple[Float[Array, 'n_comp'], progenax.profiles.limepy_multimass.AlphaSolveDiagnostics]]
 ```
 
 Find the central density fractions alpha_j that reproduce target masses M_j (Layer B).
@@ -900,6 +889,8 @@ diverges for wide mass functions):
     alpha_j <- alpha_j sqrt(f_j / f_j'),   renormalize sum_j alpha_j = 1,
 
 f_j = M_j / sum M (target), f_j' = realized fraction. Starts from alpha_j = f_j.
+The realized component masses are ODE states of the coupled solve, so f_j' is
+exact to the Poisson tolerance `rtol`.
 
 A custom JVP differentiates the converged residual
 R(alpha, theta) = alpha - sqrt-map(alpha):
@@ -908,20 +899,15 @@ supports forward AD and, by transposition, reverse AD. Iterations are
 not differentiated. Accuracy requires a converged fit; inspect the
 returned residual. Higher-order derivatives are not qualified.
 
-The iteration deliberately uses the SAME aniso_method as the final solve
-(default "table") so the converged alpha_j are self-consistent with the model
-actually built; the residual remains a reported diagnostic. Pass
-aniso_method="quadrature" for the exact oracle path.
-
 **Args**
 
 | Parameter | Description |
 |---|---|
 | `m_j` | component representative masses. M_j: target mass per component. |
 | `W0, g, delta` | model parameters. n_iter: forward iteration safety cap. |
-| `xi_max, n_points` | ODE grid (static). aniso_method: density-source path ("table" default, "quadrature" oracle; static, ignored when ra_hat is None). |
+| `ra_hat, eta` | anisotropy radius r_a/r_c and its mass exponent (None: isotropic). |
 | `tol` | forward residual tolerance for the adaptive while_loop. |
-| `rtol, atol` | Poisson integration tolerances, held static under JIT. The iteration, implicit residual Jacobian and reported residual use the same settings; these do not control mass-CDF or table resolution. |
+| `rtol` | Poisson integration tolerance, held static under JIT; the iteration, implicit residual Jacobian and reported residual use the same value. |
 | `adjoint` | ODE AD mode for the returned residual; None uses checkpointed reverse AD. The fitted fractions use the implicit JVP in either mode. |
 
 **Returns**
@@ -929,7 +915,7 @@ aniso_method="quadrature" for the exact oracle path.
 (alpha_j, residual): converged central density fractions (sum to 1, positive)
 and the final fractional residual max_j |f_j' - f_j| (reported, never branched on).
 
-*Source: [`src/progenax/profiles/limepy_multimass.py#L826`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy_multimass.py#L826)*
+*Source: [`src/progenax/profiles/limepy_multimass.py#L495`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy_multimass.py#L495)*
 
 (api-profiles-effprofile)=
 ## `profiles.EFFProfile`

@@ -48,12 +48,8 @@ def _uc_moments(model, j, rr):
     """(<u^2 c^2>, <u^2 (1-c^2)>) of the LIMEPY (u,c) phase-space weight at radius rr,
     component j. w(u,c) = u^2 E_gamma(g, W_j-u^2/2) exp(-(p^2/2) u^2 (1-c^2)). The s_j^2
     scaling is applied by the caller. Returns (0,0) outside the truncation."""
-    psi = float(
-        jnp.interp(
-            rr / model.r_c, model.xi_grid, model.psi_grid, left=model.W0, right=0.0
-        )
-    )
-    W_j = float(model.rescale_j[j]) * max(psi, 0.0)
+    psi = float(model.solution.potential(rr / model.r_c))
+    W_j = float(model.rescale_j[j]) * psi
     if W_j <= 0.0:
         return 0.0, 0.0
     p = (rr / float(model.r_c)) / float(model.ra_hat_j[j])
@@ -79,8 +75,7 @@ def _shell_moments(model, j, lo, hi, n_radial=64):
     weights = jnp.asarray(weights * (hi - lo) / 2.0)
 
     def integrals(rr):
-        psi = jnp.interp(rr / model.r_c, model.xi_grid, model.psi_grid)
-        W = model.rescale_j[j] * jnp.maximum(psi, 0.0)
+        W = model.rescale_j[j] * model.solution.potential(rr / model.r_c)
         p = (rr / model.r_c) / model.ra_hat_j[j]
         u = jnp.linspace(0.0, jnp.sqrt(2.0 * W), 400)
         c = jnp.linspace(-1.0, 1.0, 240)
@@ -127,8 +122,6 @@ def conditional_components(output):
         r_a=R_A,
         eta=ETA,
         r_c=1.0,
-        xi_max=800.0,
-        n_ode_points=3000,
     )
     rt = float(model.r_t)
     edges = np.linspace(0.06 * rt, 0.95 * rt, 11)
@@ -202,8 +195,6 @@ def conditional_components(output):
             eta=ETA,
             alpha_j=np.asarray(ALPHA_J).tolist(),
             m_j=np.asarray(M_J).tolist(),
-            xi_max=800,
-            n_ode_points=3000,
             seeds=list(range(8)),
             stars_per_component_per_seed=60000,
             minimum_count_every_seed=400,
@@ -228,7 +219,6 @@ def stratified_shells(output):
     import json
     from pathlib import Path
 
-    from progenax.cluster._radial_cdf import radial_cdf
     from progenax.cluster.sampling import _sample_cluster_arrays_given_components
 
     model = MultiComponentCluster.from_mass_segregation(
@@ -240,21 +230,12 @@ def stratified_shells(output):
         r_a=R_A,
         eta=ETA,
         r_c=1.0,
-        xi_max=800.0,
-        n_ode_points=3000,
     )
     rt = float(model.r_t)
     edges = np.linspace(0.06 * rt, 0.95 * rt, 11)
     records = []
     for component in range(2):
-        probabilities = jax.vmap(
-            lambda radius: radial_cdf(
-                radius,
-                model._r_grid,
-                model.engine_a.radial_pdf_j[component],
-                model._cdf_j[component],
-            )
-        )(jnp.asarray(edges))
+        probabilities = model.component_cdf(jnp.asarray(edges))[:, component]
         labels = jnp.full((20000,), component, dtype=jnp.int32)
         beta = np.empty((8, 10))
         for seed in range(8):
@@ -310,8 +291,6 @@ def stratified_shells(output):
             r_c=1.0,
             alpha_j=np.asarray(ALPHA_J).tolist(),
             m_j=np.asarray(M_J).tolist(),
-            xi_max=800,
-            n_ode_points=3000,
             seeds=list(range(8)),
             stars_per_shell_component_seed=2000,
             model_centered=True,
@@ -395,8 +374,6 @@ def main():
         r_a=R_A,
         eta=ETA,
         r_c=1.0,
-        xi_max=800.0,
-        n_ode_points=3000,
     )
     rt = float(model.r_t)
 
@@ -560,8 +537,6 @@ def main():
             r_a=R_A,
             eta=ETA,
             r_c=1.0,
-            xi_max=800.0,
-            n_ode_points=3000,
         )
         qs = []
         for sd in range(4):
@@ -597,8 +572,6 @@ def main():
             r_a=r_a,
             eta=ETA,
             r_c=1.0,
-            xi_max=800.0,
-            n_ode_points=3000,
         )
         rt_ = float(mdl.r_t)
         b = [_analytic_beta(mdl, 0, f * rt_) for f in fr]

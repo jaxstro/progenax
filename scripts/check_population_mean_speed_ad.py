@@ -63,9 +63,6 @@ for config in cases:
             m_range=(0.1, 20.0),
             r_a=ra,
             n_iter=60,
-            xi_max=800.0,
-            n_ode_points=1500,
-            n_grid=600,
             adjoint=adjoint,
         )
         keys = jax.random.split(jax.random.PRNGKey(0), 3)

@@ -19,8 +19,6 @@ def test_unsegregated_fractions_and_mass_tangent():
             1.0,
             0.0,
             n_iter=30,
-            xi_max=300.0,
-            n_points=500,
             adjoint=adjoint,
         )
 

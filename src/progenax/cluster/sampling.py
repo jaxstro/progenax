@@ -9,17 +9,13 @@ population expectation gradients.
 import equinox as eqx
 import jax
 import jax.numpy as jnp
+from jaxstro.numerics.rootfinding import certified_ppf
 from jaxstro.quad import gauss_legendre_nodes
 from jaxtyping import PRNGKeyArray
 
 from progenax.builders import ICResult
 from progenax.cluster._qmc import scrambled_sobol_6d
-from progenax.cluster._radial_cdf import (
-    component_radial_quantile,
-    inverse_cdf_second_moments,
-    potential_interp,
-    radial_second_moments,
-)
+from progenax.cluster._radial_cdf import inverse_cdf_second_moments
 from progenax.cluster.eddington_engine import engine_b_star_velocities
 from progenax.kinematics._speed_kernels import (
     _N_C,
@@ -36,6 +32,35 @@ from progenax.profiles.limepy_tables import AnisoSpeedCDFTable, SpeedCDFTable
 from progenax.stellar import zams_radius
 
 _PROBE_TAG = 0xC0B1ED01
+
+
+def _engine_a_radii(model, probabilities, components):
+    """Engine A radii: certified inverse of component j's mass profile nu_j(<r)/nu_j.
+
+    The profile is an ODE state of the coupled solve (exact to its tolerance);
+    the derivative of each radius follows from the implicit-function theorem.
+    """
+    solution = model.engine_a.solution
+    n_comp = model.m_j.shape[0]
+    selector = jax.nn.one_hot(components, n_comp, dtype=jnp.float64)
+
+    def cdf(r, params):
+        sol, r_c, pick = params
+        return jnp.sum(pick * sol.component_mass(r / r_c) / sol.nu_j)
+
+    zero = jnp.zeros((), dtype=jnp.float64)
+    return jax.vmap(
+        lambda u, pick: certified_ppf(
+            cdf, (solution, model.r_c, pick), u, zero, model.r_t
+        )
+    )(probabilities, selector)
+
+
+def _engine_a_potential(model, radii, components):
+    """Component potential W_j(r) = rescale_j W(r) >= 0 on the continuous solution."""
+    return model.rescale_j[components] * model.engine_a.solution.potential(
+        radii / model.r_c
+    )
 
 
 def _build_engine_a_speed_table(model):
@@ -88,9 +113,7 @@ def _sample_cluster_arrays_given_components(
         else radial_probabilities
     )
     if model.engine == "A":
-        radii = component_radial_quantile(
-            u, c, model._r_grid, model.engine_a.radial_pdf_j, model._cdf_j
-        )
+        radii = _engine_a_radii(model, u, c)
     else:
         radii = jax.vmap(
             lambda uu, cc: jnp.interp(uu, model._cdf_j[cc], model._r_grid)
@@ -112,19 +135,9 @@ def _sample_cluster_arrays_given_components(
 
     # Engine A: per-star rescaled potential W_j(r) = psi(r)/w_j^2 and velocity
     # scale s_i = s w_j[c] (shared by the iso/aniso paths below).
-    rescale_i = model.rescale_j[c]
     s = jnp.sqrt(G * M_total / (9.0 * model.r_c * model.mu_tot))
     s_i = s * model.w_j[c]
-    W_i = rescale_i * jnp.maximum(
-        potential_interp(
-            radii / model.r_c,
-            model.xi_grid,
-            model.engine_a.psi_raw,
-            left=model.W0,
-            right=0.0,
-        ),
-        0.0,
-    )
+    W_i = _engine_a_potential(model, radii, c)
     table = _build_engine_a_speed_table(model) if _speed_table is None else _speed_table
 
     if model.is_aniso:
@@ -188,9 +201,7 @@ def _sample_cluster_arrays_from_uniforms(
     M_total = jnp.sum(m_i)
 
     if model.engine == "A":
-        radii = component_radial_quantile(
-            u_rad, c, model._r_grid, model.engine_a.radial_pdf_j, model._cdf_j
-        )
+        radii = _engine_a_radii(model, u_rad, c)
     else:
         radii = jax.vmap(
             lambda uu, cc: jnp.interp(uu, model._cdf_j[cc], model._r_grid)
@@ -220,19 +231,9 @@ def _sample_cluster_arrays_from_uniforms(
         vel = assign_om_directions(k_vdir, pos, speeds, state.r_a_j[c])
         return pos, vel, m_i, zams_radius(m_i), c
 
-    rescale_i = model.rescale_j[c]
     s = jnp.sqrt(G * M_total / (9.0 * model.r_c * model.mu_tot))
     s_i = s * model.w_j[c]
-    W_i = rescale_i * jnp.maximum(
-        potential_interp(
-            radii / model.r_c,
-            model.xi_grid,
-            model.engine_a.psi_raw,
-            left=model.W0,
-            right=0.0,
-        ),
-        0.0,
-    )
+    W_i = _engine_a_potential(model, radii, c)
     table = _build_engine_a_speed_table(model) if speed_table is None else speed_table
     if model.is_aniso:
         p_i = (radii / model.r_c) / model.ra_hat_j[c]
@@ -311,19 +312,8 @@ def _phase_space_from_uniforms(model, comp, u6, G, speed_table):
         dirs = mu_v[:, None] * r_hat + (sin_v / h)[:, None] * t_hat
         return r[:, None] * r_hat, s_unit[:, None] * dirs
 
-    r = component_radial_quantile(
-        u_rad, comp, model._r_grid, model.engine_a.radial_pdf_j, model._cdf_j
-    )
-    W = model.rescale_j[comp] * jnp.maximum(
-        potential_interp(
-            r / model.r_c,
-            model.xi_grid,
-            model.engine_a.psi_raw,
-            left=model.W0,
-            right=0.0,
-        ),
-        0.0,
-    )
+    r = _engine_a_radii(model, u_rad, comp)
+    W = _engine_a_potential(model, r, comp)
     s_unit = jnp.sqrt(G / (9.0 * model.r_c * model.mu_tot)) * model.w_j[comp]
     table = _build_engine_a_speed_table(model) if speed_table is None else speed_table
     if model.is_aniso:
@@ -709,7 +699,7 @@ def _estimate_population_moments(
     pi = model.N_frac_j / jnp.sum(model.N_frac_j)
     mean_mass = pi @ model.m_j
     component_radius_squared = (
-        radial_second_moments(model._r_grid, model.engine_a.radial_pdf_j)
+        model.r_c**2 * model.solution.kappa_j / model.solution.nu_j
         if model.engine == "A"
         else inverse_cdf_second_moments(model._r_grid, model._cdf_j)
     )

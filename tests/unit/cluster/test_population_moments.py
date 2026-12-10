@@ -5,10 +5,7 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 
-from progenax.cluster._radial_cdf import (
-    inverse_cdf_second_moments,
-    radial_second_moments,
-)
+from progenax.cluster._radial_cdf import inverse_cdf_second_moments
 
 
 def test_inverse_cdf_moment_plateaus_tails_and_derivatives():
@@ -36,19 +33,6 @@ def test_inverse_cdf_moment_plateaus_tails_and_derivatives():
 from progenax.cluster.multicomponent import MultiComponentCluster
 
 
-def test_linear_density_second_moment_and_scale_derivative():
-    # Uniform and linearly increasing PDFs on [0, L], including a repeated node.
-    def moments(scale):
-        grid = scale * jnp.array([0.0, 0.25, 0.25, 1.0])
-        density = jnp.stack((jnp.ones(4), grid / scale))
-        return radial_second_moments(grid, density)
-
-    expected = jnp.array([1 / 3, 1 / 2])
-    np.testing.assert_allclose(moments(2.0), 4 * expected, rtol=1e-12)
-    np.testing.assert_allclose(jax.jacfwd(moments)(2.0), 4 * expected, rtol=1e-12)
-    np.testing.assert_allclose(jax.jacrev(moments)(2.0), 4 * expected, rtol=1e-12)
-
-
 def test_population_moment_contract_rejects_unsupported_inputs():
     # Contract checks precede numerical work; no equilibrium solve is needed.
     from types import SimpleNamespace
@@ -60,27 +44,6 @@ def test_population_moment_contract_rejects_unsupported_inputs():
             args[field] = invalid
             with pytest.raises(ValueError, match=field):
                 call(SimpleNamespace(engine="A", is_aniso=False), None, G=1.0, **args)
-
-
-def test_indexed_linear_quantile_matches_interp_and_both_derivatives():
-    from progenax.cluster._radial_cdf import component_linear_quantile
-
-    u = jnp.array([-0.1, 0.0, 0.2, 0.3, 0.7, 1.0, 1.1])
-    labels = jnp.array([0, 1, 0, 1, 0, 1, 0])
-
-    def run(theta, indexed):
-        grid = theta[0] * jnp.array([0.0, 1.0, 2.0, 3.0])
-        cdf = jnp.array([[0.0, theta[1], theta[1], 1.0], [0.0, 0.3, 0.7, 1.0]])
-        if indexed:
-            return component_linear_quantile(u, labels, grid, cdf)
-        return jax.vmap(lambda x, c: jnp.interp(x, cdf[c], grid))(u, labels)
-
-    theta = jnp.array([2.0, 0.4])
-    a = lambda t: run(t, True)
-    b = lambda t: run(t, False)
-    np.testing.assert_allclose(jax.jit(a)(theta), b(theta), rtol=1e-12)
-    for ad in [jax.jacfwd, jax.jacrev]:
-        np.testing.assert_allclose(ad(a)(theta), ad(b)(theta), rtol=1e-12, atol=1e-12)
 
 
 @pytest.mark.parametrize("anisotropic", [False, True])

@@ -20,9 +20,6 @@ def _imf_model(alpha, *, n_iter, adjoint=None, fit_tol=1e-6):
         g=1.0,
         delta=0.4,
         m_range=(0.1, 20.0),
-        xi_max=30.0,
-        n_ode_points=500,
-        n_grid=100,
         n_iter=n_iter,
         fit_tol=fit_tol,
         adjoint=adjoint,
@@ -52,9 +49,7 @@ def test_failed_fit_diagnostics_remain_available():
     masses, budgets = _bin_imf(
         Maschberger(alpha=2.3, m_min=0.1, m_max=20.0), 2, (0.1, 20.0)
     )
-    alpha, residual = find_alpha_for_masses(
-        masses, budgets, 5.0, 1.0, 0.4, n_iter=0, xi_max=30.0, n_points=500
-    )
+    alpha, residual = find_alpha_for_masses(masses, budgets, 5.0, 1.0, 0.4, n_iter=0)
     assert bool(jnp.all(jnp.isfinite(alpha)))
     assert float(residual) > 1e-6
 
@@ -95,8 +90,6 @@ def test_converged_imf_model_preserves_low_level_fractions(mode):
             1.0,
             0.4,
             n_iter=60,
-            xi_max=30.0,
-            n_points=500,
             adjoint=adjoint,
         )
         return fractions

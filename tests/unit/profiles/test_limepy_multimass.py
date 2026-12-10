@@ -1,147 +1,303 @@
 # progenax/tests/unit/profiles/test_limepy_multimass.py
-"""Unit tests for the multi-mass LIMEPY coupled equilibrium (Phase 2, Layer A).
+"""Unit tests for the multi-mass LIMEPY coupled equilibrium (Layers A and B).
 
-Layer A — solve_multimass_limepy(alpha_j, m_j, W0, g, delta): one coupled Poisson
-solve given central density fractions alpha_j,
+Layer A -- solve_multicomponent_limepy(alpha_j, rescale_j, W0, g): one coupled
+Poisson solve, from the regular centre to the tidal zero of the potential,
 
-    (1/xi^2) d/dxi(xi^2 dpsi/dxi) = -9 sum_j alpha_j rho_hat_j(xi),
-    rho_hat_j(xi) = limepy_density_hat(mu_j^(2 delta) psi, g)
-                    / limepy_density_hat(mu_j^(2 delta) W0, g),
-    mu_j = m_j / bar_m,  bar_m = sum_j m_j alpha_j   (Gieles & Zocchi 2015, Eqs 24-29).
+    (1/xi^2) d/dxi(xi^2 dW/dxi) = -9 sum_j alpha_j rho_j(rescale_j W),
 
-The structural oracle: at delta=0 every mu_j^(2 delta)=1, so each rho_hat_j collapses
-to the single-mass density and the source is (sum alpha_j) rho_hat = rho_hat -- the
-solve must reproduce solve_limepy_profile exactly, for ANY alpha_j / m_j.
+carrying each component's mass, radius second moment and virial integrals as ODE
+states (Gieles & Zocchi 2015, Eqs 24-29). The oracles are an independent DOP853
+solve of the same equations at relative tolerance 1e-13, the single-mass LIMEPY
+solve (delta = 0, or one component), Gauss's theorem and the virial theorem.
+
+Layer B -- find_alpha_for_masses: the Gieles & Zocchi central-fraction iteration.
 """
 
 import jax
 import jax.numpy as jnp
 import numpy as np
 import pytest
-from jaxstro.units import STELLAR
+from jaxstro.numerics.rootfinding import certified_ppf
+from scipy.integrate import solve_ivp
+from scipy.special import gammainc
 
-G = STELLAR.G
+from progenax.profiles.limepy import solve_limepy_profile
+from progenax.profiles.limepy_multimass import (
+    find_alpha_for_masses,
+    solve_multicomponent_limepy,
+    solve_multimass_limepy,
+)
+
+_ALPHA = np.array([0.3, 0.25, 0.2, 0.12, 0.08, 0.05])
+_M = np.geomspace(0.2, 20.0, 6)
 
 
-def _single_mass_potential_at(W0, g, xi):
-    """Single-component RHS evaluated at the coupled solver's physical radii."""
-    import diffrax
+def _rescale(alpha, m, delta):
+    return (m / np.sum(m * alpha)) ** (2.0 * delta)
 
-    from progenax.profiles.limepy import _limepy_poisson_rhs_iso
 
-    solution = diffrax.diffeqsolve(
-        diffrax.ODETerm(_limepy_poisson_rhs_iso),
-        diffrax.Tsit5(),
-        t0=xi[0],
-        t1=xi[-1],
-        dt0=1e-4,
-        y0=jnp.array([W0, 0.0]),
-        args=(W0, g),
-        saveat=diffrax.SaveAt(ts=xi),
-        stepsize_controller=diffrax.PIDController(rtol=1e-10, atol=1e-12),
-        max_steps=100000,
+def _dop853_coupled(alpha, rescale, W0, g):
+    """Independent isotropic coupled solve (scipy DOP853, rtol 1e-13), to W = 0."""
+
+    def lowered(a, w):
+        w = np.maximum(w, 0.0)
+        return np.exp(w) * gammainc(a, w)
+
+    rho0 = lowered(g + 1.5, rescale * W0)
+
+    def rhs(x, y):
+        rho = np.where(y[0] > 0, lowered(g + 1.5, rescale * y[0]), 0.0) / rho0
+        return [y[1], -9.0 * np.sum(alpha * rho) - 2.0 * y[1] / x, *(rho * x * x)]
+
+    def crossing(x, y):
+        return y[0]
+
+    crossing.terminal, crossing.direction = True, -1
+    x0, f0 = 1e-6, np.sum(alpha)
+    y0 = [W0 - 1.5 * f0 * x0**2, -3.0 * f0 * x0] + [x0**3 / 3.0] * len(alpha)
+    sol = solve_ivp(
+        rhs,
+        [x0, 1e6],
+        y0,
+        method="DOP853",
+        rtol=1e-13,
+        atol=1e-16,
+        events=crossing,
+        dense_output=True,
     )
-    return jnp.maximum(solution.ys[:, 0], 0.0)
+    return sol.t_events[0][0], sol.y_events[0][0][2:], sol.sol
 
 
-class TestMultiMassCoreDelta0:
-    """delta=0 is the single-mass model, structurally (the cleanest oracle)."""
+class TestCoupledSolveAgainstIndependentSolve:
+    """Tidal radius, potential, component masses and mass profiles against DOP853."""
+
+    @pytest.mark.parametrize("W0,g", [(6.0, 1.5), (3.0, 1.0), (9.0, 2.0)])
+    def test_matches_dop853(self, W0, g):
+        rescale = _rescale(_ALPHA, _M, 0.4)
+        sol = solve_multicomponent_limepy(
+            jnp.asarray(_ALPHA), jnp.asarray(rescale), W0, g
+        )
+        xi_t, nu, ref = _dop853_coupled(_ALPHA, rescale, W0, g)
+        # measured 2026-12-10: 1.1e-11 to 7.5e-11 (xi_t), 2.2e-10 (nu_j),
+        # 6.4e-11 (mass profile / nu_j), 1.4e-11 (W / W0)
+        assert float(sol.xi_t) == pytest.approx(xi_t, rel=4e-10)
+        np.testing.assert_allclose(np.asarray(sol.nu_j), nu, rtol=1e-9)
+        xi = np.geomspace(1e-3, 0.99 * xi_t, 60)
+        mass = np.asarray(sol.component_mass(jnp.asarray(xi)))
+        assert np.max(np.abs(mass - ref(xi)[2:].T) / nu) < 4e-10
+        W = np.asarray(sol.potential(jnp.asarray(xi)))
+        assert np.max(np.abs(W - ref(xi)[0])) / W0 < 1e-10
+
+    def test_gauss_total_mass_equals_component_sum(self):
+        """mu = -xi_t^2 W'(xi_t)/9 (Gauss) equals sum_j alpha_j nu_j (ODE states)."""
+        for ra in (None, jnp.full(6, 10.0)):
+            sol = solve_multicomponent_limepy(
+                jnp.asarray(_ALPHA),
+                jnp.asarray(_rescale(_ALPHA, _M, 0.4)),
+                5.0,
+                1.0,
+                ra_hat_j=ra,
+            )
+            # measured 3.9e-12 (anisotropic) to 1.9e-11
+            assert float(sol.mu / jnp.sum(sol.alpha_j * sol.nu_j)) == pytest.approx(
+                1.0, abs=1e-10
+            )
+
+    def test_centre_series_continuous_at_start(self):
+        sol = solve_multicomponent_limepy(
+            jnp.asarray(_ALPHA), jnp.asarray(_rescale(_ALPHA, _M, 0.4)), 5.0, 1.0
+        )
+        x = jnp.array([0.999e-6, 1.001e-6])
+        np.testing.assert_allclose(
+            np.asarray(sol.component_mass(x)) * 3.0 / np.asarray(x)[:, None] ** 3,
+            1.0,
+            rtol=1e-9,
+        )
+
+
+class TestVirialEquilibrium:
+    """Each component of a self-consistent model has 2 T_j + W_j = 0 exactly."""
+
+    @pytest.mark.parametrize("ra", [None, 10.0])
+    def test_component_virial_ratios_half(self, ra):
+        sol = solve_multicomponent_limepy(
+            jnp.asarray(_ALPHA),
+            jnp.asarray(_rescale(_ALPHA, _M, 0.4)),
+            5.0,
+            1.0,
+            ra_hat_j=None if ra is None else jnp.full(6, ra),
+        )
+        # measured 2026-12-10: max |Q_j - 1/2| = 1.5e-11 to 1.3e-10
+        np.testing.assert_allclose(np.asarray(sol.virial_ratios()), 0.5, atol=1e-9)
+
+
+class TestSingleMassCorners:
+    """delta = 0, equal rescalings or one component reduce to single-mass LIMEPY."""
 
     @pytest.mark.parametrize("g", [0.0, 1.0, 2.0])
-    def test_delta0_recovers_single_mass_potential(self, g):
-        """solve_multimass_limepy(delta=0) potential psi(xi) is identical to
-        solve_limepy_profile(W0, g), independent of the (alpha_j, m_j) supplied."""
-        from progenax.profiles.limepy_multimass import solve_multimass_limepy
-
+    def test_delta0_recovers_single_mass(self, g):
         W0 = 7.0
-        alpha_j = jnp.array([0.6, 0.3, 0.1])
-        m_j = jnp.array([0.3, 1.0, 8.0])
-        xi_m, psi_m, _, rho_j = solve_multimass_limepy(
-            alpha_j, m_j, W0=W0, g=g, delta=0.0, xi_max=300.0, n_points=2000
+        multi = solve_multimass_limepy(
+            jnp.array([0.6, 0.3, 0.1]), jnp.array([0.3, 1.0, 8.0]), W0, g, 0.0
         )
-        psi_s = _single_mass_potential_at(W0, g, xi_m)
+        single = solve_limepy_profile(W0, g)
+        # Two independent adaptive solves. Against DOP853 (rtol 1e-13), measured
+        # 2026-12-10: single 3.6e-11 / 8.0e-11 / 3.5e-10 and multi 1.3e-11 /
+        # 3.3e-11 / 1.2e-10 for g = 0 / 1 / 2 (xi_t = 19, 34, 242: the root of
+        # the extended g = 2 model is less well conditioned).
+        assert float(multi.xi_t) == pytest.approx(float(single.xi_t), rel=6e-10)
+        xi = jnp.linspace(0.0, 1.0, 200) * single.xi_t
         np.testing.assert_allclose(
-            np.asarray(psi_m), np.asarray(psi_s), rtol=1e-9, atol=1e-9
+            np.asarray(multi.potential(xi)),
+            np.asarray(single.potential(xi)),
+            rtol=0,
+            atol=1e-10 * W0,
         )
+        rho = np.asarray(multi.density_components(xi))
+        np.testing.assert_allclose(rho, rho[:, :1] * np.ones((1, 3)), rtol=1e-14)
 
-    def test_delta0_components_share_single_mass_density(self):
-        """At delta=0 every component density equals the single-mass normalized
-        density (they ride the identical potential with identical rescaling = none)."""
-        from progenax.profiles.limepy import limepy_density_hat
-        from progenax.profiles.limepy_multimass import solve_multimass_limepy
-
-        W0 = 6.0
-        alpha_j = jnp.array([0.5, 0.5])
-        m_j = jnp.array([0.5, 5.0])
-        xi, psi, _, rho_j = solve_multimass_limepy(
-            alpha_j, m_j, W0=W0, g=1.0, delta=0.0, xi_max=300.0, n_points=2000
+    def test_equal_rescale_recovers_single_component(self):
+        multi = solve_multicomponent_limepy(
+            jnp.array([0.6, 0.4]), jnp.array([1.0, 1.0]), 7.0, 1.0
         )
-        single = limepy_density_hat(psi, 1.0) / limepy_density_hat(jnp.asarray(W0), 1.0)
-        for j in range(2):
-            np.testing.assert_allclose(
-                np.asarray(rho_j[j]), np.asarray(single), rtol=1e-6, atol=1e-8
-            )
-
-
-def _half_mass_xi(xi, rho):
-    """Dimensionless half-mass radius of a component from its density rho_hat(xi)."""
-    integrand = rho * xi**2
-    dxi = jnp.diff(xi)
-    M = jnp.concatenate(
-        [jnp.zeros(1), jnp.cumsum(0.5 * (integrand[1:] + integrand[:-1]) * dxi)]
-    )
-    return float(jnp.interp(0.5 * M[-1], M, xi))
-
-
-class TestMultiMassSegregation:
-    """delta>0 produces mass segregation as an equilibrium (heavy more concentrated)."""
-
-    def test_segregation_strength_increases_with_delta(self):
-        """The light/heavy half-mass-radius ratio (a segregation strength) grows
-        monotonically with delta, and is ~1 (no segregation) at delta=0."""
-        from progenax.profiles.limepy_multimass import solve_multimass_limepy
-
-        m_j = jnp.array([0.3, 8.0])
-        alpha_j = jnp.array([0.5, 0.5])
-        ratios = []
-        for delta in (0.0, 0.2, 0.4, 0.5, 0.6):
-            xi, psi, _, rho_j = solve_multimass_limepy(
-                alpha_j, m_j, W0=7.0, g=1.0, delta=delta, xi_max=300.0, n_points=3000
-            )
-            ratios.append(_half_mass_xi(xi, rho_j[0]) / _half_mass_xi(xi, rho_j[1]))
-        assert np.all(np.asarray(ratios[1:]) > 1.0), ratios
-        assert abs(ratios[0] - 1.0) < 1e-3, (
-            f"delta=0 should give no segregation: {ratios[0]:.3f}"
-        )
-        assert np.all(np.diff(ratios) > 0), (
-            f"segregation not monotonic in delta: {ratios}"
-        )
+        single = solve_limepy_profile(7.0, 1.0)
+        assert float(multi.xi_t) == pytest.approx(float(single.xi_t), rel=1e-10)
+        assert float(multi.mu) == pytest.approx(float(single.mu), rel=1e-9)
 
     @pytest.mark.slow
-    def test_differentiable_in_W0_g_delta_alpha(self):
-        """Gradients flow through the coupled solve in all of (W0, g, delta, alpha_j)
-        -- the structural and equipartition parameters are jointly inferable."""
-        from progenax.profiles.limepy_multimass import solve_multimass_limepy
+    def test_single_component_recovers_single_mass_anisotropic(self):
+        single = solve_limepy_profile(7.0, 1.0, ra_hat=8.0)
+        multi = solve_multimass_limepy(
+            jnp.array([1.0]), jnp.array([1.0]), 7.0, 1.0, 0.5, ra_hat=8.0
+        )
+        # was a 2e-3 gate with the interpolated density table
+        assert float(multi.xi_t) == pytest.approx(float(single.xi_t), rel=1e-9)
+        xi = jnp.linspace(0.0, 1.0, 100) * single.xi_t
+        np.testing.assert_allclose(
+            np.asarray(multi.potential(xi)),
+            np.asarray(single.potential(xi)),
+            atol=1e-9 * 7.0,
+        )
 
-        m_j = jnp.array([0.3, 1.0, 8.0])
+    def test_infinite_anisotropy_radius_is_isotropic(self):
+        """ra_hat_j = inf takes the anisotropic quadrature at p = 0: the isotropic model."""
+        alpha, rescale = jnp.array([0.6, 0.4]), jnp.array([1.0, 1.6])
+        iso = solve_multicomponent_limepy(alpha, rescale, 7.0, 1.0)
+        inf = solve_multicomponent_limepy(
+            alpha, rescale, 7.0, 1.0, ra_hat_j=jnp.array([jnp.inf, jnp.inf])
+        )
+        assert float(inf.xi_t) == pytest.approx(float(iso.xi_t), rel=1e-10)
+        np.testing.assert_allclose(
+            np.asarray(inf.nu_j), np.asarray(iso.nu_j), rtol=1e-10
+        )
 
-        def shape_metric(W0, g, delta, alpha_j):
-            xi, psi, _, rho_j = solve_multimass_limepy(
-                alpha_j, m_j, W0=W0, g=g, delta=delta, xi_max=300.0, n_points=2000
+    def test_mass_wrapper_matches_direct_core(self):
+        m_j, alpha, delta = jnp.array([0.5, 4.0]), jnp.array([0.6, 0.4]), 0.5
+        rescale = (m_j / jnp.sum(m_j * alpha)) ** (2.0 * delta)
+        a = solve_multimass_limepy(alpha, m_j, 7.0, 1.0, delta)
+        b = solve_multicomponent_limepy(alpha, rescale, 7.0, 1.0)
+        assert float(a.xi_t) == float(b.xi_t)
+        np.testing.assert_array_equal(np.asarray(a.nu_j), np.asarray(b.nu_j))
+
+
+def _half_mass_xi(sol, j):
+    """Half-mass radius of component j: certified inverse of nu_j(<xi)/nu_j."""
+    return float(
+        certified_ppf(
+            lambda x, s: s.component_mass(x)[j] / s.nu_j[j],
+            sol,
+            jnp.asarray(0.5),
+            jnp.zeros(()),
+            sol.xi_t,
+        )
+    )
+
+
+class TestSegregation:
+    def test_segregation_strength_increases_with_delta(self):
+        """Light/heavy half-mass-radius ratio is 1 at delta = 0 and grows with delta."""
+        m_j, alpha = jnp.array([0.3, 8.0]), jnp.array([0.5, 0.5])
+        ratios = []
+        for delta in (0.0, 0.2, 0.4, 0.5, 0.6):
+            sol = solve_multimass_limepy(alpha, m_j, 7.0, 1.0, delta)
+            ratios.append(_half_mass_xi(sol, 0) / _half_mass_xi(sol, 1))
+        assert ratios[0] == pytest.approx(1.0, abs=1e-12)
+        assert np.all(np.diff(ratios) > 0), ratios
+
+    def test_colder_component_is_more_concentrated(self):
+        sol = solve_multicomponent_limepy(
+            jnp.array([0.5, 0.5]), jnp.array([1.0, 4.0]), 7.0, 1.0
+        )
+        assert _half_mass_xi(sol, 1) < _half_mass_xi(sol, 0)
+
+    @pytest.mark.slow
+    def test_anisotropy_changes_the_potential(self):
+        alpha, rescale = jnp.array([0.6, 0.4]), jnp.array([1.0, 2.0])
+        iso = solve_multicomponent_limepy(alpha, rescale, 7.0, 1.0)
+        aniso = solve_multicomponent_limepy(
+            alpha, rescale, 7.0, 1.0, ra_hat_j=jnp.array([8.0, 8.0])
+        )
+        assert float(aniso.xi_t) > 1.01 * float(iso.xi_t)
+
+
+def _central_difference(f, x, h):
+    return (f(x + h) - f(x - h)) / (2.0 * h)
+
+
+class TestDerivatives:
+    """AD through the coupled solve against central differences (step 1e-4)."""
+
+    @pytest.mark.slow
+    @pytest.mark.parametrize("which", ["W0", "g", "delta"])
+    def test_tidal_radius_and_masses(self, which):
+        import diffrax
+
+        m_j, alpha = jnp.array([0.3, 1.0, 8.0]), jnp.array([0.6, 0.3, 0.1])
+        base = dict(W0=7.0, g=1.0, delta=0.4)
+
+        def f(x, adjoint=None):
+            p = dict(base, **{which: x})
+            sol = solve_multimass_limepy(
+                alpha, m_j, p["W0"], p["g"], p["delta"], adjoint=adjoint
             )
-            return jnp.mean(psi[:300]) + jnp.sum(rho_j[:, :300])
+            return jnp.concatenate([sol.xi_t[None], sol.nu_j])
 
-        alpha0 = jnp.array([0.6, 0.3, 0.1])
-        dW0 = jax.grad(shape_metric, 0)(7.0, 1.0, 0.4, alpha0)
-        dg = jax.grad(shape_metric, 1)(7.0, 1.0, 0.4, alpha0)
-        dd = jax.grad(shape_metric, 2)(7.0, 1.0, 0.4, alpha0)
-        da = jax.grad(shape_metric, 3)(7.0, 1.0, 0.4, alpha0)
-        assert jnp.isfinite(dW0) and jnp.abs(dW0) > 0
-        assert jnp.isfinite(dg) and jnp.abs(dg) > 0
-        assert (
-            jnp.isfinite(dd) and jnp.abs(dd) > 0
-        )  # delta genuinely moves the solution
-        assert jnp.all(jnp.isfinite(da))
+        ad = np.asarray(jax.jacfwd(lambda x: f(x, diffrax.ForwardMode()))(base[which]))
+        fd = np.asarray(_central_difference(f, base[which], 1e-4))
+        # ODE noise / h ~ 1e-6 relative
+        np.testing.assert_allclose(ad, fd, rtol=1e-5, atol=1e-8)
+
+    @pytest.mark.slow
+    def test_anisotropic_radius_and_eta(self):
+        m_j, alpha = jnp.array([1.0, 4.0]), jnp.array([0.6, 0.4])
+
+        def f(params):
+            ra, eta = params
+            sol = solve_multimass_limepy(alpha, m_j, 7.0, 1.0, 0.4, ra_hat=ra, eta=eta)
+            return sol.xi_t
+
+        x = jnp.array([10.0, 0.3])
+        ad = np.asarray(jax.grad(f)(x))
+        fd = [
+            float(_central_difference(lambda t: f(x.at[k].set(t)), x[k], 1e-4))
+            for k in range(2)
+        ]
+        np.testing.assert_allclose(ad, fd, rtol=1e-5)
+
+    def test_rescale(self):
+        alpha = jnp.array([0.5, 0.5])
+
+        def f(rescale):
+            return solve_multicomponent_limepy(alpha, rescale, 7.0, 1.0).xi_t
+
+        x = jnp.array([1.0, 2.0])
+        ad = np.asarray(jax.grad(f)(x))
+        fd = [
+            float(_central_difference(lambda t: f(x.at[k].set(t)), x[k], 1e-4))
+            for k in range(2)
+        ]
+        np.testing.assert_allclose(ad, fd, rtol=1e-5)
 
 
 class TestEigenvalueSolve:
@@ -150,331 +306,61 @@ class TestEigenvalueSolve:
     pytestmark = pytest.mark.slow
 
     def _kroupa_like_components(self, n=4):
-        """A bottom-heavy mass spectrum binned into n components (m_j, M_j)."""
         m_edges = np.geomspace(0.1, 20.0, n + 1)
-        m_j = np.sqrt(m_edges[:-1] * m_edges[1:])  # geometric-mean representative mass
-        # Kroupa-ish dN/dm ~ m^-2.3 -> mass per bin ~ int m^-1.3 dm
+        m_j = np.sqrt(m_edges[:-1] * m_edges[1:])
         M_j = np.array(
             [(e1**-0.3 - e0**-0.3) / -0.3 for e0, e1 in zip(m_edges[:-1], m_edges[1:])]
         )
         return jnp.asarray(m_j), jnp.asarray(M_j)
 
     def test_realized_masses_match_targets(self):
-        """The converged alpha_j reproduce the target mass fractions f_j = M_j/sum M to
-        a small residual -- the eigenvalue solve hits the IMF mass budget."""
-        from progenax.profiles.limepy_multimass import (
-            find_alpha_for_masses,
-            solve_multimass_limepy,
-        )
-
         m_j, M_j = self._kroupa_like_components(4)
         alpha_j, residual = find_alpha_for_masses(
-            m_j, M_j, W0=7.0, g=1.0, delta=0.5, n_iter=40, xi_max=300.0, n_points=2000
+            m_j, M_j, W0=7.0, g=1.0, delta=0.5, n_iter=60, tol=1e-10
         )
-        assert float(residual) < 1e-3, (
-            f"eigenvalue residual {float(residual):.2e} too large"
+        assert float(residual) <= 1e-10
+        sol = solve_multimass_limepy(alpha_j, m_j, 7.0, 1.0, 0.5)
+        np.testing.assert_allclose(
+            np.asarray(sol.realized_fractions()),
+            np.asarray(M_j / jnp.sum(M_j)),
+            atol=1e-10,
         )
-        # independent check of the realized mass fractions
-        xi, psi, _, rho_j = solve_multimass_limepy(
-            alpha_j, m_j, 7.0, 1.0, 0.5, 300.0, 2000
-        )
-        nu_j = jnp.trapezoid(rho_j * xi**2, xi, axis=1)
-        f_real = np.asarray(alpha_j * nu_j / jnp.sum(alpha_j * nu_j))
-        f_target = np.asarray(M_j / jnp.sum(M_j))
-        np.testing.assert_allclose(f_real, f_target, atol=2e-3)
 
     def test_delta0_alpha_equals_mass_fractions(self):
-        """At delta=0 all components share one density shape (equal nu_j), so the
-        realized fraction is alpha_j itself -> the solve drives alpha_j to the target
-        mass fractions M_j/sum M. A clean closed-form corner of the iteration."""
-        from progenax.profiles.limepy_multimass import find_alpha_for_masses
-
+        """At delta = 0 every nu_j is equal, so the realized fraction is alpha_j."""
         m_j, M_j = self._kroupa_like_components(4)
         alpha_j, residual = find_alpha_for_masses(
-            m_j, M_j, W0=6.0, g=1.0, delta=0.0, n_iter=40, xi_max=300.0, n_points=2000
+            m_j, M_j, W0=6.0, g=1.0, delta=0.0, n_iter=40
         )
-        f_target = np.asarray(M_j / jnp.sum(M_j))
-        np.testing.assert_allclose(np.asarray(alpha_j), f_target, atol=1e-4)
+        np.testing.assert_allclose(
+            np.asarray(alpha_j), np.asarray(M_j / jnp.sum(M_j)), atol=1e-14
+        )
 
     def test_alpha_normalized_and_positive(self):
-        """The returned alpha_j are a valid central-density partition: positive and
-        summing to 1 (preserved by the sqrt update + renormalization)."""
-        from progenax.profiles.limepy_multimass import find_alpha_for_masses
-
         m_j, M_j = self._kroupa_like_components(5)
-        alpha_j, _ = find_alpha_for_masses(
-            m_j, M_j, W0=7.0, g=1.5, delta=0.4, n_iter=30, xi_max=300.0, n_points=2000
-        )
-        assert abs(float(jnp.sum(alpha_j)) - 1.0) < 1e-9
+        alpha_j, _ = find_alpha_for_masses(m_j, M_j, W0=7.0, g=1.5, delta=0.4)
+        assert float(jnp.sum(alpha_j)) == pytest.approx(1.0, abs=1e-14)
         assert bool(jnp.all(alpha_j > 0.0))
 
     def test_anisotropic_realized_masses_match_targets(self):
-        """I1 gate: the eigenvalue solve must hit the mass budget on the ANISOTROPIC
-        path too, with the iteration using the SAME aniso_method as the final solve
-        (default "table") so the converged alpha_j are self-consistent with the model
-        actually built. Cross-checked against the exact-quadrature eigenvalue solve."""
-        from progenax.profiles.limepy_multimass import (
-            find_alpha_for_masses,
-            solve_multimass_limepy,
-        )
-
-        m_j = jnp.array([0.5, 2.0])
-        M_j = jnp.array([1.0, 1.0])
+        m_j, M_j = jnp.array([0.5, 2.0]), jnp.array([1.0, 1.0])
         alpha_j, residual = find_alpha_for_masses(
-            m_j,
-            M_j,
-            W0=5.0,
-            g=1.0,
-            delta=0.4,
-            n_iter=20,
-            xi_max=800.0,
-            n_points=1500,
-            ra_hat=10.0,
+            m_j, M_j, W0=5.0, g=1.0, delta=0.4, n_iter=40, ra_hat=10.0, tol=1e-10
         )
-        assert float(residual) < 2e-3, (
-            f"aniso eigenvalue residual {float(residual):.2e}"
+        assert float(residual) <= 1e-10
+        sol = solve_multimass_limepy(alpha_j, m_j, 5.0, 1.0, 0.4, ra_hat=10.0)
+        np.testing.assert_allclose(
+            np.asarray(sol.realized_fractions()), [0.5, 0.5], atol=1e-10
         )
-        # independent recomputation of the realized mass fractions
-        xi, psi, _, rho_j = solve_multimass_limepy(
-            alpha_j, m_j, 5.0, 1.0, 0.4, 800.0, 1500, ra_hat=10.0
-        )
-        nu_j = jnp.trapezoid(rho_j * xi**2, xi, axis=1)
-        f_real = np.asarray(alpha_j * nu_j / jnp.sum(alpha_j * nu_j))
-        f_target = np.asarray(M_j / jnp.sum(M_j))
-        np.testing.assert_allclose(f_real, f_target, atol=3e-3)
-        # cross-method consistency: the exact-oracle eigenvalue solve lands on the
-        # same alpha_j (the table approximation does not bias the converged point)
-        alpha_q, _ = find_alpha_for_masses(
-            m_j,
-            M_j,
-            W0=5.0,
-            g=1.0,
-            delta=0.4,
-            n_iter=20,
-            xi_max=800.0,
-            n_points=1500,
-            ra_hat=10.0,
-            aniso_method="quadrature",
-        )
-        np.testing.assert_allclose(np.asarray(alpha_q), np.asarray(alpha_j), atol=2e-3)
 
     def test_differentiable_in_targets_and_delta(self):
-        """Gradients flow through the fixed-iteration eigenvalue solve in (M_j, delta)
-        -- target mass fractions and the equipartition degree are inferable."""
-        from progenax.profiles.limepy_multimass import find_alpha_for_masses
-
         m_j, M_j = self._kroupa_like_components(3)
 
-        def metric_M(M):
-            a, _ = find_alpha_for_masses(
-                m_j, M, 7.0, 1.0, 0.4, n_iter=15, xi_max=300.0, n_points=1500
-            )
+        def metric(M, delta):
+            a, _ = find_alpha_for_masses(m_j, M, 7.0, 1.0, delta, n_iter=60, tol=1e-12)
             return jnp.sum(a**2)
 
-        def metric_d(delta):
-            a, _ = find_alpha_for_masses(
-                m_j, M_j, 7.0, 1.0, delta, n_iter=15, xi_max=300.0, n_points=1500
-            )
-            return jnp.sum(a**2)
-
-        dM = jax.grad(metric_M)(M_j)
-        dd = jax.grad(metric_d)(0.4)
+        dM, dd = jax.grad(metric, argnums=(0, 1))(M_j, 0.4)
+        fd = float(_central_difference(lambda d: metric(M_j, d), 0.4, 1e-4))
         assert jnp.all(jnp.isfinite(dM)) and jnp.any(jnp.abs(dM) > 0)
-        assert jnp.isfinite(dd) and jnp.abs(dd) > 0
-
-
-class TestMultiMassAnisotropic:
-    """Phase 2b: per-component radial anisotropy r_{a,j} = r_a mu_j^eta in the coupled
-    solve. eta=0 is mass-independent anisotropy (the paper default)."""
-
-    pytestmark = pytest.mark.slow
-
-    def test_isotropic_corner_ra_none(self):
-        """r_a=None reproduces the isotropic coupled solve exactly (the iso corner)."""
-        from progenax.profiles.limepy_multimass import solve_multimass_limepy
-
-        alpha = jnp.array([0.6, 0.4])
-        m_j = jnp.array([0.5, 4.0])
-        xi_i, psi_i, _, _ = solve_multimass_limepy(
-            alpha, m_j, 7.0, 1.0, 0.4, 300.0, 2000
-        )
-        xi_a, psi_a, _, _ = solve_multimass_limepy(
-            alpha, m_j, 7.0, 1.0, 0.4, 300.0, 2000, ra_hat=None
-        )
-        np.testing.assert_allclose(
-            np.asarray(psi_a), np.asarray(psi_i), rtol=1e-9, atol=1e-9
-        )
-
-    def test_single_component_recovers_single_mass_anisotropic(self):
-        """n_comp=1 (alpha=[1], any m) with anisotropy reduces to the single-mass
-        anisotropic LIMEPY solve (Phase 1) -- a clean cross-module corner."""
-        from progenax.profiles.limepy import solve_limepy_profile
-        from progenax.profiles.limepy_multimass import solve_multimass_limepy
-
-        xi_s, psi_s, _, _ = solve_limepy_profile(
-            7.0, g=1.0, ra_hat=8.0, xi_max=800.0, n_points=3000
-        )
-        xi_m, psi_m, _, _ = solve_multimass_limepy(
-            jnp.array([1.0]), jnp.array([1.0]), 7.0, 1.0, 0.5, 800.0, 3000, ra_hat=8.0
-        )
-        inside = psi_s > 1e-3
-        np.testing.assert_allclose(
-            np.asarray(jnp.interp(xi_s, xi_m, psi_m))[inside],
-            np.asarray(psi_s)[inside],
-            rtol=2e-3,
-            atol=2e-3,
-        )
-
-    def test_anisotropic_multimass_differentiable_in_eta_ra_delta(self):
-        """Gradients flow through the anisotropic coupled solve in (r_a, eta, delta)."""
-        from progenax.profiles.limepy_multimass import solve_multimass_limepy
-
-        m_j = jnp.array([1.0, 4.0])
-        alpha = jnp.array([0.6, 0.4])
-
-        def metric(ra_hat, eta, delta):
-            xi, psi, _, _ = solve_multimass_limepy(
-                alpha, m_j, 7.0, 1.0, delta, 800.0, 2000, ra_hat=ra_hat, eta=eta
-            )
-            return jnp.mean(psi[:300])
-
-        d_ra = jax.grad(metric, 0)(10.0, 0.0, 0.4)
-        d_eta = jax.grad(metric, 1)(10.0, 0.3, 0.4)
-        d_delta = jax.grad(metric, 2)(10.0, 0.0, 0.4)
-        assert jnp.isfinite(d_ra) and jnp.abs(d_ra) > 0
-        assert jnp.isfinite(d_eta)
-        assert jnp.isfinite(d_delta) and jnp.abs(d_delta) > 0
-
-
-class TestDirectPerComponentScales:
-    """Engine-A generalization: a component is defined by a direct per-component
-    velocity-scale ratio w_j (rescale_j = w_j^-2), not only by (mass, delta). This is
-    what lets two EQUAL-MASS populations of different concentration (GC 1G/2G, halo+core)
-    be a TRUE shared-potential equilibrium. The mass-segregation path becomes the thin
-    convenience w_j = mu_j^-delta."""
-
-    def test_equal_rescale_recovers_single_component(self):
-        """All rescale_j = 1 => identical components => the shared potential is exactly
-        the single-mass LIMEPY profile (the structural oracle)."""
-        from progenax.profiles.limepy_multimass import solve_multicomponent_limepy
-
-        xi, psi, _, _ = solve_multicomponent_limepy(
-            jnp.array([0.6, 0.4]),
-            jnp.array([1.0, 1.0]),
-            W0=7.0,
-            g=1.0,
-            xi_max=300.0,
-            n_points=2000,
-        )
-        np.testing.assert_allclose(
-            np.asarray(psi),
-            np.asarray(_single_mass_potential_at(7.0, 1.0, xi)),
-            rtol=1e-9,
-            atol=1e-9,
-        )
-
-    def test_colder_component_is_more_concentrated(self):
-        """A component with a LARGER rescale_j (smaller velocity scale w_j, colder) feels
-        a deeper effective well and is MORE centrally concentrated -- segregation as a
-        direct velocity-scale effect, no mass needed."""
-        from progenax.profiles.limepy_multimass import solve_multicomponent_limepy
-
-        xi, psi, _, rho_j = solve_multicomponent_limepy(
-            jnp.array([0.5, 0.5]),
-            jnp.array([1.0, 4.0]),
-            W0=7.0,
-            g=1.0,
-            xi_max=300.0,
-            n_points=3000,
-        )
-        assert _half_mass_xi(xi, rho_j[1]) < _half_mass_xi(xi, rho_j[0]), (
-            "colder (rescale=4) component should be more concentrated"
-        )
-
-    def test_mass_wrapper_matches_direct_core(self):
-        """solve_multimass_limepy(m_j, delta) is EXACTLY solve_multicomponent_limepy with
-        rescale_j = mu_j^(2 delta) -- the mass path is the thin convenience over the core."""
-        from progenax.profiles.limepy_multimass import (
-            solve_multicomponent_limepy,
-            solve_multimass_limepy,
-        )
-
-        m_j = jnp.array([0.5, 4.0])
-        alpha = jnp.array([0.6, 0.4])
-        delta = 0.5
-        bar_m = jnp.sum(m_j * alpha)
-        mu_j = m_j / bar_m
-        rescale = mu_j ** (2.0 * delta)
-        _, psi_a, _, rho_a = solve_multimass_limepy(
-            alpha, m_j, 7.0, 1.0, delta, 300.0, 2000
-        )
-        _, psi_b, _, rho_b = solve_multicomponent_limepy(
-            alpha, rescale, W0=7.0, g=1.0, xi_max=300.0, n_points=2000
-        )
-        np.testing.assert_allclose(
-            np.asarray(psi_b), np.asarray(psi_a), rtol=1e-11, atol=1e-11
-        )
-        np.testing.assert_allclose(
-            np.asarray(rho_b), np.asarray(rho_a), rtol=1e-9, atol=1e-9
-        )
-
-    @pytest.mark.slow
-    def test_per_component_anisotropy_radius_direct(self):
-        """The core accepts a direct per-component anisotropy radius ra_hat_j (not derived
-        from mu_j^eta): a finite ra_hat_j truncates and changes the potential vs isotropic."""
-        from progenax.profiles.limepy_multimass import solve_multicomponent_limepy
-
-        alpha = jnp.array([0.6, 0.4])
-        rescale = jnp.array([1.0, 2.0])
-        xi_i, psi_i, _, _ = solve_multicomponent_limepy(
-            alpha, rescale, W0=7.0, g=1.0, xi_max=800.0, n_points=2000
-        )
-        xi_a, psi_a, _, _ = solve_multicomponent_limepy(
-            alpha,
-            rescale,
-            W0=7.0,
-            g=1.0,
-            xi_max=800.0,
-            n_points=2000,
-            ra_hat_j=jnp.array([8.0, 8.0]),
-        )
-        # anisotropy makes the model more radially extended (different potential profile)
-        assert not np.allclose(np.asarray(psi_a), np.asarray(psi_i), atol=1e-3)
-
-    def test_all_inf_ra_hat_j_returns_finite_psi(self):
-        """M4 guard: all-isotropic ra_hat_j = [inf, inf] (the caller's iso convention
-        is ra_hat_j=None, but don't NaN if it arrives) must not collapse the table's
-        q grid to zero width -- psi stays finite on the table path."""
-        from progenax.profiles.limepy_multimass import solve_multicomponent_limepy
-
-        xi, psi, _, rho_j = solve_multicomponent_limepy(
-            jnp.array([0.6, 0.4]),
-            jnp.array([1.0, 1.6]),
-            7.0,
-            1.0,
-            xi_max=300.0,
-            n_points=1000,
-            ra_hat_j=jnp.array([jnp.inf, jnp.inf]),
-        )
-        assert bool(jnp.all(jnp.isfinite(psi)))
-        assert bool(jnp.all(jnp.isfinite(rho_j)))
-
-    @pytest.mark.slow
-    def test_differentiable_in_rescale(self):
-        """Gradients flow through the coupled solve w.r.t. the direct per-component
-        rescale_j -- per-component scales are inferable."""
-        from progenax.profiles.limepy_multimass import solve_multicomponent_limepy
-
-        def metric(rescale):
-            xi, psi, _, _ = solve_multicomponent_limepy(
-                jnp.array([0.5, 0.5]),
-                rescale,
-                W0=7.0,
-                g=1.0,
-                xi_max=300.0,
-                n_points=1500,
-            )
-            return jnp.mean(psi[:300])
-
-        grad = jax.grad(metric)(jnp.array([1.0, 2.0]))
-        assert jnp.all(jnp.isfinite(grad)) and jnp.any(jnp.abs(grad) > 0)
+        assert float(dd) == pytest.approx(fd, rel=1e-5)

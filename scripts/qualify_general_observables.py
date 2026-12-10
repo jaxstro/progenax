@@ -20,9 +20,6 @@ import jax.numpy as jnp
 import numpy as np
 from diagnose_population_moments import THETA, build_model
 
-from progenax.cluster._radial_cdf import potential_interp
-from progenax.profiles.limepy import lowered_exponential
-
 N = 100_000
 R = 4
 G = 1.0
@@ -51,41 +48,16 @@ def mixture_references(probability, mass, q, scale, n_stars):
     return jnp.array([mass_squared, kinetic])
 
 
-def reference_model(model, subdivisions=1, n_stars=N, gravity=G):
-    """Radial quadrature plus analytic isotropic lowered-DF second moments.
+def reference_model(model, n_stars=N, gravity=G):
+    """Exact component second moments from the equilibrium solve's ODE states.
 
-    Independent of random inverse-CDF sampling. Shares the equilibrium model;
-    does not independently verify the equilibrium solver. Refinement preserves
-    the sampler's piecewise-linear radial density and interpolated potential.
+    q_j = w_j^2 tau_j/nu_j is the component's mean squared speed in units of the
+    common scale (exact to the ODE tolerance). Independent of random inverse
+    sampling; shares the equilibrium solver.
     """
-    r = model._r_grid
-    pdf = model.engine_a.radial_pdf_j
-    normalization = jnp.trapezoid(pdf, r, axis=1)
-    fractions = jnp.arange(subdivisions) / subdivisions
-    fine_r = (r[:-1, None] + jnp.diff(r)[:, None] * fractions).ravel()
-    fine_pdf = (
-        pdf[:, :-1, None] + jnp.diff(pdf, axis=1)[:, :, None] * fractions
-    ).reshape(model.m_j.size, -1)
-    r = jnp.concatenate((fine_r, r[-1:]))
-    pdf = jnp.concatenate((fine_pdf, pdf[:, -1:]), axis=1)
-    psi = potential_interp(
-        r / model.r_c,
-        model.xi_grid,
-        model.engine_a.psi_raw,
-        left=model.W0,
-        right=0.0,
-    )
-    W = model.rescale_j[:, None] * jnp.maximum(psi, 0.0)
-    safe = jnp.where(W > 0, W, 1.0)
-    speed = jnp.where(
-        W > 0,
-        3
-        * lowered_exponential(model.g + 2.5, safe)
-        / lowered_exponential(model.g + 1.5, safe),
-        0.0,
-    )
-    q = model.w_j**2 * jnp.trapezoid(pdf * speed, r, axis=1) / normalization
-    probability = jax.nn.softmax(jnp.log(model.N_frac_j + 1e-30))
+    sol = model.solution
+    q = model.w_j**2 * sol.tau_j / sol.nu_j
+    probability = model.N_frac_j / jnp.sum(model.N_frac_j)
     return mixture_references(
         probability,
         model.m_j,
@@ -149,7 +121,7 @@ def main():
                     "scripts/diagnose_population_moments.py",
                     "src/progenax/cluster/sampling.py",
                     "src/progenax/cluster/multicomponent.py",
-                    "src/progenax/cluster/_radial_cdf.py",
+                    "src/progenax/profiles/limepy_multimass.py",
                     "src/progenax/profiles/limepy_tables.py",
                 ],
             )
@@ -174,7 +146,7 @@ def main():
             "G": G,
             "units": "retained G=1 model units; not pc/Myr velocities",
             "fd_steps": [1e-4, 1e-5],
-            "reference_subdivisions": [1, 2, 4],
+            "reference": "ODE states of the coupled solve (rtol 1e-10)",
             "deterministic_relative_gate": 0.003,
             "relative_discrepancy_gate": 0.01,
             "relative_standard_error_gate": 0.0025,
@@ -190,7 +162,7 @@ def main():
         "limitations": [
             "One model, two observables; not arbitrary-domain precision or higher AD.",
             "Reference shares the equilibrium constructor, not random inverse sampling.",
-            "Reference error is empirical refinement/FD discrepancy, not a rigorous bound.",
+            "Reference derivative error is the AD/FD discrepancy, not a rigorous bound.",
             "Four catalogues per batch do not suppress whole-catalogue score variance.",
         ],
     }
@@ -214,27 +186,21 @@ def main():
     model, model_dot = timed(
         "constructor_first_jvp", lambda: prepare(THETA, jnp.eye(3)[0])
     )
-    probability = jax.nn.softmax(jnp.log(model.N_frac_j + 1e-30))
+    probability = model.N_frac_j / jnp.sum(model.N_frac_j)
     report["component_mass"] = model.m_j.tolist()
     report["component_probability"] = probability.tolist()
     report["expected_occupancy"] = (N * probability).tolist()
     save()
-    derivatives = []
-    for level in (1, 2, 4):
-        fn = lambda t: reference_model(construct(t), level)
-        evaluate = jax.jit(lambda t: (fn(t), jax.jacfwd(fn)(t)))
-        value, derivative = timed(f"reference_{level}", lambda: evaluate(THETA))
-        report["references"].append(
-            dict(
-                subdivisions=level,
-                values=value.tolist(),
-                derivatives=derivative.tolist(),
-            )
-        )
-        derivatives.append(np.asarray(derivative))
-        save()
-    ref = jax.jit(lambda t: reference_model(construct(t), 4))
-    errors = [abs(derivatives[-1] - derivatives[-2])]
+    fn = lambda t: reference_model(construct(t))
+    evaluate = jax.jit(lambda t: (fn(t), jax.jacfwd(fn)(t)))
+    value, derivative = timed("reference", lambda: evaluate(THETA))
+    report["references"].append(
+        dict(values=value.tolist(), derivatives=derivative.tolist())
+    )
+    derivatives = [np.asarray(derivative)]
+    save()
+    ref = jax.jit(fn)
+    errors = []
     for h in (1e-4, 1e-5):
         fd = np.asarray(
             jnp.stack(

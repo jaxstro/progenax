@@ -169,7 +169,7 @@ c \;\equiv\; \log_{10}\!\left(\frac{r_t}{r_c}\right) \;=\; \log_{10}(\xi_t)
 - code: [`KingProfile`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/king.py) (`src/progenax/profiles/king.py`)
 - code: [`king_lowered_maxwellian_density`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/king.py) (`src/progenax/profiles/king.py`)
 - validation: `tests/validation/test_king_physics.py::test_concentration_matches_king1966_table_ii`
-- validation: `tests/validation/test_king_physics.py::TestKingODESolution::test_boundary_conditions`
+- validation: `tests/validation/test_king_physics.py::TestKingODESolution::test_centre_monotone_and_tidal_zero`
 - validation: `tests/validation/test_king_physics.py::TestKingLoweredMaxwellianDensity::test_density_shape_matches_direct_velocity_integral`
 
 

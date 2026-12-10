@@ -67,13 +67,13 @@ def test_speed_table_one_sided_g_derivative_at_escape_limit():
     np.testing.assert_allclose(derivative, finite_difference, rtol=0.003, atol=0.0)
 
 
-def test_density_table_index_derivative_at_deep_potential_edge():
-    from progenax.profiles.limepy_tables import AnisoDensityTable
+def test_density_index_derivative_at_deep_potential_edge():
+    from progenax.profiles.limepy import _aniso_density_scalar
 
     W, p = 7.0 * (4.0 / 2.2) ** 0.6, 100.0
 
     def evaluate(g):
-        return AnisoDensityTable.build(W, 200.0, g).evaluate(W, p)
+        return _aniso_density_scalar(jnp.asarray(W), jnp.asarray(p), g)
 
     ad = jax.jit(jax.grad(evaluate))(0.0)
     b = p * np.sqrt(W)

@@ -1,4 +1,4 @@
-"""Regular centre limits and node interpolation for the King-radius spherical Poisson equation."""
+"""Regular centre limits and the continuous solution of the King-radius spherical Poisson equation."""
 
 import diffrax
 import equinox as eqx
@@ -34,52 +34,6 @@ def poisson_second_derivative(xi, dW_dxi, source):
     return jnp.where(xi == 0.0, -3.0 * source, ordinary)
 
 
-def _hermite_cell(xi, xi_grid, W_grid, dW_grid):
-    """Bracketing cell, local coordinate and its four cubic-Hermite data."""
-    n = xi_grid.shape[0]
-    i = jnp.clip(jnp.searchsorted(xi_grid, xi, side="right") - 1, 0, n - 2)
-    x0 = xi_grid[i]
-    h = xi_grid[i + 1] - x0
-    t = (xi - x0) / h
-    return t, h, W_grid[i], W_grid[i + 1], dW_grid[i], dW_grid[i + 1]
-
-
-def hermite_potential(xi, xi_grid, W_grid, dW_grid, W0, central_source=1.0):
-    """Potential W(xi) between saved Poisson-ODE nodes, zero where no star is bound.
-
-    The ODE state carries W and W' at every saved node, so the cubic Hermite
-    interpolant through (W, W') is C^1 and fourth order in the node spacing (the
-    piecewise-linear interpolant of W alone is second order: 0.8-2.9% density error
-    at the King default spacing 0.15 r_c). Inside the first node the regular
-    centre series W0 - (3/2) f(0) xi^2. ``W_grid`` is the UNCLAMPED solution,
-    negative past the tidal radius, so the crossing cell is the ODE's own cubic;
-    W <= 0 (beyond the tidal radius, or past the last node) returns 0.
-    """
-    t, h, w0, w1, d0, d1 = _hermite_cell(xi, xi_grid, W_grid, dW_grid)
-    t2, t3 = t * t, t * t * t
-    W = (
-        (2.0 * t3 - 3.0 * t2 + 1.0) * w0
-        + (t3 - 2.0 * t2 + t) * h * d0
-        + (-2.0 * t3 + 3.0 * t2) * w1
-        + (t3 - t2) * h * d1
-    )
-    W = jnp.where(xi < xi_grid[0], W0 - 1.5 * central_source * xi**2, W)
-    W = jnp.where(xi > xi_grid[-1], 0.0, W)
-    return jnp.where(W > 0.0, W, 0.0)
-
-
-def total_mass_from_exterior(xi_grid, dW_grid):
-    """mu = int_0^xi_t f xi^2 dxi = -xi_end^2 W'(xi_end) / 9 at the last saved node.
-
-    Gauss's theorem for (1/xi^2)(xi^2 W')' = -9 f: beyond the tidal radius f = 0,
-    so xi^2 W' is constant there and the ODE state at any node past the crossing
-    gives the enclosed mass exactly (to the ODE tolerance; measured independent of
-    the output spacing). The caller must have checked that the solution crosses
-    W = 0 inside the domain.
-    """
-    return -(xi_grid[-1] ** 2) * dW_grid[-1] / 9.0
-
-
 # ==============================================================================
 # Solve to the tidal radius with the solver's continuous (dense) solution
 # ==============================================================================
@@ -98,7 +52,10 @@ class TidalPoissonSolution(eqx.Module):
     ODE tolerance; the tidal radius ``xi_t`` is the root of W found on that solution
     by the solver's event location. Inside ``xi_start`` the regular centre series
     holds; beyond ``xi_t`` the vacuum continuation holds: xi^2 W' is constant (Gauss)
-    and the extra states are frozen.
+    and the extra states are frozen. Extra states are radial integrals
+    int_0^xi s(x) x^(p-1) dx of sources regular at the centre; inside ``xi_start``
+    each follows its leading power xi^p (``extra_powers``), scaled to its value at
+    ``xi_start``.
     """
 
     interpolation: diffrax.DenseInterpolation
@@ -107,12 +64,23 @@ class TidalPoissonSolution(eqx.Module):
     xi_t: Float[Array, ""]
     state_t: Float[Array, " n_state"]
     central_source: Float[Array, ""]
+    extra_powers: tuple = eqx.field(static=True, default=())
 
     def _state_scalar(self, xi):
         inner = jnp.clip(xi, self.xi_start, self.xi_t)
         y = self.interpolation.evaluate(inner)
         n_extra = y.shape[0] - 2
-        # centre series (regular): W0 - (3/2) f0 xi^2, W' = -3 f0 xi; extra states 0
+        # centre series (regular): W0 - (3/2) f0 xi^2, W' = -3 f0 xi; extra states
+        # y_extra(xi_start) (xi / xi_start)^p
+        if n_extra:
+            powers = jnp.asarray(self.extra_powers, dtype=y.dtype)
+            y_start = self.interpolation.evaluate(self.xi_start)[2:]
+            safe = jnp.where(xi > 0.0, xi, self.xi_start)
+            extra_centre = jnp.where(
+                xi > 0.0, y_start * (safe / self.xi_start) ** powers, 0.0
+            )
+        else:
+            extra_centre = jnp.zeros(0, dtype=y.dtype)
         centre = jnp.concatenate(
             [
                 jnp.stack(
@@ -121,7 +89,7 @@ class TidalPoissonSolution(eqx.Module):
                         -3.0 * self.central_source * xi,
                     ]
                 ),
-                jnp.zeros(n_extra, dtype=y.dtype),
+                extra_centre,
             ]
         )
         # vacuum continuation: W' = C / xi^2, W = C (1/xi_t - 1/xi), C = xi_t^2 W'_t
@@ -180,6 +148,7 @@ def solve_to_tidal_radius(
     xi_start: float = 1e-6,
     xi_bound: float = 1e8,
     central_source=1.0,
+    extra_powers: tuple = (),
     adjoint=None,
     rtol: float = 1e-10,
     atol=None,
@@ -193,10 +162,14 @@ def solve_to_tidal_radius(
     past which the model is declared untruncated (an error), not an accuracy setting.
     The absolute tolerance defaults to ``1e-4 rtol W0``: the potential's own scale is
     W0, so shallow models (W0 << 1) keep the relative accuracy rtol.
+    ``extra_powers`` gives, for each state after (W, W'), its leading power in xi at
+    the centre (3 for a mass integral int rho xi^2 dxi); one per extra state.
 
     Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode() for
     forward AD, or diffrax.DirectAdjoint() for both; keep it static under JIT.
     """
+    if len(extra_powers) != jnp.shape(y0)[0] - 2:
+        raise ValueError("extra_powers needs one leading power per extra ODE state")
     event = diffrax.Event(
         lambda t, y, args, **kw: y[0],
         optx.Newton(rtol=1e-14, atol=1e-14),
@@ -238,4 +211,5 @@ def solve_to_tidal_radius(
         xi_t=sol.ts[-1],
         state_t=sol.ys[-1],
         central_source=jnp.asarray(central_source, dtype=dtype),
+        extra_powers=tuple(float(q) for q in extra_powers),
     )

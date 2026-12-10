@@ -140,7 +140,8 @@ starting radius $\epsilon$, both initial values must approximate this
 regular solution: $W(\epsilon)=W_0-3\epsilon^2/2+O(\epsilon^4)$ and
 $W'(\epsilon)=-3\epsilon+O(\epsilon^3)$. The central curvature alone
 does not determine the error in a saved profile, tidal radius, or derivative;
-those also depend on the start, adaptive solve, saved grid, and interpolation.
+those also depend on the start radius ($10^{-6}$, inside which the series is
+used) and the adaptive solve's tolerance.
 
 ```{admonition} Why no closed form
 :class: note
@@ -201,13 +202,11 @@ high-concentration / near-core-collapse tail reaching higher):
 
 The $r_h$ column shows that — unlike Plummer's $a/r_h \approx 0.766$
 constant — the King profile's scale-to-half-mass mapping depends on
-$W_0$. progenax stores this mapping as a precomputed lookup table and
-exposes it through `progenax.profiles.solve_king_profile(W0)`, which
-returns the **3-tuple** `(xi_grid, psi_clamped, psi_raw)`: the
-dimensionless radius grid, the potential clamped to $\psi \ge 0$ (used for
-the density and CDF), and the *unclamped* potential (negative just past
-$r_t$; used only for the differentiable tidal-radius crossing). The
-profile implementation consumes the first two.
+$W_0$. progenax solves the Poisson equation for each $W_0$ with
+`progenax.profiles.solve_king_profile(W0)`, which integrates from the regular
+centre until $W=0$ and returns the solver's continuous solution: the potential
+$W(\xi)$, its slope, the enclosed mass $\mu(<\xi)=-\xi^2W'/9$ (Gauss's law) and
+the tidal radius $\xi_t$, the root of $W$ located on that solution.
 
 ## Inverse-CDF sampling
 
@@ -218,21 +217,16 @@ Once $W(\xi)$ is integrated, the cumulative mass
 M(<\xi) \;=\; 4\pi r_c^3 \rho_0 \int_0^\xi \xi'^2\,\frac{\rho(W(\xi'))}{\rho_0}\,\mathrm{d}\xi'
 ```
 
-is computed by trapezoidal integration on the same grid the ODE
-solver produced. progenax then inverts this CDF to sample radii:
-
-```python
-u = jax.random.uniform(key, (N,))                        # u ~ U(0,1)
-xi_samples = jnp.interp(u, cumulative_mass_normalized, xi_grid)
-r_samples = xi_samples * r_c                              # r in physical units
-```
+follows from Gauss's law, $M(<\xi)\propto-\xi^2W'(\xi)$, at any radius of the
+continuous solution. progenax draws radii by a certified inverse of
+$M(<\xi)/M$: for each uniform deviate $u$ it brackets and solves
+$M(<\xi)/M=u$ to a few units of rounding, and $r=\xi r_c$.
 
 At a fixed random key, the construction supports continuous scale and
-shape derivatives on documented paths. Diffrax's selected adjoint propagates
-potential sensitivities. The scalar tidal radius uses the unclamped potential
-and an implicit derivative of a monotone-cubic zero crossing; it requires a
-bracketed simple zero. Neither AD nor a finite derivative removes ODE, grid,
-or interpolation error. See the [derivative contract](../../20-architecture/differentiability.md#roadmap-differentiable-rt)
+shape derivatives. Diffrax's selected adjoint propagates potential
+sensitivities; the tidal radius is differentiated by the implicit-function
+theorem on $W(\xi_t)=0$, and each radius by the same theorem on its inverse
+equation. The remaining error is the ODE tolerance (relative $10^{-10}$). See the [derivative contract](../../20-architecture/differentiability.md#roadmap-differentiable-rt)
 and [retained checks](../../50-validation/king-profile.md).
 
 ## The lowered-model family
@@ -280,8 +274,9 @@ from jaxstro.units import STELLAR
 
 key_pos, key_vel = jax.random.split(jax.random.PRNGKey(0))
 
-# Solve the King ODE once for W_0 = 7 (nodes, max(W, 0), raw W and dW/dxi)
-xi_grid, psi_grid, psi_raw, dpsi = solve_king_profile(W0=7.0)   # diffrax Tsit5
+# Solve the King ODE once for W_0 = 7 (continuous solution to the tidal radius)
+solution = solve_king_profile(W0=7.0)                # diffrax Tsit5
+xi_t = solution.xi_t                                 # tidal radius / r_c
 profile = KingProfile.from_W0_rc(W0=7.0, r_c=1.0)
 df = KingVelocityDF(W0=7.0, r_c=1.0)                 # r_t derived from W0
 
@@ -290,28 +285,12 @@ positions = profile.sample_positions(masses, key_pos)
 velocities = df.sample_velocities(positions, masses, key_vel, G=STELLAR.G)
 ```
 
-The `solve_king_profile` call is the ODE helper for the King profile; it
-returns `(xi_grid, psi_clamped, psi_raw, dpsi_raw)`: the saved radii, $\max(W, 0)$,
-the unclamped $W$ (negative beyond $r_t$) and the ODE's own slope $dW/d\xi$.
-Between saved radii the potential is the cubic Hermite interpolant through
-$(W, dW/d\xi)$ at both ends of the cell (`KingProfile.potential`), so density,
-mass profile and sampled positions converge at fourth order in the output
-spacing; at the default 2000 points over $\xi \le 300$ the density error is
-$\sim 2\times10^{-5}$ for $W_0 = 3$–$9$, where linear interpolation was $1$–$3\%$.
-The tidal radius is the zero of the same cubic, and the dimensionless mass
-$\mu = \int_0^{\xi_t}\tilde\rho\,\xi^2\,d\xi$ that sets the velocity scale
-$\sigma^2 = GM/(9 r_c \mu)$ follows from Gauss's law outside the cluster,
-$\mu = -\xi^2 W'(\xi)/9$ at the last ODE point, exact to the ODE tolerance.
-The ODE is integrated with Tsit5 at relative tolerance $10^{-10}$ (absolute
-$10^{-12}$; King, LIMEPY, Michie and the multimass solver alike). Against an
-independent DOP853 solve at $W_0 = 3$, the velocity scale $\sigma$ agrees to
-$1.5\times10^{-10}$ and its derivative $d\sigma/dW_0$, taken by automatic
-differentiation through the adaptive steps, to $4\times10^{-7}$; at the former
-tolerance $10^{-8}$ these were $1.2\times10^{-8}$ and $1.4\times10^{-6}$. The
-tidal root converges with the saved spacing $h$: $2\times10^{-8}$ at
-$h = 0.16\,r_c$, $5\times10^{-12}$ at $h = 0.04\,r_c$.
-`KingVelocityDF` takes only `(W0, r_c)` and re-solves the ODE internally
-(deriving $r_t$ from $W_0$), so no `r_t` argument is passed.
+The `solve_king_profile` call returns the solver's continuous solution:
+`potential(xi)` gives $\max(W,0)$, `raw_potential(xi)` the unclamped $W$,
+`enclosed_mass(xi)` the mass from Gauss's law and `xi_t` the tidal radius.
+Measured against an independent DOP853 solve at relative tolerance $10^{-13}$
+for $W_0=10^{-4}$ to 16, the tidal radius agrees to $8\times10^{-11}$, the
+density to $2.5\times10^{-11}$ and the enclosed mass to $4\times10^{-10}$.
 
 ## Domain of validity and limitations
 

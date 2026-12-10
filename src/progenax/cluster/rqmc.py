@@ -44,10 +44,7 @@ from jaxstro.numerics.gradient_estimators import (
 
 from progenax.builders import ICResult
 from progenax.cluster._qmc import _SOBOL_BITS, sobol_integer_points_6d
-from progenax.cluster._radial_cdf import (
-    inverse_cdf_second_moments,
-    radial_second_moments,
-)
+from progenax.cluster._radial_cdf import inverse_cdf_second_moments
 from progenax.cluster.sampling import (
     _build_engine_a_speed_table,
     _cluster_from_uniforms,
@@ -66,7 +63,7 @@ def exact_control_means(model):
     """Exact ``E[mean stellar mass]`` and ``E[mean r^2]`` of one catalogue."""
     pi = _component_weights(model)
     r2_j = (
-        radial_second_moments(model._r_grid, model.engine_a.radial_pdf_j)
+        model.r_c**2 * model.solution.kappa_j / model.solution.nu_j
         if model.engine == "A"
         else inverse_cdf_second_moments(model._r_grid, model._cdf_j)
     )

@@ -5,19 +5,22 @@ A first-principles, differentiable, multi-mass lowered-isothermal model: one sha
 self-consistent potential phi(r) with per-component velocity scales set by the
 equipartition parameter delta. Heavier components get a smaller velocity scale, hence a
 deeper effective well and central concentration -- mass segregation AS A GENUINE
-EQUILIBRIUM (each component individually virial, Q_j ~ 0.5), unlike the lambda_seg blend.
+EQUILIBRIUM (each component individually virial, Q_j = 1/2).
 
 Three layers:
   A. solve_multicomponent_limepy(alpha_j, rescale_j, ...) -- one coupled Poisson solve
      given central density fractions alpha_j and DIRECT per-component scales (Engine A
-     core); solve_multimass_limepy is its thin mass-segregation wrapper.
+     core); solve_multimass_limepy is its thin mass-segregation wrapper. The solve
+     integrates from the centre to the tidal zero of the potential and carries, as
+     ODE states, each component's mass, radius second moment, kinetic and potential
+     virial integrals, so these are exact to the ODE tolerance at every radius.
   B. find_alpha_for_masses(m_j, M_j, ...) -- the GZ15 Section 4 mass-function
      iteration ("eigenvalue problem ... solved by iteration") for the alpha_j that
      reproduce target masses, using the GZ15 stabilized sqrt-update
      alpha_j <- alpha_j sqrt(M_j/M_j') -- NOT Gunn & Griffin's linear M_j/M_j'
      update, which diverges for wide mass functions (this module).
   C. The user-facing model is progenax.cluster.multicomponent.MultiComponentCluster;
-     this module keeps its grid/density/sampling helpers.
+     this module keeps its IMF-binning and direction helpers.
 
 Isotropic and per-component anisotropic (ra_hat_j; mass path: r_{a,j} = r_a mu_j^eta).
 
@@ -26,72 +29,46 @@ References:
 """
 
 import functools
-from typing import Literal, NamedTuple, SupportsFloat, Tuple, cast, overload
+from typing import Literal, NamedTuple, Tuple, overload
 
-import diffrax
 import equinox as eqx
 import jax
 import jax.numpy as jnp
 from jaxtyping import Array, ArrayLike, Bool, Float, Int, PRNGKeyArray
 
 from progenax.profiles._spherical_poisson import (
+    TidalPoissonSolution,
     poisson_second_derivative,
     regular_center_state,
+    solve_to_tidal_radius,
 )
 from progenax.profiles.limepy import (
     _SPEED_T,
     _SPEED_WEIGHTS,
     _angle_integral_T,
-    _aniso_density_scalar,
-    limepy_density_hat,
     lowered_exponential,
 )
-from progenax.profiles.limepy_tables import AnisoDensityTable
+
+_XI_START = 1e-6
 
 
-def _multimass_density_sources(
-    psi: Float[Array, ""],
-    rescale: Float[Array, "n_comp"],
-    W0: Float[Array, ""],
-    g: Float[Array, ""],
-) -> Float[Array, "n_comp"]:
-    """Per-component normalized densities rho_hat_j at potential psi (Eq. 29).
+def _aniso_density_moments(W, p, g):
+    """Unnormalized anisotropic density and density times <u^2> at (W, p).
 
-    rescale_j = mu_j^(2 delta); rho_hat_j = limepy_density_hat(rescale_j psi, g)
-    / limepy_density_hat(rescale_j W0, g), each normalized to 1 at the centre.
+    rho(W, p) = int_0^{sqrt(2W)} u^2 E_gamma(g, W - u^2/2) T(p^2 u^2/2) du and the
+    same integral with u^4: the speed |v| = s_j u is angle-independent, so the
+    second moment shares the speed and angle quadrature of the density. Both
+    are 0 for W <= 0. Same 128-node speed and 64-node angle rules as
+    ``progenax.profiles.limepy._aniso_density_scalar``.
     """
-    num = limepy_density_hat(rescale * psi, g)
-    den = limepy_density_hat(rescale * W0, g)
-    return jnp.where(den > 1e-300, num / den, 0.0)
-
-
-def _grid_density_components(psi_arr, xi_arr, rescale, W0, g, ra_hat_j, is_aniso):
-    """Per-component normalized densities on a grid, shape (n_comp, len(psi_arr)).
-
-    Isotropic: rho_hat_j = limepy_density_hat(rescale_j psi)/norm. Anisotropic
-    (finite per-component ra_hat_j): the anisotropic density at p_j = xi/ra_hat_j,
-    normalized to the central (p=0) value. xi_arr is the dimensionless radius r/r_c.
-    """
-    if is_aniso:
-        rho0_j = jax.vmap(
-            lambda res: _aniso_density_scalar(res * W0, jnp.asarray(0.0), g)
-        )(rescale)
-
-        def at(xi, psi):
-            p_j = xi / ra_hat_j
-            rho = jax.vmap(lambda res, pj: _aniso_density_scalar(res * psi, pj, g))(
-                rescale, p_j
-            )
-            return jnp.where(rho0_j > 1e-300, rho / rho0_j, 0.0)
-
-        return jax.vmap(at, out_axes=1)(xi_arr, psi_arr)
-    return jnp.where(
-        psi_arr[None, :] > 0.0,
-        jax.vmap(lambda p: _multimass_density_sources(p, rescale, W0, g), out_axes=1)(
-            psi_arr
-        ),
-        0.0,
-    )
+    W_pos = jnp.where(W > 0.0, W, 1.0)
+    u = jnp.sqrt(2.0 * W_pos) * _SPEED_T
+    E = lowered_exponential(g, W_pos - u**2 / 2.0)
+    weight = jnp.sqrt(2.0 * W_pos) * _SPEED_WEIGHTS * u**2 * E
+    weight = weight * _angle_integral_T(p**2 * u**2 / 2.0)
+    rho = jnp.sum(weight)
+    rho_u2 = jnp.sum(weight * u**2)
+    return jnp.where(W > 0.0, rho, 0.0), jnp.where(W > 0.0, rho_u2, 0.0)
 
 
 def _aniso_v2hat_scalar(W, p, g):
@@ -100,112 +77,149 @@ def _aniso_v2hat_scalar(W, p, g):
     angle-independent, <u^2> = int u^4 E_gamma(g,W-u^2/2) T(p^2 u^2/2) du /
     int u^2 E_gamma(...) T(...) du, with T the tangential-angle integral (= isotropic
     moment when p -> 0)."""
-    W_pos = jnp.where(W > 0.0, W, 1.0)
-    u = jnp.sqrt(2.0 * W_pos) * _SPEED_T
-    E = lowered_exponential(g, W_pos - u**2 / 2.0)
-    T = _angle_integral_T(p**2 * u**2 / 2.0)
-    num = jnp.sum(_SPEED_WEIGHTS * u**4 * E * T)
-    den = jnp.sum(_SPEED_WEIGHTS * u**2 * E * T)
-    return jnp.where(W > 0.0, num / jnp.maximum(den, 1e-300), 0.0)
+    rho, rho_u2 = _aniso_density_moments(W, p, g)
+    return jnp.where(W > 0.0, rho_u2 / jnp.where(W > 0.0, rho, 1.0), 0.0)
 
 
-# Shared density grid, qualified against independent values and W/p derivatives.
-_TAB_N_W = 160
-_TAB_N_P = 160
+def _unnormalized_sources(W, xi, rescale, ra_hat_j, g, is_aniso):
+    """Per-component unnormalized (density, density x <u^2>) at shared potential W.
 
-# Jitted build: the tabulation is one big batched quadrature; jit caches its
-# compilation across solves (n_W/n_p static, W_max/p_max/g dynamic -> grad-safe).
-_build_density_table = jax.jit(AnisoDensityTable.build, static_argnames=("n_W", "n_p"))
-
-
-def _solver_table(rescale, ra_j, W0, g, xi_max):
-    """The ONE shared AnisoDensityTable covering the whole coupled-solve box:
-    W <= max_j(rescale_j) W0, p <= xi_max / min_j(ra_hat_j).
-
-    THE single source of the box formula: `MultiComponentCluster` builds this
-    table once per construction and passes it to BOTH the Poisson solve
-    (`aniso_table=`) and the mass-CDF density source, so the table quadrature
-    (~0.4 s) runs once, not twice. All-inf ra_j (degenerate all-isotropic
-    input; the caller's iso convention is ra_hat_j=None) would give
-    p_max = 0 -> zero-width q grid -> NaN; floor it.
+    Component j rides the shared potential at depth rescale_j W. Isotropic:
+    E_gamma(g+3/2, W_j) and 3 E_gamma(g+5/2, W_j) (Gieles & Zocchi 2015, Eq. 29
+    and its second moment). Anisotropic: the speed-angle quadrature at
+    p_j = xi / ra_hat_j. Zero where W_j <= 0.
     """
-    p_max = jnp.maximum(xi_max / jnp.min(ra_j), 1e-3)
-    return _build_density_table(
-        jnp.max(rescale) * W0, p_max, g, n_W=_TAB_N_W, n_p=_TAB_N_P
+    W_j = rescale * W
+    if is_aniso:
+        return jax.vmap(lambda w, p: _aniso_density_moments(w, p, g))(
+            W_j, xi / ra_hat_j
+        )
+    return lowered_exponential(g + 1.5, W_j), 3.0 * lowered_exponential(g + 2.5, W_j)
+
+
+def _coupled_rhs(xi, y, args, *, is_aniso):
+    """State [W, W', nu_j, kappa_j, tau_j, omega_j] (each block n_comp long).
+
+        nu_j'    = rho_j xi^2                   (component mass)
+        kappa_j' = rho_j xi^4                   (mass times r^2)
+        tau_j'   = rho_j <u^2>_j xi^2           (twice kinetic energy / s_j^2)
+        omega_j' = rho_j xi (-xi^2 W')          (minus the potential virial term)
+
+    with rho_j the component density normalized to its central value, so that
+    W'' + 2 W'/xi = -9 sum_j alpha_j rho_j.
+    """
+    alpha, rescale, ra_hat_j, g, rho0, rho_u2_0 = args
+    W, dW = y[0], y[1]
+    rho, rho_u2 = _unnormalized_sources(W, xi, rescale, ra_hat_j, g, is_aniso)
+    rho = rho / rho0
+    rho_u2 = rho_u2 / rho0
+    d2 = poisson_second_derivative(xi, dW, jnp.sum(alpha * rho))
+    x2 = xi * xi
+    return jnp.concatenate(
+        [jnp.stack([dW, d2]), rho * x2, rho * x2 * x2, rho_u2 * x2, -rho * xi * x2 * dW]
     )
 
 
-class _TableRHS(eqx.Module):
-    """Table-backed anisotropic Poisson RHS for the coupled solve.
+_iso_rhs = functools.partial(_coupled_rhs, is_aniso=False)
+_aniso_rhs = functools.partial(_coupled_rhs, is_aniso=True)
 
-    An eqx.Module (not a closure) so diffrax's internal jit treats the table and
-    parameters as DYNAMIC pytree leaves: repeated solves hit the compile cache.
-    A fresh-closure RHS is re-traced and re-compiled on every diffeqsolve call
-    (~0.4 s, measured 2026-06), which would defeat the table speedup.
+
+class MultiComponentSolution(eqx.Module):
+    """Coupled multi-component Poisson solution, continuous from centre to tidal zero.
+
+    ``poisson`` holds the solver's dense solution of
+    [W, W', nu_j(<xi), kappa_j(<xi), tau_j(<xi), omega_j(<xi)]; every quantity
+    below is read from it at any radius to the ODE tolerance. Densities rho_j
+    are normalized to their central values; alpha_j are the central density
+    fractions; xi = r / r_c.
     """
 
+    poisson: TidalPoissonSolution
     alpha_j: Float[Array, "n_comp"]
-    rescale: Float[Array, "n_comp"]
-    ra_j: Float[Array, "n_comp"]
+    rescale_j: Float[Array, "n_comp"]
+    ra_hat_j: Float[Array, "n_comp"]
+    g: Float[Array, ""]
     rho0_j: Float[Array, "n_comp"]
-    tab: AnisoDensityTable
+    is_aniso: bool = eqx.field(static=True)
 
-    def density_components(self, xi, psi):  # (n_comp,) normalized to central
-        p_j = xi / self.ra_j
-        rho = jax.vmap(lambda res, pj: self.tab.evaluate(res * psi, pj))(
-            self.rescale, p_j
-        )
-        return jnp.where(self.rho0_j > 1e-300, rho / self.rho0_j, 0.0)
+    @property
+    def n_comp(self) -> int:
+        return self.alpha_j.shape[0]
 
-    def __call__(self, xi, y, args):
-        psi, dpsi = y[0], y[1]
-        rho_tot = jnp.sum(self.alpha_j * self.density_components(xi, psi))
-        d2 = poisson_second_derivative(xi, dpsi, rho_tot)
-        return jnp.array([dpsi, d2])
+    @property
+    def W0(self):
+        return self.poisson.W0
 
+    @property
+    def xi_t(self):
+        """Tidal radius in core radii: the root of W on the continuous solution."""
+        return self.poisson.xi_t
 
-def _aniso_density_fn(alpha_j, rescale, ra_j, W0, g, xi_max, aniso_method, table=None):
-    """Anisotropic per-component density source for the coupled RHS.
+    @property
+    def mu(self):
+        """Total dimensionless mass sum_j alpha_j nu_j = -xi_t^2 W'(xi_t)/9 (Gauss)."""
+        return self.poisson.mu
 
-    Returns (density_components, rhs_fn_or_None). aniso_method is a STATIC
-    Python string selecting a code path at trace time:
+    def _block(self, state, k):
+        n = self.n_comp
+        return state[..., 2 + k * n : 2 + (k + 1) * n]
 
-    "table" (default): ONE shared AnisoDensityTable covering the whole solve box
-    (W <= max_j(rescale_j) W0, p <= xi_max / min_j(ra_hat_j); see
-    `_solver_table`) replaces the pointwise quadrature -- the 86% hotspot.
-    `table` reuses a prebuilt solve-box table (the MultiComponentCluster
-    constructors build it ONCE and share it between the solve and the mass-CDF
-    density source); None builds it here. Normalized by the TABLE's own
-    central values rho0_j = tab(rescale_j W0, 0) so the interpolation error
-    cancels at the centre exactly as the quadrature normalization does. Also
-    returns the full RHS as an eqx.Module (see _TableRHS).
+    @property
+    def nu_j(self):
+        """Component masses nu_j = int_0^xi_t rho_j xi^2 dxi."""
+        return self._block(self.poisson.state_t, 0)
 
-    "quadrature": the exact oracle path, verbatim; rhs_fn is None (the caller
-    builds its closure RHS as before) and `table` is ignored. Both paths are
-    differentiable in (rescale, ra_j); W0/g/alpha_j differentiability is
-    inherited from the table build and solver grad tests.
-    """
-    if aniso_method == "table":
-        tab = _solver_table(rescale, ra_j, W0, g, xi_max) if table is None else table
-        rho0_j = jax.vmap(lambda res: tab.evaluate(res * W0, jnp.asarray(0.0)))(rescale)
-        rhs_fn = _TableRHS(alpha_j, rescale, ra_j, rho0_j, tab)
-        return rhs_fn.density_components, rhs_fn
-    if aniso_method != "quadrature":
-        raise ValueError(
-            f"aniso_method must be 'table' or 'quadrature', got {aniso_method!r}"
-        )
-    rho0_j = jax.vmap(lambda res: _aniso_density_scalar(res * W0, jnp.asarray(0.0), g))(
-        rescale
-    )
+    @property
+    def kappa_j(self):
+        """int_0^xi_t rho_j xi^4 dxi; <r^2>_j = r_c^2 kappa_j / nu_j."""
+        return self._block(self.poisson.state_t, 1)
 
-    def density_components(xi, psi):  # (n_comp,) normalized to central
-        p_j = xi / ra_j
-        rho = jax.vmap(lambda res, pj: _aniso_density_scalar(res * psi, pj, g))(
-            rescale, p_j
-        )
-        return jnp.where(rho0_j > 1e-300, rho / rho0_j, 0.0)
+    @property
+    def tau_j(self):
+        """int_0^xi_t rho_j <u^2>_j xi^2 dxi, <u^2>_j in units of s_j^2."""
+        return self._block(self.poisson.state_t, 2)
 
-    return density_components, None
+    @property
+    def omega_j(self):
+        """int_0^xi_t rho_j xi (-xi^2 W') dxi = 9 int rho_j xi mu(<xi) dxi."""
+        return self._block(self.poisson.state_t, 3)
+
+    def potential(self, xi):
+        """Shared W(xi) >= 0, zero at and beyond the tidal radius."""
+        return self.poisson.potential(xi)
+
+    def raw_potential(self, xi):
+        """Unclamped W(xi), negative beyond the tidal radius."""
+        return self.poisson.raw_potential(xi)
+
+    def component_mass(self, xi):
+        """nu_j(<xi), shape xi.shape + (n_comp,); frozen at nu_j beyond xi_t."""
+        return self._block(self.poisson.state(xi), 0)
+
+    def density_components(self, xi):
+        """Normalized component densities rho_j(xi), shape xi.shape + (n_comp,)."""
+        xi = jnp.asarray(xi, dtype=self.xi_t.dtype)
+        W = self.potential(xi)
+        flat_xi, flat_W = xi.reshape(-1), W.reshape(-1)
+        rho = jax.vmap(
+            lambda x, w: _unnormalized_sources(
+                w, x, self.rescale_j, self.ra_hat_j, self.g, self.is_aniso
+            )[0]
+        )(flat_xi, flat_W)
+        return (rho / self.rho0_j).reshape(xi.shape + (self.n_comp,))
+
+    def realized_fractions(self):
+        """Mass fractions alpha_j nu_j / sum_k alpha_k nu_k."""
+        M = self.alpha_j * self.nu_j
+        return M / jnp.sum(M)
+
+    def virial_ratios(self):
+        """Q_j = T_j / |W_j| = w_j^2 tau_j / (2 omega_j), with w_j^2 = 1/rescale_j.
+
+        T_j = (1/2) 4 pi rho_c r_c^3 alpha_j s^2 w_j^2 tau_j and, with the King radius
+        9 s^2 = 4 pi G rho_c r_c^2, |W_j| = 4 pi rho_c r_c^3 alpha_j s^2 omega_j.
+        """
+        return self.tau_j / (2.0 * self.rescale_j * self.omega_j)
 
 
 def solve_multicomponent_limepy(
@@ -213,163 +227,87 @@ def solve_multicomponent_limepy(
     rescale_j: Float[Array, "n_comp"],
     W0: ArrayLike,
     g: ArrayLike,
-    xi_max: float = 300.0,
-    n_points: int = 2000,
     ra_hat_j: Float[Array, "n_comp"] | None = None,
-    aniso_method: str = "table",
-    aniso_table: AnisoDensityTable | None = None,
     *,
     rtol: float = 1e-10,
-    atol: float = 1e-12,
     adjoint=None,
-) -> Tuple[
-    Float[Array, "n_points"],
-    Float[Array, "n_points"],
-    Float[Array, "n_points"],
-    Float[Array, "n_comp n_points"],
-]:
+) -> MultiComponentSolution:
     """Solve the GENERAL multi-component coupled LIMEPY Poisson equation (Engine A core).
 
-    ``rtol`` and ``atol`` control adaptive integration accuracy; derivative
-    comparisons may require tighter tolerances than forward-value checks.
-
-    Given central density fractions alpha_j (sum to 1) and a DIRECT per-component
+    Given central density fractions alpha_j and a DIRECT per-component
     potential-depth rescaling rescale_j, solve
 
-        (1/xi^2) d/dxi(xi^2 dpsi/dxi) = -9 sum_j alpha_j rho_hat_j(rescale_j psi),
+        (1/xi^2) d/dxi(xi^2 dW/dxi) = -9 sum_j alpha_j rho_j(rescale_j W),
 
-    with the shared King-radius (-9) nondimensionalization. Each component rides the one
-    shared dimensionless potential psi(xi) at its own rescaled depth rescale_j*psi, so it
-    has its own concentration. rescale_j = (s/s_j)^2 is the squared ratio of the reference
-    velocity scale s to the component's velocity scale s_j -- the SINGLE free per-component
-    scale (a smaller s_j i.e. larger rescale_j is colder and more concentrated). All
-    rescale_j = 1 reproduces the single-component LIMEPY profile exactly.
+    with the shared King-radius (-9) nondimensionalization, from the regular centre
+    until W = 0. The tidal radius is that root, located on the solver's continuous
+    solution; its derivatives follow from the implicit-function theorem. A model
+    whose potential never reaches zero (anisotropy or g too large for the
+    concentration) raises. Each component rides the shared potential at its own
+    depth rescale_j W. rescale_j = (s/s_j)^2 is the squared ratio of the reference
+    velocity scale s to the component's velocity scale s_j (a smaller s_j, i.e. a
+    larger rescale_j, is colder and more concentrated). All rescale_j = 1 reproduces
+    the single-component LIMEPY profile.
 
     Mass segregation is the convenience rescale_j = mu_j^(2 delta) (see
     solve_multimass_limepy); two equal-mass populations of different concentration
     (GC 1G/2G, halo+core) just take different rescale_j directly.
 
-    Optional per-component radial anisotropy: ra_hat_j[j] = hat_r_{a,j} = r_{a,j}/r_c is
-    the component anisotropy radius (None = isotropic, fast path). The component source is
-    then the anisotropic density at p_j(xi) = xi/ra_hat_j and rescaled potential
-    rescale_j*psi. aniso_method selects how that source is evaluated: "table" (default)
-    uses one shared AnisoDensityTable over the solve box (|psi - psi_quad| <= 1e-4 W0,
-    |rho_j| <= 2e-4, asserted in tests); "quadrature" is the exact oracle path. It is a
-    STATIC Python string (path selection at trace time); ignored when ra_hat_j is None.
-    aniso_table (private-ish) reuses a prebuilt `_solver_table(...)` for the "table"
-    path instead of building one here -- the MultiComponentCluster constructors build
-    the table ONCE and share it with the mass-CDF grid; it MUST cover the solve box
-    (same formula) and is ignored unless aniso_method="table" with finite ra_hat_j.
+    Optional per-component radial anisotropy: ra_hat_j[j] = r_{a,j}/r_c (None =
+    isotropic). The component source is then the anisotropic density at
+    p_j = xi/ra_hat_j and rescaled potential rescale_j W, evaluated by its speed and
+    angle quadrature (converged to machine precision) at every solver stage.
 
-    JIT/grad-safe in (alpha_j, rescale_j, W0, g, ra_hat_j); n_points, xi_max, aniso_method static.
-
-    Output radii use quadratic spacing from 1e-6 to xi_max to resolve the core.
-    Use the returned radii for integration; their spacing is nonuniform.
-
-    Returns:
-        (xi_grid, psi_grid, psi_raw, rho_j_grid): dimensionless radius, shared
-        CLAMPED potential W(xi)>=0 (for density/CDF/virial), the UNCLAMPED psi_raw
-        (negative past the zero-crossing; feed to `_find_tidal_radius` so d(r_t)/dW0
-        flows -- the clamp would zero the crossing-node gradient, as in
-        solve_king_profile), and per-component normalized densities rho_hat_j(xi),
-        shape (n_comp, n_points). The forward r_t value is interpolation-identical
-        to the clamped path; only the gradient differs.
-
-    Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode()
-    for forward AD, or diffrax.DirectAdjoint() for both. Keep this choice
-    static under JIT; it does not change the physical equations or tolerances.
+    ``rtol`` is the relative tolerance of the adaptive integration (absolute
+    1e-4 rtol W0). Use adjoint=None for checkpointed reverse AD (default),
+    diffrax.ForwardMode() for forward AD, or diffrax.DirectAdjoint() for both; keep
+    it static under JIT.
     """
-    alpha_j = jnp.asarray(alpha_j)
-    rescale = jnp.asarray(rescale_j)
-    isotropic = ra_hat_j is None
-
-    rhs_fn = None  # the table path supplies an eqx.Module RHS (jit-cache stable)
-    if isotropic:
-
-        def density_components(xi, psi):  # (n_comp,)
-            return _multimass_density_sources(psi, rescale, W0, g)
-    else:
-        density_components, rhs_fn = _aniso_density_fn(
-            alpha_j,
-            rescale,
-            jnp.asarray(ra_hat_j),
-            W0,
-            g,
-            xi_max,
-            aniso_method,
-            table=aniso_table,
-        )
-
-    if rhs_fn is None:
-
-        def rhs(xi, y, args):
-            psi, dpsi = y[0], y[1]
-            rho_tot = jnp.sum(alpha_j * density_components(xi, psi))
-            d2 = poisson_second_derivative(xi, dpsi, rho_tot)
-            return jnp.array([dpsi, d2])
-
-        rhs_fn = rhs
-
-    xi_span = (1e-6, xi_max)
-    y0 = regular_center_state(W0, xi_span[0], jnp.sum(alpha_j))
-    solution = diffrax.diffeqsolve(
-        diffrax.ODETerm(rhs_fn),
-        diffrax.Tsit5(),
-        t0=xi_span[0],
-        t1=xi_span[1],
-        dt0=1e-4,
-        y0=y0,
-        # Resolve the core before interpolating the potential onto the mass-CDF grid.
-        saveat=diffrax.SaveAt(
-            ts=xi_span[0]
-            + (xi_span[1] - xi_span[0]) * jnp.linspace(0.0, 1.0, n_points) ** 2
-        ),
-        stepsize_controller=diffrax.PIDController(rtol=rtol, atol=atol),
-        adjoint=diffrax.RecursiveCheckpointAdjoint() if adjoint is None else adjoint,
-        max_steps=100000,
+    alpha_j = jnp.asarray(alpha_j, dtype=jnp.result_type(float))
+    rescale = jnp.asarray(rescale_j, dtype=alpha_j.dtype)
+    W0 = jnp.asarray(W0, dtype=alpha_j.dtype)
+    g = jnp.asarray(g, dtype=alpha_j.dtype)
+    is_aniso = ra_hat_j is not None
+    n = alpha_j.shape[0]
+    ra = (
+        jnp.full((n,), jnp.inf, dtype=alpha_j.dtype)
+        if ra_hat_j is None
+        else jnp.broadcast_to(jnp.asarray(ra_hat_j, dtype=alpha_j.dtype), (n,))
     )
-    xi_grid = solution.ts
-    psi_end = solution.ys[-1, 0]
-    psi_raw = solution.ys[:, 0]  # UNCLAMPED W(xi) (negative past r_t)
-    psi_grid = jnp.maximum(psi_raw, 0.0)
-
-    rho_j_grid = jax.vmap(density_components, out_axes=1)(xi_grid, psi_grid)
-    rho_j_grid = jnp.where(psi_grid[None, :] > 0.0, rho_j_grid, 0.0)
-
-    # Non-truncation guard (concrete inputs only; mirrors solve_limepy_profile). If
-    # W(xi_max) has not crossed ~0 the model did not truncate within the ODE domain, so
-    # r_t would be silently pinned to the boundary — a wrong tidal radius, mass CDF, and
-    # DF velocity scale. Even isotropic g < 3.5 need not truncate, and finite
-    # models can extend far beyond xi_max (Gieles & Zocchi 2015, Sec. 3.1.3).
-    # Anisotropy can also prevent finite truncation. Skipped under tracing -- psi_end
-    # is a tracer when ANY input is differentiated, even if ra_hat_j itself is concrete.
-    try:
-        psi_end_val = float(psi_end)
-        # W0 is a real scalar here; cast documents that for the type checker
-        # (ArrayLike nominally includes complex). float() raises on a tracer,
-        # which is caught below.
-        W0_val = float(cast(SupportsFloat, W0))
-    except (
-        jax.errors.ConcretizationTypeError,
-        jax.errors.TracerArrayConversionError,
-        TypeError,
-    ):
-        psi_end_val = None
-    if psi_end_val is not None and psi_end_val > 1e-3 * W0_val:
-        if isotropic:
-            raise ValueError(
-                f"Isotropic multi-component LIMEPY (W0={W0_val}, g={g}) does not "
-                f"truncate within xi_max={xi_max} (W(xi_max)={psi_end_val:.3g}): r_t "
-                f"would be silently pinned to the domain edge (a wrong tidal radius). "
-                f"Increase xi_max — the true xi_t can be large (e.g. W0=9, g=2 needs "
-                f"xi_t~2100)."
-            )
-        raise ValueError(
-            f"Anisotropic multi-component LIMEPY (W0={W0_val}, r_a/r_c={ra_hat_j}) "
-            f"does not truncate within xi_max={xi_max} (W(xi_max)={psi_end_val:.3f}): "
-            f"the anisotropy is too strong (no finite tidal radius). Increase ra / xi_max."
-        )
-    return xi_grid, psi_grid, psi_raw, rho_j_grid
+    rho0, rho_u2_0 = _unnormalized_sources(
+        W0, jnp.zeros((), alpha_j.dtype), rescale, ra, g, is_aniso
+    )
+    f0 = jnp.sum(alpha_j)
+    x0 = _XI_START
+    y0 = jnp.concatenate(
+        [
+            regular_center_state(W0, x0, f0),
+            jnp.full((n,), x0**3 / 3.0),
+            jnp.full((n,), x0**5 / 5.0),
+            (rho_u2_0 / rho0) * x0**3 / 3.0,
+            jnp.full((n,), 3.0 * f0 * x0**5 / 5.0),
+        ]
+    )
+    poisson = solve_to_tidal_radius(
+        _aniso_rhs if is_aniso else _iso_rhs,
+        y0,
+        (alpha_j, rescale, ra, g, rho0, rho_u2_0),
+        W0,
+        xi_start=x0,
+        central_source=f0,
+        extra_powers=(3,) * n + (5,) * n + (3,) * n + (5,) * n,
+        adjoint=adjoint,
+        rtol=rtol,
+    )
+    return MultiComponentSolution(
+        poisson=poisson,
+        alpha_j=alpha_j,
+        rescale_j=rescale,
+        ra_hat_j=ra,
+        g=g,
+        rho0_j=rho0,
+        is_aniso=is_aniso,
+    )
 
 
 def solve_multimass_limepy(
@@ -378,192 +316,62 @@ def solve_multimass_limepy(
     W0: ArrayLike,
     g: ArrayLike,
     delta: ArrayLike,
-    xi_max: float = 300.0,
-    n_points: int = 2000,
-    ra_hat: float | None = None,
-    eta: float = 0.0,
-    aniso_method: str = "table",
+    ra_hat: ArrayLike | None = None,
+    eta: ArrayLike = 0.0,
     *,
     rtol: float = 1e-10,
-    atol: float = 1e-12,
     adjoint=None,
-) -> Tuple[
-    Float[Array, "n_points"],
-    Float[Array, "n_points"],
-    Float[Array, "n_points"],
-    Float[Array, "n_comp n_points"],
-]:
+) -> MultiComponentSolution:
     """Mass-segregation convenience over solve_multicomponent_limepy (Engine A).
 
     The Gieles & Zocchi (2015) equipartition parametrization: per-component rescaling
     rescale_j = mu_j^(2 delta), mu_j = m_j / bar_m, bar_m = sum_j m_j alpha_j (central
     density-weighted mean mass, Eq. 26), and per-component anisotropy radius
     hat_r_{a,j} = ra_hat * mu_j^eta (eta=0 = mass-independent, the paper default). At
-    delta=0 every rescaling is 1 -- identical to solve_limepy_profile. ra_hat=None is the
-    (fast) isotropic case. aniso_method ("table" default, "quadrature" oracle) is passed
-    through to solve_multicomponent_limepy; ignored when ra_hat is None.
-
-    JIT/grad-safe in (alpha_j, m_j, W0, g, delta, ra_hat, eta); n_points, xi_max,
-    aniso_method, rtol and atol static. The keyword-only rtol and atol control
-    the adaptive Poisson integration, not the saved grid resolution.
-
-    Returns (xi_grid, psi_grid, psi_raw, rho_j_grid) as solve_multicomponent_limepy.
-
-    Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode()
-    for forward AD, or diffrax.DirectAdjoint() for both. Keep this choice
-    static under JIT; it does not change the physical equations or tolerances.
+    delta=0 every rescaling is 1 -- identical to solve_limepy_profile. ra_hat=None is
+    the isotropic case. JIT/grad-safe in (alpha_j, m_j, W0, g, delta, ra_hat, eta).
     """
     alpha_j = jnp.asarray(alpha_j)
     m_j = jnp.asarray(m_j)
-    bar_m = jnp.sum(m_j * alpha_j)
-    mu_j = m_j / bar_m
-    rescale_j = mu_j ** (2.0 * delta)  # mu_j^(2 delta) per component
+    mu_j = m_j / jnp.sum(m_j * alpha_j)
+    rescale_j = mu_j ** (2.0 * delta)
     ra_hat_j = None if ra_hat is None else ra_hat * mu_j**eta
     return solve_multicomponent_limepy(
-        alpha_j,
-        rescale_j,
-        W0,
-        g,
-        xi_max=xi_max,
-        n_points=n_points,
-        ra_hat_j=ra_hat_j,
-        aniso_method=aniso_method,
-        rtol=rtol,
-        atol=atol,
-        adjoint=adjoint,
+        alpha_j, rescale_j, W0, g, ra_hat_j=ra_hat_j, rtol=rtol, adjoint=adjoint
     )
 
 
 def _realized_fractions(
-    alpha_j: Float[Array, "n_comp"],
-    m_j: Float[Array, "n_comp"],
-    W0: ArrayLike,
-    g: ArrayLike,
-    delta: ArrayLike,
-    xi_max: float,
-    n_points: int,
-    ra_hat=None,
-    eta: float = 0.0,
-    aniso_method: str = "table",
-    *,
-    rtol: float = 1e-10,
-    atol: float = 1e-12,
-    adjoint=None,
+    alpha_j, m_j, W0, g, delta, ra_hat=None, eta=0.0, *, rtol=1e-10, adjoint=None
 ) -> Float[Array, "n_comp"]:
-    """Realized mass fractions f_j' = alpha_j nu_j / sum_k alpha_k nu_k from a coupled
-    solve, nu_j = int rho_hat_j xi^2 dxi (the per-component dimensionless mass)."""
-    xi, _, _, rho_j = solve_multimass_limepy(
-        alpha_j,
-        m_j,
-        W0,
-        g,
-        delta,
-        xi_max,
-        n_points,
-        ra_hat=ra_hat,
-        eta=eta,
-        aniso_method=aniso_method,
-        rtol=rtol,
-        atol=atol,
-        adjoint=adjoint,
-    )
-    nu_j = jnp.trapezoid(rho_j * xi**2, xi, axis=1)
-    M_real = alpha_j * nu_j
-    return M_real / jnp.sum(M_real)  # alpha_j > 0 and nu_j > 0
+    """Realized mass fractions f_j' = alpha_j nu_j / sum_k alpha_k nu_k; the component
+    masses nu_j are ODE states of the coupled solve (exact to its tolerance)."""
+    return solve_multimass_limepy(
+        alpha_j, m_j, W0, g, delta, ra_hat, eta, rtol=rtol, adjoint=adjoint
+    ).realized_fractions()
 
 
 # ------------------------------------------------------------------------------
 # Layer B fixed-point map + residual (shared by the implicit solvers below).
-# Explicit arguments give the residual Jacobians one shared owner.
 # ------------------------------------------------------------------------------
-def _alpha_map(
-    alpha,
-    m_j,
-    f_target,
-    W0,
-    g,
-    delta,
-    xi_max,
-    n_points,
-    ra_hat,
-    eta,
-    aniso_method,
-    rtol,
-    atol,
-):
+def _alpha_map(alpha, m_j, f_target, W0, g, delta, ra_hat, eta, rtol):
     """One Gieles & Zocchi sqrt-update: alpha <- normalize(alpha sqrt(f_target/f_real))."""
-    f_real = _realized_fractions(
-        alpha,
-        m_j,
-        W0,
-        g,
-        delta,
-        xi_max,
-        n_points,
-        ra_hat,
-        eta,
-        aniso_method,
-        rtol=rtol,
-        atol=atol,
-    )
+    f_real = _realized_fractions(alpha, m_j, W0, g, delta, ra_hat, eta, rtol=rtol)
     a = alpha * jnp.sqrt(f_target / f_real)  # f_real > 0 for alpha > 0
     return a / jnp.sum(a)
 
 
-def _alpha_residual(
-    alpha,
-    m_j,
-    f_target,
-    W0,
-    g,
-    delta,
-    xi_max,
-    n_points,
-    ra_hat,
-    eta,
-    aniso_method,
-    rtol,
-    atol,
-):
+def _alpha_residual(alpha, m_j, f_target, W0, g, delta, ra_hat, eta, rtol):
     """Fixed-point residual R(alpha, theta) = alpha - sqrt-map(alpha); zero at alpha*.
 
     The implicit derivative uses this normalized fixed-point residual.
     The normalization constrains the sum of the fitted fractions.
     """
-    return alpha - _alpha_map(
-        alpha,
-        m_j,
-        f_target,
-        W0,
-        g,
-        delta,
-        xi_max,
-        n_points,
-        ra_hat,
-        eta,
-        aniso_method,
-        rtol,
-        atol,
-    )
+    return alpha - _alpha_map(alpha, m_j, f_target, W0, g, delta, ra_hat, eta, rtol)
 
 
-def _iterate_alpha(
-    m_j,
-    M_j,
-    W0,
-    g,
-    delta,
-    ra_hat,
-    eta,
-    xi_max,
-    n_points,
-    aniso_method,
-    tol,
-    max_iter,
-    rtol,
-    atol,
-):
-    """Solve the existing normalized fixed point without differentiating iterations."""
+def _iterate_alpha(m_j, M_j, W0, g, delta, ra_hat, eta, tol, max_iter, rtol):
+    """Solve the normalized fixed point without differentiating iterations."""
     f_target = M_j / jnp.sum(M_j)
 
     def cond(state):
@@ -572,34 +380,9 @@ def _iterate_alpha(
 
     def body(state):
         alpha, iteration, _ = state
-        updated = _alpha_map(
-            alpha,
-            m_j,
-            f_target,
-            W0,
-            g,
-            delta,
-            xi_max,
-            n_points,
-            ra_hat,
-            eta,
-            aniso_method,
-            rtol,
-            atol,
-        )
+        updated = _alpha_map(alpha, m_j, f_target, W0, g, delta, ra_hat, eta, rtol)
         realized = _realized_fractions(
-            updated,
-            m_j,
-            W0,
-            g,
-            delta,
-            xi_max,
-            n_points,
-            ra_hat,
-            eta,
-            aniso_method,
-            rtol=rtol,
-            atol=atol,
+            updated, m_j, W0, g, delta, ra_hat, eta, rtol=rtol
         )
         return updated, iteration + 1, jnp.max(jnp.abs(realized - f_target))
 
@@ -627,139 +410,33 @@ def _implicit_alpha_tangent(residual, alpha, parameters, tangents):
     return jnp.linalg.lstsq(jacobians[0], -rhs, rcond=None)[0]
 
 
-@functools.partial(jax.custom_jvp, nondiff_argnums=(5, 6, 7, 8, 9, 10, 11, 12, 13))
-def _solve_alpha_iso(
-    m_j,
-    M_j,
-    W0,
-    g,
-    delta,
-    ra_hat,
-    eta,
-    xi_max,
-    n_points,
-    aniso_method,
-    tol,
-    max_iter,
-    rtol,
-    atol,
-):
-    return _iterate_alpha(
-        m_j,
-        M_j,
-        W0,
-        g,
-        delta,
-        ra_hat,
-        eta,
-        xi_max,
-        n_points,
-        aniso_method,
-        tol,
-        max_iter,
-        rtol,
-        atol,
-    )
+@functools.partial(jax.custom_jvp, nondiff_argnums=(5, 6, 7, 8, 9))
+def _solve_alpha_iso(m_j, M_j, W0, g, delta, ra_hat, eta, tol, max_iter, rtol):
+    return _iterate_alpha(m_j, M_j, W0, g, delta, ra_hat, eta, tol, max_iter, rtol)
 
 
 @_solve_alpha_iso.defjvp
-def _solve_alpha_iso_jvp(
-    ra_hat,
-    eta,
-    xi_max,
-    n_points,
-    aniso_method,
-    tol,
-    max_iter,
-    rtol,
-    atol,
-    primals,
-    tangents,
-):
-    alpha, n_iter = _solve_alpha_iso(
-        *primals, ra_hat, eta, xi_max, n_points, aniso_method, tol, max_iter, rtol, atol
-    )
+def _solve_alpha_iso_jvp(ra_hat, eta, tol, max_iter, rtol, primals, tangents):
+    alpha, n_iter = _solve_alpha_iso(*primals, ra_hat, eta, tol, max_iter, rtol)
 
     def residual(a, mj, Mj, W, gg, d):
-        return _alpha_residual(
-            a,
-            mj,
-            Mj / jnp.sum(Mj),
-            W,
-            gg,
-            d,
-            xi_max,
-            n_points,
-            ra_hat,
-            eta,
-            aniso_method,
-            rtol,
-            atol,
-        )
+        return _alpha_residual(a, mj, Mj / jnp.sum(Mj), W, gg, d, ra_hat, eta, rtol)
 
     alpha_dot = _implicit_alpha_tangent(residual, alpha, primals, tangents)
     return (alpha, n_iter), (alpha_dot, jnp.zeros((), dtype=jax.dtypes.float0))
 
 
-@functools.partial(jax.custom_jvp, nondiff_argnums=(7, 8, 9, 10, 11, 12, 13))
-def _solve_alpha_aniso(
-    m_j,
-    M_j,
-    W0,
-    g,
-    delta,
-    ra_hat,
-    eta,
-    xi_max,
-    n_points,
-    aniso_method,
-    tol,
-    max_iter,
-    rtol,
-    atol,
-):
-    return _iterate_alpha(
-        m_j,
-        M_j,
-        W0,
-        g,
-        delta,
-        ra_hat,
-        eta,
-        xi_max,
-        n_points,
-        aniso_method,
-        tol,
-        max_iter,
-        rtol,
-        atol,
-    )
+@functools.partial(jax.custom_jvp, nondiff_argnums=(7, 8, 9))
+def _solve_alpha_aniso(m_j, M_j, W0, g, delta, ra_hat, eta, tol, max_iter, rtol):
+    return _iterate_alpha(m_j, M_j, W0, g, delta, ra_hat, eta, tol, max_iter, rtol)
 
 
 @_solve_alpha_aniso.defjvp
-def _solve_alpha_aniso_jvp(
-    xi_max, n_points, aniso_method, tol, max_iter, rtol, atol, primals, tangents
-):
-    alpha, n_iter = _solve_alpha_aniso(
-        *primals, xi_max, n_points, aniso_method, tol, max_iter, rtol, atol
-    )
+def _solve_alpha_aniso_jvp(tol, max_iter, rtol, primals, tangents):
+    alpha, n_iter = _solve_alpha_aniso(*primals, tol, max_iter, rtol)
 
     def residual(a, mj, Mj, W, gg, d, rah, et):
-        return _alpha_residual(
-            a,
-            mj,
-            Mj / jnp.sum(Mj),
-            W,
-            gg,
-            d,
-            xi_max,
-            n_points,
-            rah,
-            et,
-            aniso_method,
-            rtol,
-            atol,
-        )
+        return _alpha_residual(a, mj, Mj / jnp.sum(Mj), W, gg, d, rah, et, rtol)
 
     alpha_dot = _implicit_alpha_tangent(residual, alpha, primals, tangents)
     return (alpha, n_iter), (alpha_dot, jnp.zeros((), dtype=jax.dtypes.float0))
@@ -787,15 +464,11 @@ def find_alpha_for_masses(
     g: ArrayLike,
     delta: ArrayLike,
     n_iter: int = 30,
-    xi_max: float = 300.0,
-    n_points: int = 2000,
     ra_hat=None,
     eta: float = 0.0,
-    aniso_method: str = "table",
     tol: float = 1e-6,
     *,
     rtol: float = 1e-10,
-    atol: float = 1e-12,
     adjoint=None,
     return_diagnostics: Literal[False] = False,
 ) -> Tuple[Float[Array, "n_comp"], Float[Array, ""]]: ...
@@ -809,15 +482,11 @@ def find_alpha_for_masses(
     g: ArrayLike,
     delta: ArrayLike,
     n_iter: int = 30,
-    xi_max: float = 300.0,
-    n_points: int = 2000,
     ra_hat=None,
     eta: float = 0.0,
-    aniso_method: str = "table",
     tol: float = 1e-6,
     *,
     rtol: float = 1e-10,
-    atol: float = 1e-12,
     adjoint=None,
     return_diagnostics: Literal[True],
 ) -> Tuple[Float[Array, "n_comp"], AlphaSolveDiagnostics]: ...
@@ -830,15 +499,11 @@ def find_alpha_for_masses(
     g: ArrayLike,
     delta: ArrayLike,
     n_iter: int = 30,
-    xi_max: float = 300.0,
-    n_points: int = 2000,
     ra_hat=None,
     eta: float = 0.0,
-    aniso_method: str = "table",
     tol: float = 1e-6,
     *,
     rtol: float = 1e-10,
-    atol: float = 1e-12,
     adjoint=None,
     return_diagnostics: bool = False,
 ) -> (
@@ -854,6 +519,8 @@ def find_alpha_for_masses(
         alpha_j <- alpha_j sqrt(f_j / f_j'),   renormalize sum_j alpha_j = 1,
 
     f_j = M_j / sum M (target), f_j' = realized fraction. Starts from alpha_j = f_j.
+    The realized component masses are ODE states of the coupled solve, so f_j' is
+    exact to the Poisson tolerance ``rtol``.
 
     A custom JVP differentiates the converged residual
     R(alpha, theta) = alpha - sqrt-map(alpha):
@@ -862,20 +529,13 @@ def find_alpha_for_masses(
     not differentiated. Accuracy requires a converged fit; inspect the
     returned residual. Higher-order derivatives are not qualified.
 
-    The iteration deliberately uses the SAME aniso_method as the final solve
-    (default "table") so the converged alpha_j are self-consistent with the model
-    actually built; the residual remains a reported diagnostic. Pass
-    aniso_method="quadrature" for the exact oracle path.
-
     Args:
         m_j: component representative masses. M_j: target mass per component.
         W0, g, delta: model parameters. n_iter: forward iteration safety cap.
-        xi_max, n_points: ODE grid (static). aniso_method: density-source path
-        ("table" default, "quadrature" oracle; static, ignored when ra_hat is None).
+        ra_hat, eta: anisotropy radius r_a/r_c and its mass exponent (None: isotropic).
         tol: forward residual tolerance for the adaptive while_loop.
-        rtol, atol: Poisson integration tolerances, held static under JIT.
-            The iteration, implicit residual Jacobian and reported residual use
-            the same settings; these do not control mass-CDF or table resolution.
+        rtol: Poisson integration tolerance, held static under JIT; the iteration,
+            implicit residual Jacobian and reported residual use the same value.
         adjoint: ODE AD mode for the returned residual; None uses checkpointed
             reverse AD. The fitted fractions use the implicit JVP in either mode.
 
@@ -892,20 +552,7 @@ def find_alpha_for_masses(
         # iso: eta passed bare -- it is nondiff here; jnp.asarray(eta) would become a
         # tracer under jit in a nondiff_argnums slot and crash jit(grad).
         alpha, n_steps = _solve_alpha_iso(
-            m_j,
-            M_j,
-            W0,
-            g,
-            delta,
-            None,
-            eta,
-            xi_max,
-            n_points,
-            aniso_method,
-            tol,
-            n_iter,
-            rtol,
-            atol,
+            m_j, M_j, W0, g, delta, None, eta, tol, n_iter, rtol
         )
     else:
         alpha, n_steps = _solve_alpha_aniso(
@@ -916,28 +563,12 @@ def find_alpha_for_masses(
             delta,
             jnp.asarray(ra_hat),
             jnp.asarray(eta),
-            xi_max,
-            n_points,
-            aniso_method,
             tol,
             n_iter,
             rtol,
-            atol,
         )
     f_real = _realized_fractions(
-        alpha,
-        m_j,
-        W0,
-        g,
-        delta,
-        xi_max,
-        n_points,
-        ra_hat,
-        eta,
-        aniso_method,
-        rtol=rtol,
-        atol=atol,
-        adjoint=adjoint,
+        alpha, m_j, W0, g, delta, ra_hat, eta, rtol=rtol, adjoint=adjoint
     )
     residual = jnp.max(jnp.abs(f_real - M_j / jnp.sum(M_j)))
     if return_diagnostics:
@@ -992,6 +623,7 @@ def _bin_imf(imf, n_comp: int, m_range):
 
 __all__ = [
     "AlphaSolveDiagnostics",
+    "MultiComponentSolution",
     "solve_multicomponent_limepy",
     "solve_multimass_limepy",
     "find_alpha_for_masses",

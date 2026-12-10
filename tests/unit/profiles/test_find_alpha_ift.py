@@ -125,10 +125,8 @@ class TestJitGradient:
 class TestAnisoGradientQuadrature:
     """Gradient correctness on the ANISOTROPIC path (finite ra_hat, finite eta).
 
-    The AD value is correct on both density paths, but with aniso_method="table"
-    the forward is only piecewise-smooth in ra_hat (interpolation knots) so
-    central-FD is a noisy oracle. We gate AD against central-FD of the SMOOTH
-    aniso_method="quadrature" path, which is differentiable end-to-end.
+    The anisotropic source is its converged speed-angle quadrature at every
+    solver stage, smooth in ra_hat, so central differences are a clean oracle.
     """
 
     def _alpha_aniso(self, alpha_imf, W0, g, delta, ra_hat, eta):
@@ -137,9 +135,7 @@ class TestAnisoGradientQuadrature:
 
         imf = Maschberger(alpha=alpha_imf, m_min=0.1, m_max=20.0)
         m_j, M_j = _bin_imf(imf, 4, (0.1, 20.0))
-        a, _ = find_alpha_for_masses(
-            m_j, M_j, W0, g, delta, ra_hat=ra_hat, eta=eta, aniso_method="quadrature"
-        )
+        a, _ = find_alpha_for_masses(m_j, M_j, W0, g, delta, ra_hat=ra_hat, eta=eta)
         return a
 
     @pytest.mark.slow

@@ -155,7 +155,7 @@
     - "profiles/king.py::king_lowered_maxwellian_density"
   validation:
     - "tests/validation/test_king_physics.py::test_concentration_matches_king1966_table_ii"
-    - "tests/validation/test_king_physics.py::TestKingODESolution::test_boundary_conditions"
+    - "tests/validation/test_king_physics.py::TestKingODESolution::test_centre_monotone_and_tidal_zero"
     - "tests/validation/test_king_physics.py::TestKingLoweredMaxwellianDensity::test_density_shape_matches_direct_velocity_integral"
   status: verified
   deviations: []

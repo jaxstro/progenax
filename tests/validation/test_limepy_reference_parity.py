@@ -34,8 +34,8 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 import pytest
+from jaxstro.numerics.rootfinding import certified_ppf
 
-from progenax.cluster._radial_cdf import potential_interp
 from progenax.cluster.multicomponent import MultiComponentCluster
 from progenax.imf.smooth import Maschberger
 from progenax.profiles.limepy import _aniso_density_scalar, limepy_density_hat
@@ -71,8 +71,6 @@ CASES = {
         delta=None,
         eta=None,
         ra=None,
-        xi_max=30.0,
-        n_ode=8000,
         gates=dict(rho=2e-5, sig=2e-5, alpha=1e-8, mfrac=1e-8, c=5e-4, rh=1e-4),
     ),
     "twocomp_iso": dict(
@@ -83,8 +81,6 @@ CASES = {
         delta=0.5,
         eta=None,
         ra=None,
-        xi_max=30.0,
-        n_ode=8000,
         gates=dict(rho=5e-5, sig=3e-4, alpha=5e-4, mfrac=5e-4, c=5e-4, rh=1e-4),
     ),
     "imf4": dict(
@@ -105,8 +101,6 @@ CASES = {
         delta=0.4,
         eta=None,
         ra=None,
-        xi_max=30.0,
-        n_ode=8000,
         gates=dict(rho=5e-5, sig=3e-4, alpha=5e-4, mfrac=5e-4, c=5e-4, rh=1e-4),
     ),
     "twocomp_ra_eta05": dict(
@@ -117,8 +111,6 @@ CASES = {
         delta=0.5,
         eta=0.5,
         ra=5.0,
-        xi_max=30.0,
-        n_ode=6000,
         gates=dict(rho=5e-5, sig=3e-4, alpha=5e-4, mfrac=5e-4, c=5e-4, rh=1e-4),
     ),
 }
@@ -147,8 +139,6 @@ def _build_ours(cfg):
             m_j=jnp.array([1.0]),
             W0=cfg["W0"],
             g=cfg["g"],
-            xi_max=cfg["xi_max"],
-            n_ode_points=cfg["n_ode"],
         )
     m_j, M_j = jnp.asarray(cfg["mj"]), jnp.asarray(cfg["Mj"])
     eta = cfg["eta"] if cfg["eta"] is not None else 0.0
@@ -158,8 +148,6 @@ def _build_ours(cfg):
         cfg["W0"],
         cfg["g"],
         cfg["delta"],
-        xi_max=cfg["xi_max"],
-        n_points=cfg["n_ode"],
         ra_hat=cfg["ra"],
         eta=eta,
     )
@@ -172,8 +160,6 @@ def _build_ours(cfg):
         r_a=cfg["ra"],
         eta=eta,
         r_c=1.0,
-        xi_max=cfg["xi_max"],
-        n_ode_points=cfg["n_ode"],
     )
 
 
@@ -181,9 +167,7 @@ def _ours_profiles(model, xi):
     """Centre-normalized (rho_hat_j, sigma_hat_j) on xi = r/r0 via the exact
     quadrature oracle at the solved psi (the sigma_j oracle of
     test_multimass_equilibrium_physics, in v2hat = I2/I0 form)."""
-    psi = potential_interp(
-        xi, model.xi_grid, model.engine_a.psi_raw, left=model.W0, right=0.0
-    )
+    psi = model.solution.potential(xi)
     rescale, ra_j = model.rescale_j, model.ra_hat_j
     rho, sig = [], []
     for j in range(rescale.shape[0]):
@@ -239,29 +223,31 @@ def test_parity_with_reference_limepy(name):
     d_c = abs(c_ours - np.log10(rt_ref / r0))
     assert d_c < gates["c"], f"{name}: |dlog10(rt/r0)| = {d_c:.2e}"
 
-    # r_h from OUR cumulative mass profile vs the reference's .rh
-    xg = jnp.linspace(1e-5, float(model.r_t), 6000)
-    rho_g, _ = _ours_profiles(model, xg)
-    integ = jnp.sum(model.alpha_j[:, None] * rho_g, axis=0) * xg**2
-    M = jnp.concatenate(
-        [jnp.zeros(1), jnp.cumsum(0.5 * (integ[1:] + integ[:-1]) * jnp.diff(xg))]
+    # r_h from OUR exact mass profile (ODE states) vs the reference's .rh
+    sol = model.solution
+    weights = sol.alpha_j * sol.nu_j / jnp.sum(sol.alpha_j * sol.nu_j)
+    rh_ours = float(
+        certified_ppf(
+            lambda x, s: jnp.sum(weights * s.component_mass(x) / s.nu_j),
+            sol,
+            jnp.asarray(0.5),
+            jnp.zeros(()),
+            sol.xi_t,
+        )
     )
-    rh_ours = float(jnp.interp(0.5 * M[-1], M, xg))
     rh_ref = float(ref["rh"]) / r0
     assert abs(rh_ours - rh_ref) / rh_ref < gates["rh"], (
         f"{name}: |drh|/rh = {abs(rh_ours - rh_ref) / rh_ref:.2e}"
     )
 
     # realized per-component mass fractions vs the reference's Mj
-    nu_j = jnp.trapezoid(model.alpha_j[:, None] * rho_g * xg[None, :] ** 2, xg, axis=1)
-    f_ours = nu_j / jnp.sum(nu_j)
+    f_ours = weights
     f_ref = ref["Mj"] / ref["Mj"].sum()
     d_mfrac = float(np.max(np.abs(np.asarray(f_ours) - f_ref)))
     assert d_mfrac < gates["mfrac"], f"{name}: max|dM_j/M| = {d_mfrac:.2e}"
 
 
-@pytest.mark.parametrize("xi_max,n_ode", [(300.0, 2000), (30.0, 8000)])
-def test_absolute_derivatives_against_reference_limepy(xi_max, n_ode):
+def test_absolute_derivatives_against_reference_limepy():
     """Retained imf4 A/B gradients vs independent ODE-energy FD, at both steps.
 
     Values are measured in the frozen report. This test preserves its 0.3%
@@ -283,13 +269,11 @@ def test_absolute_derivatives_against_reference_limepy(xi_max, n_ode):
             g=1.0,
             delta=theta[1],
             m_range=(0.1, 20.0),
-            xi_max=xi_max,
-            n_ode_points=n_ode,
             fit_tol=1e-10,
             n_iter=60,
             adjoint=diffrax.ForwardMode(),
         )
-        return reference_model(model, 4)
+        return reference_model(model)
 
     actual = np.asarray(jax.jit(jax.jacfwd(moments))(jnp.array([2.3, 0.4, 5.0])))
     for h in (1e-4, 1e-5):

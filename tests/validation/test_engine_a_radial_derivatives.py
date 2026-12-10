@@ -1,57 +1,46 @@
-"""Engine A radial derivatives with explicit potential-interval boundaries."""
+"""Engine A radial observables: AD against central differences.
+
+The component mass fraction inside 0.5 r_c and the radius enclosing 2.5% of each
+component, as functions of the anisotropy radius and the equipartition index.
+With the Poisson solve at rtol 1e-12, finite-difference noise is ~1e-12/h.
+"""
 
 import jax
 import jax.numpy as jnp
 import numpy as np
 
-from progenax.cluster._radial_cdf import radial_cdf, radial_quantile
 from progenax.cluster.multicomponent import MultiComponentCluster
+from progenax.cluster.sampling import _engine_a_radii
 
 
-def test_radial_derivatives_with_potential_boundaries():
-    """Former worst case: both components, CDF and inverse, both parameters."""
+def _values(t):
+    model = MultiComponentCluster.from_mass_segregation(
+        alpha_j=[0.6, 0.4],
+        m_j=[1.0, 4.0],
+        W0=7.0,
+        g=1.0,
+        eta=0.0,
+        r_c=1.0,
+        r_a=t[0],
+        delta=t[1],
+        rtol=1e-12,
+    )
+    return jnp.concatenate(
+        (
+            model.component_cdf(jnp.asarray(0.5)),
+            _engine_a_radii(model, jnp.full(2, 0.025), jnp.arange(2)),
+        )
+    )
+
+
+def test_radial_derivatives_against_central_differences():
     theta = jnp.array([4.0, 0.3])
-
-    def evaluate(t):
-        model = MultiComponentCluster.from_mass_segregation(
-            alpha_j=[0.6, 0.4],
-            m_j=[1.0, 4.0],
-            W0=7.0,
-            g=1.0,
-            eta=0.0,
-            r_c=1.0,
-            r_a=t[0],
-            delta=t[1],
-            xi_max=800.0,
-            n_ode_points=2000,
-            n_grid=600,
-            rtol=1e-12,
-            atol=1e-14,
-        )
-        x, y, m = model._r_grid, model.engine_a.radial_pdf_j, model._cdf_j
-        values = jnp.concatenate(
-            (
-                jax.vmap(lambda p, c: radial_cdf(0.5, x, p, c))(y, m),
-                jax.vmap(lambda p, c: radial_quantile(0.025, x, p, c))(y, m),
-            )
-        )
-        # Every saved potential boundary lies on the integration grid.
-        edges = jnp.minimum(model.xi_grid * model.r_c, model.r_t)
-        indices = jnp.clip(jnp.searchsorted(x, edges), 0, x.size - 1)
-        return values, x[indices] - edges
-
-    forward = jax.jit(evaluate)
-    ad = jax.jit(jax.jacrev(lambda t: evaluate(t)[0]))(theta)
-    _, boundary_error = forward(theta)
-    np.testing.assert_array_equal(boundary_error, 0.0)
+    ad = jax.jit(jax.jacrev(_values))(theta)
+    forward = jax.jit(_values)
     for i in range(2):
-        # Existing smaller step, fixed before this regression was added.
-        h = 1e-5 * max(float(abs(theta[i])), 1.0)
+        h = 1e-4 * max(float(abs(theta[i])), 1.0)
         shift = jnp.eye(2)[i] * h
-        plus, plus_error = forward(theta + shift)
-        minus, minus_error = forward(theta - shift)
-        np.testing.assert_array_equal(plus_error, 0.0)
-        np.testing.assert_array_equal(minus_error, 0.0)
-        fd = (plus - minus) / (2 * h)
+        fd = (forward(theta + shift) - forward(theta - shift)) / (2 * h)
         assert bool(jnp.all(jnp.isfinite(ad[:, i])))
-        np.testing.assert_allclose(ad[:, i], fd, rtol=0.003, atol=0.0)
+        # was 3e-3 with the radial grid
+        np.testing.assert_allclose(ad[:, i], fd, rtol=1e-6, atol=0.0)
