@@ -25,6 +25,10 @@ toward Release Candidate. Finding IDs (R*, J*, S*, A*, T*, D*, M*) refer to that
   moment; OM EFF within 2e-8 (the global error scales with rtol); sigma_los and both
   proper-motion channels within 4e-11 of independent quadratures. New optional
   `rtol` and `adjoint` (pass `diffrax.ForwardMode()` for jacfwd).
+- **Sobol probe nets from jaxstro.** `cluster/_qmc.py` no longer carries its own
+  Joe-Kuo table and LMS scramble; it calls `jaxstro.quad.sobol_integer_points` and
+  `scramble_integers`. Points are bit-identical to before (checked at 1, 7, 64, 100 and
+  1000 points); needs the jaxstro release that exports them.
 - **No tiny-constant guards on positive quantities.** `+1e-30`, `max(., 1e-30)`,
   `max(., 1e-12)` and `max(m, 1e-10)` on IMF densities, normalisations and CDFs
   (Chabrier, smooth IMFs, `BaseIMF`, `TruncatedIMF`, power-law inverse), on the
