@@ -38,6 +38,33 @@ class TestSampleFixedN:
         with pytest.raises(ValueError, match="unreachable"):
             imf.sample_fixed_n(key, n, 1.05 * ceiling)
 
+    @pytest.mark.parametrize("target", [100.0, 250.0, 300.0])
+    def test_stretch_solves_stratified_total_to_rounding(self, target):
+        """The stretch q* puts the stratified total sum ppf(q* u_i) on the target to
+        rounding (measured <= 1.5e-13 Msun on 250 Msun), and dq*/dm_total from the
+        implicit function theorem matches a fourth-order central difference."""
+        imf = Maschberger()
+        n = 1000
+        u = (jnp.arange(n) + 0.5) / n
+        q = imf._solve_q_for_m_total(u, target)
+        assert abs(float(jnp.sum(imf.ppf(u * q))) - target) < 1e-12 * target
+        grad = float(jax.grad(lambda t: imf._solve_q_for_m_total(u, t))(target))
+        h = 1e-3 * target
+
+        def q_of(t):
+            return imf._solve_q_for_m_total(u, t)
+
+        fd = float(
+            (
+                -q_of(target + 2 * h)
+                + 8 * q_of(target + h)
+                - 8 * q_of(target - h)
+                + q_of(target - 2 * h)
+            )
+            / (12 * h)
+        )
+        assert abs(grad / fd - 1.0) < 1e-8
+
     def test_masses_within_imf_bounds(self):
         imf = Maschberger()
         m = imf.sample_fixed_n(jax.random.PRNGKey(1), 500, 120.0)

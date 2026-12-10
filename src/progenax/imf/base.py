@@ -218,7 +218,7 @@ class BaseIMF(eqx.Module):
             jnp.where(indices == k, fractional_mass, 0.0),
         )
 
-        n_live_float = k + fractional_mass / (masses_all[k] + 1e-30)
+        n_live_float = k + fractional_mass / masses_all[k]  # masses >= m_min > 0
 
         return masses_packed, n_live_float
 
@@ -265,8 +265,8 @@ class BaseIMF(eqx.Module):
         q_star = self._solve_q_for_m_total(u_base, m_total, max_steps)
 
         u_random = jax.random.uniform(key, (n,))
+        # In [0, (n - 1/2)/n] for q* in [0, 1]: a valid quantile without clipping.
         u_stretched = u_base * q_star + u_random * (1 - q_star) / n
-        u_stretched = jnp.clip(u_stretched, 0.0, 1.0)
 
         return self.ppf(u_stretched)
 
@@ -276,29 +276,37 @@ class BaseIMF(eqx.Module):
         m_total: float,
         max_steps: int = 50,
     ) -> Float[Array, ""]:
-        """Newton solver for quantile stretch factor."""
-        m_total_arr = jnp.asarray(m_total)
+        """Stretch factor q* with sum_i ppf(q* u_i) = m_total, by a certified root.
 
-        def total_mass_from_q(q):
-            return jnp.sum(self.ppf(u_base * q))
+        M(q) = sum_i ppf(q u_i) rises monotonically from n m_min at q = 0 to the
+        stratified ceiling at q = 1, so the normalized G(q) = (M(q) - M(0)) /
+        (M(1) - M(0)) is a CDF on [0, 1] and q* = G^{-1}(u*) with
+        u* = (m_total - M(0)) / (M(1) - M(0)). jaxstro's ``certified_ppf`` solves it
+        to a few ulp, returns NaN for a target outside [M(0), M(1)] or a failed solve,
+        and differentiates by the implicit function theorem in m_total and in the IMF
+        parameters.
+        """
 
-        M_max = total_mass_from_q(1.0)
-        M_min = total_mass_from_q(0.1)
-        q0 = jnp.clip(
-            0.1 + 0.9 * (m_total_arr - M_min) / (M_max - M_min + 1e-12),
-            0.05,
-            0.99,
+        def total_mass(q, params):
+            imf, u = params
+            return jnp.sum(imf.ppf(u * q))
+
+        def stretch_cdf(q, params):
+            m0 = total_mass(0.0, params)
+            return (total_mass(q, params) - m0) / (total_mass(1.0, params) - m0)
+
+        params = (self, u_base)
+        m0 = total_mass(0.0, params)
+        target = (jnp.asarray(m_total) - m0) / (total_mass(1.0, params) - m0)
+        return certified_ppf(
+            stretch_cdf,
+            params,
+            target,
+            0.0,
+            1.0,
+            atol=4.0 * jnp.finfo(u_base.dtype).eps,
+            max_iter=max_steps,
         )
-
-        def newton_step(_, q):
-            M_q = total_mass_from_q(q)
-            residual = M_q - m_total_arr
-            eps = 1e-6
-            dMdq = (total_mass_from_q(q + eps) - M_q) / eps + 1e-12
-            q_new = jnp.clip(q - 0.8 * residual / dMdq, 1e-6, 1.0 - 1e-6)
-            return q_new
-
-        return jax.lax.fori_loop(0, max_steps, newton_step, q0)
 
 
 __all__ = ["IMFProtocol", "BaseIMF", "_ppf_certified"]
