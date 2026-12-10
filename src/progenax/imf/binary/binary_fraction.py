@@ -6,6 +6,8 @@ import equinox as eqx
 import jax.numpy as jnp
 from jaxtyping import Array, Float
 
+from .moe_di_stefano import _MASS_NODES_LOG, _MULTIPLICITY_FRACTION
+
 # =============================================================================
 # Binary Fraction Models
 # =============================================================================
@@ -34,53 +36,32 @@ class ConstantBinaryFraction(eqx.Module):
 
 
 class MassDependentBinaryFraction(eqx.Module):
-    """Mass-dependent MULTIPLICITY fraction (probability a primary has ≥1 companion).
+    """Probability that a primary has at least one stellar companion, f(M1).
 
-    These are the **multiplicity fractions** f = 1 − (single-star fraction). For
-    M ≥ 0.8 Msun they are derived from Moe & Di Stefano (2017) ApJS 230, 15, Table 13
-    (the single-star fraction F_{n=0;q>0.1} row): e.g. solar 1−0.60=0.40, B-star 1−0.41≈0.59,
-    O-star 1−0.06≈0.94. Below 0.8 Msun the values come from M-dwarf surveys (Raghavan et al.
-    2010; Duchêne & Kraus 2013). They are NOT the "close binary fraction" (Table 13's
-    f_{logP<3.7}) nor the total multiplicity *frequency* f_mult (which exceeds 1 for massive
-    stars because of triples/quadruples); they are the fraction of primaries with a companion.
+    For M1 >= 0.8 Msun: Moe & Di Stefano (2017) ApJS 230, 15, Table 13 (p. 52),
+    f = 1 - F_{n=0;q>0.1} = 0.40, 0.59, 0.76, 0.84, 0.94 for the solar-type,
+    A/late-B, mid-B, early-B and O-type bins, placed at the masses where the authors
+    evaluate their fits (M1 = 1, 3.5, 7, 12, 28 Msun, p. 35) and linear in log10 M1
+    between them. Above 28 Msun the O-star value holds (one O-type population with
+    no measured mass trend; Sana et al. 2012 find the same above 15 Msun).
 
-    Model (multiplicity fraction vs primary mass):
-        - M < 0.1 Msun: f ≈ 0.22 (VLM/brown dwarfs; M-dwarf surveys)
-        - 0.1 < M < 0.5 Msun: f ≈ 0.26 (M-dwarfs; surveys)
-        - 0.5 < M < 1.0 Msun: f ≈ 0.44 (K/G-dwarfs; Raghavan 2010 ≈0.44, Moe solar 1−0.60=0.40)
-        - 1.0 < M < 2.0 Msun: f ≈ 0.50 (F/A-stars)
-        - 2.0 < M < 5.0 Msun: f ≈ 0.60 (B-stars; Moe A/late-B 1−0.41≈0.59)
-        - 5.0 < M < 10 Msun: f ≈ 0.80 (early B; Moe mid/early-B 1−{0.24,0.16}≈0.76–0.84)
-        - M > 10 Msun: f ≈ 0.90 (O-stars; Moe O 1−0.06≈0.94)
+    Below 0.8 Msun (outside Moe & Di Stefano): Duchene & Kraus (2013) ARA&A 51,
+    Table 1 multiplicity fractions, 0.22 below 0.1 Msun and 0.26 for
+    0.1-0.5 Msun; 0.44 for 0.5-0.8 Msun (their 0.7-1.3 Msun value). This branch is
+    provisional: the low-mass model is being rebuilt from Duchene & Kraus with
+    stellar companions only.
 
-    Note: pairing one companion per "binary" system; higher-order multiples (triples, etc.)
-    are common at high masses but are not modeled here. The released Moe-based
-    companion models also draw at most one companion per primary, not a hierarchy.
+    These are multiplicity fractions (one or more companions), not the total
+    companion frequency, which exceeds 1 for O stars. One companion per primary is
+    drawn; higher-order multiples are not modelled.
     """
 
     def __call__(self, m: Float[Array, "..."]) -> Float[Array, "..."]:
-        """Return binary fraction as function of mass."""
-        return jnp.where(
-            m < 0.1,
-            0.22,
-            jnp.where(
-                m < 0.5,
-                0.26,
-                jnp.where(
-                    m < 1.0,
-                    0.44,
-                    jnp.where(
-                        m < 2.0,
-                        0.50,
-                        jnp.where(
-                            m < 5.0,
-                            0.60,
-                            jnp.where(m < 10.0, 0.80, 0.90),
-                        ),
-                    ),
-                ),
-            ),
-        )
+        """Return the multiplicity fraction at primary mass m [Msun]."""
+        m = jnp.asarray(m)
+        moe = jnp.interp(jnp.log10(m), _MASS_NODES_LOG, _MULTIPLICITY_FRACTION)
+        low = jnp.where(m < 0.1, 0.22, jnp.where(m < 0.5, 0.26, 0.44))
+        return jnp.where(m < 0.8, low, moe)
 
     def probability(self, masses, radii=None):
         """BinaryFractionModel protocol: f_bin(masses) (radii ignored)."""

@@ -97,29 +97,44 @@ class DifferentiableBinaryModel(eqx.Module):
     below the measured range.
 
     The single linear gamma(log10 m) is a reduction of Moe & Di Stefano's broken
-    power law in q (one slope per primary mass, no break at q = 0.3). Its Moe+2017
-    fit crosses gamma = -1 at m1 ≈ 38 Msun; the q law stays proper there (finite
-    support [q_min, 1]) and the sampler is smooth through it.
+    power law in q (one slope per primary mass, no break at q = 0.3). The q law
+    stays proper for any gamma (finite support [q_min, 1]) and the sampler is smooth
+    through gamma = -1.
+
+    **Primaries above ``m1_max_measured`` (default 28 Msun).** Moe & Di Stefano's
+    most massive bin is O-type, M1 > 16 Msun, one population evaluated at 28 Msun
+    (p. 35), and Sana et al. (2012) find no mass trend among O stars above 15 Msun.
+    Both f_b and gamma are therefore evaluated at min(m1, m1_max_measured): the O-star
+    statistics hold above it rather than the fitted trends being extrapolated (the
+    Moe+2017 factory's gamma would otherwise reach -1.3 at 100 Msun, favouring
+    low-q companions, against Sana's nearly flat q for O binaries).
 
     Args:
         binary_fraction: DifferentiableBinaryFraction instance
         gamma_intercept: power-law q slope intercept (c)
         gamma_slope: power-law q slope mass dependence (d)
         q_min: lower mass-ratio bound (default 0.1, the Moe+2017 measured limit)
+        m1_max_measured: primary mass [Msun] above which the statistics are held at
+            their value there (default 28, Moe & Di Stefano's O-star evaluation mass)
     """
 
     binary_fraction: DifferentiableBinaryFraction
     gamma_intercept: float
     gamma_slope: float
     q_min: float = 0.1
+    m1_max_measured: float = 28.0
+
+    def _m1_statistics(self, m1: Float[Array, "N"]) -> Float[Array, "N"]:
+        """Primary mass at which the multiplicity statistics are evaluated."""
+        return jnp.minimum(m1, self.m1_max_measured)
 
     def binary_probability(self, m1: Float[Array, "N"]) -> Float[Array, "N"]:
         """Probability f_b(m1) that each primary has a companion."""
-        return self.binary_fraction(m1)
+        return self.binary_fraction(self._m1_statistics(m1))
 
     def mass_ratio(self, m1: Float[Array, "N"], u_q: Float[Array, "N"]) -> Float[Array, "N"]:
         """Mass ratio q = F^{-1}(u_q) of q^gamma(m1) on [q_min, 1], smooth in (c, d)."""
-        gamma = self.gamma_intercept + self.gamma_slope * jnp.log10(m1)
+        gamma = self.gamma_intercept + self.gamma_slope * jnp.log10(self._m1_statistics(m1))
         # Normalized power-law PPF over [q_min, 1.0], smooth through gamma = -1
         # (exponent e = gamma + 1 = 0 uses expm1/log1p limits in power_*_stable).
         e = gamma + 1.0

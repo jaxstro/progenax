@@ -5,6 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import equinox as eqx
 import jax
 import jax.numpy as jnp
 from jaxstro.units import STELLAR
@@ -72,7 +73,10 @@ def test_component_virial_ratios_scale_invariant_for_compact_clusters():
 
 def test_differentiable_binary_exact_powerlaw_and_smooth_through_minus_one():
     """Catches zero high-mass gamma_slope gradients and point-mass pileup at q_min."""
-    model = DifferentiableBinaryModel.moe2017()
+    # Hold mass above 50 Msun so gamma(50) ~ -1.087 < -1 exercises the sampler there.
+    model = eqx.tree_at(
+        lambda m: m.m1_max_measured, DifferentiableBinaryModel.moe2017(), 100.0
+    )
     u_bin = jax.random.uniform(jax.random.PRNGKey(3), (256,))
     u_q = jnp.linspace(0.01, 0.99, 256)
     m1 = jnp.full((256,), 50.0)  # Moe+17 gamma(50) ~ -1.087 < -1
@@ -94,6 +98,7 @@ def test_differentiable_binary_exact_powerlaw_and_smooth_through_minus_one():
             gamma_intercept=model.gamma_intercept,
             gamma_slope=slope,
             q_min=model.q_min,
+            m1_max_measured=model.m1_max_measured,
         )
         m2_out, _ = m.sample_systems(m1, u_bin, u_q)
         return jnp.mean(m2_out)

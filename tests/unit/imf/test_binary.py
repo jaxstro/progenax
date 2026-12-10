@@ -228,13 +228,20 @@ class TestBinaryFractionModels:
         assert f_low < f_solar < f_massive
 
     def test_mass_dependent_matches_moe2017(self):
-        """Values match Moe+17 Table 13."""
+        """Moe & Di Stefano (2017) Table 13: f = 1 - F_{n=0} at their evaluation masses."""
         model = MassDependentBinaryFraction()
-        # Key mass bins from literature
-        assert jnp.abs(model(jnp.array(0.3)) - 0.26) < 1e-6  # M-dwarf
-        assert jnp.abs(model(jnp.array(0.8)) - 0.44) < 1e-6  # K-dwarf
-        assert jnp.abs(model(jnp.array(1.5)) - 0.50) < 1e-6  # A-star
-        assert jnp.abs(model(jnp.array(15.0)) - 0.90) < 1e-6  # O-star
+        nodes = jnp.array([1.0, 3.5, 7.0, 12.0, 28.0])
+        table13 = jnp.array([0.40, 0.59, 0.76, 0.84, 0.94])
+        assert jnp.allclose(model(nodes), table13, rtol=0.0, atol=1e-12)
+        # Linear in log10 M1 between nodes (midpoint in log M of 12 and 28 Msun).
+        m_mid = jnp.sqrt(12.0 * 28.0)
+        assert jnp.abs(model(m_mid) - 0.89) < 1e-12
+        # O-star value holds above the O-type evaluation mass (no measured trend).
+        assert jnp.allclose(model(jnp.array([40.0, 100.0, 150.0])), 0.94, atol=1e-12)
+        # Solar-type value down to the bin edge 0.8 Msun.
+        assert jnp.abs(model(jnp.array(0.8)) - 0.40) < 1e-12
+        # Below 0.8 Msun: Duchene & Kraus (2013) Table 1 M-dwarf value (provisional).
+        assert jnp.abs(model(jnp.array(0.3)) - 0.26) < 1e-12
 
 
 class TestBinaryIMF:

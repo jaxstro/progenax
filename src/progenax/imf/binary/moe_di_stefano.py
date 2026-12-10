@@ -183,9 +183,21 @@ class MoeDiStefano2017(eqx.Module):
 # =============================================================================
 
 # Table 13 (Moe & Di Stefano 2017, p.52), transcribed + verified 2026-06-04.
-# Rows = log P {1,3,5,7}; cols = mass bins {Solar, A/late-B, Mid-B, Early-B, O}
-# at representative masses 1.0/3.2/6.7/12/20 Msun. "<0.03" twin cells -> 0.
-_MASS_NODES_LOG = jnp.log10(jnp.array([1.0, 3.2, 6.7, 12.0, 20.0]))
+# Rows = log P {1,3,5,7}; cols = mass bins {Solar 0.8-1.2, A/late-B 2-5, Mid-B 5-9,
+# Early-B 9-16, O > 16 Msun}. Nodes are the masses at which Moe & Di Stefano
+# evaluate their own fits, M1 = 1, 3.5, 7, 12, 28 Msun ("the average primary mass
+# within each spectral subtype interval", p.35). Between nodes each statistic is
+# linear in log10 M1, as their continuous fits are. Above 28 Msun the O-star values
+# hold: their O-type bin (M1 > 16 Msun) is one population with no measured mass
+# trend, and Sana et al. (2012, Science 337, 444) find the same for O stars above
+# 15 Msun. Below 1 Msun the solar-type values hold down to the bin edge 0.8 Msun.
+# "<0.03" twin cells -> 0.
+_MOE_EVAL_MASSES = (1.0, 3.5, 7.0, 12.0, 28.0)
+_MASS_NODES_LOG = jnp.log10(jnp.array(_MOE_EVAL_MASSES))
+# Multiplicity fraction 1 - F_{n=0;q>0.1} (Table 13 single-star fraction row:
+# 0.60, 0.41, 0.24, 0.16, 0.06): probability that a primary has >= 1 companion
+# with q > 0.1 and 0.2 < log P [d] < 8.
+_MULTIPLICITY_FRACTION = jnp.array([0.40, 0.59, 0.76, 0.84, 0.94])
 _LOGP_NODES = jnp.array([1.0, 3.0, 5.0, 7.0])
 _GAMMA_LARGEQ = jnp.array(
     [  # Moe & Di Stefano (2017) ApJS 230, 15, Table 13 (p.52)

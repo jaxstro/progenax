@@ -24,6 +24,18 @@ toward Release Candidate. Finding IDs (R*, J*, S*, A*, T*, D*, M*) refer to that
   M > 0. `inverse_zams_luminosity` is a certified bracketed root in ln M on [m_lo, m_hi]
   (default 0.08-100 Msun) with the exact implicit derivative, replacing 20 clamped Newton
   steps; NaN outside the bracket.
+- **Binary statistics at the massive end follow Moe & Di Stefano (2017) without
+  extrapolation.** Table 13 statistics sit at the masses where the authors evaluate their fits
+  (M1 = 1, 3.5, 7, 12, 28 Msun; the O-type node was 20) and are linear in log M1 between them;
+  above 28 Msun the O-star values hold (one O-type population with no measured mass trend;
+  Sana et al. 2012 agree above 15 Msun). `MassDependentBinaryFraction` now takes 1 - F_{n=0}
+  from Table 13 (0.40, 0.59, 0.76, 0.84, 0.94) above 0.8 Msun instead of hand-set steps.
+  `DifferentiableBinaryModel` evaluates f_b and gamma at min(m1, 28 Msun)
+  (`m1_max_measured`), so its fitted gamma no longer reaches -1.3 at 100 Msun.
+- **`estimate_expectation` draws independent realizations by default.** Antithetic pairing
+  is now opt-in (`antithetic=True`): it stays unbiased but can double the variance of an
+  observable that is not monotone in the paired uniforms. The lower-variance estimator is
+  `rqmc_expectation_and_gradient`.
 - **Calibrated proxies leave the public API.** `q_approx` (mean nearest-neighbour distance times
   a constant fitted on uniform spheres at N = 500) and the sigmoid-mass-cut segregation
   observables (`radial_concentration_approx`, `lambda_msr_approx`, `sigma_m_approx`) do not

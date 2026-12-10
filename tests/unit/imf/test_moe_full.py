@@ -20,7 +20,7 @@ def _full():
 # Table-13 grid nodes: mass bins Solar/A/Mid-B/Early-B/O at representative masses,
 # log P = 1,3,5,7. Verified values (P in days).
 LOGP = jnp.array([1.0, 3.0, 5.0, 7.0])
-MASS = jnp.array([1.0, 3.2, 6.7, 12.0, 20.0])
+MASS = jnp.array([1.0, 3.5, 7.0, 12.0, 28.0])
 
 
 class TestTable13Interpolation:
@@ -30,7 +30,7 @@ class TestTable13Interpolation:
         cases = [
             (1.0, 1.0, -0.5),
             (3.0, 20.0, -1.7),
-            (5.0, 3.2, -1.4),
+            (5.0, 3.5, -1.4),
             (7.0, 1.0, -1.1),
         ]
         P = 10.0 ** jnp.array([c[0] for c in cases])
@@ -40,7 +40,7 @@ class TestTable13Interpolation:
 
     def test_gamma_smallq_cells(self):
         moe = _full()
-        cases = [(1.0, 1.0, 0.3), (5.0, 6.7, -1.2), (7.0, 3.2, -1.0), (1.0, 20.0, 0.1)]
+        cases = [(1.0, 1.0, 0.3), (5.0, 7.0, -1.2), (7.0, 3.5, -1.0), (1.0, 28.0, 0.1)]
         P = 10.0 ** jnp.array([c[0] for c in cases])
         M = jnp.array([c[1] for c in cases])
         exp = jnp.array([c[2] for c in cases])
@@ -49,7 +49,7 @@ class TestTable13Interpolation:
     def test_ftwin_cells(self):
         moe = _full()
         # solar logP=1 -> 0.30 ; O logP=1 -> 0.08 ; midB logP=3 -> 0 (<0.03); solar logP=5 -> 0.10
-        cases = [(1.0, 1.0, 0.30), (1.0, 20.0, 0.08), (3.0, 6.7, 0.0), (5.0, 1.0, 0.10)]
+        cases = [(1.0, 1.0, 0.30), (1.0, 28.0, 0.08), (3.0, 7.0, 0.0), (5.0, 1.0, 0.10)]
         P = 10.0 ** jnp.array([c[0] for c in cases])
         M = jnp.array([c[1] for c in cases])
         exp = jnp.array([c[2] for c in cases])
@@ -170,7 +170,7 @@ class TestFTwinPaperConvention:
     Table-13 nodes via quadrature of the pdf's mixture components.
     """
 
-    NODES = [(1.0, 1.0), (1.0, 3.0), (3.2, 1.0), (12.0, 3.0)]  # (M1 [Msun], logP)
+    NODES = [(1.0, 1.0), (1.0, 3.0), (3.5, 1.0), (12.0, 3.0)]  # (M1 [Msun], logP)
 
     def test_f_twin_excess_over_q_gt_03(self):
         md = _full()

@@ -239,3 +239,28 @@ class TestDifferentiableBinaryModel:
         _, is_binary = model.sample_systems(m1, u_b, u_q)
         f = float(model.binary_probability(jnp.array(1.0)))
         assert abs(float(jnp.mean(is_binary)) - f) < 4 * np.sqrt(f * (1 - f) / n)
+
+
+def test_o_star_statistics_hold_above_moe_evaluation_mass():
+    """Above 28 Msun (Moe & Di Stefano O-type evaluation mass) f_b and q do not extrapolate."""
+    import jax
+    import jax.numpy as jnp
+
+    from progenax.imf.differentiable_binary import DifferentiableBinaryModel
+
+    model = DifferentiableBinaryModel.moe2017()
+    m1 = jnp.array([28.0, 40.0, 100.0, 150.0])
+    u_q = jnp.full(4, 0.37)
+    f_b = model.binary_probability(m1)
+    q = model.mass_ratio(m1, u_q)
+    assert jnp.allclose(f_b, f_b[0], rtol=0.0, atol=0.0)
+    assert jnp.allclose(q, q[0], rtol=0.0, atol=0.0)
+    # Below the hold the fitted trend is unchanged.
+    assert float(model.binary_probability(jnp.array(10.0))) < float(f_b[0])
+    # Parameter gradients still flow at a held primary mass.
+    g = jax.grad(lambda d: jnp.sum(
+        DifferentiableBinaryModel(model.binary_fraction, model.gamma_intercept, d).mass_ratio(
+            jnp.array([100.0]), jnp.array([0.37])
+        )
+    ))(model.gamma_slope)
+    assert jnp.isfinite(g) and g != 0.0
