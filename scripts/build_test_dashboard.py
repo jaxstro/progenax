@@ -69,7 +69,6 @@ RELEASED_VALIDATION_SCRIPTS = (
     "validate_plummer.py",
     "validate_rotation_anisotropy.py",
     "validate_segregation_approx.py",
-    "validate_speed_routing.py",
     "validate_substructure_q.py",
     "validate_tidal.py",
     "validate_zams.py",

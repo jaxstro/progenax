@@ -1,9 +1,9 @@
 """
 Tests for King (1966) velocity distribution function.
 
-Physics tests (isotropy, dispersion profile) plus the table-routing contract:
-speed_method="table" (default) must agree with the exact per-star quadrature
-oracle (speed_method="quadrature").
+Physics tests (isotropy, dispersion profile) plus the speed-law contract: the
+drawn speeds, transformed by the closed-form King speed CDF at each star's
+potential, are uniform (probability integral transform).
 """
 
 import jax
@@ -90,90 +90,55 @@ class TestKingVelocityDFPhysics:
         assert sigma_inner > sigma_outer
 
 
-class TestKingTableRouting:
-    """speed_method='table' (default) must agree with the exact quadrature
-    oracle (speed_method='quadrature') distributionally and in moments —
-    the same contract the LIMEPY routing passed (Task 5,
-    tests/unit/kinematics/test_limepy_df.py::TestLimepyTableRouting).
+def _king_speed_cdf(v, W):
+    """Closed-form King speed CDF in units of sigma: int_0^v u^2 (e^(W - u^2/2) - 1) du
+    = e^W [sqrt(pi/2) erf(v/sqrt2) - v e^(-v^2/2)] - v^3/3, normalised at v_esc."""
+    from scipy.special import erf
 
-    N is capped at 2e4 for every draw through the quadrature oracle (the
-    review-mandated oracle-N convention): the two-sample KS 95% critical D
-    at n=2e4 is ~0.0136 < the 0.02 threshold, and the table/quadrature
-    draws are variate-paired (same per-star key splits)."""
+    def raw(x):
+        return np.exp(W) * (
+            np.sqrt(np.pi / 2) * erf(x / np.sqrt(2)) - x * np.exp(-x * x / 2)
+        ) - x**3 / 3
 
-    def _two_dfs(self):
-        kw = dict(W0=5.0, r_c=1.0)
-        return (
-            KingVelocityDF(**kw),  # default: table
-            KingVelocityDF(**kw, speed_method="quadrature"),
-        )
+    return raw(v) / raw(np.sqrt(2 * W))
 
-    def _speeds(self, df, n=20000, seed=0):
+
+class TestKingSpeedLaw:
+    """Each drawn speed is the inverse of the King speed CDF at its potential."""
+
+    def test_probability_integral_transform_is_uniform(self):
+        from scipy.stats import kstest
+
         from progenax.profiles.king import KingProfile
 
+        n = 20000
         prof = KingProfile.from_W0_rc(W0=5.0, r_c=1.0)
-        masses = jnp.ones(n)
-        pos = prof.sample_positions(masses, jax.random.PRNGKey(seed))
-        vel = df.sample_velocities(pos, masses, jax.random.PRNGKey(seed + 1), G=1.0)
-        return np.asarray(jnp.linalg.norm(vel, axis=1))
-
-    def test_speed_moments_match_quadrature_oracle(self):
-        df_t, df_q = self._two_dfs()
-        s_t, s_q = self._speeds(df_t), self._speeds(df_q)
-        assert abs(s_t.mean() / s_q.mean() - 1.0) < 0.02
-        assert abs((s_t**2).mean() / (s_q**2).mean() - 1.0) < 0.03
-
-    def test_speed_distribution_ks(self):
-        from scipy.stats import ks_2samp
-
-        df_t, df_q = self._two_dfs()
-        D = ks_2samp(self._speeds(df_t), self._speeds(df_q)).statistic
-        assert D < 0.02
-
-    def test_table_default_and_quadrature_static(self):
         df = KingVelocityDF(W0=5.0, r_c=1.0)
-        assert df.speed_method == "table"
-        with pytest.raises(ValueError, match="speed_method"):
-            KingVelocityDF(W0=5.0, r_c=1.0, speed_method="exact")
+        masses = jnp.ones(n)
+        pos = prof.sample_positions(masses, jax.random.PRNGKey(0))
+        vel = df.sample_velocities(pos, masses, jax.random.PRNGKey(1), G=1.0)
+        sigma = float(df._sigma(jnp.sum(masses), 1.0))
+        W = np.asarray(df.potential(jnp.linalg.norm(pos, axis=1) / df.r_c))
+        v = np.asarray(jnp.linalg.norm(vel, axis=1)) / sigma
+        assert np.all(v <= np.sqrt(2 * W) * (1 + 1e-14))
+        pit = _king_speed_cdf(v, W)
+        # one-sample KS at n = 2e4: the 99.9% critical D is 0.0138
+        assert kstest(pit, "uniform").statistic < 0.0138
 
     def test_g1_lowered_exponential_is_king_weight(self):
-        """The exact identity the routing relies on: the LIMEPY lowered
-        exponential at g=1 IS the King lowering, E_gamma(1, x) = e^x - 1
-        (Gieles & Zocchi 2015 Eq. 2), so SpeedCDFTable.build(W0, g=1)
-        tabulates exactly the King speed weight u^2 (exp(W - u^2/2) - 1)."""
+        """E_gamma(1, x) = e^x - 1 (Gieles & Zocchi 2015 Eq. 2): the general-g
+        speed draw at g = 1 inverts exactly the King speed weight."""
         from progenax.profiles.limepy import lowered_exponential
 
-        x = jnp.linspace(0.0, 10.0, 201)
+        x = jnp.linspace(1e-3, 10.0, 201)
         np.testing.assert_allclose(
             np.asarray(lowered_exponential(jnp.asarray(1.0), x)),
-            np.asarray(jnp.exp(x) - 1.0),
-            rtol=1e-12,
+            np.asarray(jnp.expm1(x)),
+            rtol=1e-14,
         )
 
 
-class TestKingSamplerOptimization:
-    """2026-06 sampler-fusion micro-batch: table cached at construction
-    (depends only on W0; g=1 fixed) + jitted sampling core."""
-
-    def test_table_cached_at_construction(self):
-        from progenax.profiles.limepy_tables import SpeedCDFTable
-
-        df = KingVelocityDF(W0=5.0, r_c=1.0)
-        assert isinstance(df.speed_table, SpeedCDFTable)
-
-    def test_quadrature_method_has_no_table(self):
-        df = KingVelocityDF(W0=5.0, r_c=1.0, speed_method="quadrature")
-        assert df.speed_table is None
-
-    def test_cached_table_bit_identical_to_fresh_build(self):
-        from progenax.profiles.limepy_tables import SpeedCDFTable
-
-        df = KingVelocityDF(W0=5.0, r_c=1.0)
-        fresh = SpeedCDFTable.build(df.W0, jnp.asarray(1.0))
-        np.testing.assert_array_equal(
-            np.asarray(df.speed_table.cdf), np.asarray(fresh.cdf)
-        )
-
+class TestKingSamplerDeterminism:
     def test_same_key_same_velocities(self):
         from progenax.profiles.king import KingProfile
 

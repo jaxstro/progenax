@@ -12,6 +12,24 @@ toward Release Candidate. Finding IDs (R*, J*, S*, A*, T*, D*, M*) refer to that
 
 ### December 2026 submission-readiness fixes
 
+- **Exact speed draws for the lowered DFs; speed tables retired.** King, Michie,
+  LIMEPY (isotropic and anisotropic) and the multimass Engine A sampler drew speeds
+  from cached CDF tables (256 x 384 and 192 x 96 x 384 nodes, linear interpolation,
+  a 1e-3 floor on the r/r_a box, W floors and a W > 1e-6 threshold). Each speed is
+  now the exact inverse of the speed CDF at the star's potential: isotropic, a
+  mixture of incomplete beta functions summed to a rigorous remainder bound (1 - F
+  summed above (v/v_esc)^2 = 1/2, so the escape tail keeps its relative accuracy);
+  anisotropic, a tanh-sinh integral over [0, x] or the escape end [x, 1]. A certified
+  Newton-bisection solve stops at |F - u| <= 16 eps u, with implicit derivatives.
+  CDFs agree with 30-digit integrals to 2e-14; near the tidal edge the draws follow
+  the exact Beta(3/2, g+1) limit for g in [0, 3.5]. `speed_method`, `SpeedCDFTable`,
+  `AnisoSpeedCDFTable` and `profiles/limepy_tables.py` are removed, with the
+  `+1e-30` direction floor. Warm cost at N = 1e5: 1.2-1.4 s for King, Michie and
+  isotropic LIMEPY, 10.9 s for anisotropic LIMEPY.
+- **Lowered exponential without `gammainc`.** E_gamma(a, W) is a fixed-length
+  positive series (W < a + 1) or Legendre continued fraction (W >= a + 1), fused by
+  XLA: 4.2e-15 against 30 digits for a in [0, 6], W in [1e-12, 100], 86 ns against
+  815 ns per value, and analytic in a at a = 0 (the custom JVP is gone).
 - **Anisotropic LIMEPY density to rounding.** The speed integral in the anisotropic
   Poisson source (single-mass and multimass) carries E_gamma(g, W(1-t^2)) ~ (1-t)^g at
   the escape speed, an endpoint singularity on which the fixed 128-node Gauss-Legendre

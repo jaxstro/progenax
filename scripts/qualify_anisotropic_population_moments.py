@@ -1,21 +1,22 @@
-"""Approved eight-batch anisotropic precision check and seed-1 reverse replay."""
+"""Approved eight-batch anisotropic precision check and seed-1 reverse replay.
+
+Records produced before 2026-12-10 drew speeds from the cached speed-marginal
+table (48 or 96 nodes in r/r_a, ``--q-nodes``); speeds are now the exact
+certified inverse of the speed marginal, so the node option is gone and the
+protocol records ``speed_draw = "exact certified inverse"``.
+"""
 
 import argparse
-import functools
 import hashlib
 import json
 import time
 from pathlib import Path
-from types import SimpleNamespace
 
 import diffrax
 import jax
 import jax.numpy as jnp
 import numpy as np
 from diagnose_anisotropic_population_moments import THETA, model
-
-import progenax.cluster.sampling as sampling
-from progenax.profiles.limepy_tables import AnisoSpeedCDFTable
 
 OUT = Path(
     "docs/reviews/plummer-om-artifacts/anisotropic-population-qualification.json"
@@ -33,25 +34,14 @@ def moments(t, key, adjoint):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--q-nodes", type=int, choices=[48, 96], default=48)
     parser.add_argument("--production", action="store_true")
     args = parser.parse_args()
     global OUT
-    if args.production:
-        args.q_nodes = 96
-        OUT = OUT.with_name("anisotropic-population-production.json")
-    elif args.q_nodes != 48:
-        OUT = OUT.with_name(
-            f"anisotropic-population-qualification-q{args.q_nodes}.json"
-        )
-        # Process-local trial: production class defaults remain untouched.
-        sampling.AnisoSpeedCDFTable = SimpleNamespace(
-            build=functools.partial(AnisoSpeedCDFTable.build, n_p=args.q_nodes)
-        )
-    if not args.production and args.q_nodes == 48:
-        sampling.AnisoSpeedCDFTable = SimpleNamespace(
-            build=functools.partial(AnisoSpeedCDFTable.build, n_p=48)
-        )
+    OUT = OUT.with_name(
+        "anisotropic-population-production-exact.json"
+        if args.production
+        else "anisotropic-population-qualification-exact.json"
+    )
     assert jax.config.jax_enable_x64
     if OUT.exists():
         raise FileExistsError(OUT)
@@ -65,7 +55,7 @@ def main():
         reference_sha256=hashlib.sha256(REF.read_bytes()).hexdigest(),
         protocol=dict(
             theta=THETA.tolist(),
-            speed_table_q_nodes=args.q_nodes,
+            speed_draw="exact certified inverse",
             production_api=args.production,
             fit_tol=1e-10,
             n_iter=60,

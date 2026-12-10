@@ -122,7 +122,7 @@ def main():
                     "src/progenax/cluster/sampling.py",
                     "src/progenax/cluster/multicomponent.py",
                     "src/progenax/profiles/limepy_multimass.py",
-                    "src/progenax/profiles/limepy_tables.py",
+                    "src/progenax/kinematics/_speed_kernels.py",
                 ],
             )
         },

@@ -312,7 +312,7 @@ def test_coupled_exact_zero_variance_and_nonlinear_enumeration(two_comp_engine_a
                 )
             )
             d_k = _coupled_discrete_gradient_term(
-                current, obs, key, 1.0, None, pos, vel, mas, rad, lab, p, n_probes=2
+                current, obs, key, 1.0, pos, vel, mas, rad, lab, p, n_probes=2
             )
             return val + jnp.sum((p - jax.lax.stop_gradient(p)) * d_k)
 

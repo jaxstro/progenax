@@ -36,7 +36,7 @@ _density_values = jax.jit(
 def _normalization_chain(log_w):
     w = jnp.exp(log_w)
     profile = MichieProfile.from_W0_rc(w, 1.0, jnp.inf)
-    df = MichieVelocityDF(w, 1.0, jnp.inf, speed_method="quadrature")
+    df = MichieVelocityDF(w, 1.0, jnp.inf)
     aux = jnp.array(
         [
             profile.r_t,

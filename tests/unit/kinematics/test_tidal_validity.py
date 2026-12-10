@@ -25,7 +25,6 @@ _DOP853_DSIGMA = -0.13156568817729308
 
 def _make_df(w, *, family, forward=False):
     kwargs = dict(
-        speed_method="quadrature",
         adjoint=diffrax.ForwardMode() if forward else None,
     )
     if family == "king":
@@ -75,7 +74,7 @@ def test_michie_velocity_scale_matches_limepy_g1():
 
     def lim_scale(w):
         return limepy_df.LIMEPYVelocityDF(
-            w, 1.0, 1.0, 100.0, speed_method="quadrature"
+            w, 1.0, 1.0, 100.0
         )._s(1.0, 1.0)
 
     np.testing.assert_allclose(
@@ -98,8 +97,8 @@ def test_untruncated_df_refused_before_normalization(family):
 
     def build(w):
         if family == "michie":
-            return michie_df.MichieVelocityDF(w, 1.0, 2.0, speed_method="quadrature").mu
-        return limepy_df.LIMEPYVelocityDF(w, 3.6, 1.0, speed_method="quadrature").mu
+            return michie_df.MichieVelocityDF(w, 1.0, 2.0).mu
+        return limepy_df.LIMEPYVelocityDF(w, 3.6, 1.0).mu
 
     w = 7.0 if family == "michie" else 5.0
     with pytest.raises(ValueError, match="did not reach zero"):

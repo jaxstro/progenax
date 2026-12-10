@@ -42,7 +42,7 @@ exact_control_means(model)
 
 Exact `E[mean stellar mass]` and `E[mean r^2]` of one catalogue.
 
-*Source: [`src/progenax/cluster/rqmc.py#L61`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/rqmc.py#L61)*
+*Source: [`src/progenax/cluster/rqmc.py#L60`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/rqmc.py#L60)*
 
 (api-cluster-rqmc_expectation_and_gradient)=
 ## `cluster.rqmc_expectation_and_gradient`
@@ -75,7 +75,7 @@ Estimate `E_theta[observable]` and its gradient in `theta` with errors.
 `(value, gradient)`, each an `ExpectationEstimate`; `gradient.mean` has
 the structure of `theta`.
 
-*Source: [`src/progenax/cluster/rqmc.py#L123`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/rqmc.py#L123)*
+*Source: [`src/progenax/cluster/rqmc.py#L122`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/rqmc.py#L122)*
 
 (api-cluster-multicomponentcluster)=
 ## `cluster.MultiComponentCluster`

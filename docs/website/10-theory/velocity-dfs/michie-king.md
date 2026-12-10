@@ -104,12 +104,15 @@ positions = profile.sample_positions(masses, key_pos)
 velocities = df.sample_velocities(positions, masses, key_vel, G=STELLAR.G)
 ```
 
-The default sampler caches an anisotropic speed-marginal CDF table and draws
-the angle conditional on speed. `speed_method="quadrature"` retains the
-per-star two-dimensional marginal/conditional inverse-CDF reference. Neither
-is an OM stretch of an energy-only DF: {eq}`mk-df` depends separately on energy
-and angular momentum. Selected fixed-key derivatives have retained checks;
-ODE, table, quadrature, and interpolation convergence remain relevant.
+The sampler draws the speed from its marginal,
+$u^2\,(e^{W-u^2/2}-1)\,T(s^2u^2/2)$ with $s = r/r_a$ and $T$ the bounded angle
+integral, then the angle from its conditional on speed. The marginal CDF is a
+tanh-sinh integral (203 nodes) over $[0,x]$ below $x = v/v_{\rm esc} = 1/\sqrt2$
+and over the escape end $[x,1]$ above it, within $10^{-14}$ of a 30-digit
+integral; a certified root solve inverts it, and $\cos\theta\,|\,u$ inverts its
+closed-form Dawson CDF. Both draws carry implicit derivatives in
+$(W_0, r_c, r_a)$. Neither is an OM stretch of an energy-only DF: {eq}`mk-df`
+depends separately on energy and angular momentum.
 
 ## Validation
 

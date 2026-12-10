@@ -39,12 +39,9 @@ References:
     King, I. R. (1966), AJ, 71, 64 (the g=1 corner).
 """
 
-from functools import partial
-
 import equinox as eqx
 import jax
 import jax.numpy as jnp
-from jax.custom_derivatives import SymbolicZero
 from jaxstro.numerics.rootfinding import certified_ppf
 from jaxstro.quad import tanh_sinh_nodes
 from jaxtyping import Array, ArrayLike, Float, PRNGKeyArray
@@ -57,8 +54,48 @@ from progenax.profiles._spherical_poisson import (
 )
 from progenax.profiles.michie import _DAWSON_RATIO_SERIES
 
+# Term counts of the series (y < a + 1) and continued fraction (y >= a + 1) below.
+# Against a 30-digit 1F1 evaluation for a in [0, 6] (the DF uses a = g, the
+# density g + 3/2 and its second moment g + 5/2, with g < 3.5) and y in
+# [1e-12, 100]: <= 4.2e-15 relative (2026-12-10). The continued fraction
+# converges fastest away from y = a + 1, so no bound on y is needed.
+_LOWEXP_SERIES_TERMS = 40
+_LOWEXP_CF_TERMS = 60
 
-@jax.custom_jvp
+
+def _lowered_exponential_parts(a, W):
+    """Shared pieces of E_gamma(a, W): the series below W = a + 1 and the
+    continued fraction above (see ``lowered_exponential``)."""
+    a = jnp.asarray(a)
+    W = jnp.asarray(W)
+    lo = W < a + 1.0
+    ys = jnp.where(lo & (W > 0.0), W, 0.0)
+    yc = jnp.where(lo, a + 2.0, W)
+    inv_gamma = jnp.exp(-jax.scipy.special.gammaln(a + 1.0))
+    # Series M_a(y) = sum_n y^n/(a+1)_n (positive terms).
+    term = jnp.ones_like(ys)
+    total = jnp.ones_like(ys)
+    for n in range(_LOWEXP_SERIES_TERMS):
+        term = term * ys / (a + n + 1.0)
+        total = total + term
+    # Continued fraction for h = e^y Gamma(a, y)/y^a (modified Lentz, Numerical
+    # Recipes 6.2.7); its first Lentz step is taken exactly (c_1 = b_1).
+    b = yc + 1.0 - a
+    d = 1.0 / b
+    h = d
+    b = b + 2.0
+    d = 1.0 / (-(1.0 - a) * d + b)
+    c = b
+    h = h * d * c
+    for i in range(1, _LOWEXP_CF_TERMS):
+        an = -(i + 1.0) * (i + 1.0 - a)
+        b = b + 2.0
+        d = 1.0 / (an * d + b)
+        c = b + an / c
+        h = h * d * c
+    return lo, ys, yc, total * inv_gamma, inv_gamma * h
+
+
 def lowered_exponential(
     a: Float[Array, ""], W: Float[Array, "..."]
 ) -> Float[Array, "..."]:
@@ -67,74 +104,37 @@ def lowered_exponential(
         E_gamma(a, W) = e^W              for a = 0   (the Woolley branch),
                       = e^W P(a, W)      for a > 0,
 
-    with P(a, W) = gammainc(a, W) the regularized lower incomplete gamma function.
-    For W <= 0 the function is 0 (no stars above the escape energy). The argument
-    is clamped to W >= 0 before `gammainc` so the backward pass never sees a
-    negative argument.
+    with P(a, W) the regularized lower incomplete gamma function; 0 for W <= 0
+    (no stars above the escape energy).
 
-    The density uses a = g + 3/2 >= 3/2 (always the a > 0 branch); the velocity DF
-    uses a = g, which is 0 for the Woolley (g=0) corner — hence the a = 0 branch.
-
-    At a=0, the a derivative is the one-sided derivative from a>0.
-    Interior values carry derivatives in both a and W.
+    Evaluated as W^a M_a(W)/Gamma(a+1), M_a(W) = sum_n W^n/(a+1)_n (positive
+    terms), for W < a + 1, and as e^W - a W^a h/Gamma(a+1) with
+    h = e^W Gamma(a, W)/W^a from the Legendre continued fraction for W >= a + 1;
+    fixed term counts, unrolled so XLA fuses them into one elementwise kernel
+    (86 ns per value on CPU, against 815 ns for ``jax.scipy.special.gammainc``).
+    4.2e-15 against 30 digits for a in [0, 6], W in [1e-12, 100]. Both forms
+    are analytic in a at a = 0, so plain autodiff gives the a-derivative there
+    (-e^W E1(W)).
     """
-    return _lowered_exponential_value(a, W)
+    W = jnp.asarray(W)
+    lo, ys, yc, series_ratio, h_scaled = _lowered_exponential_parts(a, W)
+    base = jnp.where(ys > 0.0, ys, 1.0)
+    series = base**a * series_ratio
+    upper = jnp.exp(yc) - a * jnp.exp(a * jnp.log(yc)) * h_scaled
+    return jnp.where(W > 0.0, jnp.where(lo, series, upper), 0.0)
 
 
-def _lowered_exponential_value(a, W):
-    W_pos = jnp.where(W > 0.0, W, 0.0)
-    a_safe = jnp.where(a > 0.0, a, 1.0)
-    positive = jnp.exp(W_pos) * jax.scipy.special.gammainc(a_safe, W_pos)
-    value = jnp.where(a > 0.0, positive, jnp.exp(W_pos))
-    return jnp.where(W > 0.0, value, 0.0)
+def lowered_exponential_ratio(
+    a: Float[Array, ""], W: Float[Array, "..."]
+) -> Float[Array, "..."]:
+    """E_gamma(a, W)/W^a for W >= 0, finite at W = 0 (= 1/Gamma(a+1)).
 
-
-def _exp1_positive(x):
-    """E1 for positive x, keeping the continued fraction away from x=0.
-
-    The convergent small-x series has remainder below 1/(33*33!) on [0,1].
-    Safe arguments keep inactive vectorized branches bounded.
+    W^a carries all of the small-W behaviour, so this never underflows near the
+    escape energy. Same series / continued fraction as ``lowered_exponential``;
+    above W = a + 1 the factor e^(W - a ln W) adds |W - a ln W| ulp of rounding.
     """
-    small = jnp.minimum(x, 1.0)
-
-    def term(k, state):
-        power, total = state
-        power = power * (-small) / k
-        return power, total + power / k
-
-    _, total = jax.lax.fori_loop(1, 33, term, (jnp.ones_like(x), jnp.zeros_like(x)))
-    series = -jnp.euler_gamma - jnp.log(small) - total
-    large = jax.scipy.special.exp1(jnp.maximum(x, 1.0))
-    return jnp.where(x <= 1.0, series, large)
-
-
-@partial(lowered_exponential.defjvp, symbolic_zeros=True)
-def _lowered_exponential_jvp(primals, tangents):
-    a, W = primals
-    da, dW = tangents
-    value = _lowered_exponential_value(a, W)
-    tangent = jnp.zeros_like(value)
-    if not isinstance(dW, SymbolicZero):
-        tangent = jax.jvp(lambda w: _lowered_exponential_value(a, w), (W,), (dW,))[1]
-    if not isinstance(da, SymbolicZero):
-        # dP(a,W)/da at a=0+ is -E1(W), from 1/Gamma(a)~a in
-        # the defining upper incomplete-gamma integral.
-        safe = jnp.where(W > 0.0, W, 1.0)
-
-        def boundary(_):
-            e1 = _exp1_positive(safe)
-            return jnp.where(W > 0.0, -jnp.exp(safe) * e1, 0.0)
-
-        derivative = jax.lax.cond(
-            a == 0.0,
-            boundary,
-            lambda _: jax.jvp(
-                lambda aa: _lowered_exponential_value(aa, W), (a,), (jnp.ones_like(a),)
-            )[1],
-            operand=None,
-        )
-        tangent = tangent + da * derivative
-    return value, tangent
+    lo, _, yc, series_ratio, h_scaled = _lowered_exponential_parts(a, W)
+    return jnp.where(lo, series_ratio, jnp.exp(yc - a * jnp.log(yc)) - a * h_scaled)
 
 
 def limepy_density_hat(

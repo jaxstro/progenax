@@ -401,7 +401,7 @@ class TestSampleClusterICResult:
     def test_iso_speeds_bounded_by_local_escape_speed(self):
         """Every isotropically sampled star satisfies |v| <= s_i sqrt(2 W_i)
         (the local escape speed at its rescaled potential) -- the invariant
-        the SpeedCDFTable's normalized coordinate x = u/sqrt(2W) in [0, 1]
+        the exact speed draw (x = u/sqrt(2W) solved on [0, 1])
         enforces by construction, so the whole sampled cluster is bound."""
         from progenax.cluster.multicomponent import MultiComponentCluster
 

@@ -572,8 +572,6 @@ These are stored results; rendering this page does not execute the scripts. A mi
   - PASS
 * - `validate_segregation_approx.py`
   - PASS
-* - `validate_speed_routing.py`
-  - PASS
 * - `validate_substructure_q.py`
   - PASS
 * - `validate_tidal.py`

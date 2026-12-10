@@ -23,11 +23,12 @@ from progenax.cluster.eddington_engine import (
 from progenax.kinematics._speed_kernels import (
     _sample_costheta_given_u,
     _sample_costheta_given_u_uniform,
+    sample_anisotropic_unit_speed,
+    sample_isotropic_unit_speed,
 )
 from progenax.kinematics.eddington import assign_om_directions
 from progenax.kinematics.eddington_df import component_edge
 from progenax.profiles.limepy_multimass import _isotropic_dirs
-from progenax.profiles.limepy_tables import AnisoSpeedCDFTable, SpeedCDFTable
 from progenax.stellar import zams_radius
 
 _PROBE_TAG = 0xC0B1ED01
@@ -62,21 +63,19 @@ def _engine_a_potential(model, radii, components):
     )
 
 
-def _build_engine_a_speed_table(model):
-    """Build the shared Engine A speed-CDF table once, or None for Engine B."""
-    if model.engine != "A":
-        return None
-    w_max = jnp.max(model.rescale_j) * model.W0
+def _engine_a_unit_speeds(model, W, p, u):
+    """Engine A unit speeds v/s_j from uniforms ``u``: the exact inverse of each
+    star's speed CDF at its component potential W (isotropic), or of the speed
+    marginal at (W, p = r/r_a,j) (anisotropic), with implicit derivatives."""
     if model.is_aniso:
-        p_box = jnp.maximum((model.r_t / model.r_c) / jnp.min(model.ra_hat_j), 1e-3)
-        return AnisoSpeedCDFTable.build(w_max, p_box, model.g)
-    return SpeedCDFTable.build(w_max, model.g)
+        return jax.vmap(sample_anisotropic_unit_speed, (0, 0, None, 0))(
+            u, W, model.g, p
+        )
+    return jax.vmap(sample_isotropic_unit_speed, (0, 0, None))(u, W, model.g)
 
 
 @eqx.filter_jit
-def _sample_cluster_arrays(
-    model, key: PRNGKeyArray, n_stars: int, G: float, *, _speed_table=None
-):
+def _sample_cluster_arrays(model, key: PRNGKeyArray, n_stars: int, G: float):
     """Return positions, velocities, masses, stellar radii, and component labels.
 
     Engine and anisotropy branches are static under JIT. The key sequence is
@@ -86,14 +85,12 @@ def _sample_cluster_arrays(
     c = jax.random.categorical(
         k_assign, jnp.log(model.N_frac_j), shape=(n_stars,)
     )
-    return _sample_cluster_arrays_given_components(
-        model, key, c, G, _speed_table=_speed_table
-    )
+    return _sample_cluster_arrays_given_components(model, key, c, G)
 
 
 @eqx.filter_jit
 def _sample_cluster_arrays_given_components(
-    model, key, c, G, *, radial_probabilities=None, _speed_table=None
+    model, key, c, G, *, radial_probabilities=None
 ):
     """Conditional sampler with the public sampler's unchanged key splitting.
 
@@ -135,17 +132,14 @@ def _sample_cluster_arrays_given_components(
     s = jnp.sqrt(G * M_total / (9.0 * model.r_c * model.mu_tot))
     s_i = s * model.w_j[c]
     W_i = _engine_a_potential(model, radii, c)
-    table = _build_engine_a_speed_table(model) if _speed_table is None else _speed_table
 
     if model.is_aniso:
-        # Anisotropic: the speed u comes from ONE precomputed 3-D speed-MARGINAL
-        # CDF table (Task 6) replacing the per-star 256-point quadrature of
-        # _sample_speed_angle; the angular conditional cos(theta)|u stays EXACT
-        # (_sample_costheta_given_u -- the same code _sample_speed_angle calls).
+        # Anisotropic: exact speed-marginal inverse, then the exact angular
+        # conditional cos(theta)|u.
         p_i = (radii / model.r_c) / model.ra_hat_j[c]
         ku_kc = jax.vmap(jax.random.split)(speed_keys)
         unif = jax.vmap(lambda kk: jax.random.uniform(kk))(ku_kc[:, 0])
-        u_sp = jax.vmap(table.inverse)(W_i, p_i, unif)
+        u_sp = _engine_a_unit_speeds(model, W_i, p_i, unif)
         cos_t = jax.vmap(lambda kk, uu, pp: _sample_costheta_given_u(kk, uu, pp))(
             ku_kc[:, 1], u_sp, p_i
         )
@@ -161,9 +155,9 @@ def _sample_cluster_arrays_given_components(
         t_hat = rand / jnp.linalg.norm(rand, axis=1, keepdims=True)
         vel = v_r[:, None] * r_hat + v_t[:, None] * t_hat
     else:
-        # Isotropic: ONE precomputed speed-CDF table replaces per-star quadrature.
+        # Isotropic: exact inverse of each star's speed CDF.
         unif = jax.vmap(lambda kk: jax.random.uniform(kk))(speed_keys)
-        u_speed = jax.vmap(table.inverse)(W_i, unif)
+        u_speed = _engine_a_unit_speeds(model, W_i, None, unif)
         vel = (s_i * u_speed)[:, None] * _isotropic_dirs(k_vdir, n_stars)
 
     return pos, vel, m_i, zams_radius(m_i), c
@@ -178,7 +172,6 @@ def _sample_cluster_arrays_from_uniforms(
     k_pdir: PRNGKeyArray,
     k_vdir: PRNGKeyArray,
     G,
-    speed_table,
     *,
     flip_dirs: bool = False,
 ):
@@ -218,10 +211,9 @@ def _sample_cluster_arrays_from_uniforms(
     s = jnp.sqrt(G * M_total / (9.0 * model.r_c * model.mu_tot))
     s_i = s * model.w_j[c]
     W_i = _engine_a_potential(model, radii, c)
-    table = _build_engine_a_speed_table(model) if speed_table is None else speed_table
     if model.is_aniso:
         p_i = (radii / model.r_c) / model.ra_hat_j[c]
-        u_sp = jax.vmap(table.inverse)(W_i, p_i, u_speed)
+        u_sp = _engine_a_unit_speeds(model, W_i, p_i, u_speed)
         cos_t = jax.vmap(
             lambda ua, uu, pp: _sample_costheta_given_u_uniform(ua, uu, pp)
         )(u_ang, u_sp, p_i)
@@ -235,7 +227,7 @@ def _sample_cluster_arrays_from_uniforms(
         t_hat = rand / jnp.linalg.norm(rand, axis=1, keepdims=True)
         vel = v_r[:, None] * r_hat + v_t[:, None] * t_hat
     else:
-        u_sp = jax.vmap(table.inverse)(W_i, u_speed)
+        u_sp = _engine_a_unit_speeds(model, W_i, None, u_speed)
         v_dirs = _isotropic_dirs(k_vdir, n_stars)
         if flip_dirs:
             v_dirs = -v_dirs
@@ -244,7 +236,7 @@ def _sample_cluster_arrays_from_uniforms(
     return pos, vel, m_i, zams_radius(m_i), c
 
 
-def _phase_space_from_uniforms(model, comp, u6, G, speed_table):
+def _phase_space_from_uniforms(model, comp, u6, G):
     """Map per-star component labels ``(N,)`` and unit uniforms ``(N, 6)`` to
     ``(pos, v_unit)``; ``v_unit`` is velocity divided by ``sqrt(M_total)``.
 
@@ -286,10 +278,9 @@ def _phase_space_from_uniforms(model, comp, u6, G, speed_table):
     r = _engine_a_radii(model, u_rad, comp)
     W = _engine_a_potential(model, r, comp)
     s_unit = jnp.sqrt(G / (9.0 * model.r_c * model.mu_tot)) * model.w_j[comp]
-    table = _build_engine_a_speed_table(model) if speed_table is None else speed_table
     if model.is_aniso:
         p = (r / model.r_c) / model.ra_hat_j[comp]
-        u_sp = jax.vmap(table.inverse)(W, p, u_speed)
+        u_sp = _engine_a_unit_speeds(model, W, p, u_speed)
         cos_t = jax.vmap(
             lambda ua, uu, pp: _sample_costheta_given_u_uniform(ua, uu, pp)
         )(u_ang, u_sp, p)
@@ -297,14 +288,14 @@ def _phase_space_from_uniforms(model, comp, u6, G, speed_table):
         u_t = u_sp * jnp.sqrt((1.0 - cos_t) * (1.0 + cos_t))
         v_unit = s_unit[:, None] * (u_r[:, None] * r_hat + u_t[:, None] * t_hat)
         return r[:, None] * r_hat, v_unit
-    u_sp = jax.vmap(table.inverse)(W, u_speed)
+    u_sp = _engine_a_unit_speeds(model, W, None, u_speed)
     mu_v = 2.0 * u_ang - 1.0
     sin_v = jnp.sqrt((1.0 - mu_v) * (1.0 + mu_v))
     dirs = mu_v[:, None] * r_hat + sin_v[:, None] * t_hat
     return r[:, None] * r_hat, (s_unit * u_sp)[:, None] * dirs
 
 
-def _sample_probe_stars(model, u_probes, G, speed_table):
+def _sample_probe_stars(model, u_probes, G):
     """Map 6-D unit uniforms (M, 6) to per-component probe ``(pos, v_unit)``,
     shapes ``(M, n_comp, 3)``: every probe drawn from every component with the
     same uniforms (common random numbers across the replacement candidates).
@@ -313,7 +304,7 @@ def _sample_probe_stars(model, u_probes, G, speed_table):
     n_comp = model.m_j.shape[0]
     pos, v_unit = jax.vmap(
         lambda k: _phase_space_from_uniforms(
-            model, jnp.full((n_probes,), k), u_probes, G, speed_table
+            model, jnp.full((n_probes,), k), u_probes, G
         )
     )(jnp.arange(n_comp))
     return jnp.swapaxes(pos, 0, 1), jnp.swapaxes(v_unit, 0, 1)
@@ -333,7 +324,7 @@ def _labels_from_uniforms(model, u_cat):
     ]
 
 
-def _cluster_from_uniforms(model, u_cat, u6, G, speed_table):
+def _cluster_from_uniforms(model, u_cat, u6, G):
     """One cluster realization as a deterministic function of its uniforms.
 
     ``u_cat`` ``(N,)`` assigns components; ``u6`` ``(N, 6)`` follows the layout of
@@ -341,7 +332,7 @@ def _cluster_from_uniforms(model, u_cat, u6, G, speed_table):
     """
     c = _labels_from_uniforms(model, u_cat)
     m_i = model.m_j[c]
-    pos, v_unit = _phase_space_from_uniforms(model, c, u6, G, speed_table)
+    pos, v_unit = _phase_space_from_uniforms(model, c, u6, G)
     vel = jnp.sqrt(jnp.sum(m_i)) * v_unit
     return pos, vel, m_i, zams_radius(m_i), c
 
@@ -358,7 +349,6 @@ def _coupled_discrete_gradient_term(
     observable,
     probe_key: PRNGKeyArray,
     G,
-    speed_table,
     pos,
     vel,
     masses,
@@ -373,13 +363,13 @@ def _coupled_discrete_gradient_term(
     u_probes = scrambled_sobol_6d(k_sobol, n_probes)
     offset = jax.random.randint(k_offset, (), 0, masses.shape[0])
     return _coupled_discrete_term_from_uniforms(
-        model, observable, u_probes, offset, G, speed_table,
+        model, observable, u_probes, offset, G,
         pos, vel, masses, radii, labels, pi,
     )
 
 
 def _coupled_discrete_term_from_uniforms(
-    model, observable, u_probes, offset, G, speed_table,
+    model, observable, u_probes, offset, G,
     pos, vel, masses, radii, labels, pi,
 ):
     """Replacement term from explicit probe uniforms ``(P, 6)`` and slot offset.
@@ -396,13 +386,12 @@ def _coupled_discrete_term_from_uniforms(
     (
         model_sg,
         G_sg,
-        speed_table_sg,
         pos_sg,
         vel_sg,
         masses_sg,
         radii_sg,
         pi_sg,
-    ) = _stop_inexact((model, G, speed_table, pos, vel, masses, radii, pi))
+    ) = _stop_inexact((model, G, pos, vel, masses, radii, pi))
     out_shape = jax.eval_shape(
         lambda: jnp.asarray(
             observable(
@@ -420,9 +409,7 @@ def _coupled_discrete_term_from_uniforms(
         return jnp.zeros((1,) + out_shape.shape, dtype=masses.dtype)
 
     slots = (offset + (jnp.arange(n_probes) * n_stars) // n_probes) % n_stars
-    pos_probe, v_unit_probe = _sample_probe_stars(
-        model_sg, u_probes, G_sg, speed_table_sg
-    )
+    pos_probe, v_unit_probe = _sample_probe_stars(model_sg, u_probes, G_sg)
     zams_radii_j = zams_radius(model_sg.m_j)
     M_total = jnp.sum(masses_sg)
 
@@ -485,7 +472,6 @@ def _estimate_expectation(
     """Apply the scalar observable to independent (default) or antithetically paired draws."""
     pi = model.N_frac_j / jnp.sum(model.N_frac_j)
     log_pi = jnp.log(model.N_frac_j) - jnp.log(jnp.sum(model.N_frac_j))
-    speed_table = _build_engine_a_speed_table(model)
     use_antithetic = antithetic
 
     def eval_from_arrays(pos, vel, masses, radii, labels, probe_key):
@@ -507,7 +493,6 @@ def _estimate_expectation(
             observable,
             probe_key,
             G,
-            speed_table,
             pos,
             vel,
             masses,
@@ -520,7 +505,7 @@ def _estimate_expectation(
 
     def draw(draw_key):
         pos, vel, masses, radii, labels = _sample_cluster_arrays(
-            model, draw_key, n_stars, G, _speed_table=speed_table
+            model, draw_key, n_stars, G
         )
         if method == "score":
             value = jnp.asarray(
@@ -574,7 +559,6 @@ def _estimate_expectation(
                 k_pdir,
                 k_vdir_a,
                 G,
-                speed_table,
                 flip_dirs=False,
             )
             arr_b = _sample_cluster_arrays_from_uniforms(
@@ -586,7 +570,6 @@ def _estimate_expectation(
                 k_pdir,
                 k_vdir_b,
                 G,
-                speed_table,
                 flip_dirs=True,
             )
             val_a, d_a = eval_from_arrays(
@@ -691,14 +674,13 @@ def _estimate_population_moments(
             "mean_radius_squared": mean_radius_squared,
             "mean_speed_squared": _engine_b_population_speed_moment(model, n_stars, G),
         }
-    speed_table = _build_engine_a_speed_table(model)
     labels = jnp.repeat(jnp.arange(n_components), draws_per_component)
     integration_mass = draws_per_component * jnp.sum(model.m_j)
     correction = (model.m_j + (n_stars - 1) * mean_mass) / integration_mass
 
     def draw(draw_key):
         _, velocities, _, _, _ = _sample_cluster_arrays_given_components(
-            model, draw_key, labels, G, _speed_table=speed_table
+            model, draw_key, labels, G
         )
         component_speed_squared = jnp.mean(
             jnp.sum(velocities**2, axis=1).reshape(n_components, draws_per_component),
@@ -741,14 +723,13 @@ def _estimate_mass_squared_and_kinetic(
             "total_mass_squared": mass_squared,
             "twice_kinetic_energy_per_star": kinetic,
         }
-    speed_table = _build_engine_a_speed_table(model)
     labels = jnp.repeat(jnp.arange(model.m_j.size), draws_per_component)
     integration_mass = draws_per_component * jnp.sum(model.m_j)
     correction = (model.m_j + (n_stars - 1) * mean_mass) / integration_mass
 
     def draw(draw_key):
         _, velocities, _, _, _ = _sample_cluster_arrays_given_components(
-            model, draw_key, labels, G, _speed_table=speed_table
+            model, draw_key, labels, G
         )
         speed = jnp.mean(
             jnp.sum(velocities**2, axis=1).reshape(model.m_j.size, -1), axis=1

@@ -15,9 +15,9 @@ Cases (kernels under test; IC/position construction is NOT timed):
         memory-infeasible instead of timed)
       - memory: N in {8,000, 20,000} both versions
   * anisotropic ``LIMEPYVelocityDF.sample_velocities`` (W0=7, g=1, r_c=1, r_a=10)
-      - timing: N in {2,000, 10,000} both versions; N = 20,000 after-only;
-        plus the after-version's exact-quadrature oracle
-        (``speed_method="quadrature"``) at N = 10,000
+      - timing: N in {2,000, 10,000} both versions; N = 20,000 after-only
+        ("after" is the current tree: since 2026-12-10 the exact certified
+        speed inverse, which replaced the Batch A speed tables)
       - memory: N = 20,000 both versions
 
 Timing protocol: 1 warm-up call, then median of 5 timed calls
@@ -72,7 +72,6 @@ CASES = [
     ("time_df_10000_before", "time", "df", 10_000, "before", None),
     ("time_df_10000_after", "time", "df", 10_000, "after", None),
     ("time_df_20000_after", "time", "df", 20_000, "after", None),
-    ("time_df_10000_quad", "time", "df", 10_000, "after", "quadrature"),
     ("mem_pe_8000_before", "mem", "pe", 8_000, "before", None),
     ("mem_pe_8000_after", "mem", "pe", 8_000, "after", None),
     ("mem_pe_20000_before", "mem", "pe", 20_000, "before", None),
@@ -127,9 +126,8 @@ def run_case(kind: str, workload: str, n: int, src: str, extra) -> None:
         from progenax.kinematics.limepy_df import LIMEPYVelocityDF
         from progenax.profiles.limepy import LIMEPYProfile
 
-        kw = {"speed_method": extra} if extra else {}
         prof = LIMEPYProfile.from_W0_rc(W0=7.0, g=1.0, r_c=1.0)
-        df = LIMEPYVelocityDF(W0=7.0, g=1.0, r_c=1.0, r_a=10.0, **kw)
+        df = LIMEPYVelocityDF(W0=7.0, g=1.0, r_c=1.0, r_a=10.0)
         masses = jnp.ones(n)
         pos = prof.sample_positions(masses, jax.random.PRNGKey(0))
 
@@ -276,14 +274,7 @@ def make_figures(results: dict) -> None:
         [r[f"time_df_{n}_after"]["wall_s_median"] for n in df_ns_after],
         "s-",
         color=OI["blue"],
-        label="Batch A (table)",
-    )
-    axb.plot(
-        [10_000],
-        [r["time_df_10000_quad"]["wall_s_median"]],
-        "D",
-        color=OI["green"],
-        label="Batch A quadrature oracle",
+        label="current (exact inverse)",
     )
     axb.set_xscale("log")
     axb.set_yscale("log")

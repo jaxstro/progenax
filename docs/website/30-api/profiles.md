@@ -81,7 +81,7 @@ Return characteristic radius (r_h for Plummer).
 
 Half-mass radius [length units]
 
-*Source: [`src/progenax/profiles/plummer.py#L169`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/plummer.py#L169)*
+*Source: [`src/progenax/profiles/plummer.py#L168`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/plummer.py#L168)*
 
 (api-profiles-plummerprofile-density)=
 ### `PlummerProfile.density`
@@ -110,7 +110,7 @@ and analysis with jaxstroviz.
 
 Unnormalized density at each radius (same shape as input)
 
-*Source: [`src/progenax/profiles/plummer.py#L199`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/plummer.py#L199)*
+*Source: [`src/progenax/profiles/plummer.py#L198`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/plummer.py#L198)*
 
 (api-profiles-plummerprofile-enclosed_mass_fraction)=
 ### `PlummerProfile.enclosed_mass_fraction`
@@ -142,7 +142,7 @@ shape; r=0 → 0, r→∞ → 1.
 
 Enclosed mass/number fraction at each radius (same shape as input).
 
-*Source: [`src/progenax/profiles/plummer.py#L178`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/plummer.py#L178)*
+*Source: [`src/progenax/profiles/plummer.py#L177`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/plummer.py#L177)*
 
 (api-profiles-plummerprofile-sample_positions)=
 ### `PlummerProfile.sample_positions`
@@ -184,7 +184,7 @@ Positions from the Plummer profile truncated at `r_t` (isotropic angles).
 Uses the same key split as [`sample_positions`](profiles.md#api-profiles-plummerprofile-sample_positions), so at fixed key the
 truncated and untruncated draws share every uniform deviate.
 
-*Source: [`src/progenax/profiles/plummer.py#L145`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/plummer.py#L145)*
+*Source: [`src/progenax/profiles/plummer.py#L144`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/plummer.py#L144)*
 
 (api-profiles-plummerprofile-sample_radii_truncated)=
 ### `PlummerProfile.sample_radii_truncated`
@@ -203,7 +203,7 @@ Every radius lies in `[0, r_t]` and is a smooth function of `r_t` at
 fixed `u`: `dr_i/dr_t = u_i f(r_t) / f(r_i)` with `f = dF/dr`, the
 exact pathwise derivative (its expectation carries the boundary flux).
 
-*Source: [`src/progenax/profiles/plummer.py#L127`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/plummer.py#L127)*
+*Source: [`src/progenax/profiles/plummer.py#L126`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/plummer.py#L126)*
 
 (api-profiles-kingprofile)=
 ## `profiles.KingProfile`
@@ -687,7 +687,7 @@ by its certified inverse.
 | `solution` | the Poisson solution, continuous in xi = r/r_c (W, W', enclosed mass; `solve_limepy_profile`). |
 | `is_aniso` | static flag selecting the anisotropic density path. |
 
-*Source: [`src/progenax/profiles/limepy.py#L321`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L321)*
+*Source: [`src/progenax/profiles/limepy.py#L328`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L328)*
 
 (api-profiles-limepyprofile-cdf)=
 ### `LIMEPYProfile.cdf`
@@ -700,7 +700,7 @@ cdf(self, r: Float[Array, '...']) -> Float[Array, '...']
 
 Mass fraction M(<r)/M = mu(<r/r_c)/mu, exact by Gauss's theorem.
 
-*Source: [`src/progenax/profiles/limepy.py#L408`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L408)*
+*Source: [`src/progenax/profiles/limepy.py#L415`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L415)*
 
 (api-profiles-limepyprofile-characteristic_radius)=
 ### `LIMEPYProfile.characteristic_radius`
@@ -713,7 +713,7 @@ characteristic_radius(self) -> Float[Array, '']
 
 Truncation radius r_t (the model's outer scale).
 
-*Source: [`src/progenax/profiles/limepy.py#L457`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L457)*
+*Source: [`src/progenax/profiles/limepy.py#L464`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L464)*
 
 (api-profiles-limepyprofile-density)=
 ### `LIMEPYProfile.density`
@@ -726,7 +726,7 @@ density(self, r: Float[Array, '...']) -> Float[Array, '...']
 
 Normalized radial density rho(r)/rho_0 (general-g; anisotropic if r_a set).
 
-*Source: [`src/progenax/profiles/limepy.py#L430`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L430)*
+*Source: [`src/progenax/profiles/limepy.py#L437`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L437)*
 
 (api-profiles-limepyprofile-from_w0_rc)=
 ### `LIMEPYProfile.from_W0_rc`
@@ -749,7 +749,7 @@ Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode()
 for forward AD. Keep this choice
 static under JIT; it does not change the physical equations or tolerances.
 
-*Source: [`src/progenax/profiles/limepy.py#L362`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L362)*
+*Source: [`src/progenax/profiles/limepy.py#L369`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L369)*
 
 (api-profiles-limepyprofile-mu)=
 ### `LIMEPYProfile.mu`
@@ -762,7 +762,7 @@ mu(self) -> Float[Array, '']
 
 Dimensionless mass int_0^xi_t rho_tilde xi^2 dxi = -xi_t^2 W'(xi_t)/9.
 
-*Source: [`src/progenax/profiles/limepy.py#L453`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L453)*
+*Source: [`src/progenax/profiles/limepy.py#L460`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L460)*
 
 (api-profiles-limepyprofile-potential)=
 ### `LIMEPYProfile.potential`
@@ -776,7 +776,7 @@ potential(self, xi: Float[Array, '...']) -> Float[Array, '...']
 Dimensionless potential W(xi) >= 0, xi = r/r_c, from the ODE's continuous
 solution; 0 at and beyond the truncation radius.
 
-*Source: [`src/progenax/profiles/limepy.py#L448`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L448)*
+*Source: [`src/progenax/profiles/limepy.py#L455`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L455)*
 
 (api-profiles-limepyprofile-radial_pdf)=
 ### `LIMEPYProfile.radial_pdf`
@@ -789,7 +789,7 @@ radial_pdf(self, r: Float[Array, '...']) -> Float[Array, '...']
 
 dF/dr = rho_tilde(r) xi^2 / (mu r_c), the radius density of the mass CDF.
 
-*Source: [`src/progenax/profiles/limepy.py#L413`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L413)*
+*Source: [`src/progenax/profiles/limepy.py#L420`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L420)*
 
 (api-profiles-limepyprofile-sample_positions)=
 ### `LIMEPYProfile.sample_positions`
@@ -803,7 +803,7 @@ sample_positions(self, masses: Float[Array, 'N'], key: PRNGKeyArray) -> Float[Ar
 Positions: radii by the certified inverse of the exact mass CDF, directions
 uniform on the sphere. Only the length of `masses` is used.
 
-*Source: [`src/progenax/profiles/limepy.py#L388`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L388)*
+*Source: [`src/progenax/profiles/limepy.py#L395`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L395)*
 
 (api-profiles-solve_limepy_profile)=
 ## `profiles.solve_limepy_profile`
@@ -849,7 +849,7 @@ Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode()
 for forward AD. Keep this choice
 static under JIT; it does not change the physical equations or tolerances.
 
-*Source: [`src/progenax/profiles/limepy.py#L265`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L265)*
+*Source: [`src/progenax/profiles/limepy.py#L272`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L272)*
 
 (api-profiles-solve_multimass_limepy)=
 ## `profiles.solve_multimass_limepy`
@@ -869,7 +869,7 @@ hat_r_{a,j} = ra_hat * mu_j^eta (eta=0 = mass-independent, the paper default). A
 delta=0 every rescaling is 1 -- identical to solve_limepy_profile. ra_hat=None is
 the isotropic case. JIT/grad-safe in (alpha_j, m_j, W0, g, delta, ra_hat, eta).
 
-*Source: [`src/progenax/profiles/limepy_multimass.py#L342`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy_multimass.py#L342)*
+*Source: [`src/progenax/profiles/limepy_multimass.py#L343`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy_multimass.py#L343)*
 
 (api-profiles-find_alpha_for_masses)=
 ## `profiles.find_alpha_for_masses`
@@ -915,7 +915,7 @@ returned residual. Higher-order derivatives are not qualified.
 (alpha_j, residual): converged central density fractions (sum to 1, positive)
 and the final fractional residual max_j |f_j' - f_j| (reported, never branched on).
 
-*Source: [`src/progenax/profiles/limepy_multimass.py#L524`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy_multimass.py#L524)*
+*Source: [`src/progenax/profiles/limepy_multimass.py#L525`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy_multimass.py#L525)*
 
 (api-profiles-effprofile)=
 ## `profiles.EFFProfile`
@@ -1140,7 +1140,7 @@ For uniform sphere, half-mass radius r_h = R × (0.5)^(1/3) ≈ 0.794 R.
 
 Outer radius R [length units]
 
-*Source: [`src/progenax/profiles/uniform.py#L122`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/uniform.py#L122)*
+*Source: [`src/progenax/profiles/uniform.py#L117`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/uniform.py#L117)*
 
 (api-profiles-uniformsphereprofile-density)=
 ### `UniformSphereProfile.density`
@@ -1168,7 +1168,7 @@ This method returns the unnormalized form (step function).
 
 Unnormalized density at each radius (same shape as input)
 
-*Source: [`src/progenax/profiles/uniform.py#L144`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/uniform.py#L144)*
+*Source: [`src/progenax/profiles/uniform.py#L139`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/uniform.py#L139)*
 
 (api-profiles-uniformsphereprofile-half_mass_radius)=
 ### `UniformSphereProfile.half_mass_radius`
@@ -1187,7 +1187,7 @@ For uniform sphere: r_h = R × 0.5^(1/3) ≈ 0.794 R
 
 Half-mass radius [length units]
 
-*Source: [`src/progenax/profiles/uniform.py#L133`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/uniform.py#L133)*
+*Source: [`src/progenax/profiles/uniform.py#L128`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/uniform.py#L128)*
 
 (api-profiles-uniformsphereprofile-sample_positions)=
 ### `UniformSphereProfile.sample_positions`

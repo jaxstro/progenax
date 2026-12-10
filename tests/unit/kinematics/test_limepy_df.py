@@ -138,18 +138,25 @@ class TestLimepyAnisotropicVelocity:
         directions are isotropic (beta ~ 0), and at large s they are radially biased
         (beta > 0). This is the kinematic content of the Michie/OM term, isolated from
         the profile/shell binning."""
-        from progenax.kinematics.limepy_df import _sample_speed_angle
+        from progenax.kinematics._speed_kernels import (
+            _sample_costheta_given_u_uniform,
+            sample_anisotropic_unit_speed,
+        )
 
-        keys = jax.random.split(jax.random.PRNGKey(0), 20000)
+        k1, k2 = jax.random.split(jax.random.PRNGKey(0))
+        q_speed = jax.random.uniform(k1, (20000,))
+        q_angle = jax.random.uniform(k2, (20000,))
         for s_val, lo, hi, label in [
             (0.05, -0.05, 0.05, "core->isotropic"),
             (1.0, 0.25, 0.55, "outskirts->radial"),
         ]:
-            ur, ut = jax.vmap(
-                lambda k: _sample_speed_angle(
-                    k, jnp.asarray(7.0), jnp.asarray(s_val), jnp.asarray(1.0), 256
-                )
-            )(keys)
+            u = jax.vmap(sample_anisotropic_unit_speed, (0, None, None, None))(
+                q_speed, 7.0, 1.0, s_val
+            )
+            c = jax.vmap(_sample_costheta_given_u_uniform, (0, 0, None))(
+                q_angle, u, s_val
+            )
+            ur, ut = u * c, u * jnp.sqrt((1.0 - c) * (1.0 + c))
             beta = 1.0 - float(jnp.mean(ut**2)) / (2.0 * float(jnp.mean(ur**2)))
             assert lo < beta < hi, (
                 f"{label}: s={s_val} beta={beta:.3f} not in ({lo},{hi})"
@@ -221,76 +228,35 @@ class TestLimepyAnisotropicVelocity:
         assert float(jnp.mean(v <= v_esc + 0.05 * s)) == 1.0
 
 
-class TestLimepyTableRouting:
-    """speed_method='table' (default) must agree with the exact quadrature
-    oracle (speed_method='quadrature') distributionally and in moments —
-    the same contract AnisoSpeedCDFTable passed against the DF quadrature
-    (tests/unit/profiles/test_limepy_tables.py: moments to 1.5%).
+class TestLimepyVelocityLaw:
+    """Drawn speeds and angles, transformed by independently integrated CDFs of the
+    general-g speed law and the angular conditional, are uniform."""
 
-    N is capped at 2e4 for every draw that runs the EXPENSIVE quadrature
-    oracle: its (N, 256, 91) eager intermediate would otherwise peak at
-    ~13-26 GiB RSS (the very memory hog Task 5 removed from production).
-    Statistical power is retained: the two-sample KS 95% critical D at
-    n=2e4 is ~0.0136 < the 0.02 threshold, and the table/quadrature draws
-    are variate-paired (same per-star key splits)."""
+    @pytest.mark.parametrize("g, r_a", [(1.5, None), (0.5, 4.0), (2.2, 6.0)])
+    def test_probability_integral_transforms_are_uniform(self, g, r_a):
+        from scipy.stats import kstest
 
-    def _two_dfs(self, r_a):
         from progenax.kinematics.limepy_df import LIMEPYVelocityDF
+        from tests.unit.kinematics._lowered_pit import velocity_pits
 
-        kw = dict(W0=5.0, g=1.0, r_c=1.0, r_a=r_a)
-        return (
-            LIMEPYVelocityDF(**kw),  # default: table
-            LIMEPYVelocityDF(**kw, speed_method="quadrature"),
-        )
-
-    def _pos_vel(self, df, n=20000, seed=0):
-        from progenax.profiles.limepy import LIMEPYProfile
-
-        prof = LIMEPYProfile.from_W0_rc(W0=5.0, g=1.0, r_c=1.0)
+        n = 3000
+        df = LIMEPYVelocityDF(W0=5.0, g=g, r_c=1.0, r_a=r_a)
+        k1, k2, k3 = jax.random.split(jax.random.PRNGKey(7), 3)
+        dirs = jax.random.normal(k1, (n, 3))
+        dirs = dirs / jnp.linalg.norm(dirs, axis=1, keepdims=True)
+        # positions spread through the model; the laws are conditional on r
+        r = 0.98 * df.r_t * jax.random.uniform(k2, (n,)) ** (1.0 / 3.0)
+        pos = r[:, None] * dirs
         masses = jnp.ones(n)
-        pos = prof.sample_positions(masses, jax.random.PRNGKey(seed))
-        vel = df.sample_velocities(pos, masses, jax.random.PRNGKey(seed + 1), G=1.0)
-        return pos, vel
+        vel = df.sample_velocities(pos, masses, k3, G=1.0)
+        s = float(df._s(jnp.sum(masses), 1.0))
+        W = np.asarray(df.potential(r / df.r_c))
+        sp, an = velocity_pits(pos, vel, W, s, float(df.r_a), g)
+        # one-sample KS at n = 3000: the 99.9% critical D is 0.0356
+        assert kstest(sp, "uniform").statistic < 0.0356
+        assert kstest(an, "uniform").statistic < 0.0356
 
-    def _speeds(self, df, n=20000, seed=0):
-        _, vel = self._pos_vel(df, n=n, seed=seed)
-        return np.asarray(jnp.linalg.norm(vel, axis=1))
-
-    @pytest.mark.parametrize("r_a", [None, 4.0])
-    def test_speed_moments_match_quadrature_oracle(self, r_a):
-        df_t, df_q = self._two_dfs(r_a)
-        s_t, s_q = self._speeds(df_t), self._speeds(df_q)
-        assert abs(s_t.mean() / s_q.mean() - 1.0) < 0.02
-        assert abs((s_t**2).mean() / (s_q**2).mean() - 1.0) < 0.03
-
-    @pytest.mark.parametrize("r_a", [None, 4.0])
-    def test_speed_distribution_ks(self, r_a):
-        from scipy.stats import ks_2samp
-
-        df_t, df_q = self._two_dfs(r_a)
-        D = ks_2samp(self._speeds(df_t), self._speeds(df_q)).statistic
-        assert D < 0.02
-
-    def test_aniso_beta_profile_preserved(self):
-        """The table path must keep the validated beta(r): the angular
-        conditional stays EXACT, so only the speed marginal changed."""
-        df_t, df_q = self._two_dfs(4.0)
-        pos, vel_t = self._pos_vel(df_t, n=20000, seed=2)
-        _, vel_q = self._pos_vel(df_q, n=20000, seed=2)
-        edges = np.linspace(0.0, 0.8 * float(df_t.r_t), 6)
-        _, beta_t = _beta_profile(pos, vel_t, edges)
-        _, beta_q = _beta_profile(pos, vel_q, edges)
-        np.testing.assert_allclose(beta_t, beta_q, atol=0.06)
-
-    def test_table_default_and_quadrature_static(self):
-        from progenax.kinematics.limepy_df import LIMEPYVelocityDF
-
-        df = LIMEPYVelocityDF(W0=5.0, g=1.0, r_c=1.0)
-        assert df.speed_method == "table"
-        with pytest.raises(ValueError, match="speed_method"):
-            LIMEPYVelocityDF(W0=5.0, g=1.0, r_c=1.0, speed_method="exact")
-
-    def test_differentiable_in_g_through_table(self):
+    def test_differentiable_in_g_through_the_draw(self):
         from progenax.kinematics.limepy_df import LIMEPYVelocityDF
 
         def mean_ke(g):
@@ -326,47 +292,8 @@ class TestLimepyVelocityDifferentiable:
         assert jnp.isfinite(grad) and jnp.abs(grad) > 0.0
 
 
-class TestSamplerOptimization:
-    """The 2026-06 sampler-fusion micro-batch: the speed-CDF table is built
-    ONCE at construction (it depends only on (W0, r_t/r_a, g), all fixed at
-    __init__) and stored on the module, and sample_velocities runs through a
-    jitted core (eqx.filter_jit, the cluster/sampling.py pattern) so the draw
-    chain fuses instead of materializing every eager intermediate (measured
-    pre-fix: eager draw +0.63 GB at N=2e4 vs +0.13 GB jitted)."""
-
-    def test_aniso_table_cached_at_construction(self):
-        from progenax.kinematics.limepy_df import LIMEPYVelocityDF
-        from progenax.profiles.limepy_tables import AnisoSpeedCDFTable
-
-        df = LIMEPYVelocityDF(W0=5.0, g=1.0, r_c=1.0, r_a=4.0)
-        assert isinstance(df.speed_table, AnisoSpeedCDFTable)
-
-    def test_iso_table_cached_at_construction(self):
-        from progenax.kinematics.limepy_df import LIMEPYVelocityDF
-        from progenax.profiles.limepy_tables import SpeedCDFTable
-
-        df = LIMEPYVelocityDF(W0=5.0, g=1.0, r_c=1.0)
-        assert isinstance(df.speed_table, SpeedCDFTable)
-
-    def test_quadrature_method_has_no_table(self):
-        from progenax.kinematics.limepy_df import LIMEPYVelocityDF
-
-        df = LIMEPYVelocityDF(
-            W0=5.0, g=1.0, r_c=1.0, r_a=4.0, speed_method="quadrature"
-        )
-        assert df.speed_table is None
-
-    def test_cached_table_bit_identical_to_fresh_build(self):
-        """Caching must not change the table: same build inputs, same rows."""
-        from progenax.kinematics.limepy_df import LIMEPYVelocityDF
-        from progenax.profiles.limepy_tables import AnisoSpeedCDFTable
-
-        df = LIMEPYVelocityDF(W0=5.0, g=1.0, r_c=1.0, r_a=4.0)
-        p_box = jnp.maximum(df.r_t / df.r_a, 1e-3)
-        fresh = AnisoSpeedCDFTable.build(df.W0, p_box, df.g)
-        np.testing.assert_array_equal(
-            np.asarray(df.speed_table.cdf), np.asarray(fresh.cdf)
-        )
+class TestSamplerDeterminism:
+    """sample_velocities runs through a jitted core (eqx.filter_jit)."""
 
     def test_same_key_same_velocities(self):
         """Determinism through the jitted core: identical inputs, identical draws."""

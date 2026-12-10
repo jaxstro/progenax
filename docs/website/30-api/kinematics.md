@@ -107,7 +107,7 @@ Merritt (1985), AJ, 90, 1027, Eq. 42 - explicit isotropic Plummer DF f(E) ∝ (�
 >>> velocities = velocity_df.sample_velocities(positions, masses, key_vel, G=STELLAR.G)
 ```
 
-*Source: [`src/progenax/kinematics/plummer_df.py#L63`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/plummer_df.py#L63)*
+*Source: [`src/progenax/kinematics/plummer_df.py#L62`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/plummer_df.py#L62)*
 
 (api-kinematics-plummervelocitydf-sample_velocities)=
 ### `PlummerVelocityDF.sample_velocities`
@@ -144,7 +144,7 @@ Cartesian velocities (N, 3) [velocity units]
 - All velocities satisfy v < v_esc (bound particles)
 - Finite samples fluctuate around the analytical moments.
 
-*Source: [`src/progenax/kinematics/plummer_df.py#L170`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/plummer_df.py#L170)*
+*Source: [`src/progenax/kinematics/plummer_df.py#L169`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/plummer_df.py#L169)*
 
 (api-kinematics-kingvelocitydf)=
 ## `kinematics.KingVelocityDF`
@@ -154,7 +154,7 @@ Cartesian velocities (N, 3) [velocity units]
 [📇 model card](../15-model-reference/velocity_dfs.md#card-king_df) · [∇ gradient-verified — 2 audit cases](../50-validation/differentiability-audit.md)
 
 ```python
-KingVelocityDF(W0: ArrayLike = 5.0, r_c: ArrayLike = 1.0, speed_method: str = 'table', *, adjoint=None)
+KingVelocityDF(W0: ArrayLike = 5.0, r_c: ArrayLike = 1.0, *, adjoint=None)
 ```
 
 King (1966) lowered-Maxwellian velocity distribution function.
@@ -165,21 +165,9 @@ scale sigma fixed self-consistently from (G, M_total, r_c, W0). Finite realizati
 fluctuate around continuum moments; Q=0.5 is not guaranteed. The model speed
 support is bounded by v_esc(r); numerical draws require support checks.
 
-Speed draws are TABLE-BACKED by default (speed_method="table"): the
-inverse-CDF table is CACHED at construction (SpeedCDFTable.build(W0, g=1))
-and the draw runs through a jitted core — at g=1 the LIMEPY lowered
-exponential reduces EXACTLY to the King lowering, E_gamma(1, x) = e^x - 1
-(identity guarded to rtol 1e-12 in
-tests/unit/kinematics/test_king_df.py::TestKingTableRouting), so the
-table weight x^2 E_gamma(1, W(1-x^2)) IS the King speed weight
-u^2 (exp(W - u^2/2) - 1). speed_method="quadrature" retains the
-per-star 256-point quadrature as a numerical reference path (statistical agreement
-asserted in TestKingTableRouting). Reusing the constructed DF avoids rebuilding its sampling tables. Draw time
-and memory depend on particle count, model configuration, precision,
-compilation state and hardware.
-
-Agreement between tabulated and quadrature paths checks their consistency.
-Accuracy also depends on convergence of the numerical reference.
+Each speed is the exact inverse of the King speed CDF at the local potential
+(`sample_isotropic_unit_speed` with g = 1, since E_gamma(1, y) = e^y - 1),
+accurate to a few ulp in F(v) and differentiable in (W0, r_c, M_total).
 
 **Attributes**
 
@@ -188,14 +176,13 @@ Accuracy also depends on convergence of the numerical reference.
 | `W0` | King concentration parameter (dimensionless central potential) |
 | `r_c` | Core radius [length units] (the King core radius) |
 | `solution` | the King Poisson solution (continuous in xi = r/r_c; W(xi), the tidal radius and mu to the ODE tolerance) |
-| `speed_method` | static, "table" (default) or "quadrature" (numerical reference path) |
 
 **References**
 
 King (1966), AJ, 71, 64
 Binney & Tremaine (2008), "Galactic Dynamics", 2nd ed., Eq. 4.131
 
-*Source: [`src/progenax/kinematics/king_df.py#L63`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/king_df.py#L63)*
+*Source: [`src/progenax/kinematics/king_df.py#L37`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/king_df.py#L37)*
 
 (api-kinematics-kingvelocitydf-from_profile)=
 ### `KingVelocityDF.from_profile`
@@ -203,12 +190,12 @@ Binney & Tremaine (2008), "Galactic Dynamics", 2nd ed., Eq. 4.131
 *classmethod*
 
 ```python
-from_profile(profile, *, speed_method: str = 'table') -> 'KingVelocityDF'
+from_profile(profile) -> 'KingVelocityDF'
 ```
 
 Construct a matched DF reusing an existing `KingProfile` Poisson solution.
 
-*Source: [`src/progenax/kinematics/king_df.py#L155`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/king_df.py#L155)*
+*Source: [`src/progenax/kinematics/king_df.py#L92`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/king_df.py#L92)*
 
 (api-kinematics-kingvelocitydf-potential)=
 ### `KingVelocityDF.potential`
@@ -221,7 +208,7 @@ potential(self, xi: Float[Array, '...']) -> Float[Array, '...']
 
 Dimensionless potential W(xi) from the ODE's continuous solution.
 
-*Source: [`src/progenax/kinematics/king_df.py#L164`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/king_df.py#L164)*
+*Source: [`src/progenax/kinematics/king_df.py#L99`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/king_df.py#L99)*
 
 (api-kinematics-kingvelocitydf-sample_velocities)=
 ### `KingVelocityDF.sample_velocities`
@@ -235,7 +222,7 @@ sample_velocities(self, positions: Float[Array, 'N 3'], masses: Float[Array, 'N'
 Sample velocities from the King lowered-Maxwellian DF.
 
 At each radius r, the speed is drawn from g(v) ∝ v^2 [exp(psi(r) - v^2/2sigma^2) - 1]
-on [0, v_esc(r)] via a differentiable tabulated inverse-CDF; directions are isotropic.
+on [0, v_esc(r)] by exact inversion of its CDF; directions are isotropic.
 
 **Args**
 
@@ -250,7 +237,7 @@ on [0, v_esc(r)] via a differentiable tabulated inverse-CDF; directions are isot
 
 Cartesian velocities (N, 3) [velocity units]
 
-*Source: [`src/progenax/kinematics/king_df.py#L175`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/king_df.py#L175)*
+*Source: [`src/progenax/kinematics/king_df.py#L110`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/king_df.py#L110)*
 
 (api-kinematics-michievelocitydf)=
 ## `kinematics.MichieVelocityDF`
@@ -260,7 +247,7 @@ Cartesian velocities (N, 3) [velocity units]
 [📇 model card](../15-model-reference/velocity_dfs.md#card-michie_df) · [∇ gradient-verified — 1 audit case](../50-validation/differentiability-audit.md)
 
 ```python
-MichieVelocityDF(W0: ArrayLike = 7.0, r_c: ArrayLike = 1.0, r_a: ArrayLike = 10.0, speed_method: str = 'table', *, adjoint=None)
+MichieVelocityDF(W0: ArrayLike = 7.0, r_c: ArrayLike = 1.0, r_a: ArrayLike = 10.0, *, adjoint=None)
 ```
 
 Michie-King anisotropic velocity DF (radially anisotropic, lowered-Maxwellian).
@@ -271,24 +258,11 @@ Osipkov-Merritt beta law. r_a -> infinity is the isotropic King DF. The velocity
 anisotropic dimensionless mass integral), which fixes the continuum velocity scale. Finite realizations fluctuate; their
 measured Q is not guaranteed to equal 0.5.
 
-Speed draws are TABLE-BACKED by default (speed_method="table"): the speed
-marginal comes from the inverse-CDF table CACHED at construction
-(AnisoSpeedCDFTable.build(W0, p_box, g=1)) via a jitted core — Michie IS
-the g=1 anisotropic LIMEPY model (E_gamma(1, x) = e^x - 1 exactly; the
-standing distributional proof is
-test_g1_aniso_matches_michie_velocity_df). The angular conditional
-cos(theta)|u is drawn exactly (_sample_costheta_given_u, closed-form CDF of the weight
-exp(-(s^2 u^2/2)(1 - cos^2 theta)) = exp(-s^2 u_t^2/2) under
-u_t = u sin(theta)) — only the speed marginal is tabulated.
-speed_method="quadrature" retains the numerical per-star 2-D
-(u_t-marginal-then-u_r) inverse-CDF as a reference path (statistical agreement
-asserted in tests/unit/kinematics/test_michie_df.py::
-TestMichieTableRouting). Reusing the constructed DF avoids rebuilding its sampling tables. Draw time
-and memory depend on particle count, model configuration, precision,
-compilation state and hardware.
-
-Agreement between tabulated and quadrature paths checks their consistency.
-Accuracy also depends on convergence of the numerical reference.
+Each speed is the exact inverse of the Michie speed marginal at the local
+(W, r/r_a) (`sample_anisotropic_unit_speed` with the King lowering
+e^y - 1), accurate to a few ulp in F(v); the angle cos(theta)|u is the exact
+inverse of its closed-form CDF. Both carry implicit derivatives in
+(W0, r_c, r_a, M_total).
 
 **Attributes**
 
@@ -296,13 +270,12 @@ Accuracy also depends on convergence of the numerical reference.
 |---|---|
 | `W0, r_c, r_a` | model parameters. solution: the Poisson solution, continuous in xi = r/r_c (`solve_michie_profile`). |
 | `mu` | int rho_tilde(psi, xi/ra_hat) xi^2 dxi = -xi_t^2 psi'(xi_t)/9 (sets sigma). |
-| `speed_method` | static, "table" (default) or "quadrature" (numerical reference path). |
 
 **References**
 
 Michie (1963), MNRAS 125, 127; King (1966), AJ 71, 64.
 
-*Source: [`src/progenax/kinematics/michie_df.py#L75`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/michie_df.py#L75)*
+*Source: [`src/progenax/kinematics/michie_df.py#L29`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/michie_df.py#L29)*
 
 (api-kinematics-michievelocitydf-from_profile)=
 ### `MichieVelocityDF.from_profile`
@@ -310,12 +283,12 @@ Michie (1963), MNRAS 125, 127; King (1966), AJ 71, 64.
 *classmethod*
 
 ```python
-from_profile(profile, *, speed_method: str = 'table') -> 'MichieVelocityDF'
+from_profile(profile) -> 'MichieVelocityDF'
 ```
 
 Construct a matched DF reusing an existing `MichieProfile` solution.
 
-*Source: [`src/progenax/kinematics/michie_df.py#L184`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/michie_df.py#L184)*
+*Source: [`src/progenax/kinematics/michie_df.py#L97`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/michie_df.py#L97)*
 
 (api-kinematics-michievelocitydf-potential)=
 ### `MichieVelocityDF.potential`
@@ -328,7 +301,7 @@ potential(self, xi: Float[Array, '...']) -> Float[Array, '...']
 
 Dimensionless potential W(xi) from the ODE's continuous solution.
 
-*Source: [`src/progenax/kinematics/michie_df.py#L180`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/michie_df.py#L180)*
+*Source: [`src/progenax/kinematics/michie_df.py#L93`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/michie_df.py#L93)*
 
 (api-kinematics-michievelocitydf-sample_velocities)=
 ### `MichieVelocityDF.sample_velocities`
@@ -339,11 +312,11 @@ Dimensionless potential W(xi) from the ODE's continuous solution.
 sample_velocities(self, positions: Float[Array, 'N 3'], masses: Float[Array, 'N'], key: PRNGKeyArray, G: float) -> Float[Array, 'N 3']
 ```
 
-Sample velocities from the Michie-King DF via the 2-D (u_r, u_t) sampler.
+Sample velocities from the Michie-King DF (exact speed, then exact angle).
 
 G is REQUIRED (explicit-units policy; e.g. `STELLAR.G`).
 
-*Source: [`src/progenax/kinematics/michie_df.py#L199`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/michie_df.py#L199)*
+*Source: [`src/progenax/kinematics/michie_df.py#L104`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/michie_df.py#L104)*
 
 (api-kinematics-limepyvelocitydf)=
 ## `kinematics.LIMEPYVelocityDF`
@@ -351,7 +324,7 @@ G is REQUIRED (explicit-units policy; e.g. `STELLAR.G`).
 *class*
 
 ```python
-LIMEPYVelocityDF(W0: ArrayLike = 5.0, g: ArrayLike = 1.0, r_c: ArrayLike = 1.0, r_a: ArrayLike | None = None, speed_method: str = 'table', *, adjoint=None)
+LIMEPYVelocityDF(W0: ArrayLike = 5.0, g: ArrayLike = 1.0, r_c: ArrayLike = 1.0, r_a: ArrayLike | None = None, *, adjoint=None)
 ```
 
 General-g LIMEPY lowered-isothermal velocity distribution function.
@@ -364,17 +337,10 @@ ratio is not guaranteed to equal 0.5. The distribution's velocity support
 is bounded by the model escape energy; numerical samples require
 corresponding support checks.
 
-Speed draws use a cached inverse-CDF table by default (speed_method="table").
-The anisotropic angular conditional is sampled numerically by
-_sample_costheta_given_u. speed_method="quadrature" retains a numerical
-quadrature reference path; TestLimepyTableRouting compares the two paths.
-Reusing the constructed DF avoids rebuilding its sampling tables. Draw time
-and memory depend on particle count, model configuration, precision,
-compilation state and hardware.
-
-
-Agreement between tabulated and quadrature paths checks their consistency.
-Accuracy also depends on convergence of the numerical reference.
+Each speed solves F(v) = u to a few ulp in the speed CDF at the local
+potential (`sample_isotropic_unit_speed` / `sample_anisotropic_unit_speed`),
+and cos(theta)|u is the exact inverse of its closed-form CDF; both carry
+implicit derivatives in (W0, g, r_c, r_a, M_total).
 
 **Attributes**
 
@@ -384,9 +350,8 @@ Accuracy also depends on convergence of the numerical reference.
 | `r_t` | truncation radius. solution: the Poisson solution, continuous in xi = r/r_c (`solve_limepy_profile`). |
 | `mu` | dimensionless mass int rho_tilde xi^2 dxi = -xi_t^2 W'(xi_t)/9 (sets s). |
 | `is_aniso` | static flag selecting the anisotropic sampler. |
-| `speed_method` | static, "table" (default) or "quadrature" (numerical reference path). |
 
-*Source: [`src/progenax/kinematics/limepy_df.py#L95`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/limepy_df.py#L95)*
+*Source: [`src/progenax/kinematics/limepy_df.py#L49`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/limepy_df.py#L49)*
 
 (api-kinematics-limepyvelocitydf-from_profile)=
 ### `LIMEPYVelocityDF.from_profile`
@@ -394,12 +359,12 @@ Accuracy also depends on convergence of the numerical reference.
 *classmethod*
 
 ```python
-from_profile(profile, *, speed_method: str = 'table') -> 'LIMEPYVelocityDF'
+from_profile(profile) -> 'LIMEPYVelocityDF'
 ```
 
 Construct a matched DF reusing an existing `LIMEPYProfile` solution.
 
-*Source: [`src/progenax/kinematics/limepy_df.py#L212`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/limepy_df.py#L212)*
+*Source: [`src/progenax/kinematics/limepy_df.py#L135`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/limepy_df.py#L135)*
 
 (api-kinematics-limepyvelocitydf-potential)=
 ### `LIMEPYVelocityDF.potential`
@@ -412,7 +377,7 @@ potential(self, xi: Float[Array, '...']) -> Float[Array, '...']
 
 Dimensionless potential W(xi) from the ODE's continuous solution.
 
-*Source: [`src/progenax/kinematics/limepy_df.py#L208`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/limepy_df.py#L208)*
+*Source: [`src/progenax/kinematics/limepy_df.py#L131`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/limepy_df.py#L131)*
 
 (api-kinematics-limepyvelocitydf-sample_velocities)=
 ### `LIMEPYVelocityDF.sample_velocities`
@@ -433,7 +398,7 @@ every eager intermediate (measured at N=2e4 aniso: draw-chain peak
 
 G is REQUIRED (explicit-units policy; e.g. `STELLAR.G`).
 
-*Source: [`src/progenax/kinematics/limepy_df.py#L233`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/limepy_df.py#L233)*
+*Source: [`src/progenax/kinematics/limepy_df.py#L153`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/limepy_df.py#L153)*
 
 (api-kinematics-effvelocitydf)=
 ## `kinematics.EFFVelocityDF`

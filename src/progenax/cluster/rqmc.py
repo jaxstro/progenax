@@ -45,7 +45,6 @@ from jaxstro.numerics.gradient_estimators import (
 from progenax.builders import ICResult
 from progenax.cluster._qmc import _SOBOL_BITS, sobol_integer_points_6d
 from progenax.cluster.sampling import (
-    _build_engine_a_speed_table,
     _cluster_from_uniforms,
     _coupled_discrete_term_from_uniforms,
 )
@@ -91,10 +90,10 @@ def _split_uniforms(u, n_stars, n_probes):
     return u_cat, u6, u_probes, offset
 
 
-def _catalogue_surrogate(model, table, u, observable, n_stars, n_probes, G):
+def _catalogue_surrogate(model, u, observable, n_stars, n_probes, G):
     """Vector ``[O, mean m, mean r^2]`` whose first derivative is the estimator."""
     u_cat, u6, u_probes, offset = _split_uniforms(u, n_stars, n_probes)
-    pos, vel, masses, radii, labels = _cluster_from_uniforms(model, u_cat, u6, G, table)
+    pos, vel, masses, radii, labels = _cluster_from_uniforms(model, u_cat, u6, G)
 
     def vector_observable(ic):
         value = jnp.asarray(observable(ic))
@@ -114,7 +113,7 @@ def _catalogue_surrogate(model, table, u, observable, n_stars, n_probes, G):
     y = vector_observable(ic)
     pi = _component_weights(model)
     delta = _coupled_discrete_term_from_uniforms(
-        model, vector_observable, u_probes, offset, G, table,
+        model, vector_observable, u_probes, offset, G,
         pos, vel, masses, radii, labels, pi,
     )
     return y + jnp.tensordot(pi - jax.lax.stop_gradient(pi), delta, axes=1)
@@ -159,41 +158,24 @@ def rqmc_expectation_and_gradient(
     if n_probes < 1 or n_probes & (n_probes - 1):
         raise ValueError(f"n_probes must be a power of two, got {n_probes}")
     model, ctor_vjp = eqx.filter_vjp(build, theta)
-    table = _build_engine_a_speed_table(model)
     dim = _STAR_COORDS * n_stars + _PROBE_COORDS
 
     def per_catalogue(u):
-        f = lambda mt: _catalogue_surrogate(  # noqa: E731
-            mt[0], mt[1], u, observable, n_stars, n_probes, G
+        f = lambda m: _catalogue_surrogate(  # noqa: E731
+            m, u, observable, n_stars, n_probes, G
         )
-        y, vjp = eqx.filter_vjp(f, (model, table))
+        y, vjp = eqx.filter_vjp(f, model)
         grads = jax.vmap(lambda ct: vjp(ct)[0])(jnp.eye(3, dtype=y.dtype))
         return jax.lax.stop_gradient(y), grads
 
     est = rqmc_expectation(per_catalogue, dim, key=key, level=level, replicates=replicates)
-    y_reps, mt_reps = est.replicate_means  # (R, 3), pytree with leading (R, 3)
+    y_reps, m_reps = est.replicate_means  # (R, 3), pytree with leading (R, 3)
 
-    if table is None:
-        def pull(model_bar, _table_bar):
-            return ctor_vjp(model_bar)[0]
-    else:
-        _, table_vjp = eqx.filter_vjp(_build_engine_a_speed_table, model)
-
-        def pull(model_bar, table_bar):
-            extra = table_vjp(table_bar)[0]
-            total = jax.tree.map(
-                lambda a, b: b if a is None else (a if b is None else a + b),
-                model_bar,
-                extra,
-                is_leaf=lambda x: x is None,
-            )
-            return ctor_vjp(total)[0]
-
-    def pull_rep(mt_r):
-        return jax.vmap(lambda m_b, t_b: ravel_pytree(pull(m_b, t_b))[0])(*mt_r)
+    def pull_rep(m_r):
+        return jax.vmap(lambda m_b: ravel_pytree(ctor_vjp(m_b)[0])[0])(m_r)
 
     theta_flat, unravel = ravel_pytree(theta)
-    g_reps = jax.lax.map(pull_rep, mt_reps)  # (R, 3, n_theta)
+    g_reps = jax.lax.map(pull_rep, m_reps)  # (R, 3, n_theta)
 
     if not control_variates:
         value = ExpectationEstimate(

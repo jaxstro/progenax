@@ -96,34 +96,33 @@ shallow — the origin of King clusters' cold outskirts. Regenerate:
 
 ## Sampling
 
-The default `speed_method="table"` caches a cross-$W$ inverse-CDF table at
-construction. At $g=1$, the LIMEPY lowering equals $e^x-1$, so this table uses
-the King speed law. `speed_method="quadrature"` retains a 256-point per-star
-reference, evaluated in bounded batches. The following is schematic quadrature
-notation, not the default implementation:
+Each star's speed is the exact inverse of the speed CDF at its own potential
+$W(r)$. In $x = v/v_{\rm esc}$ and $z = x^2$, expanding the lowered exponential
+in powers of $W$ turns the CDF of {eq}`king-fv` into a positive mixture of
+regularized incomplete beta functions,
 
-```python
-# At each particle's radius r, W(r): cubic Hermite through the ODE's (W, dW/dxi)
-W_per_particle = df.potential(radii / r_c)
-
-# Per particle: build a 1-D speed CDF on [0, sqrt(2W)] and invert it (vmap'd)
-def sample_unit_speed(key, W):
-    u_grid = jnp.linspace(0.0, jnp.sqrt(2.0 * W), N_SPEED_GRID)   # 256 points
-    g = u_grid**2 * (jnp.exp(W - u_grid**2 / 2.0) - 1.0)         # eq:king-fv
-    du = u_grid[1] - u_grid[0]
-    cdf = jnp.concatenate((jnp.zeros(1), jnp.cumsum(0.5 * (g[1:] + g[:-1])) * du))
-    return jnp.interp(jax.random.uniform(key), cdf / cdf[-1], u_grid)
-
-u = jax.vmap(sample_unit_speed)(keys, W_per_particle)            # speed / sigma_0
-v_vec = (sigma_0 * u)[:, None] * isotropic_unit_vector(key2, N)
+```{math}
+:label: king-speed-cdf
+F(x) \;=\; \frac{\sum_{k\ge0}\omega_k\, I_{x^2}\!\left(\tfrac32,\, g+k+1\right)}{\sum_{k\ge0}\omega_k},
+\qquad \omega_k = \frac{W^k}{(g+\tfrac52)_k},
 ```
 
-The public sampler also handles nonpositive potential and constructs isotropic
-directions. Fixed-size operations permit JAX tracing, but interpolation,
-small-potential guards, and the ODE solution bound derivative accuracy. Table
-and quadrature agreement checks consistency; convergence of the numerical
-reference remains a separate question. Reuse a constructed DF to avoid
-rebuilding its tables.
+with $g=1$ for King ($E_\gamma(1,y) = e^y-1$). Consecutive incomplete beta
+functions differ by a closed-form increment, so the sum costs one
+hypergeometric series for the first term and a recurrence for the rest; it is
+summed until a rigorous geometric bound on the remainder falls below
+$2^{-53}$ of the sum. Above $x^2 = 1/2$ the code sums $1-F$ instead, whose
+every term carries $(1-x^2)^{g+1+k}$, so the escape-speed tail keeps its
+relative accuracy. A bracketed Newton–bisection solve then finds $x$ with
+$|F(x)-u| \le 16\,\epsilon\,u$, started from the small-speed asymptote
+$F \propto x^3$ or the escape asymptote $1-F \propto (1-x^2)^{g+1}$, and the
+implicit-function theorem gives $\partial v/\partial W_0$ through
+$\mathrm{d}x = -\,\partial_\theta F\,\mathrm{d}\theta / F'(x)$. The CDF agrees
+with a 30-digit integral to $2\times10^{-14}$ relative for $g\in[0,2.2]$ and
+$W \le 20$, and the drawn speeds, mapped through the closed-form King CDF, are
+uniform (`tests/unit/kinematics/test_king_df.py`). Where $W \le 0$ (at or
+outside the tidal radius) the speed is zero, the limit of
+$v_{\rm esc} = \sigma_0\sqrt{2W}$.
 
 ## Velocity dispersion profile
 

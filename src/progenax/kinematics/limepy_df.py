@@ -24,8 +24,10 @@ nondimensionalization with mu the (iso or aniso) dimensionless mass integral, so
 continuum velocity scale is fixed. Finite realizations fluctuate; their measured
 Q = T/|V| is not guaranteed to equal 0.5.
 
-Sampling uses per-particle tabulated inverse-CDFs (vmap'd, differentiable, no
-while_loop).
+Each speed is the exact inverse of its CDF at the local W (and r/r_a): a convergent
+series summed to its remainder bound when isotropic, a tanh-sinh integral when
+anisotropic, both inverted by a certified root solve with implicit derivatives
+(`kinematics._speed_kernels`); cos(theta)|u is the exact inverse of its closed form.
 """
 
 import equinox as eqx
@@ -34,62 +36,14 @@ import jax.numpy as jnp
 from jaxtyping import Array, ArrayLike, Float, PRNGKeyArray
 
 from progenax.kinematics._speed_kernels import (
-    _ORACLE_BATCH,
     _sample_costheta_given_u,
+    sample_anisotropic_unit_speed,
+    sample_isotropic_unit_speed,
 )
 from progenax.profiles._spherical_poisson import TidalPoissonSolution
 from progenax.profiles.limepy import (
     solve_limepy_profile,
 )
-from progenax.profiles.limepy_tables import (
-    AnisoSpeedCDFTable,
-    SpeedCDFTable,
-    _speed_cdf,
-)
-
-# Speed inverse-CDF resolution. (The angular conditional _sample_costheta_given_u
-# is an exact closed-form inverse in _speed_kernels.)
-_N_SPEED_GRID = 256  # speed grid
-
-
-def _sample_unit_speed(
-    key: PRNGKeyArray, W: Float[Array, ""], g: Float[Array, ""], n_u: int
-) -> Float[Array, ""]:
-    """Isotropic: sample u ~ u^2 E_gamma(g, W - u^2/2) on [0, sqrt(2W)] (u = v/s)."""
-    W_safe = jnp.where(W > 0.0, W, 1.0)
-    x = jnp.linspace(0.0, 1.0, n_u)
-    cumulative = _speed_cdf(W_safe, g, x)
-    u = jnp.sqrt(2.0 * W_safe) * jnp.interp(jax.random.uniform(key), cumulative, x)
-    return jnp.where(W > 0.0, u, 0.0)
-
-
-def _sample_speed_angle(
-    key: PRNGKeyArray,
-    W: Float[Array, ""],
-    s: Float[Array, ""],
-    g: Float[Array, ""],
-    n_u: int,
-):
-    """Anisotropic: sample (u_r, u_t) in units of s from the anisotropic LIMEPY DF.
-
-    Speed marginal g(u) ∝ u^2 E_gamma(g, W - u^2/2) T(s^2 u^2/2); conditional
-    cos(theta)|u with weight exp(-(s^2 u^2/2)(1 - c^2)). Returns (u cos, u sin).
-    Both via differentiable inverse-CDF. (0, 0) where W <= 0.
-    """
-    W_safe = jnp.where(W > 0.0, W, 1.0)
-    x = jnp.linspace(0.0, 1.0, n_u) ** 2
-    cumulative = _speed_cdf(W_safe, g, x, s**2 * W_safe)
-    key_u, key_c = jax.random.split(key)
-    u = jnp.sqrt(2.0 * W_safe) * jnp.interp(jax.random.uniform(key_u), cumulative, x)
-
-    c = _sample_costheta_given_u(key_c, u, s)
-
-    u_r = u * c
-    one_minus_c2 = 1.0 - c**2
-    pos_sin = one_minus_c2 > 0.0
-    u_t = u * jnp.where(pos_sin, jnp.sqrt(jnp.where(pos_sin, one_minus_c2, 1.0)), 0.0)
-    bound = W > 0.0
-    return jnp.where(bound, u_r, 0.0), jnp.where(bound, u_t, 0.0)
 
 
 class LIMEPYVelocityDF(eqx.Module):
@@ -103,17 +57,10 @@ class LIMEPYVelocityDF(eqx.Module):
     is bounded by the model escape energy; numerical samples require
     corresponding support checks.
 
-    Speed draws use a cached inverse-CDF table by default (speed_method="table").
-    The anisotropic angular conditional is sampled numerically by
-    _sample_costheta_given_u. speed_method="quadrature" retains a numerical
-    quadrature reference path; TestLimepyTableRouting compares the two paths.
-    Reusing the constructed DF avoids rebuilding its sampling tables. Draw time
-    and memory depend on particle count, model configuration, precision,
-    compilation state and hardware.
-
-
-    Agreement between tabulated and quadrature paths checks their consistency.
-    Accuracy also depends on convergence of the numerical reference.
+    Each speed solves F(v) = u to a few ulp in the speed CDF at the local
+    potential (``sample_isotropic_unit_speed`` / ``sample_anisotropic_unit_speed``),
+    and cos(theta)|u is the exact inverse of its closed-form CDF; both carry
+    implicit derivatives in (W0, g, r_c, r_a, M_total).
 
     Attributes:
         W0, g, r_c: model parameters. r_a: anisotropy radius (inf = isotropic).
@@ -121,7 +68,6 @@ class LIMEPYVelocityDF(eqx.Module):
             xi = r/r_c (``solve_limepy_profile``).
         mu: dimensionless mass int rho_tilde xi^2 dxi = -xi_t^2 W'(xi_t)/9 (sets s).
         is_aniso: static flag selecting the anisotropic sampler.
-        speed_method: static, "table" (default) or "quadrature" (numerical reference path).
     """
 
     W0: Float[Array, ""]
@@ -131,9 +77,7 @@ class LIMEPYVelocityDF(eqx.Module):
     r_t: Float[Array, ""]
     solution: TidalPoissonSolution
     mu: Float[Array, ""]
-    speed_table: SpeedCDFTable | AnisoSpeedCDFTable | None
     is_aniso: bool = eqx.field(static=True)
-    speed_method: str = eqx.field(static=True)
 
     def __init__(
         self,
@@ -141,7 +85,6 @@ class LIMEPYVelocityDF(eqx.Module):
         g: ArrayLike = 1.0,
         r_c: ArrayLike = 1.0,
         r_a: ArrayLike | None = None,
-        speed_method: str = "table",
         *,
         adjoint=None,
     ):
@@ -150,12 +93,8 @@ class LIMEPYVelocityDF(eqx.Module):
         static under JIT; it does not change the physical equations or tolerances.
 
         A model with no finite truncation radius is rejected before velocity
-        normalization or table construction, eagerly and under JIT.
+        normalization, eagerly and under JIT.
         """
-        if speed_method not in ("table", "quadrature"):
-            raise ValueError(
-                f"speed_method must be 'table' or 'quadrature', got {speed_method!r}"
-            )
         is_aniso = r_a is not None
         ra_hat = None if r_a is None else r_a / r_c
         self._init_from_solution(
@@ -165,7 +104,6 @@ class LIMEPYVelocityDF(eqx.Module):
             jnp.inf if r_a is None else r_a,
             solve_limepy_profile(W0, g, ra_hat, adjoint=adjoint),
             is_aniso=is_aniso,
-            speed_method=speed_method,
         )
 
     def _init_from_solution(
@@ -177,13 +115,7 @@ class LIMEPYVelocityDF(eqx.Module):
         solution: TidalPoissonSolution,
         *,
         is_aniso: bool,
-        speed_method: str = "table",
     ) -> None:
-        if speed_method not in ("table", "quadrature"):
-            raise ValueError(
-                f"speed_method must be 'table' or 'quadrature', got {speed_method!r}"
-            )
-        self.speed_method = speed_method
         self.W0 = jnp.asarray(W0, dtype=jnp.float64)
         self.g = jnp.asarray(g, dtype=jnp.float64)
         self.r_c = jnp.asarray(r_c, dtype=jnp.float64)
@@ -196,23 +128,12 @@ class LIMEPYVelocityDF(eqx.Module):
         self.mu = solution.mu
         self.is_aniso = is_aniso
 
-        if speed_method == "table":
-            if is_aniso:
-                p_box = jnp.maximum(self.r_t / self.r_a, 1e-3)
-                self.speed_table = AnisoSpeedCDFTable.build(self.W0, p_box, self.g)
-            else:
-                self.speed_table = SpeedCDFTable.build(self.W0, self.g)
-        else:
-            self.speed_table = None  # quadrature oracle needs no table
-
     def potential(self, xi: Float[Array, "..."]) -> Float[Array, "..."]:
         """Dimensionless potential W(xi) from the ODE's continuous solution."""
         return self.solution.potential(xi)
 
     @classmethod
-    def from_profile(
-        cls, profile, *, speed_method: str = "table"
-    ) -> "LIMEPYVelocityDF":
+    def from_profile(cls, profile) -> "LIMEPYVelocityDF":
         """Construct a matched DF reusing an existing ``LIMEPYProfile`` solution."""
         obj = cls.__new__(cls)
         obj._init_from_solution(
@@ -222,7 +143,6 @@ class LIMEPYVelocityDF(eqx.Module):
             profile.r_a,
             profile.solution,
             is_aniso=profile.is_aniso,
-            speed_method=speed_method,
         )
         return obj
 
@@ -260,13 +180,11 @@ def _sample_velocities_core(
     key: PRNGKeyArray,
     G: Float[Array, ""],
 ) -> Float[Array, "N 3"]:
-    """Jitted sampling core (one compiled unit per (N, engine-statics) combo).
+    """Jitted sampling core (one compiled unit per (N, is_aniso)).
 
-    `df` is a pytree argument: its static fields (is_aniso, speed_method)
-    select the branch at trace time; its array leaves (incl. the CACHED
-    speed_table built at construction) are traced, so gradients w.r.t.
-    (W0, g, r_a, r_c) flow unchanged. G enters as a traced array so changing
-    G never recompiles.
+    Gradients with respect to (W0, g, r_a, r_c, M) flow through the Poisson
+    solution and the implicit derivatives of the draws. G enters as a traced
+    array so changing G never recompiles.
     """
     N = positions.shape[0]
     M_total = jnp.sum(masses)
@@ -276,40 +194,23 @@ def _sample_velocities_core(
     W = df.potential(radii / df.r_c)
     s = df._s(M_total, G)
 
-    key_speed, key_dir = jax.random.split(key)
-    speed_keys = jax.random.split(key_speed, N)
+    key_speed, key_angle, key_dir = jax.random.split(key, 3)
+    unif = jax.random.uniform(key_speed, (N,))
 
     if df.is_aniso:
         s_local = radii / df.r_a  # = (r/r_c)/(r_a/r_c)
-        if df.speed_method == "table":
-            # The speed MARGINAL comes from the table CACHED at construction
-            # (box covers every star: W <= W0, p <= r_t/r_a); the angular
-            # conditional cos(theta)|u is drawn exactly (_sample_costheta_given_u).
-            ku_kc = jax.vmap(jax.random.split)(speed_keys)
-            unif = jax.vmap(lambda kk: jax.random.uniform(kk))(ku_kc[:, 0])
-            # is_aniso + speed_method == "table" => __init__ built an AnisoSpeedCDFTable.
-            assert isinstance(df.speed_table, AnisoSpeedCDFTable)
-            u_sp = jax.vmap(df.speed_table.inverse)(W, s_local, unif)
-            cos_t = jax.vmap(
-                lambda kk, uu, pp: _sample_costheta_given_u(kk, uu, pp)
-            )(ku_kc[:, 1], u_sp, s_local)
-            u_r = u_sp * cos_t
-            one_minus_c2 = 1.0 - cos_t**2
-            pos_sin = one_minus_c2 > 0.0
-            u_t = u_sp * jnp.where(
-                pos_sin, jnp.sqrt(jnp.where(pos_sin, one_minus_c2, 1.0)), 0.0
-            )
-        else:
-            # Bounded-memory oracle: lax.map in chunks of _ORACLE_BATCH stars
-            # (vmap within each chunk) instead of one vmap over all N,
-            # bounding the (chunk, n_u, ~91) E_gamma Poisson-sum buffers.
-            u_r, u_t = jax.lax.map(
-                lambda kws: _sample_speed_angle(
-                    kws[0], kws[1], kws[2], df.g, _N_SPEED_GRID
-                ),
-                (speed_keys, W, s_local),
-                batch_size=_ORACLE_BATCH,
-            )
+        u_sp = jax.vmap(sample_anisotropic_unit_speed, (0, 0, None, 0))(
+            unif, W, df.g, s_local
+        )
+        cos_t = jax.vmap(_sample_costheta_given_u)(
+            jax.random.split(key_angle, N), u_sp, s_local
+        )
+        u_r = u_sp * cos_t
+        one_minus_c2 = (1.0 - cos_t) * (1.0 + cos_t)
+        pos_sin = one_minus_c2 > 0.0
+        u_t = u_sp * jnp.where(
+            pos_sin, jnp.sqrt(jnp.where(pos_sin, one_minus_c2, 1.0)), 0.0
+        )
         v_r, v_t = s * u_r, s * u_t
         # v_r along r_hat (signed); v_t in a random azimuth perpendicular to r_hat.
         r_pos_col = r_pos[:, None]
@@ -329,22 +230,12 @@ def _sample_velocities_core(
         t_hat = jnp.where(t_pos, rand / t_norm, fallback_t_hat)
         return v_r[:, None] * r_hat + v_t[:, None] * t_hat
 
-    # Isotropic: speed * isotropic direction.
-    if df.speed_method == "table":
-        unif = jax.vmap(lambda kk: jax.random.uniform(kk))(speed_keys)
-        # Isotropic + speed_method == "table" => __init__ built a SpeedCDFTable.
-        assert isinstance(df.speed_table, SpeedCDFTable)
-        u = jax.vmap(df.speed_table.inverse)(W, unif)
-    else:
-        # Bounded-memory oracle: lax.map in chunks of _ORACLE_BATCH stars.
-        u = jax.lax.map(
-            lambda kw: _sample_unit_speed(kw[0], kw[1], df.g, _N_SPEED_GRID),
-            (speed_keys, W),
-            batch_size=_ORACLE_BATCH,
-        )
+    # Isotropic: speed * isotropic direction (a 3-D Gaussian vector has zero norm
+    # with probability zero).
+    u = jax.vmap(sample_isotropic_unit_speed, (0, 0, None))(unif, W, df.g)
     speeds = s * u
     dirs = jax.random.normal(key_dir, shape=(N, 3))
-    dirs = dirs / (jnp.linalg.norm(dirs, axis=1, keepdims=True) + 1e-30)
+    dirs = dirs / jnp.linalg.norm(dirs, axis=1, keepdims=True)
     return speeds[:, None] * dirs
 
 

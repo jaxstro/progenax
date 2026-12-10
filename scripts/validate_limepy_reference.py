@@ -573,7 +573,7 @@ def qualify_absolute_reference(output, reference_python):
         "src/progenax/cluster/sampling.py",
         "src/progenax/profiles/limepy_multimass.py",
         "src/progenax/profiles/limepy.py",
-        "src/progenax/profiles/limepy_tables.py",
+        "src/progenax/kinematics/_speed_kernels.py",
     ]
     hashes = {
         str(Path(p).resolve().relative_to(REPO_ROOT)): hashlib.sha256(

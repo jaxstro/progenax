@@ -146,8 +146,8 @@ PROVENANCE: dict[str, str] = {
 # These are the densest paper-coefficient modules — the "handful that hold citable
 # coefficients" (C6 scope). Each citable-shaped literal in them must be a PROVENANCE value,
 # carry an inline citation comment, or be in ALLOWLIST_NON_COEFFICIENT below. A NEW
-# unprovenanced literal here reds CI. (Algorithm-heavy modules — limepy_tables.py grid
-# sizes, builders.py sampling/unit-conversion, plummer.py CDF exponents — are deliberately
+# unprovenanced literal here reds CI. (Algorithm-heavy modules — _speed_kernels.py quadrature
+# and series term counts, builders.py sampling/unit-conversion, plummer.py CDF exponents — are deliberately
 # OUT of scope: their literals are numerical-method choices, not citable coefficients, and
 # would be a false-positive trap. Their cited constants still live in PROVENANCE above for
 # the ledger-consistency ratchet.)

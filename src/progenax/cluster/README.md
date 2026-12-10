@@ -32,8 +32,8 @@ Smooth single-population ICs are built with `progenax.build_spatial_ic` (any
 | `constants.py` | Turbulence constants (`B_DEFAULT`, `BETA_KOLMOGOROV`, `SIGMA_V0_DEFAULT`, `ALPHA_LARSON`, …). |
 
 The Engine-A coupled-Poisson core (`solve_multicomponent_limepy` / `solve_multimass_limepy`,
-`find_alpha_for_masses`) and the differentiable DF-table primitives live in
-`progenax.profiles` (`limepy_multimass.py`, `limepy_tables.py`); Engine B's shared
+`find_alpha_for_masses`) live in `progenax.profiles` (`limepy_multimass.py`), and the
+exact speed draws in `progenax.kinematics._speed_kernels`; Engine B's shared
 potential is `progenax.profiles.shared_poisson` and its Eddington DFs are
 `progenax.kinematics.eddington_df`.
 

@@ -56,7 +56,7 @@ def test_public_constructor_threads_forward_adjoint(family, kind):
         if kind == "profile":
             model = profiles[family].from_W0_rc(**kwargs)
         else:
-            model = dfs[family](**kwargs, speed_method="quadrature")
+            model = dfs[family](**kwargs)
         return jnp.sum(model.solution.raw_potential(xi)) + model.solution.mu
 
     forward = jax.jit(jax.jacfwd(lambda w: value(w, diffrax.ForwardMode())))(5.0)

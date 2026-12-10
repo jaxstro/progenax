@@ -18,46 +18,20 @@ velocity scale fixed self-consistently from the model,
 nondimensionalization where r_c is the King core radius). This fixes the continuum velocity scale; finite
 realizations fluctuate and are not guaranteed to have Q = T/|V| = 0.5.
 
-Speed draws are table-backed by default (one inverse-CDF table cached at construction,
-`SpeedCDFTable` at g=1 — E_gamma(1, x) = e^x - 1 IS the King lowering, exactly);
-`speed_method="quadrature"` retains the per-star tabulated inverse-CDF (vmap'd,
-differentiable, no while_loop) as the numerical reference path. Directions are isotropic.
+Speed draws invert the exact speed CDF of the lowered Maxwellian (a convergent
+series summed to its rigorous remainder bound, `kinematics._speed_kernels`): the
+King lowering is E_gamma(1, y) = e^y - 1, so each speed solves F(v) = u to a few
+ulp, with the implicit derivative in W0. Directions are isotropic.
 """
 
 import equinox as eqx
 import jax
 import jax.numpy as jnp
-from jaxstro.numerics.sampling import inverse_cdf_draw
 from jaxtyping import Array, ArrayLike, Float, PRNGKeyArray
 
-from progenax.kinematics._speed_kernels import _ORACLE_BATCH
+from progenax.kinematics._speed_kernels import sample_isotropic_unit_speed
 from progenax.profiles._spherical_poisson import TidalPoissonSolution
 from progenax.profiles.king import king_mu, solve_king_profile
-from progenax.profiles.limepy_tables import SpeedCDFTable
-
-# Resolution of the per-particle speed inverse-CDF table.
-_N_SPEED_GRID = 256
-
-
-def _sample_unit_speed(
-    key: PRNGKeyArray, W: Float[Array, ""], n_u: int
-) -> Float[Array, ""]:
-    """Sample one normalized speed u ~ g(u) = u^2 (exp(W - u^2/2) - 1) on [0, sqrt(2W)].
-
-    u is in units of sigma; the physical speed is sigma * u. Differentiable inverse-CDF
-    sampling on a fixed-size grid. Returns 0 where W <= 0 (at/outside the tidal radius,
-    where the escape speed vanishes).
-    """
-    W_safe = jnp.maximum(W, 1e-12)
-    u_grid = jnp.linspace(0.0, jnp.sqrt(2.0 * W_safe), n_u)
-    g = u_grid**2 * (jnp.exp(W_safe - u_grid**2 / 2.0) - 1.0)
-    g = jnp.maximum(g, 0.0)  # numerically non-negative on [0, sqrt(2W)]
-
-    u = inverse_cdf_draw(g, u_grid, jax.random.uniform(key))
-    # Bound guard: an empty speed range (zero total weight) is NaN from
-    # inverse_cdf_draw; such lanes are masked to zero speed here. The threshold is
-    # a fixed constant and is replaced by the scaled-variable draw in fix-plan P5.
-    return jnp.where(W > 1e-6, u, 0.0)
 
 
 class KingVelocityDF(eqx.Module):
@@ -70,28 +44,15 @@ class KingVelocityDF(eqx.Module):
     fluctuate around continuum moments; Q=0.5 is not guaranteed. The model speed
     support is bounded by v_esc(r); numerical draws require support checks.
 
-    Speed draws are TABLE-BACKED by default (speed_method="table"): the
-    inverse-CDF table is CACHED at construction (SpeedCDFTable.build(W0, g=1))
-    and the draw runs through a jitted core — at g=1 the LIMEPY lowered
-    exponential reduces EXACTLY to the King lowering, E_gamma(1, x) = e^x - 1
-    (identity guarded to rtol 1e-12 in
-    tests/unit/kinematics/test_king_df.py::TestKingTableRouting), so the
-    table weight x^2 E_gamma(1, W(1-x^2)) IS the King speed weight
-    u^2 (exp(W - u^2/2) - 1). speed_method="quadrature" retains the
-    per-star 256-point quadrature as a numerical reference path (statistical agreement
-    asserted in TestKingTableRouting). Reusing the constructed DF avoids rebuilding its sampling tables. Draw time
-    and memory depend on particle count, model configuration, precision,
-    compilation state and hardware.
-
-    Agreement between tabulated and quadrature paths checks their consistency.
-    Accuracy also depends on convergence of the numerical reference.
+    Each speed is the exact inverse of the King speed CDF at the local potential
+    (``sample_isotropic_unit_speed`` with g = 1, since E_gamma(1, y) = e^y - 1),
+    accurate to a few ulp in F(v) and differentiable in (W0, r_c, M_total).
 
     Attributes:
         W0: King concentration parameter (dimensionless central potential)
         r_c: Core radius [length units] (the King core radius)
         solution: the King Poisson solution (continuous in xi = r/r_c; W(xi), the
             tidal radius and mu to the ODE tolerance)
-        speed_method: static, "table" (default) or "quadrature" (numerical reference path)
 
     References:
         King (1966), AJ, 71, 64
@@ -101,14 +62,11 @@ class KingVelocityDF(eqx.Module):
     W0: Float[Array, ""]
     r_c: Float[Array, ""]
     solution: TidalPoissonSolution
-    speed_table: SpeedCDFTable | None
-    speed_method: str = eqx.field(static=True)
 
     def __init__(
         self,
         W0: ArrayLike = 5.0,
         r_c: ArrayLike = 1.0,
-        speed_method: str = "table",
         *,
         adjoint=None,
     ):
@@ -119,46 +77,23 @@ class KingVelocityDF(eqx.Module):
         The Poisson solve raises if the potential has no zero (no tidal radius),
         including under JIT and derivative-only AD.
         """
-        if speed_method not in ("table", "quadrature"):
-            raise ValueError(
-                f"speed_method must be 'table' or 'quadrature', got {speed_method!r}"
-            )
-        self._init_from_solution(
-            W0, r_c, solve_king_profile(W0, adjoint=adjoint), speed_method=speed_method
-        )
+        self._init_from_solution(W0, r_c, solve_king_profile(W0, adjoint=adjoint))
 
     def _init_from_solution(
         self,
         W0: ArrayLike,
         r_c: ArrayLike,
         solution: TidalPoissonSolution,
-        *,
-        speed_method: str = "table",
     ) -> None:
-        if speed_method not in ("table", "quadrature"):
-            raise ValueError(
-                f"speed_method must be 'table' or 'quadrature', got {speed_method!r}"
-            )
-        self.speed_method = speed_method
         self.W0 = jnp.asarray(W0)
         self.r_c = jnp.asarray(r_c)
         self.solution = solution
-        # Table cached at construction (depends only on W0; g=1 is the exact
-        # King reduction) -- pre-fix it was rebuilt every sample_velocities
-        # call. Differentiable: the table leaves are functions of W0.
-        self.speed_table = (
-            SpeedCDFTable.build(self.W0, jnp.asarray(1.0))
-            if speed_method == "table"
-            else None
-        )
 
     @classmethod
-    def from_profile(cls, profile, *, speed_method: str = "table") -> "KingVelocityDF":
+    def from_profile(cls, profile) -> "KingVelocityDF":
         """Construct a matched DF reusing an existing ``KingProfile`` Poisson solution."""
         obj = cls.__new__(cls)
-        obj._init_from_solution(
-            profile.W0, profile.r_c, profile.solution, speed_method=speed_method
-        )
+        obj._init_from_solution(profile.W0, profile.r_c, profile.solution)
         return obj
 
     def potential(self, xi: Float[Array, "..."]) -> Float[Array, "..."]:
@@ -183,7 +118,7 @@ class KingVelocityDF(eqx.Module):
         Sample velocities from the King lowered-Maxwellian DF.
 
         At each radius r, the speed is drawn from g(v) ∝ v^2 [exp(psi(r) - v^2/2sigma^2) - 1]
-        on [0, v_esc(r)] via a differentiable tabulated inverse-CDF; directions are isotropic.
+        on [0, v_esc(r)] by exact inversion of its CDF; directions are isotropic.
 
         Args:
             positions: Particle positions (N, 3) [length units]
@@ -207,12 +142,9 @@ def _sample_velocities_core(
     key: PRNGKeyArray,
     G: Float[Array, ""],
 ) -> Float[Array, "N 3"]:
-    """Jitted sampling core (cluster/sampling.py pattern; see LIMEPYVelocityDF).
-
-    `df` is a pytree argument: speed_method selects the branch at trace time;
-    array leaves (incl. the CACHED speed_table) are traced, so gradients
-    w.r.t. (W0, r_c, M) flow unchanged. G is traced (no recompile per value).
-    """
+    """Jitted sampling core: G is traced (no recompile per value); gradients with
+    respect to (W0, r_c, M) flow through the Poisson solution and the implicit
+    derivative of each speed draw."""
     N = positions.shape[0]
     M_total = jnp.sum(masses)
     r_sq = jnp.sum(positions**2, axis=1)
@@ -225,23 +157,8 @@ def _sample_velocities_core(
     sigma = df._sigma(M_total, G)
 
     key_speed, key_dir = jax.random.split(key)
-    speed_keys = jax.random.split(key_speed, N)
-    if df.speed_method == "table":
-        # The table CACHED at construction replaces the per-star 256-point
-        # quadrature. g=1 is the EXACT King reduction:
-        # E_gamma(1, x) = e^x - 1 (see class docstring).
-        unif = jax.vmap(lambda kk: jax.random.uniform(kk))(speed_keys)
-        # speed_method == "table" guarantees __init__ built the speed_table.
-        assert df.speed_table is not None
-        u = jax.vmap(df.speed_table.inverse)(W, unif)
-    else:
-        # Bounded-memory oracle: lax.map in chunks of _ORACLE_BATCH stars
-        # (vmap within each chunk) instead of one vmap over all N.
-        u = jax.lax.map(
-            lambda kw: _sample_unit_speed(kw[0], kw[1], _N_SPEED_GRID),
-            (speed_keys, W),
-            batch_size=_ORACLE_BATCH,
-        )
+    unif = jax.random.uniform(key_speed, (N,))
+    u = jax.vmap(sample_isotropic_unit_speed, (0, 0, None))(unif, W, 1.0)
     speeds = sigma * u
 
     # Isotropic directions (normalized Gaussian vectors).

@@ -19,7 +19,7 @@ def _chain(w0):
     potential = compute_profile_potential(
         positions, "king", M_total=1.0, R_half=1.0, G=1.0, W0=w0
     )
-    df = KingVelocityDF(W0=w0, r_c=1.0, speed_method="quadrature")
+    df = KingVelocityDF(W0=w0, r_c=1.0)
     sigma_squared = df._sigma(1.0, 1.0) ** 2
     return profile.r_t, profile.mu(), sigma_squared, potential
 

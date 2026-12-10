@@ -3,6 +3,7 @@
 import jax
 import jax.numpy as jnp
 import numpy as np
+import pytest
 from scipy.integrate import quad
 from scipy.special import dawsn, exp1
 
@@ -45,26 +46,33 @@ def test_density_one_sided_index_derivative_against_adaptive_integral():
         np.testing.assert_allclose(ad, ref, rtol=0.003, atol=0.0)
 
 
-def test_speed_table_one_sided_g_derivative_at_escape_limit():
+@pytest.mark.parametrize("p", [None, 200.0])
+def test_speed_draw_one_sided_g_derivative_at_escape_limit(p):
     from scipy.special import betaincinv
 
-    from progenax.profiles.limepy_tables import AnisoSpeedCDFTable
+    from progenax.kinematics._speed_kernels import (
+        sample_anisotropic_unit_speed,
+        sample_isotropic_unit_speed,
+    )
 
-    W, q, h = 1e-8, 0.8, 1e-5
+    W, q, h = 1e-8, 0.8, 1e-4
 
     def draw(g):
-        return AnisoSpeedCDFTable.build(11.0, 200.0, g).inverse(W, 0.0, q)
+        if p is None:
+            return sample_isotropic_unit_speed(q, W, g)
+        return sample_anisotropic_unit_speed(q, W, g, p)
 
     value, derivative = jax.jit(jax.value_and_grad(draw))(0.0)
-    # Independent beta-limit derivative, normalized by sqrt(2W).
+    # Beta(3/2, g+1) limit of x^2 as W -> 0 (p^2 W = 4e-4 shifts the
+    # anisotropic law at that order); central difference in g (b = 1 -+ h valid).
     expected = (
-        np.sqrt(betaincinv(1.5, 1 + h, q)) - np.sqrt(betaincinv(1.5, 1.0, q))
-    ) / h
-    np.testing.assert_allclose(
-        derivative / np.sqrt(2 * W), expected, rtol=0.003, atol=0.0
-    )
+        np.sqrt(betaincinv(1.5, 1.0 + h, q)) - np.sqrt(betaincinv(1.5, 1.0 - h, q))
+    ) / (2.0 * h)
+    tol = 1e-6 if p is None else 2e-3
+    np.testing.assert_allclose(derivative / np.sqrt(2 * W), expected, rtol=tol)
+    # one-sided finite difference from the g = 0 edge (truncation O(h))
     finite_difference = (jax.jit(draw)(h) - value) / h
-    np.testing.assert_allclose(derivative, finite_difference, rtol=0.003, atol=0.0)
+    np.testing.assert_allclose(derivative, finite_difference, rtol=1e-3, atol=0.0)
 
 
 def test_density_index_derivative_at_deep_potential_edge():

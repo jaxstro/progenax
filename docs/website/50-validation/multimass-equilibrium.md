@@ -203,15 +203,14 @@ tangential dispersions against shell references. (c) Sampled global virial ratio
 and global-virial gates pass; unresolved heavy shells are not qualified.
 :::
 
-## Speed tables
+## Speed draws
 
-Two tables still accelerate stellar speed draws (`profiles/limepy_tables.py`):
-`SpeedCDFTable` uses $256\times384$ potential/speed nodes and
-`AnisoSpeedCDFTable` uses $192\times96\times384$ potential/anisotropy/speed
-nodes, with eight interior Gauss–Legendre nodes per speed interval. Their
-budgets are asserted in `tests/unit/profiles/test_limepy_tables.py`.
+Each star's speed is the exact inverse of its component's speed CDF at the
+star's rescaled potential $W_j(r)$ (and $r/r_{a,j}$ when anisotropic), shared
+with the single-mass DFs (`kinematics/_speed_kernels.py`; CDF within
+$2\times10^{-14}$ of 30-digit integrals, `tests/unit/kinematics/test_lowered_speed_draws.py`).
 `component_virial_ratios` uses the solve's own kinetic-energy states,
-independently of these tables.
+independently of the draws.
 
 ## Differentiability
 
@@ -224,7 +223,8 @@ At the retained tight ODE tolerances, 36 comparisons of model
 observables at $g=0,0.5,1$ agree with an independent SciPy solver's finite
 differences to 0.175% (budget 0.3%). At $g=0$, the derivative is taken from
 positive $g$, within the physical parameter domain. Independent integral
-checks also cover the density and speed-table derivatives there.
+checks also cover the density and speed-draw derivatives there
+(`tests/unit/profiles/test_limepy_g_boundary.py`).
 
 (engine-a-matrix)=
 ### IMF-to-sampling qualification matrix
@@ -410,8 +410,8 @@ JAX_ENABLE_X64=true PYTHONPATH=src .venv/bin/python scripts/qualify_general_obse
 # retained physics tests (sampling and continuum checks; marked slow)
 JAX_ENABLE_X64=true pytest tests/validation/test_multimass_equilibrium_physics.py -q
 
-# coupled solve against DOP853, and the speed-table budgets
-JAX_ENABLE_X64=true pytest tests/unit/profiles/test_limepy_multimass.py tests/unit/profiles/test_limepy_tables.py -q
+# coupled solve against DOP853, and the exact speed draws
+JAX_ENABLE_X64=true pytest tests/unit/profiles/test_limepy_multimass.py tests/unit/kinematics/test_lowered_speed_draws.py -q
 
 # cached independent reference and adapter checks; no reference subprocess
 JAX_ENABLE_X64=true PROGENAX_CLEAR_JAX_CACHES=1 PROGENAX_STRICT_REFS=1 PYTHONPATH=src \
@@ -434,7 +434,7 @@ env -u VIRTUAL_ENV uv run --no-sync python scripts/validate_multimass_anisotropy
 - Natural-population outer-shell occupancy remains sparse. The separate conditional
   moment check covers both components over 0.06–0.95 tidal radii; it does not
   qualify the unsampled central or outermost intervals.
-- Small-sample speed-table efficiency and current memory scaling need isolated measurements.
+- Memory scaling of the exact speed draws at large $N$ needs an isolated measurement.
 - The nine-case derivative matrix covers fixed realizations and two differentiated
   parameters. The population-moment check above separately qualifies one anisotropic
   configuration; other observables and the broader parameter domain remain unqualified.

@@ -41,7 +41,7 @@ class TestCumulativeTrapezoid:
         )
 
     def test_axis_minus_one_on_2d_rows(self):
-        """Row-wise (the SpeedCDFTable / multicomponent axis=1 pattern)."""
+        """Row-wise (the multicomponent axis=1 pattern)."""
         y = jnp.arange(12.0).reshape(3, 4) + 1.0
         dr = 0.5
         inline = jnp.concatenate(

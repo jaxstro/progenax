@@ -1,6 +1,6 @@
 ---
 title: Performance & memory
-description: "Measured costs for the public binary workflow, plus historical Batch A peak-RSS and timing evidence for blocked virial kernels and table-routed standalone velocity DFs."
+description: "Measured costs for the public binary workflow and the exact lowered-DF speed draws, plus historical Batch A peak-RSS and timing evidence for blocked virial kernels."
 ---
 # Performance & memory
 
@@ -16,7 +16,6 @@ eager mode; medians of 5 timed calls after one warm-up). Reproduce with:
 ```bash
 env -u VIRTUAL_ENV uv run --no-sync python scripts/benchmark_batch_a.py
 env -u VIRTUAL_ENV uv run --no-sync python scripts/profile_cluster_memory.py
-env -u VIRTUAL_ENV uv run --no-sync python scripts/validate_speed_routing.py
 ```
 
 The June JSON records the date, platform, architecture, pre-batch commit, and
@@ -83,15 +82,14 @@ measured: `jax.grad` of the potential energy at $N=2\times10^4$ now peaks at
 parity $\leq 2\times10^{-14}$ — only the float64 summation *order* changes
 across blocks. (2) The standalone DFs draw speeds from the same precomputed
 CDF tables the cluster sampler already used (~14 MB), **cached on the module
-at construction** and consumed through a **jitted sampling core**
+at construction** (retired 2026-12-10 for the exact draws, see below) and consumed through a **jitted sampling core**
 (`eqx.filter_jit`, the `cluster/sampling.py` pattern) so the draw chain fuses
 instead of materializing every eager intermediate. A staged profile
 (2026-06-10, $N=2\times10^4$ aniso) attributes the remaining footprint:
 **construction dominates** (~1.8 GB: two ODE solves + the $\mu$ integral +
 the cached table build, paid once per model), the jitted draw adds only
 +0.20 GB (eager it was +0.63 GB), and warm draws take **15 ms** after the
-one-time ~0.5 s compile. The per-star numerical quadrature is retained as the
-reference behind `speed_method="quadrature"` (also jitted now). A further
+one-time ~0.5 s compile. A further
 `lax.map` chunking of the table draw was evaluated and **rejected on
 measurement**: it would shave part of a 0.2 GB component inside a
 construction-dominated stage while adding scan overhead to a millisecond
@@ -122,34 +120,24 @@ Timings are reported, never gated (they vary with machine load); the memory
 ratios are gated (the benchmark requires $\ge 5\times$ at $N=8{,}000$;
 the retained result is $16\times$).
 
-## Distribution fidelity of the table-routed draws
+## Exact speed draws: fidelity and cost
 
-Routing the speed marginal through CDF tables must not change the physics.
-The angular conditional $\cos\theta\,|\,u$ is drawn on both paths by exact
-inversion of its closed-form CDF, $F(c) = \tfrac12\left[1 + c\,e^{-\beta(1-c^2)}R(\beta c^2)/R(\beta)\right]$
-with $R(y) = F_D(\sqrt y)/\sqrt y$ and $F_D$ Dawson's function (to $10^{-15}$ against
-quadrature, 2026-12-10); only the speed marginal is routed through the table. The standing gates (unit suite, `TableRouting`
-classes): KS $D < 0.02$, mean/second-moment ratios within 2%/3%, $\beta(r)$
-preserved to 0.06. Measured (2026-06-10, $N = 2\times10^4$ per draw,
-`scripts/validate_speed_routing.py`, **ALL PASS**): King KS
-$D = 1\times10^{-4}$, LIMEPY $3\times10^{-4}$ with
-$\max|\Delta\beta| = 1\times10^{-5}$, Michie $6.7\times10^{-3}$ with
-$\max|\Delta\beta| = 0.042$ (King/LIMEPY draws are variate-paired with the
-oracle, hence near-exact; Michie's $(u_t, u_r)$ oracle consumes keys in a
-different order, so its comparison is unpaired — the honest statistical
-case).
+Since 2026-12-10 the King, Michie and LIMEPY DFs (standalone and multimass) draw
+each speed as the exact inverse of its speed CDF at the star's potential; the
+Batch A speed tables are retired. The angle $\cos\theta\,|\,u$ inverts its
+closed-form CDF $F(c) = \tfrac12\left[1 + c\,e^{-\beta(1-c^2)}R(\beta c^2)/R(\beta)\right]$
+with $R(y) = F_D(\sqrt y)/\sqrt y$ ($F_D$ Dawson's function). The unit tests map
+each drawn speed and angle through independently integrated SciPy CDFs and
+require uniform values (one-sample KS below the 99.9% critical value). Measured
+2026-12-10 ($n = 3000$ PIT values per model): the speed PIT reproduces the
+same uniform sample in all four models (KS $D = 0.0196$ for each, against a
+critical $0.0356$), as an exact inverse must.
 
-:::{figure} figures/speed_routing_limepy.png
-:name: fig-speed-routing-limepy
-:width: 100%
-
-Anisotropic LIMEPY ($W_0=5$, $g=1$, $r_a=4$): (a) speed distribution,
-table default vs numerical quadrature reference, $N=2\times10^4$; (b) measured
-$\beta(r)$ from the same draws — indistinguishable, as required (the angular
-conditional uses the same numerical sampler). King and Michie versions of this figure are
-embedded on the [King](king-profile.md) and
-[Michie](michie-anisotropy.md) pages.
-:::
+Warm cost of `sample_velocities` at $N = 10^5$ (Apple Silicon CPU, float64,
+jitted, after one warm-up call): King $W_0=5$ 1.18 s ($12\,\mu$s per star);
+isotropic LIMEPY $W_0=7$, $g=1.5$ 1.38 s; Michie $W_0=7$, $r_a=8$ 1.24 s;
+anisotropic LIMEPY $W_0=7$, $g=1.5$, $r_a=8$ 10.9 s ($109\,\mu$s per star,
+the lowered exponential at 203 quadrature nodes per CDF evaluation).
 
 ## Public binary workflow: cold and warm costs
 

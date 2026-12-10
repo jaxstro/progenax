@@ -1,7 +1,7 @@
 """MichieVelocityDF: the 2-D (v_r, v_t) sampler for the Michie-King anisotropic model.
 
 Headline checks: beta(r) ~ 0 at the centre and increases outward (radial anisotropy);
-large r_a -> isotropic; JIT; table-vs-quadrature routing; sampler-fusion caching.
+large r_a -> isotropic; JIT; the speed and angle laws by independent PIT.
 
 Virial-equilibrium (unscaled Q ~ 0.5) physics is covered more thoroughly in the
 validation tier: tests/validation/test_michie_physics.py
@@ -13,7 +13,6 @@ was removed in the 2026-06 pre-release cross-tier test consolidation.
 import jax
 import jax.numpy as jnp
 import numpy as np
-import pytest
 from jaxstro.units import STELLAR
 
 from progenax.profiles.michie import MichieProfile
@@ -77,106 +76,31 @@ class TestMichieVelocityDF:
     # test_grad_wrt_W0_matches_fd was removed here (audit T6 consolidation; registry is SoT).
 
 
-class TestMichieTableRouting:
-    """speed_method='table' (default) must agree with the exact 2-D
-    (u_r, u_t) quadrature oracle (speed_method='quadrature')
-    distributionally and in moments — the same contract the LIMEPY aniso
-    routing passed (tests/unit/kinematics/test_limepy_df.py::
-    TestLimepyTableRouting); the underlying joint is identical (Michie's
-    exp(-s^2 u_t^2 / 2) IS exp(-(s^2 u^2 / 2)(1 - cos^2 theta)) under
-    u_t = u sin(theta)).
+class TestMichieVelocityLaw:
+    """Drawn speeds and angles, transformed by independently integrated CDFs of the
+    Michie speed marginal and the angular conditional, are uniform."""
 
-    N is capped at 2e4 for every draw through the quadrature oracle (the
-    review-mandated oracle-N convention): the two-sample KS 95% critical D
-    at n=2e4 is ~0.0136 < the 0.02 threshold."""
+    def test_probability_integral_transforms_are_uniform(self):
+        from scipy.stats import kstest
 
-    def _two_dfs(self):
         from progenax.kinematics.michie_df import MichieVelocityDF
+        from tests.unit.kinematics._lowered_pit import velocity_pits
 
-        kw = dict(W0=7.0, r_c=1.0, r_a=8.0)
-        return (
-            MichieVelocityDF(**kw),  # default: table
-            MichieVelocityDF(**kw, speed_method="quadrature"),
-        )
-
-    def _pos_vel(self, df, n=20000, seed=0):
-        masses = jnp.ones(n)
+        n = 4000
+        df = MichieVelocityDF(W0=7.0, r_c=1.0, r_a=8.0)
         prof = MichieProfile.from_W0_rc(W0=7.0, r_c=1.0, r_a=8.0)
-        pos = prof.sample_positions(masses, jax.random.PRNGKey(seed))
-        vel = df.sample_velocities(pos, masses, jax.random.PRNGKey(seed + 1), G=G)
-        return pos, vel
-
-    def _speeds(self, df, n=20000, seed=0):
-        _, vel = self._pos_vel(df, n=n, seed=seed)
-        return np.asarray(jnp.linalg.norm(vel, axis=1))
-
-    def test_speed_moments_match_quadrature_oracle(self):
-        df_t, df_q = self._two_dfs()
-        s_t, s_q = self._speeds(df_t), self._speeds(df_q)
-        assert abs(s_t.mean() / s_q.mean() - 1.0) < 0.02
-        assert abs((s_t**2).mean() / (s_q**2).mean() - 1.0) < 0.03
-
-    def test_speed_distribution_ks(self):
-        from scipy.stats import ks_2samp
-
-        df_t, df_q = self._two_dfs()
-        D = ks_2samp(self._speeds(df_t), self._speeds(df_q)).statistic
-        assert D < 0.02
-
-    def test_beta_profile_preserved(self):
-        """The table path must keep the validated beta(r): the angular
-        conditional stays EXACT, so only the speed marginal changed."""
-        df_t, df_q = self._two_dfs()
-        N = 20000
-        betas_t, betas_q = [], []
-        for r, seed in [(1.0, 0), (8.0, 1), (25.0, 2)]:
-            pos = _shell(r, N, seed)
-            key = jax.random.PRNGKey(seed + 10)
-            v_t = df_t.sample_velocities(pos, jnp.ones(N), key, G=G)
-            v_q = df_q.sample_velocities(pos, jnp.ones(N), key, G=G)
-            betas_t.append(float(_beta(v_t, pos)))
-            betas_q.append(float(_beta(v_q, pos)))
-        np.testing.assert_allclose(betas_t, betas_q, atol=0.06)
-
-    def test_table_default_and_quadrature_static(self):
-        from progenax.kinematics.michie_df import MichieVelocityDF
-
-        df = MichieVelocityDF(W0=7.0, r_c=1.0, r_a=8.0)
-        assert df.speed_method == "table"
-        with pytest.raises(ValueError, match="speed_method"):
-            MichieVelocityDF(W0=7.0, r_c=1.0, r_a=8.0, speed_method="exact")
+        masses = jnp.ones(n)
+        pos = prof.sample_positions(masses, jax.random.PRNGKey(0))
+        vel = df.sample_velocities(pos, masses, jax.random.PRNGKey(1), G=G)
+        s = float(jnp.sqrt(G * n / (9.0 * df.r_c * df.mu)))
+        W = np.asarray(df.potential(jnp.linalg.norm(pos, axis=1) / df.r_c))
+        sp, an = velocity_pits(pos, vel, W, s, float(df.r_a), None)
+        # one-sample KS at n = 4000: the 99.9% critical D is 0.0309
+        assert kstest(sp, "uniform").statistic < 0.0309
+        assert kstest(an, "uniform").statistic < 0.0309
 
 
-class TestMichieSamplerOptimization:
-    """2026-06 sampler-fusion micro-batch: aniso table cached at construction
-    (depends only on (W0, r_t/r_a); g=1 fixed) + jitted sampling core."""
-
-    def test_table_cached_at_construction(self):
-        from progenax.kinematics.michie_df import MichieVelocityDF
-        from progenax.profiles.limepy_tables import AnisoSpeedCDFTable
-
-        df = MichieVelocityDF(W0=7.0, r_c=1.0, r_a=8.0)
-        assert isinstance(df.speed_table, AnisoSpeedCDFTable)
-
-    def test_quadrature_method_has_no_table(self):
-        from progenax.kinematics.michie_df import MichieVelocityDF
-
-        df = MichieVelocityDF(W0=7.0, r_c=1.0, r_a=8.0, speed_method="quadrature")
-        assert df.speed_table is None
-
-    def test_cached_table_bit_identical_to_fresh_build(self):
-        from progenax.kinematics.michie_df import MichieVelocityDF
-        from progenax.profiles.limepy_tables import AnisoSpeedCDFTable
-        from progenax.profiles.michie import solve_michie_profile
-
-        df = MichieVelocityDF(W0=7.0, r_c=1.0, r_a=8.0)
-        xi_t = solve_michie_profile(7.0, 8.0).xi_t
-        p_box = jnp.maximum(df.r_c * xi_t / df.r_a, 1e-3)
-        fresh = AnisoSpeedCDFTable.build(df.W0, p_box, jnp.asarray(1.0))
-        np.testing.assert_array_equal(
-            np.asarray(df.speed_table.cdf), np.asarray(fresh.cdf)
-        )
-
+class TestMichieSamplerDeterminism:
     def test_same_key_same_velocities(self):
         from progenax.kinematics.michie_df import MichieVelocityDF
 

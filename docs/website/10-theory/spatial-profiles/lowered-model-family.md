@@ -297,8 +297,8 @@ to the $g$ generalization unchanged.
 - **In code:** `src/progenax/cluster/multicomponent.py`
   (`MultiComponentCluster` and the coupled-Poisson core
   `solve_multicomponent_limepy`), with the lowered-density kernel in
-  `src/progenax/profiles/limepy_multimass.py` and the DF-table layer in
-  `src/progenax/profiles/limepy_tables.py`. See the
+  `src/progenax/profiles/limepy_multimass.py` and the exact speed draws in
+  `src/progenax/kinematics/_speed_kernels.py`. See the
   [`MultiComponentCluster` API](../../30-api/cluster.md).
 - **Validated in:** [multimass equilibrium](../../50-validation/multimass-equilibrium.md)
   — per-component $Q_j$, the single-mass King/Michie corners, and the

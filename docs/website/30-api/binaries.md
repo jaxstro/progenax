@@ -696,7 +696,7 @@ Reference:
 cdf(self, P: "Float[Array, '...']") -> "Float[Array, '...']"
 ```
 
-Log-normal CDF.
+Log-normal CDF, Phi(z) by ndtr (no cancellation in the lower tail).
 
 *Source: [`src/progenax/binaries/period.py#L96`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/period.py#L96)*
 
@@ -722,10 +722,12 @@ Log-normal PDF.
 ppf(self, u: "Float[Array, '...']") -> "Float[Array, '...']"
 ```
 
-Inverse CDF via inverse error function (differentiable on (0,1)).
+Inverse CDF z = Phi^{-1}(u) by ndtri, accurate in both tails.
 
-u is clamped to (1e-12, 1-1e-12) so the gradient stays finite at the open
-boundary, where erfinv(±1) -> ±inf (a log-normal has unbounded support).
+Exact on (0, 1); the support is unbounded, so u = 0 and u = 1 map to
+P = 0 and P = inf (the quantile limits). (The former clamp of u to
+[1e-12, 1 - 1e-12] and the erfinv(2u - 1) form, which cancels for small
+u, are removed.)
 
 *Source: [`src/progenax/binaries/period.py#L102`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/period.py#L102)*
 
@@ -776,7 +778,7 @@ Reference:
 | `log_P_max` | Maximum log10(P/days) (default: 3.5 = ~3162 days ~ 9 yr) |
 | `power` | Power-law index (default: -0.55 from Sana+2012) |
 
-*Source: [`src/progenax/binaries/period.py#L114`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/period.py#L114)*
+*Source: [`src/progenax/binaries/period.py#L115`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/period.py#L115)*
 
 (api-binaries-sanaobperiod-cdf)=
 ### `SanaOBPeriod.cdf`
@@ -789,7 +791,7 @@ cdf(self, P: "Float[Array, '...']") -> "Float[Array, '...']"
 
 CDF F(P) of the truncated power law p(log P) proportional to (log P)^power.
 
-*Source: [`src/progenax/binaries/period.py#L175`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/period.py#L175)*
+*Source: [`src/progenax/binaries/period.py#L176`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/period.py#L176)*
 
 (api-binaries-sanaobperiod-pdf)=
 ### `SanaOBPeriod.pdf`
@@ -802,7 +804,7 @@ pdf(self, P: "Float[Array, '...']") -> "Float[Array, '...']"
 
 PDF p(P): the density in P of p(log P) ∝ (log P)^power on [a, b].
 
-*Source: [`src/progenax/binaries/period.py#L184`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/period.py#L184)*
+*Source: [`src/progenax/binaries/period.py#L185`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/period.py#L185)*
 
 (api-binaries-sanaobperiod-ppf)=
 ### `SanaOBPeriod.ppf`
@@ -815,7 +817,7 @@ ppf(self, u: "Float[Array, '...']") -> "Float[Array, '...']"
 
 Inverse CDF: period [days] for quantile(s) u in [0, 1].
 
-*Source: [`src/progenax/binaries/period.py#L171`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/period.py#L171)*
+*Source: [`src/progenax/binaries/period.py#L172`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/period.py#L172)*
 
 (api-binaries-sanaobperiod-sample)=
 ### `SanaOBPeriod.sample`
@@ -828,7 +830,7 @@ sample(self, key: 'PRNGKeyArray', n: 'int') -> "Float[Array, 'n']"
 
 Sample n periods [days] via inverse-transform sampling.
 
-*Source: [`src/progenax/binaries/period.py#L166`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/period.py#L166)*
+*Source: [`src/progenax/binaries/period.py#L167`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/period.py#L167)*
 
 (api-binaries-thermaleccentricity)=
 ## `binaries.ThermalEccentricity`
@@ -893,10 +895,11 @@ PDF: p(e) = 2e / e_max².
 ppf(self, u: "Float[Array, '...']") -> "Float[Array, '...']"
 ```
 
-Inverse CDF: e = e_max × √u (differentiable on (0,1)).
+Inverse CDF: e = e_max × √u, exact on [0, 1].
 
-u is clamped to (1e-12, 1) so the gradient stays finite at u=0, where
-d/du √u = 1/(2√u) -> ∞.
+Derivatives in e_max are exact everywhere; d e/d u = e_max/(2√u) is
+infinite at u = 0, as it is for the distribution. (The former clamp of u
+at 1e-12 moved those draws to e = 1e-6 e_max.)
 
 *Source: [`src/progenax/binaries/eccentricity.py#L55`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L55)*
 
@@ -1762,7 +1765,8 @@ The (internal) two-body orbital energy of the pair (i, j).
 
 E_rel = ½ μ |v_j - v_i|² − G m_i m_j / |r_j - r_i|,  μ = m_i m_j / (m_i + m_j).
 E_rel < 0 ⇒ the pair is gravitationally bound. For a bound orbit of semi-major
-axis a, E_rel = −G m_i m_j / (2a). Differentiable (separation guarded).
+axis a, E_rel = −G m_i m_j / (2a). Differentiable for distinct positions;
+coincident stars (zero separation) have E_rel = −inf, as they physically do.
 
 *Source: [`src/progenax/binaries/diagnostics.py#L35`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/diagnostics.py#L35)*
 
