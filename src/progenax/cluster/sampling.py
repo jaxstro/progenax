@@ -518,13 +518,13 @@ def _estimate_expectation(
     *,
     method="coupled",
     n_probes=64,
-    antithetic=None,
+    antithetic=False,
 ):
-    """Apply the scalar observable to independent or antithetically paired draws."""
+    """Apply the scalar observable to independent (default) or antithetically paired draws."""
     pi = jax.nn.softmax(jnp.log(model.N_frac_j + 1e-30))
     log_pi = jax.nn.log_softmax(jnp.log(model.N_frac_j + 1e-30))
     speed_table = _build_engine_a_speed_table(model)
-    use_antithetic = (method == "coupled") if antithetic is None else antithetic
+    use_antithetic = antithetic
 
     def eval_from_arrays(pos, vel, masses, radii, labels, probe_key):
         value = jnp.asarray(

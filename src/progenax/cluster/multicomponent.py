@@ -897,7 +897,7 @@ class MultiComponentCluster(eqx.Module):
         n_realizations: int,
         method: str = "coupled",
         n_probes: int = 64,
-        antithetic: bool | None = None,
+        antithetic: bool = False,
     ):
         """Estimate a scalar population observable with first-order AD.
 
@@ -909,13 +909,15 @@ class MultiComponentCluster(eqx.Module):
         ``method="coupled"`` (default) combines the pathwise derivative with
         exact finite-population coupled single-star replacement across components
         using ``n_probes`` LMS-scrambled 6-D Sobol draws per realization across
-        both Engine A and Engine B (isotropic and anisotropic). When
-        ``antithetic`` is ``None`` (default), ``method="coupled"`` pairs consecutive
-        realizations antithetically across component assignment, radial quantile,
-        speed quantile, and anisotropy-angle uniforms while preserving exact
-        unbiasedness (any leftover realization when ``n_realizations`` is odd
-        is drawn independently). Pass ``antithetic=False`` for independent
-        :meth:`sample_cluster` draws. ``method="score"`` retains the
+        both Engine A and Engine B (isotropic and anisotropic). Realizations are
+        independent :meth:`sample_cluster` draws by default. ``antithetic=True``
+        (``method="coupled"`` only) pairs consecutive realizations antithetically
+        across component assignment, radial quantile, speed quantile, and
+        anisotropy-angle uniforms; it stays unbiased but can raise the variance of
+        observables that are not monotone in those uniforms (up to twice the
+        independent variance), so measure it per observable before using it.
+        :func:`progenax.cluster.rqmc_expectation_and_gradient` is the
+        lower-variance estimator for production use. ``method="score"`` retains the
         leave-one-out REINFORCE estimator, requires ``n_realizations >= 2``, and
         does not support ``antithetic=True``.
 
@@ -926,9 +928,9 @@ class MultiComponentCluster(eqx.Module):
         """
         if method not in ("coupled", "score"):
             raise ValueError("method must be 'coupled' or 'score'")
-        if antithetic is not None and not isinstance(antithetic, bool):
-            raise ValueError("antithetic must be a bool or None")
-        use_antithetic = (method == "coupled") if antithetic is None else antithetic
+        if not isinstance(antithetic, bool):
+            raise ValueError("antithetic must be a bool")
+        use_antithetic = antithetic
         if method == "score" and use_antithetic:
             raise ValueError(
                 "antithetic pairing is only supported for method='coupled'"
