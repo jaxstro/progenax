@@ -83,13 +83,14 @@ def test_eff_relative_cutoff_preserves_table_and_velocity_homology(
         anisotropy_radius=None if r_a is None else r_a * a,
     )
     # rho_tilde is dimensionless: Psi and E scale as a^2, mu as a^3, and
-    # Eddington f as a^-3 when both physical radii scale together.
+    # Eddington f as a^-3, so the stored sqrt(E) f as a^-2, when both physical
+    # radii scale together.
     for actual, expected in (
         (scaled.r_grid / a, reference.r_grid),
         (scaled.Psi_grid / a**2, reference.Psi_grid),
         (scaled.E_grid / a**2, reference.E_grid),
         (scaled.mu / a**3, reference.mu),
-        (scaled.f_grid * a**3, reference.f_grid),
+        (scaled.F_grid * a**2, reference.F_grid),
     ):
         np.testing.assert_allclose(actual, expected, rtol=tolerances.EXACT, atol=0.0)
     assert float(scaled.r_grid[0] / a) == pytest.approx(1e-5, rel=tolerances.EXACT)

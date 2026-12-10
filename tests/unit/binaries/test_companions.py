@@ -101,7 +101,10 @@ class TestIndependentCompanions:
         """A mass-dependent q (StellarCompanionMassRatio) is dispatched via sample_given_primary."""
         from progenax import LogUniformPeriod, ThermalEccentricity
         from progenax.binaries import IndependentCompanions
-        from progenax.imf.binary import ConstantBinaryFraction, StellarCompanionMassRatio
+        from progenax.imf.binary import (
+            ConstantBinaryFraction,
+            StellarCompanionMassRatio,
+        )
 
         model = IndependentCompanions(
             binary_fraction=ConstantBinaryFraction(1.0),

@@ -209,9 +209,7 @@ def _sample_cluster_arrays_from_uniforms(
                 u_s,
                 psi,
                 state.E_grid,
-                state.f_j_grid[comp],
-                n_w=4096,
-                uniform_energy_grid=True,
+                state.F_j_grid[comp],
             )
 
         s = jax.lax.map(sample_one, (u_speed, psi_i, c), batch_size=32)
@@ -294,9 +292,7 @@ def _phase_space_from_uniforms(model, comp, u6, G, speed_table):
                 u_s,
                 psi_i,
                 state.E_grid,
-                state.f_j_grid[cc],
-                n_w=4096,
-                uniform_energy_grid=True,
+                state.F_j_grid[cc],
             )
 
         s = jax.lax.map(sample_b_speed, (u_speed, psi, comp), batch_size=32)
@@ -669,7 +665,7 @@ def _engine_b_component_speed_moments(model):
 
         @jax.checkpoint
         def local(psi):
-            return _df_speed_second_moment(psi, state.E_grid, state.f_j_grid[j])
+            return _df_speed_second_moment(psi, state.E_grid, state.F_j_grid[j])
 
         second = jax.lax.map(local, potential, batch_size=32)
         finite = jnp.isfinite(state.r_a_j[j])

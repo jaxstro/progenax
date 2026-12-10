@@ -9,8 +9,8 @@ Osipkov-Merritt via per-component r_a_j). The result is one `_EngineBState`
 field group stored on `MultiComponentCluster`.
 
 Realizability gate (design decision 3, refuse loudly): a genuinely negative
-per-component DF (min f_j < -1e-3 * max|f_j|, separating physics from grid
-ringing) means the prescribed component CANNOT exist as an equilibrium in this
+per-component DF (sqrt(E) f_j negative by more than its grid-doubling error,
+which separates physics from discretization) means the prescribed component CANNOT exist as an equilibrium in this
 shared potential. On concrete inputs we raise ValueError naming the component
 and the remedy. The low-level builder retains raw `f_min_j` diagnostics under
 tracing. Public model assembly enforces the same gate in eager, JIT and AD paths.
@@ -27,9 +27,10 @@ from progenax.kinematics.eddington import (
     assign_om_directions,
     eddington_invert,
     sample_speed_from_f_table,
+    speed_moments,
 )
 from progenax.profiles.density_poisson import (
-    _density_and_derivative,
+    _density_x_derivatives,
     derive_r_t,
     shared_potential,
 )
@@ -40,9 +41,16 @@ _REMEDY = (
     "steepen it, raise its mass fraction, or raise r_a_j"
 )
 
-# Genuine-negativity threshold in RELATIVE units (min f / max |f|); anything
-# above this is grid-level quadrature ringing, clamped harmlessly at sampling.
-_F_MIN_GENUINE = -1e-3
+# Realizability: sqrt(E) f(E) must be non-negative within its own discretization
+# error, measured by repeating the inversion on every other radial node. The stored
+# margin is min_E (F + |F - F_half|) / max|F|; a negative margin is a DF that is
+# negative beyond resolution, i.e. a model with no equilibrium DF.
+_F_MIN_GENUINE = 0.0
+
+
+def _coarse(a):
+    """Every other radial node, keeping the last (the edge carries the boundary term)."""
+    return jnp.concatenate((a[:-1:2], a[-1:]))
 
 
 def _is_concrete(x) -> bool:
@@ -98,11 +106,12 @@ class _EngineBState(eqx.Module):
         Psi_grid: shared relative potential on the model's `_r_grid` (the
             constructor interpolates the full-resolution Poisson Psi onto the
             downsampled position grid so the sampler can do one jnp.interp).
-        E_grid: shared energy grid linspace(1e-4 Psi0, 0.999 Psi0, n_e) -- ONE
-            grid for all components (they share Psi0 by construction).
-        f_j_grid: per-component Eddington DFs f_j(E) on E_grid, RAW (unclamped;
-            the speed sampler clamps grid ringing at use). Amplitudes carry the
-            mass-fraction normalization of rho_j (sum_j M_j = 1, G = 1).
+        E_grid: shared energy grid linspace(0, Psi0, n_e) -- ONE grid for all
+            components (they share Psi0 by construction).
+        F_j_grid: per-component ``sqrt(E) f_j(E)`` on E_grid, raw (never clipped;
+            finite at E = 0, where a truncated density gives f ~ E^{-1/2}).
+            Amplitudes carry the mass-fraction normalization of rho_j
+            (sum_j M_j = 1, G = 1).
         mass_fractions: M_j / M_total amplitudes (design decision 5).
         r_a_j: per-component Osipkov-Merritt anisotropy radii (inf = isotropic,
             the Engine A convention).
@@ -112,8 +121,9 @@ class _EngineBState(eqx.Module):
             mass-normalized to its mass fraction and the fractions sum to 1, so
             no model-parameter dependence flows through mu (kept as a field for
             convention symmetry with EFFVelocityDF, not as a free quantity).
-        f_min_j: realizability margin min(f_j) / max|f_j| per component
-            (diagnostic; gate threshold -1e-3).
+        f_min_j: realizability margin min_E (F_j + |F_j - F_j,half|) / max|F_j|
+            per component, F_j,half from every other radial node (the
+            grid-doubling error); the gate requires it >= 0.
         trunc_frac_j: M_j(<r_t)/M_j(inf) per component (diagnostic; see
             SharedPotential.trunc_frac_j for the EFF gamma <= 3 convention).
         r_poisson, Psi_poisson, dPsi_dr_poisson: FULL-resolution Poisson-grid
@@ -130,7 +140,7 @@ class _EngineBState(eqx.Module):
 
     Psi_grid: Float[Array, "n_r"]
     E_grid: Float[Array, "n_e"]
-    f_j_grid: Float[Array, "n_comp n_e"]
+    F_j_grid: Float[Array, "n_comp n_e"]
     mass_fractions: Float[Array, "n_comp"]
     r_a_j: Float[Array, "n_comp"]
     mu: Float[Array, ""]
@@ -174,18 +184,20 @@ def build_engine_b_state(
     E_ref = None
     f_rows, f_min_rows = [], []
     for j, p in enumerate(profiles):
-        rho_hat, drho_hat = _density_and_derivative(p, r)
+        rho_hat, rho_hat_x, rho_hat_xx = _density_x_derivatives(p, r)
         m_hat = 4.0 * jnp.pi * jnp.trapezoid(rho_hat * r**2, r)
         scale = mass_fractions[j] / m_hat
-        E_j, f_j = eddington_invert(
+        args = (
             r,
             scale * rho_hat,
-            scale * drho_hat,
+            scale * rho_hat_x,
+            scale * rho_hat_xx,
             pot.Psi_grid,
-            pot.dPsi_dr_grid,
-            r_a=r_a_j[j],
-            n_e=n_e,
+            pot.Psi_x_grid,
+            pot.Psi_xx_grid,
         )
+        E_j, f_j = eddington_invert(*args, r_a=r_a_j[j], n_e=n_e)
+        _, f_half = eddington_invert(*(_coarse(a) for a in args), r_a=r_a_j[j], n_e=n_e)
         # ONE shared E_grid: all components share Psi0 in one potential, so the
         # per-component grids are the same computation -- assert identity on
         # concrete builds (a mismatch would mean the shared-Psi contract broke).
@@ -201,7 +213,7 @@ def build_engine_b_state(
                     f"component {j} differs by {float(diff):.3e}"
                 )
         f_rows.append(f_j)
-        f_min_rows.append(jnp.min(f_j) / jnp.max(jnp.abs(f_j)))
+        f_min_rows.append(jnp.min(f_j + jnp.abs(f_j - f_half)) / jnp.max(jnp.abs(f_j)))
 
     f_min_j = jnp.stack(f_min_rows)
 
@@ -215,7 +227,7 @@ def build_engine_b_state(
         if not _is_concrete(fm):
             continue
         fm_f = float(fm)
-        if not (fm_f > _F_MIN_GENUINE):
+        if not (fm_f >= _F_MIN_GENUINE):
             if fm_f != fm_f:  # NaN
                 raise ValueError(
                     f"Engine B build produced a NON-FINITE Eddington DF for "
@@ -228,8 +240,8 @@ def build_engine_b_state(
             raise ValueError(
                 f"Engine B realizability failure: component {j} "
                 f"({type(profiles[j]).__name__}) has a genuinely negative "
-                f"Eddington DF (min f / max|f| = {fm_f:.3e} < "
-                f"{_F_MIN_GENUINE:g}). This component's {_REMEDY}."
+                f"Eddington DF: sqrt(E) f(E) is negative beyond its grid-doubling "
+                f"error (margin {fm_f:.3e} < 0). This component's {_REMEDY}."
             )
 
     # The profiles loop above runs at least once (Engine B requires >= 1 component),
@@ -238,7 +250,7 @@ def build_engine_b_state(
     state = _EngineBState(
         Psi_grid=pot.Psi_grid,
         E_grid=E_ref,
-        f_j_grid=jnp.stack(f_rows),
+        F_j_grid=jnp.stack(f_rows),
         mass_fractions=mass_fractions,
         r_a_j=r_a_j,
         mu=pot.mu,
@@ -287,12 +299,7 @@ def engine_b_star_velocities(
     def sample_one(args):
         key, psi, component = args
         return sample_speed_from_f_table(
-            key,
-            psi,
-            state.E_grid,
-            state.f_j_grid[component],
-            n_w=4096,
-            uniform_energy_grid=True,
+            key, psi, state.E_grid, state.F_j_grid[component]
         )
 
     s = jax.lax.map(sample_one, (speed_keys, Psi_i, c), batch_size=32)
@@ -301,7 +308,7 @@ def engine_b_star_velocities(
 
 
 def engine_b_component_virials(
-    state: _EngineBState, n_w: int = 400
+    state: _EngineBState,
 ) -> Float[Array, "n_comp"]:
     """EXACT-quadrature per-component virial ratios Q_j = T_j/|W_j| (Engine B).
 
@@ -340,27 +347,26 @@ def engine_b_component_virials(
     rho_DF-vs-rho_presc fidelity gate in test_engine_b_physics.py). The
     sampled-density KS test gates the POSITION pipeline only -- it compares
     sampled radii against the same _cdf_j they were drawn from, so it says
-    nothing about rho_DF-vs-rho_presc fidelity. f is clamped at 0 inside the
-    moments exactly as the speed sampler clamps grid ringing. Q_j is
+    nothing about rho_DF-vs-rho_presc fidelity. The speed moments are those of
+    the distribution the sampler draws (:func:`speed_moments`), unclipped. Q_j is
     dimensionless: the velocity scale and the total mass cancel in T_j/|W_j|.
     """
     r, Psi = state.r_poisson, state.Psi_poisson
     dphi_dr = -state.dPsi_dr_poisson  # = +M(<r)/r^2 (G=1)
-    Psi_safe = jnp.maximum(Psi, 1e-12)
-
-    def moments(Psi_r, f_row):
-        w = jnp.linspace(0.0, jnp.sqrt(2.0 * Psi_r), n_w)
-        f_at = jnp.maximum(jnp.interp(Psi_r - 0.5 * w**2, state.E_grid, f_row), 0.0)
-        return jnp.trapezoid(w**2 * f_at, w), jnp.trapezoid(w**4 * f_at, w)
 
     Qs = []
-    for j in range(state.f_j_grid.shape[0]):
-        m0, m2 = jax.vmap(lambda P: moments(P, state.f_j_grid[j]))(Psi_safe)
+    for j in range(state.F_j_grid.shape[0]):
+        m0, m2 = jax.vmap(lambda P: speed_moments(P, state.E_grid, state.F_j_grid[j]))(
+            Psi
+        )
         finite = jnp.isfinite(state.r_a_j[j])
         ra_safe = jnp.where(finite, state.r_a_j[j], 1.0)
         inv_st2 = jnp.where(finite, 1.0 / (1.0 + (r / ra_safe) ** 2), 1.0)
         rho_df = jnp.where(Psi > 0.0, 4.0 * jnp.pi * m0 * inv_st2, 0.0)
-        v2 = (m2 / (m0 + 1e-300)) * (1.0 / 3.0 + (2.0 / 3.0) * inv_st2)
+        has = m0 > 0.0
+        v2 = jnp.where(has, m2 / jnp.where(has, m0, 1.0), 0.0) * (
+            1.0 / 3.0 + (2.0 / 3.0) * inv_st2
+        )
         T = jnp.trapezoid(0.5 * rho_df * v2 * 4.0 * jnp.pi * r**2, r)
         W = jnp.trapezoid(-rho_df * r * dphi_dr * 4.0 * jnp.pi * r**2, r)
         Qs.append(T / jnp.abs(W))
@@ -488,11 +494,12 @@ def assemble_engine_b_fields(
     for j, profile in enumerate(profiles):
         fields = eqx.error_if(
             fields,
-            ~jnp.all(jnp.isfinite(state.f_j_grid[j]))
-            | ~(state.f_min_j[j] > _F_MIN_GENUINE),
+            ~jnp.all(jnp.isfinite(state.F_j_grid[j]))
+            | ~(state.f_min_j[j] >= _F_MIN_GENUINE),
             f"Engine B realizability failure: component {j} "
             f"({type(profile).__name__}) must have a finite Eddington DF with "
-            f"min f / max|f| > {_F_MIN_GENUINE:g}. This component's {_REMEDY}.",
+            f"sqrt(E) f(E) >= 0 within its grid-doubling error. This component's "
+            f"{_REMEDY}.",
             on_error="raise",
         )
     return fields

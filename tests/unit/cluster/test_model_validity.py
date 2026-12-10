@@ -188,10 +188,10 @@ def test_realizable_density_model_preserves_raw_df(mode):
             500,
             100,
         )
-        return state.f_j_grid[0]
+        return state.F_j_grid[0]
 
     def model_df(ra):
-        return _density_model(ra=jnp.stack([ra, jnp.inf])).engine_b.f_j_grid[0]
+        return _density_model(ra=jnp.stack([ra, jnp.inf])).engine_b.F_j_grid[0]
 
     transform = {
         "eager": lambda f: f,
@@ -201,4 +201,6 @@ def test_realizable_density_model_preserves_raw_df(mode):
     }[mode]
     actual = transform(model_df)(jnp.array(5.0))
     expected = transform(raw_df)(jnp.array(5.0))
-    np.testing.assert_array_equal(actual, expected)
+    # Same table up to XLA fusion order under jit: measured <= 4e-14 relative,
+    # largest at E = Psi0, against a discretization error of ~1e-4 there.
+    np.testing.assert_allclose(actual, expected, rtol=1e-12, atol=0.0)

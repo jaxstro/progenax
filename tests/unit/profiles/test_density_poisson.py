@@ -247,8 +247,8 @@ class TestKingSharedPotential:
         mass-fraction normalization)."""
         m = self._single_king()
         st = m.engine_b
-        E = np.asarray(st.E_grid)
-        f = np.asarray(st.f_j_grid[0])
+        E = np.asarray(st.E_grid)[1:]
+        f = np.asarray(st.F_j_grid[0])[1:] / np.sqrt(E)  # table is sqrt(E) f
         sigma2 = float(st.Psi_poisson[0]) / 5.0  # sigma^2 = Psi0/W0, W0 = 5
         ref = np.expm1(E / sigma2)
         corr = float(np.corrcoef(f, ref)[0, 1])

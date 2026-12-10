@@ -39,7 +39,7 @@ from jaxstro.units import STELLAR
 from progenax import EFFProfile, KingProfile, PlummerProfile, compute_potential_energy
 from progenax.cluster.multicomponent import MultiComponentCluster
 from progenax.dynamics.virial import _accelerations
-from progenax.kinematics.eddington import eddington_invert
+from progenax.kinematics.eddington import eddington_invert, speed_moments
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _plotstyle import OI, apply_pub_style, panel_label, save_fig
@@ -95,27 +95,25 @@ def _sampled_component_Q(model, seed, n_stars):
     )
 
 
-def _predicted_component_Q(model, n_w=400):
+def _predicted_component_Q(model):
     """Exact-quadrature HYBRID expectation of the sampled estimator: rho_presc
     weights x DF speed moments x prescribed-total Clausius field (the
-    continuum limit of what Engine B's hybrid sampler realizes)."""
+    continuum limit of what Engine B's hybrid sampler realizes). The speed
+    moments are the closed-form moments of the drawn distribution."""
     st = model.engine_b
     r, Psi = st.r_poisson, st.Psi_poisson
     dphi_dr = -st.dPsi_dr_poisson
-    Psi_safe = jnp.maximum(Psi, 1e-12)
-
-    def moments(Psi_r, f_row):
-        w = jnp.linspace(0.0, jnp.sqrt(2.0 * Psi_r), n_w)
-        f_at = jnp.maximum(jnp.interp(Psi_r - 0.5 * w**2, st.E_grid, f_row), 0.0)
-        return jnp.trapezoid(w**2 * f_at, w), jnp.trapezoid(w**4 * f_at, w)
 
     out = []
-    for j in range(st.f_j_grid.shape[0]):
-        m0, m2 = jax.vmap(lambda P: moments(P, st.f_j_grid[j]))(Psi_safe)
+    for j in range(st.F_j_grid.shape[0]):
+        m0, m2 = jax.vmap(lambda P: speed_moments(P, st.E_grid, st.F_j_grid[j]))(Psi)
         finite = jnp.isfinite(st.r_a_j[j])
         ra_safe = jnp.where(finite, st.r_a_j[j], 1.0)
         inv_st2 = jnp.where(finite, 1.0 / (1.0 + (r / ra_safe) ** 2), 1.0)
-        v2 = (m2 / (m0 + 1e-300)) * (1.0 / 3.0 + (2.0 / 3.0) * inv_st2)
+        has = m0 > 0.0
+        v2 = jnp.where(has, m2 / jnp.where(has, m0, 1.0), 0.0) * (
+            1.0 / 3.0 + (2.0 / 3.0) * inv_st2
+        )
         rho_p = st.rho_j_poisson[j]
         T = jnp.trapezoid(0.5 * rho_p * v2 * 4.0 * jnp.pi * r**2, r)
         W = jnp.trapezoid(-rho_p * r * dphi_dr * 4.0 * jnp.pi * r**2, r)
@@ -123,17 +121,28 @@ def _predicted_component_Q(model, n_w=400):
     return np.array(out)
 
 
-def _plummer_grids(a=1.0, rt=100.0, n=20000):
-    """Analytic (unnormalized, G=1) Plummer inputs for the inverter."""
-    r = jnp.linspace(1e-5, rt, n)
-    x = r / a
-    rho = (1.0 + x**2) ** (-2.5)
-    drho = -5.0 * (r / a**2) * (1.0 + x**2) ** (-3.5)
-    Mr = (4.0 * jnp.pi * a**3 / 3.0) * x**3 / (1.0 + x**2) ** 1.5
-    M_tot = 4.0 * jnp.pi * a**3 / 3.0
-    Phi = -M_tot / jnp.sqrt(r**2 + a**2)
-    dPsi_dr = -Mr / r**2
-    return r, rho, drho, Phi, dPsi_dr, M_tot
+def _plummer_grids(rt=100.0, n=6000, truncated=True):
+    """Analytic Plummer (a = 1, rho_0 = 1, G = 1) inverter inputs in x = r^2.
+
+    Psi = M_inf (1+x)^{-1/2} (minus its value at r_t when truncated); every x-derivative
+    is closed form, so nothing is differentiated numerically.
+    """
+    r = 1e-5 + (rt - 1e-5) * jnp.linspace(0.0, 1.0, n) ** 2
+    base = 1.0 + r**2
+    M_inf = 4.0 * jnp.pi / 3.0
+    Psi = M_inf / jnp.sqrt(base)
+    if truncated:
+        Psi = Psi - M_inf / jnp.sqrt(1.0 + rt**2)
+    args = (
+        r,
+        base**-2.5,
+        -2.5 * base**-3.5,
+        8.75 * base**-4.5,
+        Psi,
+        -0.5 * M_inf * base**-1.5,
+        0.75 * M_inf * base**-2.5,
+    )
+    return args, float(M_inf)
 
 
 # ---------------------------------------------------------------------------
@@ -224,44 +233,41 @@ def section_king(ax):
 def section_plummer(ax):
     """(b) Plummer analytic-DF oracles: E^{7/2} law + truncated closed form."""
     print("\n[b] Plummer analytic DF oracles (eddington_invert, G=1 model units)")
-    a, rt = 1.0, 100.0
-    r, rho, drho, Phi, dPsi_dr, M_tot = _plummer_grids(a, rt)
+    rt = 100.0
 
-    # Untruncated zero point: Psi = -Phi, f(E) propto E^{7/2} exactly (BT2008).
-    Psi_u = -Phi
-    E_u, f_u = eddington_invert(r, rho, drho, Psi_u, dPsi_dr)
-    Psi0_u = float(Psi_u[0])
+    # Untruncated zero point: f(E) propto E^{7/2} exactly (BT2008 Eq. 4.83).
+    args_u, M_tot = _plummer_grids(rt, truncated=False)
+    E_u, F_u = eddington_invert(*args_u)
+    Psi0_u = float(args_u[4][0])
     sel_u = (np.asarray(E_u) > 0.1 * Psi0_u) & (np.asarray(E_u) < 0.8 * Psi0_u)
-    E_i, f_i = np.asarray(E_u)[sel_u], np.asarray(f_u)[sel_u]
+    E_i = np.asarray(E_u)[sel_u]
+    f_i = np.asarray(F_u)[sel_u] / np.sqrt(E_i)  # the table stores sqrt(E) f
     i_ref = len(E_i) // 2
     err_law = np.abs(f_i / f_i[i_ref] / (E_i / E_i[i_ref]) ** 3.5 - 1.0)
     max_law = float(np.max(err_law))
 
-    # Truncated zero point: exact closed form INCLUDING the boundary term.
-    Psi_t = Phi[-1] - Phi
-    E_t, f_t = eddington_invert(r, rho, drho, Psi_t, dPsi_dr)
-    c = float(M_tot) / np.sqrt(rt**2 + a**2)
-    k = (a / float(M_tot)) ** 5
+    # Truncated zero point: rho = k (Psi + c)^5, exact DF including the boundary term
+    # (b = E + c): sqrt(E) f = [20k (2b^3 E - 2b^2 E^2 + (6/5) b E^3 - (2/7) E^4)
+    #                          + 5 k c^4] / (sqrt(8) pi^2).
+    args_t, _ = _plummer_grids(rt)
+    E_t, F_t = eddington_invert(*args_t)
+    c = M_tot / np.sqrt(1.0 + rt**2)
+    k = M_tot**-5
     E_n = np.asarray(E_t)
     b = E_n + c
     integral = (
-        2.0 * b**3 * np.sqrt(E_n)
-        - 2.0 * b**2 * E_n**1.5
-        + 1.2 * b * E_n**2.5
-        - (2.0 / 7.0) * E_n**3.5
+        2.0 * b**3 * E_n - 2.0 * b**2 * E_n**2 + 1.2 * b * E_n**3 - (2.0 / 7.0) * E_n**4
     )
-    f_exact = (20.0 * k * integral + 5.0 * k * c**4 / np.sqrt(E_n)) / (
-        np.sqrt(8.0) * np.pi**2
-    )
-    Psi0_t = float(Psi_t[0])
+    F_exact = (20.0 * k * integral + 5.0 * k * c**4) / (np.sqrt(8.0) * np.pi**2)
+    Psi0_t = float(args_t[4][0])
     sel_t = (E_n > 0.1 * Psi0_t) & (E_n < 0.8 * Psi0_t)
-    err_cf = np.abs(np.asarray(f_t)[sel_t] / f_exact[sel_t] - 1.0)
+    err_cf = np.abs(np.asarray(F_t)[sel_t] / F_exact[sel_t] - 1.0)
     max_cf = float(np.max(err_cf))
     print(
-        f"    max rel err vs E^3.5 law (untruncated zero pt) = {max_law:.2e}  (gate < 1e-3)"
+        f"    max rel err vs E^3.5 law (untruncated zero pt) = {max_law:.2e}  (gate < 1e-5)"
     )
     print(
-        f"    max rel err vs truncated closed form           = {max_cf:.2e}  (gate < 1e-4)"
+        f"    max rel err vs truncated closed form           = {max_cf:.2e}  (gate < 1e-5)"
     )
 
     ax.loglog(E_i, f_i, color=OI["blue"], lw=1.7, label=r"$f(E)$ (inverter)")
@@ -287,10 +293,10 @@ def section_plummer(ax):
         (
             "Plummer f vs E^3.5 law (untrunc)",
             f"{max_law:.2e}",
-            "< 1e-3",
-            max_law < 1e-3,
+            "< 1e-5",
+            max_law < 1e-5,
         ),
-        ("Plummer f vs trunc closed form", f"{max_cf:.2e}", "< 1e-4", max_cf < 1e-4),
+        ("Plummer f vs trunc closed form", f"{max_cf:.2e}", "< 1e-5", max_cf < 1e-5),
     ]
 
 
@@ -335,18 +341,13 @@ def section_headline(ax_rho, ax_q):
     st = m.engine_b
     r = np.asarray(st.r_poisson)
     Psi = st.Psi_poisson
-    n_w = 1200
 
-    def rho_df_row(f_row):
-        def m0(Psi_r):
-            w = jnp.linspace(0.0, jnp.sqrt(2.0 * jnp.maximum(Psi_r, 1e-12)), n_w)
-            f_at = jnp.maximum(jnp.interp(Psi_r - 0.5 * w**2, st.E_grid, f_row), 0.0)
-            return jnp.trapezoid(w**2 * f_at, w)
-
-        return 4.0 * np.pi * np.asarray(jax.vmap(m0)(Psi))
+    def rho_df_row(F_row):
+        m0 = jax.vmap(lambda P: speed_moments(P, st.E_grid, F_row)[0])(Psi)
+        return 4.0 * np.pi * np.asarray(m0)
 
     for j, (col, lab) in enumerate([(OI["blue"], "halo"), (OI["vermilion"], "core")]):
-        rho_df = rho_df_row(st.f_j_grid[j])
+        rho_df = rho_df_row(st.F_j_grid[j])
         rho_presc = np.asarray(st.rho_j_poisson[j])
         target = rho_presc - rho_presc[-1]  # the DF represents rho(Psi)-rho(0)
         sel = (r > 0.02) & (target > 0)
@@ -496,7 +497,7 @@ def section_gradients():
     king = KingProfile.from_W0_rc(W0=5.0, r_c=1.0)
 
     def scalar(state):
-        return jnp.mean(state.Psi_poisson) + jnp.mean(state.f_j_grid[0])
+        return jnp.mean(state.Psi_poisson) + jnp.mean(state.F_j_grid[0])
 
     def loss_rh(x):
         state, _ = build_engine_b_state(

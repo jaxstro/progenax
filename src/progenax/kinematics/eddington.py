@@ -25,81 +25,72 @@ See docs/website/99-bibliography/per-paper/merritt-1985.md.
 
 import jax
 import jax.numpy as jnp
-from jaxstro.numerics.sampling import inverse_cdf_draw
+from jaxstro.numerics.sampling import inverse_cdf_draw_checked
 from jaxstro.quad import gauss_legendre_nodes
 from jaxtyping import Array, Float, PRNGKeyArray
+
+_EDD_NODES, _EDD_WEIGHTS = gauss_legendre_nodes(128)
 
 
 def eddington_invert(
     r_grid: Float[Array, "n_r"],
     rho_grid: Float[Array, "n_r"],
-    drho_dr_grid: Float[Array, "n_r"],
+    rho_x_grid: Float[Array, "n_r"],
+    rho_xx_grid: Float[Array, "n_r"],
     Psi_grid: Float[Array, "n_r"],
-    dPsi_dr_grid: Float[Array, "n_r"],
+    Psi_x_grid: Float[Array, "n_r"],
+    Psi_xx_grid: Float[Array, "n_r"],
     r_a=None,
     n_e: int = 1000,
-    n_u: int = 2000,
 ):
-    """Generic (dimensionless) Eddington inversion in a given relative potential.
+    """Eddington inversion in the variable ``x = r^2``; returns ``(E, sqrt(E) f(E))``.
 
-    Returns (E_grid, f_grid): the isotropic ergodic DF of rho in Psi, or with
-    r_a set the Osipkov-Merritt f(Q) via the augmented density
-    rho_Q = (1 + r^2/r_a^2) rho (Merritt 1985; r_a=inf or None -> isotropic).
-    Zero-point contract: Psi_grid must decrease outward with Psi_grid[-1] the
-    truncation zero point (~0); the boundary term is drho/dPsi at the last grid
-    point.
-    Raw (unclamped) f: callers detect genuine negativity; the speed sampler
-    clamps grid-level ringing at use. Extracted VERBATIM from the validated
-    _eff_eddington_table (Phase 2a) -- the r->0 double-where dPsi guard and the
-    u = sqrt(E - Psi) substitution are gradient-safety load-bearing.
+    With ``h = d rho/dx`` and ``p = dPsi/dx`` (``p < 0``),
+
+        d rho/dPsi = h / p,     d^2 rho/dPsi^2 = (h_x p - h p_x) / p^3,
+
+    evaluated pointwise from the exact derivatives the caller supplies (closed-form
+    density derivatives, cancellation-free Poisson terms): nothing is differentiated
+    numerically, and ``p(0) = -2 pi G rho(0)/3`` is finite, so the centre needs no
+    special case. With ``r_a`` the density is the Osipkov-Merritt augmented
+    ``rho_Q = (1 + x/r_a^2) rho`` (Merritt 1985); the potential stays that of ``rho``.
+
+    The table is ``F(E) = sqrt(E) f(E)`` on ``E = linspace(0, Psi0, n_e)``,
+
+        F(E) = [ 2 E int_0^1 g(E (1 - t^2)) dt + (d rho/dPsi)_{Psi=0} ] / (sqrt(8) pi^2),
+
+    finite at both ends: the truncation term gives ``f ~ E^{-1/2}`` at ``E -> 0``
+    whenever ``d rho/dPsi`` is nonzero at the edge, and ``F(0)`` carries it exactly.
+    ``g = d^2 rho/dPsi^2`` is interpolated linearly in ``Psi`` between grid nodes
+    and integrated by 128-point Gauss-Legendre in ``t``. ``F`` is returned raw; a
+    negative value means the model has no non-negative DF.
     """
-    # Osipkov-Merritt augmentation applied to the PASSED density derivative
-    # (only drho/dr enters the inversion; Psi always comes from the TRUE density).
-    # r_a=None or inf -> weight 1 -> isotropic. The finite/inf split via jnp.where
-    # keeps a traced infinite r_a gradient-safe (no inf enters the graph).
+    x = r_grid**2
     if r_a is None:
-        drho_dr = drho_dr_grid
+        h, h_x = rho_x_grid, rho_xx_grid
     else:
         r_a = jnp.asarray(r_a)
         finite = jnp.isfinite(r_a)
-        ra_safe = jnp.where(finite, r_a, 1.0)
-        w = jnp.where(finite, 1.0 + (r_grid / ra_safe) ** 2, 1.0)
-        dw = jnp.where(finite, 2.0 * r_grid / ra_safe**2, 0.0)
-        drho_dr = dw * rho_grid + w * drho_dr_grid
-
-    # drho/dPsi = (drho/dr)/(dPsi/dr). At r->0 the enclosed mass ->0, so dPsi/dr->0
-    # (exactly at index 0 when M(<r_grid[0])=0). A bare 0-denominator divide is finite
-    # in the forward pass after the center fix below, but its BACKWARD pass is NaN
-    # (0 * inf in the VJP), which kills grad w.r.t. the density parameters. Guard with
-    # the double-where pattern so no inf/NaN ever enters the graph, then set the center
-    # point from its neighbor (the ratio has a finite limit there).
-    safe_dPsi_dr = jnp.where(dPsi_dr_grid == 0.0, 1.0, dPsi_dr_grid)
-    drho_dPsi = jnp.where(dPsi_dr_grid == 0.0, 0.0, drho_dr / safe_dPsi_dr)
-    drho_dPsi = drho_dPsi.at[0].set(drho_dPsi[1])
-    d2rho_dPsi2 = jnp.gradient(drho_dPsi, Psi_grid)
+        inv_ra2 = jnp.where(finite, 1.0 / jnp.where(finite, r_a, 1.0) ** 2, 0.0)
+        w = 1.0 + x * inv_ra2
+        h = inv_ra2 * rho_grid + w * rho_x_grid
+        h_x = 2.0 * inv_ra2 * rho_x_grid + w * rho_xx_grid
+    p, p_x = Psi_x_grid, Psi_xx_grid
+    d2 = (h_x * p - h * p_x) / p**3
+    boundary = h[-1] / p[-1]
 
     Psi0 = Psi_grid[0]
     Psi_asc = Psi_grid[::-1]
-    d2_asc = d2rho_dPsi2[::-1]
-    bnd = drho_dPsi[-1]  # d rho/d Psi at Psi=0 (truncation boundary term)
+    d2_asc = d2[::-1]
+    E_grid = jnp.linspace(0.0, Psi0, n_e)
+    t = (_EDD_NODES + 1.0) / 2.0
+    wt = _EDD_WEIGHTS / 2.0
 
-    # End just below Psi0: E=Psi0 is the singular central energy (the Eddington
-    # integrand reaches r->0); central lookups clamp to f_grid[-1], and the w^2 factor
-    # makes the w->0 (E->Psi0) contribution negligible for sampling.
-    E_grid = jnp.linspace(1e-4 * Psi0, 0.999 * Psi0, n_e)
+    def F_one(E):
+        g = jnp.interp(E * (1.0 - t**2), Psi_asc, d2_asc)
+        return (2.0 * E * jnp.sum(wt * g) + boundary) / (jnp.sqrt(8.0) * jnp.pi**2)
 
-    def f_one(E):
-        # u = sqrt(E - Psi): int_0^E g/sqrt(E-Psi) dPsi = 2 int_0^sqrt(E) g(E-u^2) du
-        u = jnp.linspace(0.0, jnp.sqrt(E), n_u)
-        g = jnp.interp(E - u**2, Psi_asc, d2_asc)
-        return (2.0 * jnp.trapezoid(g, u) + bnd / jnp.sqrt(E)) / (
-            jnp.sqrt(8.0) * jnp.pi**2
-        )
-
-    # Raw (unclamped) f(E): the speed sampler clamps the speed pdf at use, and the raw
-    # values let callers detect a genuinely negative (unphysical) OM DF.
-    f_grid = jax.vmap(f_one)(E_grid)
-    return E_grid, f_grid
+    return E_grid, jax.vmap(F_one)(E_grid)
 
 
 def _interp_uniform(x, grid, values):
@@ -126,90 +117,102 @@ def _interp_uniform(x, grid, values):
     return jnp.where(x < grid[0], values[0], jnp.where(x > grid[-1], values[-1], y))
 
 
-_MOMENT_NODES, _MOMENT_WEIGHTS = gauss_legendre_nodes(4)
+N_PHI = (
+    257  # speed-angle nodes; the grid-doubling change is reported by speed_grid_error
+)
 
 
-def _df_speed_second_moment(psi, energy, df):
-    """Integrate the clipped, linearly interpolated energy DF's speed moment.
+def _phi_weight(psi, E_grid, F_grid, n_phi: int = N_PHI):
+    """Speed density in the angle ``phi``, ``w = sqrt(2 Psi) sin(phi)``.
 
-    Split at energy knots and DF zero crossings. On each speed interval,
-    w**2 f(psi-w**2/2) and w**4 f(psi-w**2/2) are polynomials of degree at
-    most six, integrated exactly by four-point Gauss quadrature. The energy
-    grid must be uniform, as supplied by Engine B's Eddington constructor.
+    ``w^2 f(Psi - w^2/2) dw = 2 sqrt(2) Psi sin^2(phi) F(Psi cos^2 phi) dphi`` with
+    ``F = sqrt(E) f``: the ``E^{-1/2}`` edge singularity of a truncated model and
+    the ``sqrt(2 Psi)`` speed limit are absorbed, so the weight is bounded and smooth
+    for every ``Psi >= 0``. Returns the ``phi`` grid on ``[0, pi/2]`` and the weight
+    up to the constant ``2 sqrt(2) Psi``.
     """
-    crossing = df[:-1] * df[1:] < 0
-    slope_denominator = jnp.where(crossing, jnp.diff(df), 1.0)
-    roots = energy[:-1] - df[:-1] * jnp.diff(energy) / slope_denominator
-    roots = jnp.where(crossing, roots, energy[:-1])
-    # Interleaving preserves order and gives fixed shapes under differentiation.
-    knots = jnp.concatenate(
-        (energy[:1], jnp.stack((roots, energy[1:]), axis=1).ravel())
+    phi = jnp.linspace(0.0, jnp.pi / 2.0, n_phi)
+    return phi, jnp.sin(phi) ** 2 * _interp_uniform(
+        psi * jnp.cos(phi) ** 2, E_grid, F_grid
     )
-    e = jnp.concatenate(
-        (jnp.array([psi]), jnp.clip(knots[::-1], 0, psi), jnp.array([0.0]))
-    )
-    delta = 2 * (psi - e)
-    edges = jnp.where(delta > 0, jnp.sqrt(jnp.where(delta > 0, delta, 1.0)), 0.0)
-    half = (edges[1:] - edges[:-1]) / 2
-    speed = (edges[1:] + edges[:-1])[:, None] / 2 + half[:, None] * _MOMENT_NODES
-    density = jnp.maximum(_interp_uniform(psi - speed**2 / 2, energy, df), 0.0)
-    weight = half[:, None] * _MOMENT_WEIGHTS * density
-    norm = jnp.sum(weight * speed**2)
-    return jnp.sum(weight * speed**4) / jnp.where(norm > 0, norm, 1.0)
+
+
+def _speed_scale(psi):
+    """``sqrt(2 Psi)`` with an exact zero branch at ``Psi = 0`` (gradient-safe)."""
+    pos = psi > 0.0
+    return jnp.where(pos, jnp.sqrt(2.0 * jnp.where(pos, psi, 1.0)), 0.0)
 
 
 def _sample_speed_from_f_table_uniform(
     u_speed: Float[Array, ""],
     Psi_r: Float[Array, ""],
     E_grid: Float[Array, "n_e"],
-    f_grid: Float[Array, "n_e"],
-    n_w: int = 256,
-    *,
-    uniform_energy_grid: bool = False,
+    F_grid: Float[Array, "n_e"],
+    n_phi: int = N_PHI,
 ) -> Float[Array, ""]:
-    """Sample one speed s ~ s^2 f(Psi_r - s^2/2) at explicit uniform draw ``u_speed``."""
-    E_scale = E_grid[-1]
-    Psi_safe = jnp.maximum(Psi_r, 1e-12 * E_scale)
-    w_grid = jnp.linspace(0.0, jnp.sqrt(2.0 * Psi_safe), n_w)
-    interp = _interp_uniform if uniform_energy_grid else jnp.interp
-    f_at = interp(Psi_r - w_grid**2 / 2.0, E_grid, f_grid)
-    p = jnp.maximum(w_grid**2 * f_at, 0.0)
-    s = inverse_cdf_draw(p, w_grid, u_speed)
-    # Bound guard: an empty speed range (zero total weight) is NaN from
-    # inverse_cdf_draw; such lanes are masked to zero speed here. The threshold is
-    # a fixed constant and is replaced by the scaled-variable draw in fix-plan P5.
-    return jnp.where(Psi_r > 1e-6 * E_scale, s, 0.0)
+    """Speed ``w ~ w^2 f(Psi - w^2/2)`` on ``[0, sqrt(2 Psi)]`` from uniform ``u_speed``.
+
+    Exact inverse-CDF draw of the piecewise-linear density in ``phi`` (see
+    :func:`_phi_weight`); ``F_grid = sqrt(E) f(E)`` on the uniform ascending
+    ``E_grid`` from :func:`eddington_invert`. ``Psi = 0`` (at and beyond the edge)
+    gives speed 0. A table with negative weight gives NaN, never a repaired draw.
+    """
+    phi, weight = _phi_weight(Psi_r, E_grid, F_grid, n_phi)
+    draw = inverse_cdf_draw_checked(weight, phi, u_speed)
+    w = _speed_scale(Psi_r) * jnp.sin(draw.value)
+    return jnp.where(Psi_r > 0.0, jnp.where(draw.valid, w, jnp.nan), 0.0)
 
 
 def sample_speed_from_f_table(
     key: PRNGKeyArray,
     Psi_r: Float[Array, ""],
     E_grid: Float[Array, "n_e"],
-    f_grid: Float[Array, "n_e"],
-    n_w: int = 256,
-    *,
-    uniform_energy_grid: bool = False,
+    F_grid: Float[Array, "n_e"],
+    n_phi: int = N_PHI,
 ) -> Float[Array, ""]:
-    """Sample one speed s ~ s^2 f(Psi_r - s^2/2) on [0, sqrt(2 Psi_r)].
-
-    Differentiable tabulated inverse-CDF on a fixed grid. Returns 0 where the local
-    binding potential Psi_r <= ~0 (escape speed vanishes, e.g. at/outside r_t).
-
-    Set the static flag uniform_energy_grid only for an ascending linspace grid
-    with at least two nodes, as returned by eddington_invert. The default accepts
-    nonuniform grids. Both paths use linear interpolation with clamped endpoints.
-
-    The sqrt floor is 1e-12 times E_grid[-1]; the zero-speed cutoff is 1e-6
-    times E_grid[-1]. These relative thresholds preserve energy-scale covariance.
-    """
+    """Draw one speed from the ``sqrt(E) f(E)`` table (see the uniform-input form)."""
     return _sample_speed_from_f_table_uniform(
-        jax.random.uniform(key),
-        Psi_r,
-        E_grid,
-        f_grid,
-        n_w=n_w,
-        uniform_energy_grid=uniform_energy_grid,
+        jax.random.uniform(key), Psi_r, E_grid, F_grid, n_phi
     )
+
+
+def _linear_sin2_moments(phi, weight):
+    """Exact ``int p dphi`` and ``int p sin^2(phi) dphi`` for piecewise-linear ``p``."""
+    a, b = phi[:-1], phi[1:]
+    pa, pb = weight[:-1], weight[1:]
+    slope = (pb - pa) / (b - a)
+    c0 = pa - slope * a  # p = c0 + slope * phi on the cell
+
+    def prim(k, x):
+        # int (c0 + s x) cos(k x) dx, k > 0
+        return (c0 + slope * x) * jnp.sin(k * x) / k + slope * jnp.cos(k * x) / k**2
+
+    def poly(x):
+        return c0 * x + slope * x**2 / 2
+
+    m0 = jnp.sum(poly(b) - poly(a))
+    c2 = jnp.sum(prim(2.0, b) - prim(2.0, a))
+    return m0, (m0 - c2) / 2.0  # sin^2 = (1 - cos 2x)/2
+
+
+def speed_moments(psi, E_grid, F_grid, n_phi: int = N_PHI):
+    """Exact ``(int w^2 f dw, int w^4 f dw)`` of the distribution the sampler draws.
+
+    The sampler's density is piecewise linear in ``phi``; its moments are integrated
+    in closed form, so this oracle and the draw agree to rounding. Zero at ``Psi = 0``.
+    """
+    phi, weight = _phi_weight(psi, E_grid, F_grid, n_phi)
+    m0, s2 = _linear_sin2_moments(phi, weight)
+    c = 2.0 * jnp.sqrt(2.0) * psi
+    return c * m0, c * 2.0 * psi * s2
+
+
+def _df_speed_second_moment(psi, E_grid, F_grid, n_phi: int = N_PHI):
+    """Conditional ``E[w^2 | Psi]`` of the drawn speed distribution (0 at ``Psi = 0``)."""
+    phi, weight = _phi_weight(psi, E_grid, F_grid, n_phi)
+    m0, s2 = _linear_sin2_moments(phi, weight)
+    ok = m0 > 0.0
+    return jnp.where(ok, 2.0 * psi * s2 / jnp.where(ok, m0, 1.0), 0.0)
 
 
 def assign_om_directions(
@@ -252,4 +255,9 @@ def assign_om_directions(
     return speeds[:, None] * directions
 
 
-__all__ = ["eddington_invert", "sample_speed_from_f_table", "assign_om_directions"]
+__all__ = [
+    "eddington_invert",
+    "sample_speed_from_f_table",
+    "speed_moments",
+    "assign_om_directions",
+]

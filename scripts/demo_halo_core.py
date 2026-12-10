@@ -31,7 +31,7 @@ oracle). Inside the traced loss the Engine-B state is rebuilt from theta:
     m = from_density_profiles([Plummer(r_h), EFF(a=0.8,gamma=5,r_t=9)],
                               [t, 1-t], m_j=[0.5,1.0], r_a_j=[r_a, inf], r_t=9)
     st = m.engine_b   # r_poisson, Psi_poisson, dPsi_dr_poisson, E_grid,
-                      # f_j_grid [J, n_e], rho_j_poisson [J, n_r], r_a_j, f_min_j
+                      # F_j_grid = sqrt(E) f_j [J, n_e], rho_j_poisson [J, n_r], r_a_j, f_min_j
 
   r_t=9 is passed EXPLICITLY: the domain extent is the (fixed) EFF r_t, NOT a
   function of the recovered theta, and derive_r_t concretizes its max-extent
@@ -39,13 +39,12 @@ oracle). Inside the traced loss the Engine-B state is rebuilt from theta:
   explicit override gives the IDENTICAL model the truth draw uses (derived r_t
   there is also 9.0) while keeping the build fully traceable/differentiable.
 
-  sigma recipe per component j (VERBATIM from _predicted_component_Q,
-  tests/validation/test_engine_b_physics.py:146-161, replicated as JAX):
+  sigma recipe per component j (the _predicted_component_Q recipe of
+  tests/validation/test_engine_b_physics.py):
 
-      moments(Psi_r, f_row): w = linspace(0, sqrt(2 Psi_r), n_w);
-        f_at = max(interp(Psi_r - w^2/2, E_grid, f_row), 0);
-        m0 = trapz(w^2 f_at, w), m2 = trapz(w^4 f_at, w)
-      v2(r)      = (m2/(m0+1e-300)) * (1/3 + (2/3) * inv_st2(r)),
+      m0, m2 = speed_moments(Psi_r, E_grid, F_row)   # closed-form moments of
+                                                     # the drawn distribution
+      v2(r)      = (m2/m0) * (1/3 + (2/3) * inv_st2(r))   (0 where Psi = 0),
                    inv_st2 = 1/(1 + (r/r_a)^2)  (=1 for the isotropic core)
       sigma_j^2(r) = v2(r) / 3                    # 1-D dispersion squared
 
@@ -107,6 +106,7 @@ from jaxstro.units import STELLAR
 
 import progenax  # noqa: F401  -- enables float64 at import
 from progenax import EFFProfile, MultiComponentCluster, PlummerProfile
+from progenax.kinematics.eddington import speed_moments
 
 sys.path.insert(0, os.path.dirname(__file__))
 import _demo_inference as di  # noqa: E402
@@ -128,8 +128,6 @@ EFF_A, EFF_GAMMA, EFF_RT = 0.8, 5.0, 9.0
 # Unconstrained-reparam: t via expit box; r_a, r_h via exp (log-parametrized).
 T_BOX = (0.3, 0.9)  # truth 0.6 well interior
 
-# Quadrature resolution of the f_j speed-moment integrals (fixed -> grad-safe).
-N_W = 400  # matches _predicted_component_Q n_w
 N_BINS = 16
 N_MIN = 50  # binned_sigma_beta occupancy floor
 MIN_BINS_PER_CMP = 8  # occupancy gate: resolved sigma bins
@@ -178,10 +176,9 @@ def _engine_b(theta):
 def _sigma_sq_on_grid(st, m_fixed):
     r"""sigma_j^2(r) = <v^2>_j(r) / 3 on st.r_poisson for every component j.
 
-    VERBATIM the _predicted_component_Q speed-moment recipe
-    (test_engine_b_physics.py:146-157): the f_j-row speed moments m0, m2 give
+    The _predicted_component_Q speed-moment recipe (test_engine_b_physics.py):
+    the closed-form speed moments m0, m2 of the drawn distribution give
     <v^2>_DF,j = (m2/m0)(1/3 + (2/3)/(1 + r^2/r_a_j^2)); sigma_1d^2 = <v^2>/3.
-    Psi clamped to 1e-12 before the sqrt(2 Psi) integration limit (Psi_safe).
 
     PHYSICAL velocity scale (the EFF kappa = G M / (4 pi mu) pattern,
     eddington_engine.py:257-261): the f_j tables are built on mass-normalized
@@ -193,26 +190,24 @@ def _sigma_sq_on_grid(st, m_fixed):
     DATA-ANCHORED rather than re-derived from theta inside the loss.
     """
     r = st.r_poisson
-    Psi_safe = jnp.maximum(st.Psi_poisson, 1e-12)
     # 4 pi mu = 4 pi sum_j int rho_j r^2 dr == 1 for mass-normalized rho_j; carry
     # it explicitly (theta-independent) rather than hard-coding the identity.
     mu = jnp.trapezoid(jnp.sum(st.rho_j_poisson, axis=0) * r**2, r)
     vel_scale_sq = G * m_fixed / (4.0 * jnp.pi * mu)  # = sigma^2_phys / sigma^2_dimless
 
-    def moments(Psi_r, f_row):
-        w = jnp.linspace(0.0, jnp.sqrt(2.0 * Psi_r), N_W)
-        f_at = jnp.maximum(jnp.interp(Psi_r - 0.5 * w**2, st.E_grid, f_row), 0.0)
-        return jnp.trapezoid(w**2 * f_at, w), jnp.trapezoid(w**4 * f_at, w)
-
     def per_comp(j):
-        m0, m2 = jax.vmap(lambda P: moments(P, st.f_j_grid[j]))(Psi_safe)
+        F_row = st.F_j_grid[j]
+        m0, m2 = jax.vmap(lambda P: speed_moments(P, st.E_grid, F_row))(st.Psi_poisson)
         finite = jnp.isfinite(st.r_a_j[j])
         ra_safe = jnp.where(finite, st.r_a_j[j], 1.0)
         inv_st2 = jnp.where(finite, 1.0 / (1.0 + (r / ra_safe) ** 2), 1.0)
-        v2 = (m2 / (m0 + 1e-300)) * (1.0 / 3.0 + (2.0 / 3.0) * inv_st2)
+        has = m0 > 0.0
+        v2 = jnp.where(has, m2 / jnp.where(has, m0, 1.0), 0.0) * (
+            1.0 / 3.0 + (2.0 / 3.0) * inv_st2
+        )
         return vel_scale_sq * v2 / 3.0  # sigma_1d^2(r) PHYSICAL
 
-    return jax.vmap(per_comp)(jnp.arange(st.f_j_grid.shape[0]))  # (J, n_r)
+    return jax.vmap(per_comp)(jnp.arange(st.F_j_grid.shape[0]))  # (J, n_r)
 
 
 def _bin_average(value_grid, weight_grid, r_grid, r_edges):

@@ -388,48 +388,34 @@ def _sigma_r2_from_tables(r, s, rho, I_outward, r_a, F_shifted=None):
 
 def ftable_sigma_r_isotropic(
     E_grid: Float[Array, " n_e"],
-    f_grid: Float[Array, " n_e"],
+    F_grid: Float[Array, " n_e"],
     Psi_r: Float[Array, ""],
-    n_s: int = 512,
 ) -> Float[Array, ""]:
-    """Isotropic radial dispersion sigma_r^2 from a tabulated DF speed second moment.
+    """Isotropic radial dispersion sigma_r^2 from a tabulated Eddington DF.
 
-    At relative potential ``Psi_r = Psi(r)`` the (unnormalised) speed pdf of an
-    *isotropic* ergodic model is ``p(s) ∝ s^2 f(Psi_r - s^2/2)`` on
-    ``s in [0, sqrt(2 Psi_r)]`` (the energy is ``E = Psi - s^2/2 >= 0``). The speed
-    second moment is ``<s^2> = int s^2 p(s) ds / int p(s) ds``, and for an isotropic
-    velocity ellipsoid each component carries one third::
+    The table stores ``F(E) = sqrt(E) f(E)`` on ``E_grid`` (the convention of
+    :func:`progenax.kinematics.eddington.eddington_invert`). At relative potential
+    ``Psi_r`` the speed pdf of an isotropic ergodic model is ``p(s) ∝ s^2 f(Psi_r -
+    s^2/2)`` on ``[0, sqrt(2 Psi_r)]``; each velocity component carries one third of
+    the speed second moment::
 
         sigma_r^2 = <s^2> / 3        (sigma_r = sigma_t = sigma_1d, isotropic)
 
-    This is the DF-side cross-check of the anisotropic-Jeans ``sigma_r`` solve
-    (:func:`_jeans_tables` / :func:`_sigma_r2_from_tables`): a *different* code path
-    (speed quadrature over the tabulated ``f``) for the same physical quantity. It is
-    isotropic-only by design — the Osipkov-Merritt second moment is a 2-D (energy,
-    angular-momentum) integral, out of scope here.
+    ``<s^2>`` is the closed-form moment of exactly the distribution the speed
+    sampler draws (:func:`~progenax.kinematics.eddington.speed_moments`). This is
+    the DF-side cross-check of the anisotropic-Jeans ``sigma_r`` solve
+    (:func:`_jeans_tables` / :func:`_sigma_r2_from_tables`): the Jeans integral uses
+    only ``rho`` and ``Psi``, this path only the inverted DF. Isotropic only: the
+    Osipkov-Merritt second moment is a 2-D (energy, angular-momentum) integral.
 
-    The DF table ``(E_grid, f_grid)`` and ``Psi_r`` must share an energy scale
-    (e.g. the dimensionless isotropic Plummer table ``f(E) ∝ E^(7/2)`` with
-    ``Psi_r = 6 / sqrt(1 + r^2/a^2)``); the returned ``sigma_r^2`` is then in those
-    same (Psi) units — rescale by ``sigma0^2`` for physical velocities. Differentiable
-    trapezoid quadrature on a fixed ``n_s`` speed grid; ``f`` is interpolated with
-    ``jnp.interp`` (which clamps off-grid, harmless here since the integrand support
-    ``E in [0, Psi_r]`` lies inside the table when ``Psi_r <= E_grid[-1]``).
-
-    Parameters
-    ----------
-    E_grid, f_grid : tabulated energy grid and DF values (any positive normalisation).
-    Psi_r : relative potential at the query radius (same energy units as ``E_grid``).
-    n_s : number of speed-quadrature points.
+    ``Psi_r`` must be in the table's energy units; the result is in those units.
+    Zero at ``Psi_r = 0`` (no bound speeds).
     """
-    Psi_safe = jnp.maximum(Psi_r, 1e-30)
-    s = jnp.linspace(0.0, jnp.sqrt(2.0 * Psi_safe), n_s)
-    f_at = jnp.interp(Psi_r - s**2 / 2.0, E_grid, f_grid)
-    p = jnp.maximum(s**2 * f_at, 0.0)  # speed pdf (unnormalised)
-    num = jnp.trapezoid(s**2 * p, s)  # int s^2 p(s) ds
-    den = jnp.trapezoid(p, s)  # int p(s) ds (normalisation)
-    s2_mean = num / jnp.maximum(den, 1e-30)
-    return s2_mean / 3.0
+    from progenax.kinematics.eddington import speed_moments
+
+    m0, m2 = speed_moments(Psi_r, E_grid, F_grid)
+    has = m0 > 0.0
+    return jnp.where(has, m2 / jnp.where(has, m0, 1.0), 0.0) / 3.0
 
 
 def jeans_dispersion(

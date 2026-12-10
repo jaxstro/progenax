@@ -423,7 +423,7 @@ class MultiComponentCluster(eqx.Module):
                 "quantity; this model is Engine B (from_density_profiles), "
                 "which has no per-component velocity-scale ratio w_j. The "
                 "Engine B per-component state lives on self.engine_b "
-                "(f_j_grid, mass_fractions, r_a_j, ...)."
+                "(F_j_grid, mass_fractions, r_a_j, ...)."
             )
         return self.w_j**-2.0
 

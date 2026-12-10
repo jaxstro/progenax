@@ -850,7 +850,7 @@ class TestEngineB:
         assert m.engine == "B"
         assert float(m.r_t) == 9.0  # EFF extent wins (design c)
         assert "EFF" in m.engine_b.r_t_provenance
-        assert bool(jnp.all(jnp.isfinite(m.engine_b.f_j_grid)))
+        assert bool(jnp.all(jnp.isfinite(m.engine_b.F_j_grid)))
 
     def test_f_min_diagnostic_stored_and_benign_here(self):
         m = self._model()
@@ -894,8 +894,8 @@ class TestEngineB:
             self._model(r_a_j=jnp.array([0.05, jnp.inf]))  # absurdly radial halo
         msg = str(exc.value)
         assert "component 0" in msg  # which component
-        # the f_min value, as a formatted (scientific-notation) number
-        assert re.search(r"min f / max\|f\| = -\d+\.\d+e[+-]\d+", msg), msg
+        # the realizability margin, as a formatted (scientific-notation) number
+        assert re.search(r"margin -\d+\.\d+e[+-]\d+ < 0", msg), msg
         for fragment in ("steepen", "mass fraction", "r_a"):  # the remedy
             assert fragment in msg, f"remedy fragment {fragment!r} missing: {msg}"
 

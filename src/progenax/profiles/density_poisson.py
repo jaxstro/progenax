@@ -229,6 +229,83 @@ def _king_density_and_dW(profile, r: Float[Array, "n_r"]):
     return jnp.where(inside, rho, 0.0), jnp.where(inside, drho, 0.0)
 
 
+def _mean_enclosed_terms(r, rho, rho_x):
+    """Cancellation-free ``M(<r)/r^3`` and ``K(r)/r^5`` with ``x = r^2``.
+
+    ``M = 4 pi int_0^r rho s^2 ds`` and ``K = int_0^r (d rho/dx) s^4 ds``. In the
+    variable ``x`` the Poisson derivatives of the potential are
+    ``dPsi/dx = -G M/(2 r^3)`` and ``d^2Psi/dx^2 = -2 pi G K/r^5`` (the second from
+    ``4 pi rho r^3 - 3 M = 4 pi int_0^r rho' t^3 dt``), both finite and free of
+    differences of near-equal terms at the centre, where the r-variable forms
+    divide two vanishing quantities. The grid starts at ``r[0] > 0``; the interval
+    ``[0, r[0]]`` is added with the density held at its ``r[0]`` value (relative
+    error ``O((r[0]/a)^2)``).
+    """
+    r0 = r[0]
+    M = (4.0 * jnp.pi / 3.0) * rho[0] * r0**3 + 4.0 * jnp.pi * cumulative_trapezoid(
+        rho * r**2, x=r
+    )
+    K = rho_x[0] * r0**5 / 5.0 + cumulative_trapezoid(rho_x * r**4, x=r)
+    return M / r**3, K / r**5
+
+
+def _king_rho_bar(W):
+    """``e^W erf(sqrt W)``: the closed-form ``d^2 rho_hat/dW^2`` of the King density."""
+    W_pos = jnp.where(W > 0.0, W, 1.0)
+    return jnp.where(
+        W > 0.0, jnp.exp(W_pos) * jax.scipy.special.erf(jnp.sqrt(W_pos)), 0.0
+    )
+
+
+def _density_x_derivatives(profile, r: Float[Array, "n_r"]):
+    """Unnormalized ``rho_hat``, ``d rho_hat/dx`` and ``d^2 rho_hat/dx^2``, ``x = r^2``.
+
+    Closed forms for Plummer and EFF. King: ``rho_hat(W)`` with
+    ``rho_W = e^W erf(sqrt W) - 2 sqrt(W/pi)`` and ``rho_WW = e^W erf(sqrt W)`` (exact),
+    and ``W_y``, ``W_yy`` (``y = xi^2``) from King's own Poisson equation
+    ``nabla^2 W = -9 rho_hat/rho_hat(W0)`` through :func:`_mean_enclosed_terms`.
+    Extent-masked: zero beyond the component's own truncation radius.
+    """
+    x = r**2
+    if isinstance(profile, PlummerProfile):
+        a2 = profile.a**2
+        base = 1.0 + x / a2
+        return base**-2.5, -2.5 / a2 * base**-3.5, 8.75 / a2**2 * base**-4.5
+    if isinstance(profile, EFFProfile):
+        a2, h = profile.a**2, profile.gamma / 2.0
+        base = 1.0 + x / a2
+        rho = base**-h
+        rho_x = -h / a2 * base ** (-h - 1.0)
+        rho_xx = h * (h + 1.0) / a2**2 * base ** (-h - 2.0)
+        inside = r <= profile.r_t
+        return tuple(jnp.where(inside, q, 0.0) for q in (rho, rho_x, rho_xx))
+    if isinstance(profile, KingProfile):
+        xi = r / profile.r_c
+        psi = jnp.interp(
+            xi, profile.xi_grid, profile.psi_grid, left=profile.W0, right=0.0
+        )
+        rho0 = king_lowered_maxwellian_density(profile.W0)
+        rho = king_lowered_maxwellian_density(psi) / rho0
+        rho_W = _king_drho_dW(psi) / rho0
+        rho_WW = _king_rho_bar(psi) / rho0
+        # King's Poisson equation in xi has 9 rho_hat in place of 4 pi G rho.
+        mbar, _ = _mean_enclosed_terms(xi, rho, jnp.zeros_like(rho))
+        psi_y = -(9.0 / (4.0 * jnp.pi)) * mbar / 2.0
+        rho_y = rho_W * psi_y
+        _, kbar = _mean_enclosed_terms(xi, rho, rho_y)
+        psi_yy = -(9.0 / (4.0 * jnp.pi)) * 2.0 * jnp.pi * kbar
+        rho_yy = rho_WW * psi_y**2 + rho_W * psi_yy
+        rc2 = profile.r_c**2
+        inside = r <= profile.r_t
+        return tuple(
+            jnp.where(inside, q, 0.0) for q in (rho, rho_y / rc2, rho_yy / rc2**2)
+        )
+    raise TypeError(
+        f"Engine B does not support {type(profile).__name__}; supported density "
+        f"components are: {_SUPPORTED}."
+    )
+
+
 def _density_and_derivative(profile, r: Float[Array, "n_r"]):
     """Unnormalized rho_hat_j(r) and d rho_hat_j/dr on the grid (extent-masked).
 
@@ -291,6 +368,9 @@ class SharedPotential(eqx.Module):
             the 1e-5 floor guards the 1/r in Phi and dPsi/dr.
         Psi_grid: relative potential Psi = Phi(r_t) - Phi, Psi(r_t) = 0.
         dPsi_dr_grid: -M(<r)/r^2 (analytic from the enclosed mass).
+        Psi_x_grid, Psi_xx_grid: dPsi/dx and d^2Psi/dx^2 with x = r^2, from the
+            cancellation-free enclosed-mass terms (:func:`_mean_enclosed_terms`);
+            the Eddington inversion uses these.
         rho_j_grid: (n_comp, n_r) per-component densities, each normalized so its
             TRUNCATED mass is its mass fraction; zero beyond the component extent.
         M_cum_j: (n_comp, n_r) per-component enclosed mass M_j(<r);
@@ -311,6 +391,8 @@ class SharedPotential(eqx.Module):
     r_grid: Float[Array, "n_r"]
     Psi_grid: Float[Array, "n_r"]
     dPsi_dr_grid: Float[Array, "n_r"]
+    Psi_x_grid: Float[Array, "n_r"]
+    Psi_xx_grid: Float[Array, "n_r"]
     rho_j_grid: Float[Array, "n_comp n_r"]
     M_cum_j: Float[Array, "n_comp n_r"]
     mu: Float[Array, ""]
@@ -362,14 +444,15 @@ def shared_potential(
     # trapezoid (x=r), never a scalar dx.
     r = 1e-5 + (r_t - 1e-5) * jnp.linspace(0.0, 1.0, n_r) ** 2
 
-    rho_rows, M_rows, trunc_rows = [], [], []
+    rho_rows, rho_x_rows, M_rows, trunc_rows = [], [], [], []
     for j, p in enumerate(profiles):
-        rho_hat, _ = _density_and_derivative(p, r)
+        rho_hat, rho_hat_x, _ = _density_x_derivatives(p, r)
         m_hat = (
             4.0 * jnp.pi * cumulative_trapezoid(rho_hat * r**2, x=r)[-1]
         )  # truncated mass of rho_hat
         rho_j = mass_fractions[j] * rho_hat / m_hat
         rho_rows.append(rho_j)
+        rho_x_rows.append(mass_fractions[j] * rho_hat_x / m_hat)
         M_rows.append(4.0 * jnp.pi * cumulative_trapezoid(rho_j * r**2, x=r))
         trunc_rows.append(m_hat / _untruncated_mass(p, m_hat))
 
@@ -386,11 +469,14 @@ def shared_potential(
     M_cum = 4.0 * jnp.pi * inner
     dPsi_dr = -M_cum / r**2  # r starts at 1e-5; M_cum[0] = 0 -> 0
     mu = inner[-1]  # sum_j int rho_j r^2 dr
+    mbar, kbar = _mean_enclosed_terms(r, rho_tot, sum(rho_x_rows))
 
     return SharedPotential(
         r_grid=r,
         Psi_grid=Psi,
         dPsi_dr_grid=dPsi_dr,
+        Psi_x_grid=-mbar / 2.0,
+        Psi_xx_grid=-2.0 * jnp.pi * kbar,
         rho_j_grid=rho_j_grid,
         M_cum_j=M_cum_j,
         mu=mu,

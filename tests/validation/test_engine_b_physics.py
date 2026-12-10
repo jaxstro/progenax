@@ -125,7 +125,7 @@ def _sampled_component_Q(model, seed, n_stars):
     )
 
 
-def _predicted_component_Q(model, n_w=400):
+def _predicted_component_Q(model):
     """Exact-quadrature HYBRID expectation of _sampled_component_Q.
 
     Engine B samples hybrid clusters: positions from the prescribed rho_j,
@@ -137,30 +137,29 @@ def _predicted_component_Q(model, n_w=400):
 
     with <v^2>_DF,j = (m2/m0)(1/3 + (2/3)/(1 + r^2/r_a_j^2)) from the f_j
     speed moments m0 = int w^2 f_j dw, m2 = int w^4 f_j dw (w the OM
-    stretched-frame speed, f clamped at 0 exactly as the speed sampler clamps
-    grid ringing). This differs from engine_b_component_virials ONLY in the
+    stretched-frame speed) of exactly the distribution the sampler draws
+    (``speed_moments``). This differs from engine_b_component_virials ONLY in the
     weights: rho_presc,j and the prescribed-total dPhi/dr, not rho_DF,j --
     because that is what the sampler realizes. For a hard-truncated component
     rho_presc(r_t) > 0 is an edge offset NO ergodic f(E) can carry, so
     Q_j^pred sits genuinely below 0.5: a quantitative prediction, not a bias.
     """
+    from progenax.kinematics.eddington import speed_moments
+
     st = model.engine_b
     r, Psi = st.r_poisson, st.Psi_poisson
     dphi_dr = -st.dPsi_dr_poisson  # = +M_presc(<r)/r^2 (G=1)
-    Psi_safe = jnp.maximum(Psi, 1e-12)
-
-    def moments(Psi_r, f_row):
-        w = jnp.linspace(0.0, jnp.sqrt(2.0 * Psi_r), n_w)
-        f_at = jnp.maximum(jnp.interp(Psi_r - 0.5 * w**2, st.E_grid, f_row), 0.0)
-        return jnp.trapezoid(w**2 * f_at, w), jnp.trapezoid(w**4 * f_at, w)
 
     out = []
-    for j in range(st.f_j_grid.shape[0]):
-        m0, m2 = jax.vmap(lambda P: moments(P, st.f_j_grid[j]))(Psi_safe)
+    for j in range(st.F_j_grid.shape[0]):
+        m0, m2 = jax.vmap(lambda P: speed_moments(P, st.E_grid, st.F_j_grid[j]))(Psi)
         finite = jnp.isfinite(st.r_a_j[j])
         ra_safe = jnp.where(finite, st.r_a_j[j], 1.0)
         inv_st2 = jnp.where(finite, 1.0 / (1.0 + (r / ra_safe) ** 2), 1.0)
-        v2 = (m2 / (m0 + 1e-300)) * (1.0 / 3.0 + (2.0 / 3.0) * inv_st2)
+        has = m0 > 0.0
+        v2 = jnp.where(has, m2 / jnp.where(has, m0, 1.0), 0.0) * (
+            1.0 / 3.0 + (2.0 / 3.0) * inv_st2
+        )
         rho_p = st.rho_j_poisson[j]
         T = jnp.trapezoid(0.5 * rho_p * v2 * 4.0 * jnp.pi * r**2, r)
         W = jnp.trapezoid(-rho_p * r * dphi_dr * 4.0 * jnp.pi * r**2, r)
@@ -304,8 +303,8 @@ def test_eff_gamma5_single_component_matches_plummer():
         err_msg="EFF(gamma=5) and Plummer shared-Psi grids differ",
     )
 
-    f_eff = np.asarray(m_eff.engine_b.f_j_grid)
-    f_pl = np.asarray(m_pl.engine_b.f_j_grid)
+    f_eff = np.asarray(m_eff.engine_b.F_j_grid)
+    f_pl = np.asarray(m_pl.engine_b.F_j_grid)
     np.testing.assert_allclose(
         f_pl,
         f_eff,
@@ -491,17 +490,17 @@ def test_df_density_fidelity_interior():
     The SAME form is used for both builds and both components: for the
     isotropic build and the near-untruncated core
     (rho_EFF(r_t)/rho_EFF(0) ~ 5e-6) the subtraction is negligible, so this
-    is one uniform statement, not a special case. n_w = 1200: at n_w = 400
-    the w_max-endpoint under-resolution partially MASKED the deficit (the
-    measured deviation grows 6.6e-3 -> 9.0e-3 with n_w under the old form);
-    the corrected statement needs the honest quadrature. Gate
+    is one uniform statement, not a special case. The speed moment is the
+    closed-form moment of the distribution the sampler draws
+    (``speed_moments``), so no w-quadrature resolution enters. Gate
     |rho_Q,DF/(rho_Q,presc - rho_Q,presc(r_t)) - 1| < 5e-3 for r < r_h of
     EACH component -- UNCHANGED from the old form, now with ~5x margin:
     measured worst case 1.06e-3 (OM build), 2.4e-4 (isotropic build, same
     form). This is the direct inversion-fidelity gate the DF-weighted virial
     oracle does not cover.
     """
-    n_w = 1200
+    from progenax.kinematics.eddington import speed_moments
+
     builds = (
         ("isotropic", _headline_model()),
         ("OM r_a=3.0", _headline_model(r_a_j=jnp.array([3.0, jnp.inf]))),
@@ -512,19 +511,15 @@ def test_df_density_fidelity_interior():
         Psi = st.Psi_poisson
 
         def rho_q_df_row(f_row, E_grid=st.E_grid, Psi=Psi):
-            def m0(Psi_r):
-                w = jnp.linspace(0.0, jnp.sqrt(2.0 * jnp.maximum(Psi_r, 1e-12)), n_w)
-                f_at = jnp.maximum(jnp.interp(Psi_r - 0.5 * w**2, E_grid, f_row), 0.0)
-                return jnp.trapezoid(w**2 * f_at, w)
-
-            return 4.0 * np.pi * np.asarray(jax.vmap(m0)(Psi))
+            m0 = jax.vmap(lambda P: speed_moments(P, E_grid, f_row)[0])(Psi)
+            return 4.0 * np.pi * np.asarray(m0)
 
         for j in range(2):
             ra = float(st.r_a_j[j])
             # OM augmentation (1 + r^2/r_a^2); factor 1 for infinite r_a
             # (no division by inf -- the isotropic path needs the unit factor).
             aug = (1.0 + (r / ra) ** 2) if np.isfinite(ra) else np.ones_like(r)
-            rho_q_df = rho_q_df_row(st.f_j_grid[j])
+            rho_q_df = rho_q_df_row(st.F_j_grid[j])
             rho_q_presc = aug * np.asarray(st.rho_j_poisson[j])
             # Truncation-consistent target: the DF represents
             # rho_Q(Psi) - rho_Q(0), so subtract the edge value at r_t.
@@ -566,7 +561,7 @@ def test_gradients_ad_vs_fd():
                              component of the same mix (grad through the
                              augmented-density weight in eddington_invert).
 
-    Scalar: mean(Psi_poisson) + mean(f_j_grid[0]) -- smooth, and it exercises
+    Scalar: mean(Psi_poisson) + mean(F_j_grid[0]) -- smooth, and it exercises
     BOTH the shared potential and the component-0 inversion ((c)'s Psi does
     not depend on r_a, so the f term carries that gradient). Resolution is
     reduced to (n_r, n_e) = (3000, 500): AD-vs-FD identity is a property of
@@ -581,7 +576,7 @@ def test_gradients_ad_vs_fd():
     king = KingProfile.from_W0_rc(W0=5.0, r_c=1.0)
 
     def scalar(state):
-        return jnp.mean(state.Psi_poisson) + jnp.mean(state.f_j_grid[0])
+        return jnp.mean(state.Psi_poisson) + jnp.mean(state.F_j_grid[0])
 
     def loss_rh(x):
         from progenax.cluster.eddington_engine import build_engine_b_state

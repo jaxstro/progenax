@@ -85,9 +85,19 @@ def test_indexed_linear_quantile_matches_interp_and_both_derivatives():
 
 @pytest.mark.parametrize("anisotropic", [False, True])
 def test_engine_b_population_moments_against_polynomial_df(anisotropic):
-    # Unit oracle: uniform radial probability, constant potential, and constant
-    # or linear energy DFs. This is an integration test fixture, not an equilibrium.
+    # Unit oracle: uniform radial probability, constant potential, and stored
+    # tables sqrt(E) f = 1 and = E (f ~ E^-1/2 and E^1/2, exactly linear in E).
+    # This is an integration test fixture, not an equilibrium. The speed factor of
+    # the reference is the sampler's own closed-form moment; that moment is checked
+    # against <w^2> = 3 Psi / (alpha + 5/2) for f ~ E^alpha below.
     from types import SimpleNamespace
+
+    from progenax.kinematics.eddington import _df_speed_second_moment
+
+    E_ref = jnp.linspace(0.0, 2.0, 17)
+    rows = (jnp.ones_like(E_ref), E_ref)
+    w2 = [_df_speed_second_moment(0.7, E_ref, row) for row in rows]
+    np.testing.assert_allclose(w2, [0.7 * 3 / 2, 0.7 * 1.0], rtol=1e-5)
 
     def evaluate(theta):
         probability, radius, gravity = theta
@@ -101,7 +111,7 @@ def test_engine_b_population_moments_against_polynomial_df(anisotropic):
             _cdf_j=jnp.stack((r, r)),
             engine_b=SimpleNamespace(
                 E_grid=energy,
-                f_j_grid=jnp.stack((jnp.ones_like(energy), energy)),
+                F_j_grid=jnp.stack(rows),
                 Psi_grid=jnp.full_like(r, 0.7),
                 r_a_j=jnp.array([radius if anisotropic else jnp.inf, jnp.inf]),
                 mu=1 / (4 * jnp.pi),
@@ -131,7 +141,7 @@ def test_engine_b_population_moments_against_polynomial_df(anisotropic):
         angular = (
             1 / 3 + 2 / 3 * radius * jnp.arctan(1 / radius) if anisotropic else 1.0
         )
-        speed = jnp.array([0.7 * 6 / 5 * angular, 0.7 * 6 / 7])
+        speed = jnp.array([w2[0] * angular, w2[1]])
         return jnp.array(
             [mean_mass, 1 / 3, gravity * jnp.sum(pi * speed * (mass + 999 * mean_mass))]
         )

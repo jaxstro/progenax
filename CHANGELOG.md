@@ -12,6 +12,23 @@ toward Release Candidate. Finding IDs (R*, J*, S*, A*, T*, D*, M*) refer to that
 
 ### December 2026 submission-readiness fixes
 
+- **Eddington inversion without numerical differentiation (Engine B and the EFF DF).**
+  `eddington_invert(r, rho, rho_x, rho_xx, Psi, Psi_x, Psi_xx, r_a=None, n_e=1000)` takes
+  closed-form derivatives in x = r^2 and evaluates d^2rho/dPsi^2 = (h_x p - h p_x)/p^3
+  pointwise (h = drho/dx, p = dPsi/dx; regular at the centre, where p = -2 pi G rho_0/3);
+  the Poisson terms M/r^3 and K/r^5 are accumulated without cancellation. Tables now store
+  `F = sqrt(E) f(E)` on the full range [0, Psi_0] (`F_j_grid`, `EFFVelocityDF.F_grid`;
+  renamed from `f_j_grid` / `f_grid`), finite at both ends for truncated models. Against
+  the exact truncated-Plummer DF: interior error 3e-7, central error 2e-4 (was 1e-2 for the
+  EFF table at r_t = 10a and ~1 at r_t = 100a, where f went negative and was clipped);
+  second order in the radial grid. Speeds are drawn in the angle w = sqrt(2 Psi) sin(phi)
+  with an exact piecewise-linear inverse CDF; `speed_moments` gives the closed-form moments
+  of exactly that distribution. Removed: the speed-grid sampler (`n_w`,
+  `uniform_energy_grid`), the clip of negative f, and the 1e-12 / 1e-300 floors. A table
+  negative by more than its own grid-doubling error raises (margin < 0) instead of being
+  clipped. `ftable_sigma_r_isotropic(E_grid, F_grid, Psi_r)` uses the same moments. The
+  isotropic EFF (gamma = 5) Jeans/DF dispersion gap of 3.6e-4 is the hard-truncation edge
+  density, which no ergodic DF carries; against that prediction the gap is 5e-6.
 - **RQMC replacement probes form a Sobol net within each catalogue.** The P probes of the
   label-replacement gradient term are the first P points of a 6-D Sobol net, digitally
   shifted by six catalogue uniforms (catalogue dimension 7N+6P+1 -> 7N+7; P must be a power

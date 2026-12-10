@@ -289,9 +289,9 @@ class TestEFFVelocityDF:
         )
 
     def test_eff_eddington_f_is_physical(self):
-        """The tabulated Eddington DF f(E) is non-negative and increases with energy."""
+        """The tabulated sqrt(E) f(E) is non-negative and increases with energy."""
         df = EFFVelocityDF(a=1.0, gamma=3.0, r_t=10.0)
-        f = df.f_grid
+        f = df.F_grid
         assert jnp.all(f >= 0.0), "Eddington f(E) must be non-negative (physical DF)"
         assert float(f[-1]) > float(f[len(f) // 2]) > 0.0, "f(E) should increase with E"
 

@@ -563,8 +563,8 @@ def fig_eddington_f(output_dir):
     all_pass = True
     for gamma, col in [(3.0, OI["green"]), (4.0, OI["orange"]), (5.0, OI["vermilion"])]:
         df = EFFVelocityDF(a=1.0, gamma=gamma, r_t=10.0)
-        E = np.asarray(df.E_grid)
-        f = np.asarray(df.f_grid)
+        E = np.asarray(df.E_grid)[1:]
+        f = np.asarray(df.F_grid)[1:] / np.sqrt(E)  # the table stores sqrt(E) f
         nonneg = bool(np.all(f >= 0.0))
         incr = bool(f[-1] > f[len(f) // 2] > 0.0)
         ok = nonneg and incr

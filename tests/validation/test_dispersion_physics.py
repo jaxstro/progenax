@@ -42,7 +42,6 @@ from progenax.kinematics import (
     jeans_dispersion,
 )
 from progenax.kinematics.dispersion import ftable_sigma_r_isotropic
-from progenax.kinematics.eff_df import _eff_eddington_table
 from progenax.profiles import EFFProfile, MichieProfile, PlummerProfile
 
 G = 0.00449
@@ -144,15 +143,11 @@ def test_jeans_quadrature_convergence():
 def test_plummer_isotropic_jeans_equals_ftable():
     """Cross-check: isotropic Jeans sigma_r == f-table speed second moment.
 
-    ``ftable_sigma_r_isotropic`` computes sigma_r^2 = <s^2>/3 over the isotropic
-    Plummer DF speed pdf ``s^2 f(Psi - s^2/2)`` directly (a different code path from
-    the Jeans integral). They must agree to TABLE RESOLUTION.
-
-    Tolerance: 1e-2. This is a *table-resolution floor*, NOT a physics tolerance.
-    The f-table path interpolates the DF on an n_e=2000 energy grid and does a
-    256-point speed quadrature; the residual is the two methods' independent
-    discretisation error, which shrinks with grid refinement (it is a numerical
-    floor, not a model disagreement). It must NOT be loosened to hide a physics bug.
+    ``ftable_sigma_r_isotropic`` computes sigma_r^2 = <s^2>/3 from the isotropic
+    Plummer DF table (a different code path from the Jeans integral, which never
+    sees the DF). The table is the exact F = sqrt(E) f ∝ E^4 on n_e = 2000 nodes.
+    Gate 1e-4: the residual is the two methods' discretisation error (measured
+    below; table interpolation and the Jeans s-grid), not a model difference.
     """
     prof = PlummerProfile(r_h=1.0)
     M = 400.0
@@ -162,20 +157,22 @@ def test_plummer_isotropic_jeans_equals_ftable():
     # sigma0^2 = G M / (6 a), psi(r) = 6 / sqrt(1 + r^2/a^2) (units of sigma0^2).
     n_e = 2000
     E_grid = jnp.linspace(0.0, 6.0, n_e)  # x = Q/sigma0^2 in [0, psi_max=6]
-    f_grid = E_grid**3.5
+    F_grid = E_grid**4.0  # sqrt(E) f
     sigma0_2 = G * M / (6.0 * prof.a)
     Psi_r = 6.0 / jnp.sqrt(1.0 + (r / prof.a) ** 2)
 
     # f-table sigma_r (dimensionless) -> physical via sigma0.
     sigma_r2_ft = (
-        jax.vmap(lambda psi: ftable_sigma_r_isotropic(E_grid, f_grid, psi))(Psi_r)
+        jax.vmap(lambda psi: ftable_sigma_r_isotropic(E_grid, F_grid, psi))(Psi_r)
         * sigma0_2
     )
     sigma_r_ft = jnp.sqrt(sigma_r2_ft)
 
     sigma_r_jeans = jeans_dispersion(prof, None, r, M=M, G=G).sigma_r
 
-    assert jnp.allclose(sigma_r_ft, sigma_r_jeans, rtol=1e-2)
+    rel = float(jnp.max(jnp.abs(sigma_r_ft / sigma_r_jeans - 1.0)))
+    print(f"Plummer f-table vs Jeans: max rel = {rel:.2e}")
+    assert rel < 1e-4, rel
 
 
 @pytest.mark.slow
@@ -288,9 +285,9 @@ def test_plummer_om_jeans_vs_analytic():
 #   Jeans s-grid is finite (no Plummer-style truncation-tail bias). With
 #   gamma=5 the EFF reduces to Plummer and the sharp-truncation virial offset
 #   is small (~1%), so it is a near-equilibrium sampler anchor. The isotropic
-#   EFF DF stores ``(E_grid, f_grid, Psi_grid, mu)`` -> we can cross-check the
-#   isotropic Jeans sigma_r against ``ftable_sigma_r_isotropic`` (a different
-#   code path: speed second moment over the Eddington f-table).
+#   EFF DF stores ``(E_grid, F_grid = sqrt(E) f, Psi_grid, mu)`` -> we can
+#   cross-check the isotropic Jeans sigma_r against ``ftable_sigma_r_isotropic``
+#   (a different code path: speed second moment of the Eddington table).
 #
 #   Michie (Michie 1963 anisotropy + King 1966 cutoff): INTRINSICALLY
 #   anisotropic, so its stored f-table is NOT isotropic and
@@ -352,75 +349,47 @@ def test_eff_om_beta_identity():
 
 
 def test_eff_isotropic_jeans_equals_ftable():
-    """Cross-check: isotropic EFF Jeans sigma_r == Eddington f-table speed 2nd moment.
+    """Cross-check: isotropic EFF Jeans sigma_r == Eddington-table speed 2nd moment.
 
-    The EFF isotropic DF stores the Eddington f(E) (``E_grid, f_grid``), the
-    dimensionless relative potential ``Psi(r)`` (``r_grid, Psi_grid``), and the mass
-    integral ``mu``. The speed-second-moment ``<s^2>/3`` over the (dimensionless)
-    speed pdf ``s^2 f(Psi(r) - s^2/2)`` is sigma_r^2 in DF units; the physical scale
-    is ``kappa = G M / (4 pi mu)`` (the same self-consistent velocity scale the
-    sampler uses). This is a fully INDEPENDENT code path from the Jeans integral
-    (the Eddington inversion of the same density), so agreement validates both.
+    EFF with gamma = 5 is the Plummer sphere truncated at r_t, so the potential and
+    mass are closed form. The Jeans solve uses only rho and Psi; the DF path only the
+    inverted table, scaled by kappa = G M / (4 pi mu) as the sampler scales it.
 
-    We restrict to the core/mid radii [0.5, 1.0, 1.5] (well inside r_t=10): near
-    the truncation edge both the Eddington-table accuracy and the EFF sharp-cutoff
-    non-stationarity degrade, which is a known EFF limitation, not a Jeans bug.
+    An ergodic f(E) represents rho(Psi) - rho(r_t): the edge density of a hard
+    truncation has no DF. The Jeans equation for that DF density gives
 
-    Tolerance 2e-2 is a TABLE-RESOLUTION floor, NOT a physics tol: the residual is
-    the two methods' independent discretisation error (Eddington f(E) grid + speed
-    quadrature vs the Jeans s-grid). The resolution-refinement block below is the
-    numerical-vs-bug discriminator: as the speed quadrature n_s is refined from
-    coarse to its plateau the gap SHRINKS (~3x per step) toward a fixed
-    Jeans-vs-Eddington-table floor of ~2-3e-4 — a converging numerical residual,
-    not a model disagreement. It must NOT be loosened to hide a physics bug.
+        sigma_DF^2 = (rho sigma_J^2 - rho(r_t) Psi) / (rho - rho(r_t)),
+
+    so the DF dispersion sits below the Jeans dispersion of rho by
+    (rho_t/rho)(Psi/sigma^2 - 1)/2 ~ 4e-4 at r = 1.5 a. Measured: 3.2e-5, 1.1e-4,
+    3.6e-4 against rho at r = 0.5, 1.0, 1.5 a, and 5e-6 at all three against the
+    prediction (the discretisation floor of the two paths). Gate 3e-5 on the
+    prediction and the sign of the offset.
     """
     a, gamma, r_t = 1.0, 5.0, 10.0
     M = 400.0
-    r = jnp.array([0.5, 1.0, 1.5])  # core/mid, away from the r_t truncation edge
+    r = jnp.array([0.5, 1.0, 1.5])
 
     prof = EFFProfile(a=a, gamma=gamma, r_t=r_t)
     df = EFFVelocityDF(a=a, gamma=gamma, r_t=r_t)  # isotropic Eddington DF
-
-    # Physical velocity scale kappa = G M / (4 pi mu) (sampler's self-consistent scale).
     kappa = G * M / (4.0 * jnp.pi * df.mu)
-    Psi_r = jnp.interp(r, df.r_grid, df.Psi_grid, left=df.Psi_grid[0], right=0.0)
-
-    sigma_r_ft = jnp.sqrt(
-        jax.vmap(lambda psi: ftable_sigma_r_isotropic(df.E_grid, df.f_grid, psi))(Psi_r)
+    Psi_r = jnp.interp(r, df.r_grid, df.Psi_grid)
+    sigma_df = jnp.sqrt(
+        jax.vmap(lambda psi: ftable_sigma_r_isotropic(df.E_grid, df.F_grid, psi))(Psi_r)
         * kappa
     )
-    sigma_r_jeans = jeans_dispersion(prof, None, r, M=M, G=G).sigma_r
-    assert jnp.allclose(sigma_r_ft, sigma_r_jeans, rtol=2e-2)
+    sigma_j = jeans_dispersion(prof, None, r, M=M, G=G, n_s=8000).sigma_r
 
-    # --- Resolution-refinement check (the numerical-vs-bug discriminator) ---
-    # Fixed high-resolution Eddington table + fixed high-resolution Jeans reference;
-    # refine ONLY the f-table speed quadrature n_s. A genuine numerical floor SHRINKS
-    # as n_s grows (until it hits the fixed Jeans-vs-table residual); a physics bug
-    # would leave a non-vanishing, n_s-independent gap.
-    rr, Psi, E_grid, f_grid, mu = _eff_eddington_table(
-        a, gamma, r_t, None, n_r=12000, n_e=4000
-    )
-    kappa_hi = G * M / (4.0 * jnp.pi * mu)
-    Psi_hi = jnp.interp(r, rr, Psi, left=Psi[0], right=0.0)
-    sigma_jeans_hi = jeans_dispersion(prof, None, r, M=M, G=G, n_s=8000).sigma_r
+    # closed-form truncated Plummer (a = 1, rho_0 = 1): mu = int_0^r_t rho r^2 dr
+    rho, rho_t = (1.0 + r**2) ** -2.5, (1.0 + r_t**2) ** -2.5
+    mu = r_t**3 / (3.0 * (1.0 + r_t**2) ** 1.5)
+    Psi = (G * M / (4.0 * jnp.pi * mu)) * (4.0 * jnp.pi / 3.0)
+    Psi = Psi * ((1.0 + r**2) ** -0.5 - (1.0 + r_t**2) ** -0.5)
+    sigma_pred = jnp.sqrt((rho * sigma_j**2 - rho_t * Psi) / (rho - rho_t))
 
-    def ft_gap(n_s):
-        sft = jnp.sqrt(
-            jax.vmap(
-                lambda psi: ftable_sigma_r_isotropic(E_grid, f_grid, psi, n_s=n_s)
-            )(Psi_hi)
-            * kappa_hi
-        )
-        return float(jnp.max(jnp.abs(sft - sigma_jeans_hi) / sigma_jeans_hi))
-
-    gaps = [ft_gap(n_s) for n_s in (64, 128, 256)]
-    # Monotone shrink as the speed quadrature is refined toward the floor.
-    assert gaps[0] > gaps[1] > gaps[2], (
-        f"f-table gap did not shrink with n_s refinement: {gaps} "
-        f"(non-converging gap -> suspect a physics bug, not a numerical floor)"
-    )
-    # Converged gap is a small numerical floor (Jeans s-grid vs Eddington table).
-    assert gaps[-1] < 1e-3, f"converged f-table gap {gaps[-1]:.2e} too large"
+    rel = jnp.abs(sigma_df / sigma_pred - 1.0)
+    assert float(jnp.max(rel)) < 3e-5, rel
+    assert bool(jnp.all(sigma_df < sigma_j)), "edge offset must lower the DF sigma"
 
 
 @pytest.mark.slow

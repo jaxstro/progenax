@@ -15,8 +15,8 @@ Reference: Cartwright & Whitworth (2004), MNRAS 348, 589.
 import jax.numpy as jnp
 import numpy as np
 import pytest
-
 from calibrated_proxies.q_approx import q_approx
+
 from progenax.diagnostics.substructure import compute_q_parameter
 
 
