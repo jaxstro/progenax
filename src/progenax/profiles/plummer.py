@@ -108,21 +108,20 @@ class PlummerProfile(eqx.Module):
             Radii [length units]
 
         Note:
-            u is clamped to [eps, 1-eps] to prevent numerical blow-up
-            as u→1 which would give r→∞.
+            Evaluated without cancellation: for u >= 1/8 as
+            r = a / sqrt(expm1(-(2/3) ln u)), which keeps full relative accuracy
+            as u -> 1 (the outer halo); below 1/8 as a u^(1/3) / sqrt(1 - u^(2/3)),
+            which keeps it as u -> 0 (the exponential form loses 460 eps at
+            u = 1e-300). Against 50 digits: <= 2e-15 relative for u in [0, 1 - 2^-53].
+            u = 0 gives r = 0 exactly; the untruncated tail is drawn as it is (the
+            former clamp of u to [1e-12, 1 - 1e-12] moved draws below 1e-12 to
+            r = 1e-4 a and capped the halo at 1.2e6 a).
         """
-        # Clamp u to prevent numerical issues at boundaries
-        # As u → 1: u^(2/3) → 1, so 1 - u^(2/3) → 0, causing r → ∞
-        # Use eps=1e-12 in float64 to preserve tail sampling without overflow
-        eps = 1e-12
-        u_clamped = jnp.clip(u, eps, 1.0 - eps)
-
-        # Inverse CDF formula
-        # r = a × sqrt(u^(2/3) / (1 - u^(2/3)))
-        u_23 = jnp.power(u_clamped, 2.0 / 3.0)
-        radii = self.a * jnp.sqrt(u_23 / (1.0 - u_23))
-
-        return radii
+        outer = u >= 0.125
+        c = jnp.cbrt(jnp.where(outer, 0.0, u))
+        inner_r = c * jax.lax.rsqrt(1.0 - c * c)
+        outer_r = jax.lax.rsqrt(jnp.expm1(-(2.0 / 3.0) * jnp.log(jnp.where(outer, u, 0.5))))
+        return self.a * jnp.where(outer, outer_r, inner_r)
 
     def sample_radii_truncated(
         self, u: Float[Array, "N"], r_t: Float[Array, ""]

@@ -1,6 +1,7 @@
 """Independent registered expressions versus hand-written Plummer kernels."""
 
 import jax
+import mpmath
 import jax.numpy as jnp
 import pytest
 import sympy as sp
@@ -112,16 +113,24 @@ def test_sampler_scale_and_clipping(sampler_equations, rh):
             profile.enclosed_mass_fraction(radii), u, rtol=1e-6, atol=1e-8
         )
         assert jnp.allclose(tangent, radii / rh, rtol=1e-6, atol=1e-8)
-        eps = 1e-12
-        edge = jnp.array([0.0, eps / 2, 2 * eps, 1 - 2 * eps, 1 - eps / 2, 1.0])
+        # Tails without a clamp: u = 0 maps to r = 0, and the outer halo
+        # (u -> 1, the largest float64 uniform is 1 - 2^-53) keeps full relative
+        # accuracy against a 50-digit evaluation of the same inverse.
+        edge = jnp.array([0.0, 1e-300, 1e-15, 1e-12, 0.5, 1 - 1e-12, 1 - 2.0**-53])
         values, dh = jax.jvp(
             lambda h: sampler(h, edge), (jnp.asarray(rh),), (jnp.array(1.0),)
         )
-        expected = lambdify_jax(inverse)(u=jnp.clip(edge, eps, 1 - eps), a=profile.a)
-        assert jnp.allclose(values, expected, rtol=1e-6, atol=1e-8)
-        assert jnp.allclose(dh, values / rh, rtol=1e-6, atol=1e-8)
-        du = jax.jvp(lambda x: sampler(rh, x), (edge,), (jnp.ones_like(edge),))[1]
-        assert jnp.all(du[jnp.array([0, 1, 4, 5])] == 0)
+        mpmath.mp.dps = 50
+        a_mp = mpmath.mpf(float(profile.a))
+        expected = jnp.array(
+            [
+                float(a_mp * mpmath.sqrt(w ** (mpmath.mpf(2) / 3) / (1 - w ** (mpmath.mpf(2) / 3))))
+                for w in (mpmath.mpf(float(x)) for x in edge)
+            ]
+        )
+        assert values[0] == 0.0
+        assert jnp.allclose(values, expected, rtol=1e-14, atol=0.0)
+        assert jnp.allclose(dh, values / rh, rtol=1e-14, atol=0.0)
     masses = jnp.ones(16, dtype=jnp.float64)
     key = jax.random.PRNGKey(42)
     for draw in (

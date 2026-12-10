@@ -110,14 +110,9 @@ class UniformSphereProfile(eqx.Module):
         Returns:
             Radii [length units]
         """
-        # Inverse CDF: r = R × u^(1/3)
-        # Clamp u to prevent issues at boundaries
-        eps = 1e-10
-        u_clamped = jnp.clip(u, eps, 1.0)
-
-        radii = self.R * jnp.power(u_clamped, 1.0 / 3.0)
-
-        return radii
+        # Inverse CDF r = R u^(1/3), exact on [0, 1]. (The former clamp of u at
+        # 1e-10 moved those draws to r = 4.6e-4 R.)
+        return self.R * jnp.cbrt(u)
 
     def characteristic_radius(self) -> Float[Array, ""]:
         """

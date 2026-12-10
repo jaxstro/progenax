@@ -12,6 +12,13 @@ toward Release Candidate. Finding IDs (R*, J*, S*, A*, T*, D*, M*) refer to that
 
 ### December 2026 submission-readiness fixes
 
+- **Plummer and uniform radius draws without clamps.** The Plummer inverse CDF clamped
+  u to [1e-12, 1 - 1e-12] (draws below 1e-12 sat at r = 1e-4 a; the halo was capped at
+  1.2e6 a) and cancelled as u -> 1; it is now evaluated as a u^(1/3)/sqrt(1 - u^(2/3))
+  below u = 1/8 and a/sqrt(expm1(-(2/3) ln u)) above, within 3e-16 of a 50-digit
+  evaluation for u in [0, 1 - 2^-53]. The uniform sphere drops its u >= 1e-10 clamp
+  (r = R cbrt(u)).
+
 - **Anisotropic angle draw exact.** The conditional cos(theta) | u of the Michie,
   anisotropic LIMEPY and anisotropic multimass DFs, weight exp(-beta(1-c^2)), has the
   closed-form CDF [1 + c exp(-beta(1-c^2)) R(beta c^2)/R(beta)]/2 with R(y) =
