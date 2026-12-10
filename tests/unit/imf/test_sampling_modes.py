@@ -12,6 +12,7 @@ Semantics (from progenax/imf/base.py):
 """
 
 import jax
+import jax.numpy as jnp
 import pytest
 
 from progenax.imf import Maschberger
@@ -32,8 +33,10 @@ class TestSampleFixedN:
         """Pre-fix behavior: silently returned 349 Msun for a 500 Msun target."""
         imf = Maschberger()
         key = jax.random.PRNGKey(0)
+        n = 1000
+        ceiling = float(jnp.sum(imf.ppf((jnp.arange(n) + 0.5) / n)))
         with pytest.raises(ValueError, match="unreachable"):
-            imf.sample_fixed_n(key, 1000, 500.0)
+            imf.sample_fixed_n(key, n, 1.05 * ceiling)
 
     def test_masses_within_imf_bounds(self):
         imf = Maschberger()

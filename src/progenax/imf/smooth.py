@@ -80,9 +80,10 @@ class Maschberger(BaseIMF):
 
     Note on m_max: Maschberger (2013) Table 1 adopts the fiducial upper limit
     m_u = 150 M_sun; these limits "are only needed for the normalization" (Table 1
-    caption). progenax defaults to m_max = 300 M_sun to admit very massive stars;
-    since the limit only sets the normalization constant, this is a convention choice,
-    not a change to the IMF shape. Pass m_max=150.0 to reproduce the paper exactly.
+    caption). progenax defaults to 0.08-100 M_sun (stars from the hydrogen-burning limit
+    to the upper end of the Tout+1996 ZAMS fits, which assign stellar radii); the
+    limits set only the normalization. Pass m_min=0.01, m_max=150.0 for the paper's
+    fiducial range.
 
     Reference:
         Maschberger, T. (2013), MNRAS, 429, 1725
@@ -92,10 +93,8 @@ class Maschberger(BaseIMF):
     mu: float = 0.2  # Scale parameter [M_sun] (Maschberger 2013 Table 1)
     alpha: float = 2.3  # High-mass slope (canonical; cf. Salpeter 2.35)
     beta: float = 1.4  # Low-mass turnover
-    m_min: float = 0.01  # Lower limit (Maschberger 2013 fiducial m_l)
-    m_max: float = (
-        300.0  # Upper limit (paper fiducial m_u=150; 300 here, normalization-only)
-    )
+    m_min: float = 0.08  # progenax default: hydrogen-burning limit (paper fiducial m_l = 0.01)
+    m_max: float = 100.0  # progenax default (paper fiducial m_u = 150; normalization-only)
 
     def _logpdf_unnorm(self, m: Float[Array, "..."]) -> Float[Array, "..."]:
         """Unnormalized log-PDF.
@@ -216,8 +215,8 @@ class TaperedPowerLaw(BaseIMF):
     alpha: float = 2.3
     m_peak: float = 0.3  # Turnover mass [M_sun]
     beta: float = 2.0  # Taper sharpness
-    m_min: float = 0.01
-    m_max: float = 300.0
+    m_min: float = 0.08
+    m_max: float = 100.0
 
     def _logpdf_unnorm(self, m: Float[Array, "..."]) -> Float[Array, "..."]:
         """Unnormalized log-PDF."""
@@ -267,8 +266,8 @@ class Schechter(BaseIMF):
 
     alpha: float = 2.3
     m_star: float = 100.0  # Exponential cutoff mass [M_sun]
-    m_min: float = 0.01
-    m_max: float = 300.0
+    m_min: float = 0.08
+    m_max: float = 100.0
 
     def _logpdf_unnorm(self, m: Float[Array, "..."]) -> Float[Array, "..."]:
         """Unnormalized log-PDF."""

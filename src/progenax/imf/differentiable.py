@@ -132,8 +132,9 @@ def log_prob_masses(
     # Normalize
     norm = _compute_normalization(params)
     log_prob = log_xi - jnp.log(norm)
-
-    return log_prob
+    # Zero density outside the support: a mass outside [m_min, m_max] cannot be drawn.
+    in_support = (masses >= params.m_min) & (masses <= params.m_max)
+    return jnp.where(in_support, log_prob, -jnp.inf)
 
 
 def _compute_cdf_at_breaks(

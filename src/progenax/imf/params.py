@@ -69,8 +69,8 @@ class IMFParams(eqx.Module):
     m_break0: float = eqx.field(static=True, default=0.08)
     m_break1: float = eqx.field(static=True, default=0.50)
     m_break2: float = eqx.field(static=True, default=1.00)
-    m_min: float = eqx.field(static=True, default=0.01)
-    m_max: float = eqx.field(static=True, default=150.0)
+    m_min: float = eqx.field(static=True, default=0.08)
+    m_max: float = eqx.field(static=True, default=100.0)
 
     @classmethod
     def kroupa(cls) -> "IMFParams":

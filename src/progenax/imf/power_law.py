@@ -55,7 +55,7 @@ class PowerLawIMF(eqx.Module):
         self,
         exponents: List[float],
         breakpoints: List[float],
-        m_min: float = 0.01,
+        m_min: float = 0.08,
         m_max: float = 100.0,
     ):
         """
@@ -110,7 +110,7 @@ class PowerLawIMF(eqx.Module):
         self._segment_cumprob = cumprob
 
     @classmethod
-    def kroupa(cls, m_min: float = 0.01, m_max: float = 100.0) -> "PowerLawIMF":
+    def kroupa(cls, m_min: float = 0.08, m_max: float = 100.0) -> "PowerLawIMF":
         """
         Kroupa (2001) IMF.
 
@@ -134,7 +134,7 @@ class PowerLawIMF(eqx.Module):
         )
 
     @classmethod
-    def salpeter(cls, m_min: float = 0.1, m_max: float = 100.0) -> "PowerLawIMF":
+    def salpeter(cls, m_min: float = 0.08, m_max: float = 100.0) -> "PowerLawIMF":
         """
         Salpeter (1955) IMF.
 
@@ -155,7 +155,7 @@ class PowerLawIMF(eqx.Module):
         cls,
         exponents: List[float],
         breakpoints: List[float],
-        m_min: float = 0.01,
+        m_min: float = 0.08,
         m_max: float = 100.0,
     ) -> "PowerLawIMF":
         """Create custom power-law IMF."""

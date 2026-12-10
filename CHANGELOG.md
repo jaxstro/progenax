@@ -12,6 +12,11 @@ toward Release Candidate. Finding IDs (R*, J*, S*, A*, T*, D*, M*) refer to that
 
 ### December 2026 submission-readiness fixes
 
+- **IMF default mass range 0.08-100 Msun** (hydrogen-burning limit to the top of the Tout
+  ZAMS fits) for `IMFParams`, `PowerLawIMF` (incl. `kroupa`, `salpeter`, `custom`), Maschberger,
+  tapered and Schechter IMFs; published ranges remain available by argument.
+  `log_prob_masses` now returns -inf outside [m_min, m_max] (it extended the first and last
+  segments before).
 - **ZAMS relations (Tout et al. 1996).** All 75 coefficients and nu re-checked against the
   held PDF. A metallicity outside 1e-4 <= Z <= 0.03 now raises instead of being clipped
   (the paper forbids metallicity extrapolation). The denominator floor is removed: every

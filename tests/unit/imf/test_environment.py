@@ -753,7 +753,7 @@ class TestEnvToIMFParamsAllModels:
                 atol=0.0,
             )
             assert imf.breakpoints == (0.08, 0.5, 1.0)
-            assert (imf.m_min, imf.m_max) == (0.01, 150.0)
+            assert (imf.m_min, imf.m_max) == (0.08, 100.0)
         masses = namespace["masses_env"]
         assert masses.dtype == jnp.float64
         assert masses.shape == (10000,)

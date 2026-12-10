@@ -63,7 +63,9 @@ class TestLogProbMasses:
         params = IMFParams.kroupa()
 
         # Numerical integration via Monte Carlo
-        masses = jnp.logspace(jnp.log10(0.01), jnp.log10(150.0), 10000)
+        masses = jnp.logspace(jnp.log10(params.m_min), jnp.log10(params.m_max), 10000)
+        outside = jnp.array([0.5 * params.m_min, 1.5 * params.m_max])
+        assert bool(jnp.all(jnp.isneginf(log_prob_masses(outside, params))))
         log_probs = log_prob_masses(masses, params)
         probs = jnp.exp(log_probs)
 
