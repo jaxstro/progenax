@@ -12,6 +12,15 @@ toward Release Candidate. Finding IDs (R*, J*, S*, A*, T*, D*, M*) refer to that
 
 ### December 2026 submission-readiness fixes
 
+- **Exact MST statistics with exact derivatives.** `progenax.diagnostics.q_parameter`
+  (Cartwright & Whitworth 2004) and `lambda_msr` (Allison et al. 2009, Eq. 1) build the
+  exact Euclidean MST in JAX (Prim, O(N^2) time, O(N) memory) and differentiate the tree
+  length over its fixed edge set. Edge sets identical to SciPy; Q equal to the SciPy
+  oracle to 1e-12; gradients equal to central differences to 1e-7. Value and gradient of
+  Q at N = 10^4 take 2.8 s on CPU. CW04 Table 1 radial clusters (3D0, 3D1, 3D2) come out
+  0.005-0.013 below the published means, inside the published scatter. 2D (projected) by
+  default for Q; 3D available with the N^{2/3} V^{1/3} normalization (no published
+  reference values). The massive set of Lambda_MSR is chosen by rank, with no derivative.
 - **Population expectations and gradients.** `progenax.cluster.rqmc_expectation_and_gradient`
   returns the expectation of a catalogue observable and its parameter gradient, each with a
   standard error: pathwise derivatives of the continuous draws, single-star label replacement

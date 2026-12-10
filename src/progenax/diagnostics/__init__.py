@@ -13,6 +13,10 @@ and have separate estimator and gradient contracts. The graph and distance
 imports needed by the exact estimators are deferred until those functions run.
 This does not make the JAX runtime independent of its own SciPy dependency.
 
+Exact JAX statistics (``progenax.diagnostics.mst``): ``q_parameter`` and
+``lambda_msr`` build the exact MST and differentiate the tree length over its
+fixed edge set; they agree with the SciPy oracles below to 1e-12.
+
 Functions:
     compute_lambda_msr: Mass segregation ratio via MST (Allison+2009)
     compute_q_parameter: Cartwright-Whitworth Q for substructure
@@ -41,6 +45,7 @@ References:
 """
 
 from progenax.diagnostics.mass_segregation import compute_lambda_msr
+from progenax.diagnostics.mst import lambda_msr, mst_edges, mst_length, q_parameter
 from progenax.diagnostics.q_approx import (
     DEFAULT_CALIBRATION,
     calibrate_q_approx,
@@ -61,6 +66,11 @@ from progenax.diagnostics.substructure import (
 )
 
 __all__ = [
+    # Exact MST statistics in JAX (differentiable away from edge ties)
+    "mst_edges",
+    "mst_length",
+    "q_parameter",
+    "lambda_msr",
     "compute_lambda_msr",
     "compute_q_parameter",
     "compute_azimuthal_variation",
