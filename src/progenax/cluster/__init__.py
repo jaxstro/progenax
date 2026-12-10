@@ -41,6 +41,7 @@ from progenax.cluster.constants import (
 )
 from progenax.cluster.mass_segregation import energy_sorted_segregation
 from progenax.cluster.multicomponent import MultiComponentCluster
+from progenax.cluster.rqmc import exact_control_means, rqmc_expectation_and_gradient
 
 # Turbulence physics (stays in core; used by the environment-dependent IMF —
 # BirthEnvironment / env_to_imf_params, NOT a phantom "EnvironmentIMF" class)
@@ -54,6 +55,8 @@ from progenax.cluster.turbulence import (
 )
 
 __all__ = [
+    "exact_control_means",
+    "rqmc_expectation_and_gradient",
     # Unified multi-component equilibrium model (Engine A: DF-defined
     # LIMEPY family; Engine B: density-defined Eddington inversion)
     "MultiComponentCluster",

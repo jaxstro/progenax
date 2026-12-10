@@ -256,21 +256,18 @@ def _sample_cluster_arrays_from_uniforms(
     return pos, vel, m_i, zams_radius(m_i), c
 
 
-def _sample_probe_stars(model, u_probes, G, speed_table):
-    """Map 6-D unit uniforms (M, 6) to per-component probe ``(pos, v_unit)``.
+def _phase_space_from_uniforms(model, comp, u6, G, speed_table):
+    """Map per-star component labels ``(N,)`` and unit uniforms ``(N, 6)`` to
+    ``(pos, v_unit)``; ``v_unit`` is velocity divided by ``sqrt(M_total)``.
 
-    ``v_unit`` is velocity divided by ``sqrt(M_total)`` so each candidate
-    component replacement rescales cleanly to the realized cluster mass.
+    Uniform layout per star: radial quantile, speed quantile, angular quantile
+    (velocity polar cosine about r_hat, or the anisotropic angle conditional),
+    tangential azimuth, position polar cosine, position azimuth. Directions are
+    built from uniforms, so a realization is a deterministic function of its
+    uniforms (the form randomized QMC needs).
     """
-    n_probes = u_probes.shape[0]
-    n_comp = model.m_j.shape[0]
-
-    u_rad = u_probes[:, 0]
-    u_speed = u_probes[:, 1]
-    u_ang = u_probes[:, 2]
-    u_phi_v = u_probes[:, 3]
-    u_cos_r = u_probes[:, 4]
-    u_phi_r = u_probes[:, 5]
+    u_rad, u_speed, u_ang = u6[:, 0], u6[:, 1], u6[:, 2]
+    u_phi_v, u_cos_r, u_phi_r = u6[:, 3], u6[:, 4], u6[:, 5]
 
     cos_tr = 2.0 * u_cos_r - 1.0
     sin_tr = jnp.sqrt(jnp.maximum(1.0 - cos_tr**2, 0.0))
@@ -280,69 +277,45 @@ def _sample_probe_stars(model, u_probes, G, speed_table):
     r_hat = jnp.stack((sin_tr * cos_pr, sin_tr * sin_pr, cos_tr), axis=-1)
     e_theta = jnp.stack((cos_tr * cos_pr, cos_tr * sin_pr, -sin_tr), axis=-1)
     e_phi = jnp.stack((-sin_pr, cos_pr, jnp.zeros_like(phi_r)), axis=-1)
-
     phi_v = 2.0 * jnp.pi * u_phi_v
     t_hat = jnp.cos(phi_v)[:, None] * e_theta + jnp.sin(phi_v)[:, None] * e_phi
 
-    u_rad_mk = jnp.broadcast_to(u_rad[:, None], (n_probes, n_comp))
-    u_speed_mk = jnp.broadcast_to(u_speed[:, None], (n_probes, n_comp))
-    u_ang_mk = jnp.broadcast_to(u_ang[:, None], (n_probes, n_comp))
-    comp_mk = jnp.broadcast_to(jnp.arange(n_comp)[None, :], (n_probes, n_comp))
-
     if model.engine == "B":
         state = model.engine_b
-        r_mk = jax.vmap(lambda uu, cc: jnp.interp(uu, model._cdf_j[cc], model._r_grid))(
-            u_rad_mk.ravel(), comp_mk.ravel()
-        ).reshape(n_probes, n_comp)
-        pos_probe = r_mk[:, :, None] * r_hat[:, None, :]
-        psi_mk = jnp.interp(r_mk, model._r_grid, state.Psi_grid)
+        r = jax.vmap(lambda uu, cc: jnp.interp(uu, model._cdf_j[cc], model._r_grid))(
+            u_rad, comp
+        )
+        psi = jnp.interp(r, model._r_grid, state.Psi_grid)
 
         @jax.checkpoint
         def sample_b_speed(args):
-            u_s, psi, comp = args
+            u_s, psi_i, cc = args
             return _sample_speed_from_f_table_uniform(
                 u_s,
-                psi,
+                psi_i,
                 state.E_grid,
-                state.f_j_grid[comp],
+                state.f_j_grid[cc],
                 n_w=4096,
                 uniform_energy_grid=True,
             )
 
-        s_mk = jax.lax.map(
-            sample_b_speed,
-            (u_speed_mk.ravel(), psi_mk.ravel(), comp_mk.ravel()),
-            batch_size=32,
-        ).reshape(n_probes, n_comp)
-        s_unit_mk = jnp.sqrt(G / (4.0 * jnp.pi * state.mu)) * s_mk
-
-        ra_k = state.r_a_j
-        finite_k = jnp.isfinite(ra_k)
-        ra_safe_k = jnp.where(finite_k, ra_k, 1.0)
-        h_mk = jnp.where(
-            finite_k[None, :],
-            jnp.sqrt(1.0 + (r_mk / ra_safe_k[None, :]) ** 2),
-            1.0,
-        )
+        s = jax.lax.map(sample_b_speed, (u_speed, psi, comp), batch_size=32)
+        s_unit = jnp.sqrt(G / (4.0 * jnp.pi * state.mu)) * s
+        ra = state.r_a_j[comp]
+        finite = jnp.isfinite(ra)
+        ra_safe = jnp.where(finite, ra, 1.0)
+        h = jnp.where(finite, jnp.sqrt(1.0 + (r / ra_safe) ** 2), 1.0)
         mu_v = 2.0 * u_ang - 1.0
         sin_v = jnp.sqrt(jnp.maximum(1.0 - mu_v**2, 0.0))
-        dirs_mk = (
-            mu_v[:, None, None] * r_hat[:, None, :]
-            + (sin_v[:, None] / h_mk)[:, :, None] * t_hat[:, None, :]
-        )
-        return pos_probe, s_unit_mk[:, :, None] * dirs_mk
+        dirs = mu_v[:, None] * r_hat + (sin_v / h)[:, None] * t_hat
+        return r[:, None] * r_hat, s_unit[:, None] * dirs
 
-    r_mk = component_radial_quantile(
-        u_rad_mk.ravel(),
-        comp_mk.ravel(),
-        model._r_grid,
-        model.engine_a.radial_pdf_j,
-        model._cdf_j,
-    ).reshape(n_probes, n_comp)
-    pos_probe = r_mk[:, :, None] * r_hat[:, None, :]
-    W_mk = model.rescale_j[None, :] * jnp.maximum(
+    r = component_radial_quantile(
+        u_rad, comp, model._r_grid, model.engine_a.radial_pdf_j, model._cdf_j
+    )
+    W = model.rescale_j[comp] * jnp.maximum(
         potential_interp(
-            r_mk / model.r_c,
+            r / model.r_c,
             model.xi_grid,
             model.engine_a.psi_raw,
             left=model.W0,
@@ -350,35 +323,65 @@ def _sample_probe_stars(model, u_probes, G, speed_table):
         ),
         0.0,
     )
-    s_unit_mk = jnp.sqrt(G / (9.0 * model.r_c * model.mu_tot)) * model.w_j[None, :]
+    s_unit = jnp.sqrt(G / (9.0 * model.r_c * model.mu_tot)) * model.w_j[comp]
     table = _build_engine_a_speed_table(model) if speed_table is None else speed_table
-
     if model.is_aniso:
-        p_mk = (r_mk / model.r_c) / model.ra_hat_j[None, :]
-        u_sp_mk = jax.vmap(table.inverse)(
-            W_mk.ravel(), p_mk.ravel(), u_speed_mk.ravel()
-        ).reshape(n_probes, n_comp)
-        cos_t_mk = jax.vmap(
+        p = (r / model.r_c) / model.ra_hat_j[comp]
+        u_sp = jax.vmap(table.inverse)(W, p, u_speed)
+        cos_t = jax.vmap(
             lambda ua, uu, pp: _sample_costheta_given_u_uniform(ua, uu, pp, _N_C)
-        )(u_ang_mk.ravel(), u_sp_mk.ravel(), p_mk.ravel()).reshape(n_probes, n_comp)
-        u_r_mk = u_sp_mk * cos_t_mk
-        u_t_mk = u_sp_mk * jnp.sqrt(jnp.maximum(1.0 - cos_t_mk**2, 0.0))
-        v_unit_probe = s_unit_mk[:, :, None] * (
-            u_r_mk[:, :, None] * r_hat[:, None, :]
-            + u_t_mk[:, :, None] * t_hat[:, None, :]
-        )
-        return pos_probe, v_unit_probe
-
-    u_sp_mk = jax.vmap(table.inverse)(W_mk.ravel(), u_speed_mk.ravel()).reshape(
-        n_probes, n_comp
-    )
+        )(u_ang, u_sp, p)
+        u_r = u_sp * cos_t
+        u_t = u_sp * jnp.sqrt(jnp.maximum(1.0 - cos_t**2, 0.0))
+        v_unit = s_unit[:, None] * (u_r[:, None] * r_hat + u_t[:, None] * t_hat)
+        return r[:, None] * r_hat, v_unit
+    u_sp = jax.vmap(table.inverse)(W, u_speed)
     mu_v = 2.0 * u_ang - 1.0
     sin_v = jnp.sqrt(jnp.maximum(1.0 - mu_v**2, 0.0))
-    dirs_mk = (
-        mu_v[:, None, None] * r_hat[:, None, :]
-        + sin_v[:, None, None] * t_hat[:, None, :]
-    )
-    return pos_probe, (s_unit_mk * u_sp_mk)[:, :, None] * dirs_mk
+    dirs = mu_v[:, None] * r_hat + sin_v[:, None] * t_hat
+    return r[:, None] * r_hat, (s_unit * u_sp)[:, None] * dirs
+
+
+def _sample_probe_stars(model, u_probes, G, speed_table):
+    """Map 6-D unit uniforms (M, 6) to per-component probe ``(pos, v_unit)``,
+    shapes ``(M, n_comp, 3)``: every probe drawn from every component with the
+    same uniforms (common random numbers across the replacement candidates).
+    """
+    n_probes = u_probes.shape[0]
+    n_comp = model.m_j.shape[0]
+    pos, v_unit = jax.vmap(
+        lambda k: _phase_space_from_uniforms(
+            model, jnp.full((n_probes,), k), u_probes, G, speed_table
+        )
+    )(jnp.arange(n_comp))
+    return jnp.swapaxes(pos, 0, 1), jnp.swapaxes(v_unit, 0, 1)
+
+
+def _labels_from_uniforms(model, u_cat):
+    """Inverse categorical CDF over components ordered by mass."""
+    pi = jax.nn.softmax(jnp.log(model.N_frac_j + 1e-30))
+    order = jnp.argsort(model.m_j)
+    cdf_sorted = jnp.cumsum(pi[order])
+    return order[
+        jnp.clip(
+            jnp.searchsorted(cdf_sorted, u_cat, side="right"),
+            0,
+            model.m_j.shape[0] - 1,
+        )
+    ]
+
+
+def _cluster_from_uniforms(model, u_cat, u6, G, speed_table):
+    """One cluster realization as a deterministic function of its uniforms.
+
+    ``u_cat`` ``(N,)`` assigns components; ``u6`` ``(N, 6)`` follows the layout of
+    :func:`_phase_space_from_uniforms`. Velocities scale with the realized mass.
+    """
+    c = _labels_from_uniforms(model, u_cat)
+    m_i = model.m_j[c]
+    pos, v_unit = _phase_space_from_uniforms(model, c, u6, G, speed_table)
+    vel = jnp.sqrt(jnp.sum(m_i)) * v_unit
+    return pos, vel, m_i, zams_radius(m_i), c
 
 
 def _stop_inexact(tree):
@@ -404,11 +407,30 @@ def _coupled_discrete_gradient_term(
     n_probes: int,
 ):
     """Centered single-star replacement sensitivity ``N (E[F | c_I=j] - E[F])``."""
-    n_comp = model.m_j.shape[0]
-    if n_comp == 1:
-        return jnp.zeros((1,), dtype=masses.dtype)
+    k_sobol, k_offset = jax.random.split(probe_key)
+    u_probes = scrambled_sobol_6d(k_sobol, n_probes)
+    offset = jax.random.randint(k_offset, (), 0, masses.shape[0])
+    return _coupled_discrete_term_from_uniforms(
+        model, observable, u_probes, offset, G, speed_table,
+        pos, vel, masses, radii, labels, pi,
+    )
 
+
+def _coupled_discrete_term_from_uniforms(
+    model, observable, u_probes, offset, G, speed_table,
+    pos, vel, masses, radii, labels, pi,
+):
+    """Replacement term from explicit probe uniforms ``(P, 6)`` and slot offset.
+
+    Probe ``k`` replaces star ``(offset + floor(k N / P)) mod N`` (systematic slots)
+    by a fresh star of each component drawn with the probe's uniforms; the result
+    ``N (F_j - sum_l pi_l F_l)`` averaged over probes is unbiased for the centered
+    single-star replacement sensitivity. ``observable`` may return a scalar or a
+    vector; the term has shape ``(n_comp,) + observable_shape``. Stop-gradiented.
+    """
+    n_comp = model.m_j.shape[0]
     n_stars = masses.shape[0]
+    n_probes = u_probes.shape[0]
     (
         model_sg,
         G_sg,
@@ -419,12 +441,23 @@ def _coupled_discrete_gradient_term(
         radii_sg,
         pi_sg,
     ) = _stop_inexact((model, G, speed_table, pos, vel, masses, radii, pi))
+    out_shape = jax.eval_shape(
+        lambda: jnp.asarray(
+            observable(
+                ICResult(
+                    positions=pos_sg,
+                    velocities=vel_sg,
+                    masses=masses_sg,
+                    stellar_radii=radii_sg,
+                    component_id=labels,
+                )
+            )
+        )
+    )
+    if n_comp == 1:
+        return jnp.zeros((1,) + out_shape.shape, dtype=masses.dtype)
 
-    k_sobol, k_offset = jax.random.split(probe_key)
-    u_probes = scrambled_sobol_6d(k_sobol, n_probes)
-    offset = jax.random.randint(k_offset, (), 0, n_stars)
     slots = (offset + (jnp.arange(n_probes) * n_stars) // n_probes) % n_stars
-
     pos_probe, v_unit_probe = _sample_probe_stars(
         model_sg, u_probes, G_sg, speed_table_sg
     )
@@ -453,7 +486,7 @@ def _coupled_discrete_gradient_term(
             )
             f_list.append(val_j)
         f_k = jnp.stack(f_list)
-        f_mean = jnp.sum(pi_sg * f_k)
+        f_mean = jnp.tensordot(pi_sg, f_k, axes=1)
         return None, n_stars * (f_k - f_mean)
 
     _, deltas = jax.lax.scan(probe_step, None, (slots, pos_probe, v_unit_probe))
