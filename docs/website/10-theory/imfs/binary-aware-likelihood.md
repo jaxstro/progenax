@@ -77,15 +77,14 @@ integrals; the general implementation does not require one:
 1. **The IMF $\xi$** — closed form for {cite:t}`Maschberger2013`,
    piecewise for {cite:t}`Kroupa2001`.
 2. **The mass-ratio distribution $g(q \mid m_1)$** —
-   {eq}`gq-form` from [](mass-ratio-distributions.md), piecewise in
-   $m_1$ via the {cite:t}`MoeDiStefano2017` mass-bin lookup.
+   {eq}`gq-form` from [](mass-ratio-distributions.md), the period-integrated
+   stellar-companion law, smooth in $m_1$ and zero below $q_{\mathrm{lo}}(m_1)$.
 3. **The Jacobian $1/(1+q)$** — trivial.
 
-The piecewise mass-bin lookups in $f_b(m_1)$ and $g(q \mid m_1)$
-introduce boundaries that depend on the
-candidate primary mass $m_1 = M/(1+q)$, which depends on the
-integration variable $q$. progenax evaluates the integral
-numerically.
+The stellar floor $q\ge q_{\mathrm{lo}}(m_1)$ and the interpolation nodes of
+$f_b(m_1)$ and $g(q \mid m_1)$ in $m_1$ make the integrand piecewise smooth in the
+candidate primary mass $m_1 = M/(1+q)$, which depends on the integration variable $q$.
+progenax evaluates the integral numerically.
 
 ## The Gauss-Legendre quadrature
 
@@ -123,7 +122,7 @@ evaluation is a tensor contraction:
 
 ```{note}
 The block below shows the existing script calculation; its bindings are
-`Maschberger`, `MassDependentBinaryFraction`, `MoeDiStefano2017`, the
+`Maschberger`, `MassDependentBinaryFraction`, `StellarCompanionMassRatio`, the
 128-point `GL_NODES`/`GL_WEIGHTS`, and the scripts' mass bounds and
 `Q_MIN`. The public `BinaryIMF` exposes sampling helpers such as
 `sample_systems`; the likelihood remains owned by the validation scripts.
@@ -134,7 +133,7 @@ The block below shows the existing script calculation; its bindings are
 def log_likelihood(alpha, M_sys):
     imf = Maschberger(alpha=alpha, m_min=M_MIN, m_max=M_MAX)
     bf = MassDependentBinaryFraction()
-    qd = MoeDiStefano2017(q_min=Q_MIN)
+    qd = StellarCompanionMassRatio()
     lo = jnp.maximum(M_sys / 2, M_MIN)                   # (N,)
     hi = jnp.minimum(M_sys / (1 + Q_MIN), M_MAX)         # (N,)
     half = (hi - lo) / 2

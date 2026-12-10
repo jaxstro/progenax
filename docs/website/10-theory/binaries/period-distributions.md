@@ -132,11 +132,11 @@ Their empirical grid interpolation and inverse-CDF resolution still
 require checks for the intended population.
 
 ```python
-from progenax.imf import BinaryIMF, MoeDiStefano2017, PowerLawIMF
+from progenax.imf import BinaryIMF, PowerLawIMF, StellarCompanionMassRatio
 
 binary_imf = BinaryIMF(
     primary_imf=PowerLawIMF.kroupa(),
-    q_distribution=MoeDiStefano2017(),
+    q_distribution=StellarCompanionMassRatio(),  # the default, period-integrated
 )
 m1, m2, is_binary = binary_imf.sample_systems(key, 1000)
 ```

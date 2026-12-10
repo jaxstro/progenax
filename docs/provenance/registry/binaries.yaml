@@ -7,32 +7,41 @@
 # binary_cluster_assembly. The assembly COM relation is a local translation
 # identity, not a literal paper transcription; its velocities are in the cluster frame.
 # The gq-form card equation is the local normalization of the implemented full
-# two-slope/uniform-excess model, not the period-averaged Gaussian reduction.
+# two-slope/uniform-excess model; dk-stellar is the low-mass stellar-companion law.
 
 - model: moe_pqe
-  family_display: Moe & Di Stefano (2017) P–q–e statistics
+  family_display: Stellar-companion P–q–e statistics (Moe & Di Stefano 2017; Duchêne & Kraus 2013)
   description: >
-    The faithful non-separable multiplicity statistics: mass-ratio power laws
-    with a twin excess, all conditioned on primary mass AND period (Table 13
-    grids), plus the period- and mass-dependent eccentricity slope. The
-    companion-composition engine behind MoeCompanions / MoeDiStefano2017Full.
+    The non-separable multiplicity statistics of stellar companions (m2 >= 0.08 Msun):
+    for M1 >= 0.8 Msun, mass-ratio power laws with a twin excess, all conditioned on
+    primary mass AND period (Table 13 grids, evaluated at 1, 3.5, 7, 12, 28 Msun, O
+    values held above 28), plus the period- and mass-dependent eccentricity slope;
+    below 0.8 Msun the Duchene & Kraus (2013) multiplicity, q^gamma and log-normal
+    separations, stellar part only, joined by a mixture linear in log M1. The engine
+    behind StellarCompanionJoint / MoeCompanions / BinaryIMF defaults.
   when_to_use:
     good_for:
-      - "observationally faithful binary populations across 0.8-40+ Msun primaries"
+      - "binary populations of stellar companions for primaries from 0.08 Msun to O stars"
       - "massive-star population synthesis where the q-P coupling matters (twin excess at short P)"
     not_for:
       - "separable q-only toys (use FlatMassRatio / PowerLawMassRatio)"
-      - "sub-solar primaries below the MD17 calibration range"
+      - "brown-dwarf companions (not modelled) or higher-order multiples (one companion per primary)"
   parameters:
     - name: primary_mass
-      meaning: "primary mass M1 conditioning every grid lookup"
+      meaning: "primary mass M1 conditioning every lookup"
       units: Msun
-      typical_range: "0.8–40 (Table 13 bins, interpolated)"
-      code_arg: "MoeCompanions()/MoeDiStefano2017Full() consume M1 arrays at sample time"
+      typical_range: "0.08–150 (Duchene & Kraus below 0.8 with a bridge from 0.224; Table 13 above; O values held above 28)"
+      code_arg: "StellarCompanionJoint/MoeCompanions/MoeDiStefano2017Full consume M1 arrays at sample time"
   sources:
     - bibkey: MoeDiStefano2017
-      provides: "Table 13 multiplicity grids (gamma_largeq, gamma_smallq, F_twin, f_logP) — ledger-verified cell-by-cell; eccentricity slopes and the Roche ceiling"
-      locators: ["Table 13, p. 52", "Eqs. 17-18 (eta fits)", "Eq. 3, p. 38 (e_max Roche ceiling)"]
+      provides: "Table 13 multiplicity grids (gamma_largeq, gamma_smallq, F_twin, f_logP) — ledger-verified cell-by-cell; multiplicity fraction 1 - F_{n=0}; evaluation masses; eccentricity slopes and the Roche ceiling"
+      locators: ["Table 13, p. 52", "p. 35 (evaluation masses 1, 3.5, 7, 12, 28 Msun)", "Eqs. 17-18 (eta fits)", "Eq. 3, p. 38 (e_max Roche ceiling)"]
+    - bibkey: DucheneKraus2013
+      provides: "M <~ 0.1 and 0.1-0.5 Msun multiplicity (0.22, 0.26), q^gamma slopes (4.2, 0.4), separation peaks (4.5, 5.3 au) and widths (sigma_logP 0.5, 1.3)"
+      locators: ["Table 1", "Sec. 3.2"]
+    - bibkey: Sana2012
+      provides: "no mass trend among O stars above 15 Msun (justifies holding the O values above 28 Msun)"
+      locators: ["main text"]
   equations:
     - label: gq-form
       latex: '\begin{aligned} g(q\mid M_1,P)&=\frac{\phi(q)+A_t\,\mathbf{1}_{[0.95,1]}(q)/0.05}{I_A+I_B+A_t},\\ A_t&=\frac{F I_B}{1-F},\qquad q\in[q_{\min},1]. \end{aligned}'
@@ -48,6 +57,15 @@
         P: {latex: 'P', meaning: "orbital period conditioning the grid", units: day}
       assumptions: ["retained default q_min=0.1, q_b=0.3; uniform excess block on [0.95, 1]", "Table-13 grid interpolation in (M1, log P); implementation clamps outside grid nodes, without wider-domain empirical qualification", "local normalization of existing implementation; period-averaged Gaussian mixture is a separate model"]
       theory_ref: "10-theory/imfs/mass-ratio-distributions.md#gq-full"
+    - label: dk-stellar
+      latex: 'f_{\mathrm{DK}}(M_1)=\mathrm{MF}\left[1-q_{\mathrm{lo}}(M_1)^{\gamma+1}\right]'
+      symbols:
+        f_DK: {latex: 'f_{\mathrm{DK}}', meaning: "probability of a stellar companion under the Duchene & Kraus law, before the 0.2 < log P < 8 window", units: dimensionless}
+        MF: {latex: '\mathrm{MF}', meaning: "published multiplicity, brown-dwarf companions included", units: dimensionless}
+        q_lo: {latex: 'q_{\mathrm{lo}}', meaning: "max(0.1, 0.08 Msun / M1), the stellar-companion floor", units: dimensionless}
+        gamma: {latex: '\gamma', meaning: "q power-law slope, p(q) = (gamma+1) q^gamma on [0, 1]", units: dimensionless}
+      assumptions: ["only companions above the hydrogen-burning limit are kept", "Duchene & Kraus bins placed at the log centres 0.089 and 0.224 Msun, linear in log M1 between", "mixture with Moe & Di Stefano linear in log M1 from 0.224 to 0.8 Msun (no data constrain 0.5-0.8 Msun)"]
+      theory_ref: "10-theory/imfs/mass-ratio-distributions.md#dk-stellar"
     - label: moe-eta-ecc
       latex: '\eta(M_1, P) = \begin{cases} 0.6 - \dfrac{0.7}{\log_{10} P - 0.5}, & 0.8 < M_1 < 3\,M_\odot\ \text{(Eq. 17)} \\ 0.9 - \dfrac{0.2}{\log_{10} P - 0.5}, & M_1 > 7\,M_\odot\ \text{(Eq. 18)} \end{cases}'
       symbols:
@@ -61,6 +79,8 @@
       assumptions: ["components must not overflow Roche lobes at periapsis (MD17 Eq. 3)"]
       theory_ref: "10-theory/binaries/eccentricity.md#moe-emax-ecc"
   code_refs:
+    - "imf/binary/stellar_companions.py::StellarCompanionJoint"
+    - "imf/binary/stellar_companions.py::StellarCompanionMassRatio"
     - "imf/binary/moe_di_stefano.py::MoeDiStefano2017Full"
     - "binaries/companions.py::MoeCompanions"
     - "binaries/eccentricity.py::MoeEccentricity"
@@ -68,6 +88,9 @@
     - "tests/unit/imf/test_moe_full.py::TestTable13Interpolation::test_gamma_largeq_cells"
     - "tests/unit/imf/test_moe_full.py::TestTable13Interpolation::test_ftwin_cells"
     - "tests/unit/imf/test_moe_full.py::TestFTwinPaperConvention::test_f_twin_excess_over_q_gt_03"
+    - "tests/unit/imf/test_stellar_companions.py::test_binary_probability_sources"
+    - "tests/unit/imf/test_stellar_companions.py::test_duchene_kraus_nodes_keep_only_stellar_companions"
+    - "tests/unit/imf/test_stellar_companions.py::test_reproduces_moe_joint_law_above_0p8"
   status: verified
   deviations: []
 

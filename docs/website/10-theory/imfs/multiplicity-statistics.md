@@ -116,52 +116,49 @@ documented at [](binary.md#binary-imf-limitations).
 
 ## Mass-dependent binary fraction
 
-```{list-table} Multiplicity fraction $f_b = 1 - \mathcal{F}_{n=0}$ ($\le 1$; **not** the companion *frequency* $f_{\mathrm{mult}}$): {cite:t}`MoeDiStefano2017` Table 13 single-star row for $M_1 \ge 0.8\,\Msun$, M-dwarf surveys below.
+```{list-table} Probability of a stellar companion ($m_2\ge0.08\,\Msun$, $0.2<\log P\,[\mathrm{d}]<8$), `MassDependentBinaryFraction`. From $0.8\,\Msun$ up it is the multiplicity fraction $1-\mathcal{F}_{n=0}$ of {cite:t}`MoeDiStefano2017` Table 13 (**not** the companion *frequency*); below, the stellar part of {cite:t}`DucheneKraus2013`.
 :header-rows: 1
 
-* - Primary mass
-  - $f_b$
-  - Stellar type
-* - $M_1 < 0.1\,\Msun$
-  - 0.22
-  - Very low mass / brown dwarfs
-* - $0.1$–$0.5\,\Msun$
-  - 0.26
-  - M-dwarfs
-* - $0.5$–$1.0\,\Msun$
-  - 0.44
-  - K/G-dwarfs
-* - $1.0$–$2.0\,\Msun$
-  - 0.50
-  - F/A-stars
-* - $2.0$–$5.0\,\Msun$
-  - 0.60
-  - B-stars
-* - $5$–$10\,\Msun$
-  - 0.80
-  - Early B
-* - $M_1 > 10\,\Msun$
-  - 0.90
-  - O-stars
+* - Primary mass $M_1$
+  - $f(M_1)$
+  - Source
+* - $0.089\,\Msun$
+  - 0.097
+  - Duchêne & Kraus $\lesssim0.1\,\Msun$ bin: 0.22 incl. brown dwarfs
+* - $0.224\,\Msun$
+  - 0.198
+  - Duchêne & Kraus $0.1$–$0.5\,\Msun$ bin: 0.26 incl. brown dwarfs
+* - $0.5\,\Msun$
+  - 0.323
+  - bridge (no measurement constrains $0.5$–$0.8\,\Msun$)
+* - $0.8$–$1\,\Msun$
+  - 0.40
+  - Moe & Di Stefano, solar type
+* - $3.5\,\Msun$
+  - 0.59
+  - A / late B
+* - $7\,\Msun$
+  - 0.76
+  - mid B
+* - $12\,\Msun$
+  - 0.84
+  - early B
+* - $\ge 28\,\Msun$
+  - 0.94
+  - O (held above the evaluation mass)
 ```
 
-The trend is steep: M-dwarfs are mostly single, O-stars are almost
-always in multiples. The factor-of-4 dynamic range in $f_b$ across
-the mass spectrum is the leading-order reason that single-IMF
-inferences from binary-rich populations are biased — see
-[](binary.md) for the inference-side consequences.
+Between rows $f$ is linear in $\log M_1$ above $0.8\,\Msun$ and follows the joint law
+below (see [](mass-ratio-distributions.md)); it is exactly 0 at $0.08\,\Msun$. The trend
+is steep: a $0.1\,\Msun$ star has a stellar companion one time in ten, an O star almost
+always. That tenfold range is the leading-order reason that single-IMF inferences from
+binary-rich populations are biased — see [](binary.md).
 
 ```{note}
-**These bins are not identical to Moe & Di Stefano's Table 13 bins.**
-Table 13 quotes $f_b = 1 - \mathcal{F}_{n=0} = 0.40$ for solar-type
-primaries ($0.8$–$1.2\,\Msun$) and $0.94$ for O-stars ($M_1>16\,\Msun$);
-the table above lists $0.44$ at $0.5$–$1.0\,\Msun$ and $0.90$ at
-$M_1 > 10\,\Msun$. The rows above are the actual coarse step values used by
-`MassDependentBinaryFraction`; they are approximations informed by the
-surveys, not a rebinned Table 13 calculation demonstrated here.
-The separate `MoeDiStefano2017Full` and `MoePeriod` models interpolate
-mass/period grids for conditional shapes. Those grids do not replace
-the companion model's coarse multiplicity probability. See the
+**Duchêne & Kraus's published multiplicities include brown-dwarf companions.**
+Only companions above $0.08\,\Msun$ are kept here, so the first two rows are smaller
+than the published 0.22 and 0.26: at $0.089\,\Msun$ the near-twin law
+$p(q)\propto q^{4.2}$ leaves only $q>0.89$ to stellar companions. See the
 [source note](../../99-bibliography/per-paper/moe-distefano-2017.md).
 ```
 
@@ -213,11 +210,11 @@ narrow interval of $M_1$ and $P$. For each sample they:
    samples, and corrected for it.
 
 The inferred joint distribution carries survey and calibration
-uncertainty. `MoeDiStefano2017` stores a coarse period-independent
-Gaussian-mixture reduction; `MoeDiStefano2017Full` and `MoePeriod`
-interpolate the mass/period grids used by `MoeJointOrbit`. The
-mass-dependent multiplicity probability is the separate step model
-`MassDependentBinaryFraction`, used by `BinaryIMF` and `MoeCompanions`.
+uncertainty. `MoeDiStefano2017Full` and `MoePeriod` interpolate the
+mass/period grids; `StellarCompanionJoint` joins them to the low-mass law
+and supplies the companion probability (`MassDependentBinaryFraction`) and
+the period-integrated mass-ratio law (`StellarCompanionMassRatio`) used by
+`BinaryIMF` and `MoeCompanions`.
 
 ## Solar-mass calibration and the twin excess
 
@@ -287,8 +284,9 @@ over $0.3 < q < 1$. Compare with the Table-13 anchor for that bin (see the
 ## Implementation, validation & references
 
 - **In code:** the joint statistics live in
-  `src/progenax/imf/binary/moe_di_stefano.py` (`MoeDiStefano2017`,
-  `MoeDiStefano2017Full`) and the mass-dependent multiplicity in
+  `src/progenax/imf/binary/moe_di_stefano.py` (`MoeDiStefano2017Full`,
+  `MoePeriod`), `src/progenax/imf/binary/stellar_companions.py`
+  (`StellarCompanionJoint`) and the mass-dependent multiplicity in
   `src/progenax/imf/binary/binary_fraction.py`
   (`MassDependentBinaryFraction`) — see the [IMF API](../../30-api/imf.md).
 - **Validated in:** [IMF statistics](../../50-validation/imf-statistics.md)

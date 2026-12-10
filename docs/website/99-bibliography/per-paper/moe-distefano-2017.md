@@ -84,22 +84,18 @@ tabulated in the supplementary Table S3 (paywalled, not in the held main report)
 ## Use in progenax
 
 - [](../../10-theory/imfs/mass-ratio-distributions.md), [](../../10-theory/imfs/binary.md).
-- `progenax.imf.MoeDiStefano2017` — a period-independent single-slope
-  Gaussian-mixture reduction informed by the source. Its coefficients are
-  stored directly, without computing a weighted period integral of the full
-  model. Adequacy for a selected mass-function analysis requires a comparison;
-  the retained recovery scripts use this reduced model.
 - `progenax.imf.MoeDiStefano2017Full` / `MoePeriod` / `MoeJointOrbit` (Batch 4i) — the
   **faithful** two-slope, period-dependent $q\,|\,(M_1,P)$ from Table 13 (bilinear
   interpolation, grid inverse-CDF) and the joint $(P,q,e)$ interrelation sampler.
 - `progenax.binaries.MoeCompanions` (Batch 4k) — wires `MoeJointOrbit` + Moe's own
   $f_b(M_1)$ into `build_binary_cluster` as a `CompanionModel`; the same $q$ sets
   $m_2 = q\,m_1$, so the P–q correlation is **self-consistent** in the secondary masses.
-- `progenax.imf.MassDependentBinaryFraction` — a coarse step approximation
-  to the multiplicity probability, informed by Table 13 and lower-mass surveys.
-  The source probabilities include solar $1-0.60=0.40$ and O-type
-  $1-0.06=0.94$; the code uses 0.44 at 0.5–1$\,M_\odot$ and 0.90 above 10$\,M_\odot$.
-  These stored bins are not a demonstrated rebinning of Table 13.
+- `progenax.imf.binary.StellarCompanionJoint` — the Table 13 multiplicity
+  $1-\mathcal{F}_{n=0}$ (0.40, 0.59, 0.76, 0.84, 0.94) at the authors' evaluation masses
+  1, 3.5, 7, 12, 28 $M_\odot$ (p. 35), linear in $\log M_1$, the O value held above
+  28 $M_\odot$; joined below $0.8\,M_\odot$ to Duchêne & Kraus (2013) with stellar
+  companions only. Its marginals are `MassDependentBinaryFraction` and
+  `StellarCompanionMassRatio` (the `BinaryIMF` defaults).
 - `progenax.binaries.MoeEccentricity` — **faithful** implementation of the $p(e)\propto e^{\eta}$
   law with $\eta(\log P, M_1)$ from {eq}`moe-eta` (Eqs. 17–18) on $[0, e_{\max}(P)]$ with the
   period-dependent population ceiling {eq}`moe-emax` (Eq.3); samples via

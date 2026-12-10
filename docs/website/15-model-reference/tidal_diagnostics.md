@@ -73,18 +73,18 @@ r_J \;=\; R\,\biggl[\frac{M_{\mathrm{cl}}}{(3 - \mathrm{d}\ln M_{\mathrm{gal}}/\
 
 ✅ verified · 1 equation · 1 source · [API: `compute_q_parameter`](../30-api/diagnostics.md#api-diagnostics-compute_q_parameter)
 
-The MST-based substructure statistic Q = mbar / sbar (normalized mean MST edge length over normalized correlation length): Q < 0.8 flags substructure, Q > 0.8 central concentration. Exact estimator (compute_q_parameter) plus the differentiable kNN surrogate (q_approx, recalibrated in audit S3).
+The MST-based substructure statistic Q = mbar / sbar (normalized mean MST edge length over normalized correlation length): Q < 0.8 flags substructure, Q > 0.8 central concentration. Exact estimators: the differentiable JAX MST q_parameter (piecewise-smooth, exact gradients at fixed tree topology) and the scipy reference compute_q_parameter.
 
 | Use it for | Not for |
 |---|---|
 | ✓ quantifying substructure/smoothness of sampled or observed positions | ✗ distinguishing substructure TYPES (fractal vs radial gradients can share a Q) |
-| ✓ differentiable pipelines: q_approx as a Fisher-able summary (grad-audited) | ✗ small N (CW04 calibrated at 100 <= N <= 300; anchors carry realization scatter) |
+| ✓ differentiable pipelines: q_parameter (exact MST; gradient checked against central differences) | ✗ small N (CW04 calibrated at 100 <= N <= 300; anchors carry realization scatter) |
 
 ### Parameters
 
 | Name | Meaning | Units | Typical range | Code |
 |---|---|---|---|---|
-| `positions` | 2-D projected positions (the CW04 convention; A = pi R^2 normalization) | pc | N >= ~100 | `compute_q_parameter(positions_2d) / q_approx(positions)` |
+| `positions` | 2-D projected positions (the CW04 convention; A = pi R^2 normalization) | pc | N >= ~100 | `q_parameter(positions) / compute_q_parameter(positions_2d)` |
 
 ### Equations
 
@@ -103,14 +103,10 @@ Q \;\equiv\; \frac{\bar m}{\bar s}, \qquad \bar m = \frac{L_{\rm MST}}{\sqrt{N A
 ### Code & validation
 
 - code: [`compute_q_parameter`](https://github.com/jaxstro/progenax/blob/main/src/progenax/diagnostics/substructure.py) (`src/progenax/diagnostics/substructure.py`)
-- code: [`q_approx`](https://github.com/jaxstro/progenax/blob/main/src/progenax/diagnostics/q_approx.py) (`src/progenax/diagnostics/q_approx.py`)
+- code: [`q_parameter`](https://github.com/jaxstro/progenax/blob/main/src/progenax/diagnostics/mst.py) (`src/progenax/diagnostics/mst.py`)
 - validation: `tests/unit/substructure/test_q_baselines.py::TestUniformSphereBaseline::test_q_matches_cw04_range`
-- validation: `tests/unit/substructure/test_q_approx.py::TestQApproxCalibrationAccuracy::test_calibrated_q_approx_matches_exact`
-
-:::{admonition} Deviations from the source
-:class: caution
-- q_approx (the differentiable kNN surrogate) approximates the exact MST statistic; its DEFAULT_CALIBRATION was re-fit in audit S3 (stale 1.375696 -> 1.287344, removing a +7% bias vs compute_q_parameter).
-:::
+- validation: `tests/unit/diagnostics/test_mst_exact.py::test_q_matches_scipy_oracle`
+- validation: `tests/unit/diagnostics/test_mst_exact.py::test_cw04_table1_radial_clusters`
 
 
 (card-mass_segregation)=
@@ -118,7 +114,7 @@ Q \;\equiv\; \frac{\bar m}{\bar s}, \qquad \bar m = \frac{L_{\rm MST}}{\sqrt{N A
 
 ✅ verified · 2 equations · 2 sources · [API: `energy_sorted_segregation`](../30-api/cluster.md#api-cluster-energy_sorted_segregation)
 
-The energy-sorted primordial-segregation generator (most-massive stars on the most-bound orbits, no orbit reuse) and the Allison et al. (2009) Lambda_MSR MST diagnostic that measures it — plus the differentiable NN-ratio surrogate lambda_msr_approx, whose sharp limit is not the MST ratio.
+The energy-sorted primordial-segregation generator (most-massive stars on the most-bound orbits, no orbit reuse) and the Allison et al. (2009) Lambda_MSR MST diagnostic that measures it (exact JAX MST lambda_msr and the scipy reference compute_lambda_msr).
 
 | Use it for | Not for |
 |---|---|
@@ -160,7 +156,9 @@ E_i \;=\; \tfrac{1}{2}|\mathbf{v}_i|^2 \;+\; \Phi(\mathbf{r}_i)
 ### Code & validation
 
 - code: [`energy_sorted_segregation`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/mass_segregation.py) (`src/progenax/cluster/mass_segregation.py`)
-- code: [`lambda_msr_approx`](https://github.com/jaxstro/progenax/blob/main/src/progenax/diagnostics/segregation_approx.py) (`src/progenax/diagnostics/segregation_approx.py`)
+- code: [`lambda_msr`](https://github.com/jaxstro/progenax/blob/main/src/progenax/diagnostics/mst.py) (`src/progenax/diagnostics/mst.py`)
+- code: [`compute_lambda_msr`](https://github.com/jaxstro/progenax/blob/main/src/progenax/diagnostics/mass_segregation.py) (`src/progenax/diagnostics/mass_segregation.py`)
 - validation: `tests/unit/cluster/test_mass_segregation.py::TestEnergySortedSegregation::test_assigned_energy_is_monotonic_in_mass`
 - validation: `tests/unit/cluster/test_mass_segregation.py::TestEnergySortedSegregation::test_most_massive_star_is_the_most_bound`
+- validation: `tests/unit/diagnostics/test_mst_exact.py::test_lambda_msr_unsegregated_and_segregated`
 

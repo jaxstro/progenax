@@ -70,13 +70,13 @@
   description: >
     The MST-based substructure statistic Q = mbar / sbar (normalized mean
     MST edge length over normalized correlation length): Q < 0.8 flags
-    substructure, Q > 0.8 central concentration. Exact estimator
-    (compute_q_parameter) plus the differentiable kNN surrogate (q_approx,
-    recalibrated in audit S3).
+    substructure, Q > 0.8 central concentration. Exact estimators: the
+    differentiable JAX MST q_parameter (piecewise-smooth, exact gradients at fixed
+    tree topology) and the scipy reference compute_q_parameter.
   when_to_use:
     good_for:
       - "quantifying substructure/smoothness of sampled or observed positions"
-      - "differentiable pipelines: q_approx as a Fisher-able summary (grad-audited)"
+      - "differentiable pipelines: q_parameter (exact MST; gradient checked against central differences)"
     not_for:
       - "distinguishing substructure TYPES (fractal vs radial gradients can share a Q)"
       - "small N (CW04 calibrated at 100 <= N <= 300; anchors carry realization scatter)"
@@ -85,7 +85,7 @@
       meaning: "2-D projected positions (the CW04 convention; A = pi R^2 normalization)"
       units: pc
       typical_range: "N >= ~100"
-      code_arg: "compute_q_parameter(positions_2d) / q_approx(positions)"
+      code_arg: "q_parameter(positions) / compute_q_parameter(positions_2d)"
   sources:
     - bibkey: Cartwright2004
       provides: "the Q = mbar/sbar statistic, the A = pi R^2 normalization convention, and the Table-1 fractal/radial anchors (ledger-verified p. 590)"
@@ -102,21 +102,21 @@
       theory_ref: null
   code_refs:
     - "diagnostics/substructure.py::compute_q_parameter"
-    - "diagnostics/q_approx.py::q_approx"
+    - "diagnostics/mst.py::q_parameter"
   validation:
     - "tests/unit/substructure/test_q_baselines.py::TestUniformSphereBaseline::test_q_matches_cw04_range"
-    - "tests/unit/substructure/test_q_approx.py::TestQApproxCalibrationAccuracy::test_calibrated_q_approx_matches_exact"
+    - "tests/unit/diagnostics/test_mst_exact.py::test_q_matches_scipy_oracle"
+    - "tests/unit/diagnostics/test_mst_exact.py::test_cw04_table1_radial_clusters"
   status: verified
-  deviations:
-    - "q_approx (the differentiable kNN surrogate) approximates the exact MST statistic; its DEFAULT_CALIBRATION was re-fit in audit S3 (stale 1.375696 -> 1.287344, removing a +7% bias vs compute_q_parameter)."
+  deviations: []
 
 - model: mass_segregation
   family_display: Primordial mass segregation & Lambda_MSR
   description: >
     The energy-sorted primordial-segregation generator (most-massive stars
     on the most-bound orbits, no orbit reuse) and the Allison et al. (2009)
-    Lambda_MSR MST diagnostic that measures it — plus the differentiable
-    NN-ratio surrogate lambda_msr_approx, whose sharp limit is not the MST ratio.
+    Lambda_MSR MST diagnostic that measures it (exact JAX MST lambda_msr and the
+    scipy reference compute_lambda_msr).
   when_to_use:
     good_for:
       - "non-equilibrium primordial segregation ICs (energy-sorted assignment)"
@@ -153,9 +153,11 @@
       theory_ref: "10-theory/tidal-and-substructure/mass-segregation.md#lambda-msr"
   code_refs:
     - "cluster/mass_segregation.py::energy_sorted_segregation"
-    - "diagnostics/segregation_approx.py::lambda_msr_approx"
+    - "diagnostics/mst.py::lambda_msr"
+    - "diagnostics/mass_segregation.py::compute_lambda_msr"
   validation:
     - "tests/unit/cluster/test_mass_segregation.py::TestEnergySortedSegregation::test_assigned_energy_is_monotonic_in_mass"
     - "tests/unit/cluster/test_mass_segregation.py::TestEnergySortedSegregation::test_most_massive_star_is_the_most_bound"
+    - "tests/unit/diagnostics/test_mst_exact.py::test_lambda_msr_unsegregated_and_segregated"
   status: verified
   deviations: []

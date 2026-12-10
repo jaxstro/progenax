@@ -169,38 +169,24 @@ for the single-companion approximation progenax adopts.
 
 ### Mass-ratio distribution $g(q \mid M_1)$
 
-For a primary of mass $M_1$, progenax's reduced `MoeDiStefano2017` model
-approximates the source statistics with a power law plus a narrow
-Gaussian component near $q=1$:
+For a primary of mass $M_1$, progenax draws the companion from one joint law of
+period and mass ratio, $p(\log P, q\mid M_1)$: {cite:t}`MoeDiStefano2017` Table 13
+from $0.8\,\Msun$ up (a broken power law in $q$ with a twin excess, both depending on
+period), {cite:t}`DucheneKraus2013` below, and only stellar companions,
 
 ```{math}
 :label: gq
-p(q \mid M_1) \;=\; (1 - f_{\mathrm{twin}})\,\frac{q^{\gamma(M_1)}}{Z_{\mathrm{pl}}}
-                  \;+\; f_{\mathrm{twin}}\,
-                  \frac{\mathcal{N}(q \mid 1,\, \sigma_{\mathrm{twin}})}{Z_{\mathrm{twin}}},
-\qquad q\in[q_{\min},1].
+p(q \mid M_1) \;=\; \frac{1}{f(M_1)}\int p(\log P, q\mid M_1)\,\mathrm{d}\log P,
+\qquad q\in\left[\max\!\left(0.1,\ \tfrac{0.08\,\Msun}{M_1}\right),\,1\right].
 ```
 
-where $Z_{\mathrm{pl}} = \int_{q_{\min}}^{1} q^\gamma\,\mathrm{d}q$ and
-$Z_{\mathrm{twin}}=\int_{q_{\min}}^1
-\mathcal{N}(q\mid1,\sigma_{\mathrm{twin}})\,\mathrm{d}q$ normalizes
-the truncated twin Gaussian, and $\sigma_{\mathrm{twin}}=0.03$ is
-its dimensionless width. The density is zero outside this support.
-progenax uses a period-averaged single-slope
-$\gamma(M_1)$ — a reduction of {cite:t}`MoeDiStefano2017` Table 13's period-dependent
-$\gamma_{\mathrm{smallq}}/\gamma_{\mathrm{largeq}}$ (averaged over $\log P$) — appropriate
-for total mass-function analyses, but losing the small-$q$ structure that matters
-for surveys sensitive to specific period ranges (see
-[Limitations](#binary-imf-limitations)). The per-mass $\gamma(M_1)$ and
-$f_{\mathrm{twin}}(M_1)$ tables live in the canonical
-[](mass-ratio-distributions.md).
-
-Qualitatively, the slope trend reverses at high masses: massive stars
-preferentially have *low-q* companions ($\gamma < 0$), while low-mass
-stars prefer near-equal-mass companions ($\gamma > 0$). The twin
-fraction $f_{\mathrm{twin}}$ peaks at solar-type primaries
-($f_{\mathrm{twin}} = 0.10$ for $0.8$–$1.2\,\Msun$) and falls to 0.03
-for $M_1 > 3.5\,\Msun$.
+This period-integrated law is the `BinaryIMF` default (`StellarCompanionMassRatio`);
+the derivation, the joining of the two mass ranges and the checks are in
+[](mass-ratio-distributions.md). Its mean falls with primary mass,
+$\langle q\rangle=0.81,\ 0.53,\ 0.38$ at $M_1=0.15,\ 1,\ 28\,\Msun$: very-low-mass
+binaries are near-twins (Duchêne & Kraus's $q^{4.2}$, and $m_2\ge0.08\,\Msun$), while
+B and O stars favour low-mass companions. A period-selective survey needs the joint
+law, not this marginal.
 
 ## The system mass function
 
