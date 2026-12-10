@@ -122,9 +122,9 @@ def test_velocity_dfs_finite_position_gradients_at_origin():
     key = jax.random.PRNGKey(7)
     G = STELLAR.G
 
-    limepy_aniso = LIMEPYVelocityDF(W0=5.0, g=1.0, r_c=1.0, r_a=5.0, n_ode_points=400)
-    michie = MichieVelocityDF(W0=5.0, r_c=1.0, r_a=5.0, xi_max=200.0, n_ode_points=400)
-    king = KingVelocityDF(W0=5.0, r_c=1.0, xi_max=100.0, n_ode_points=400)
+    limepy_aniso = LIMEPYVelocityDF(W0=5.0, g=1.0, r_c=1.0, r_a=5.0)
+    michie = MichieVelocityDF(W0=5.0, r_c=1.0, r_a=5.0)
+    king = KingVelocityDF(W0=5.0, r_c=1.0)
 
     for df in (limepy_aniso, michie, king):
         g = jax.grad(lambda p: jnp.sum(df.sample_velocities(p, masses, key, G)))(pos)
@@ -158,29 +158,28 @@ def test_builders_default_unscaled_and_preserve_custom_profile_grid():
     assert ic_ids.ids is not None and jnp.issubdtype(ic_ids.ids.dtype, jnp.integer)
     assert "Int[" in str(ICResult.__annotations__["ids"])
 
-    # Custom grid lengths survive matched_velocity_df without re-solving
-    k_prof = KingProfile.from_W0_rc(W0=5.0, r_c=1.0, xi_max=80.0, n_ode_points=321)
+    # matched_velocity_df reuses the profile's Poisson solution without re-solving
+    k_prof = KingProfile.from_W0_rc(W0=5.0, r_c=1.0)
     k_df = matched_velocity_df(k_prof)
     assert isinstance(k_df, KingVelocityDF)
-    assert k_df.xi_grid.shape == (321,)
-    assert jnp.array_equal(k_df.xi_grid, k_prof.xi_grid)
+    assert k_df.solution is k_prof.solution
 
-    m_prof = MichieProfile.from_W0_rc(W0=5.0, r_c=1.0, r_a=5.0, xi_max=200.0, n_ode_points=333)
+    m_prof = MichieProfile.from_W0_rc(W0=5.0, r_c=1.0, r_a=5.0)
     m_df = matched_velocity_df(m_prof)
     assert isinstance(m_df, MichieVelocityDF)
-    assert m_df.xi_grid.shape == (333,)
+    assert m_df.solution is m_prof.solution
 
-    l_prof = LIMEPYProfile.from_W0_rc(W0=5.0, g=1.0, r_c=1.0, r_a=5.0, xi_max=200.0, n_ode_points=345)
+    l_prof = LIMEPYProfile.from_W0_rc(W0=5.0, g=1.0, r_c=1.0, r_a=5.0)
     l_df = matched_velocity_df(l_prof)
     assert isinstance(l_df, LIMEPYVelocityDF)
-    assert l_df.xi_grid.shape == (345,)
+    assert l_df.solution is l_prof.solution
 
     # Differentiability wrt r_c through matched_velocity_df stays FD-consistent
     pos = jnp.array([[0.2, 0.1, -0.1], [0.5, -0.3, 0.2]])
     m2 = jnp.ones(2)
 
     def v_sum(r_c):
-        p = KingProfile.from_W0_rc(W0=5.0, r_c=r_c, xi_max=80.0, n_ode_points=321)
+        p = KingProfile.from_W0_rc(W0=5.0, r_c=r_c)
         d = matched_velocity_df(p)
         return jnp.sum(d.sample_velocities(pos, m2, key, G))
 

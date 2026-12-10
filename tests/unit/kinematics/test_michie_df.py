@@ -166,20 +166,12 @@ class TestMichieSamplerOptimization:
 
     def test_cached_table_bit_identical_to_fresh_build(self):
         from progenax.kinematics.michie_df import MichieVelocityDF
-        from progenax.profiles.king import _find_tidal_radius
         from progenax.profiles.limepy_tables import AnisoSpeedCDFTable
         from progenax.profiles.michie import solve_michie_profile
 
         df = MichieVelocityDF(W0=7.0, r_c=1.0, r_a=8.0)
-        # The constructor feeds the UNCLAMPED psi and the ODE slope to
-        # _find_tidal_radius (audit Task 1.2b: differentiable r_t); reconstruct
-        # p_box from a fresh solve with the constructor's defaults.
-        _, _, psi_raw, dpsi = solve_michie_profile(
-            7.0, 8.0 / 1.0, xi_max=800.0, n_points=3000
-        )
-        p_box = jnp.maximum(
-            df.r_c * _find_tidal_radius(df.xi_grid, psi_raw, dpsi) / df.r_a, 1e-3
-        )
+        xi_t = solve_michie_profile(7.0, 8.0).xi_t
+        p_box = jnp.maximum(df.r_c * xi_t / df.r_a, 1e-3)
         fresh = AnisoSpeedCDFTable.build(df.W0, p_box, jnp.asarray(1.0))
         np.testing.assert_array_equal(
             np.asarray(df.speed_table.cdf), np.asarray(fresh.cdf)

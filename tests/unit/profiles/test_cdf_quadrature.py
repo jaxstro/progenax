@@ -1,4 +1,5 @@
-"""EFF & King mass-CDF quadrature accuracy (audit finding M5).
+"""EFF mass-CDF quadrature accuracy (audit finding M5). The King mass CDF is exact
+from its Poisson solution (Gauss) and is tested in tests/unit/profiles/test_king.py.
 
 M5: eff.py and king.py built the cumulative mass as ``jnp.cumsum(integrand) * dr``
 (a 1st-order left/right-Riemann sum) while the comment claimed a "trapezoid
@@ -16,7 +17,6 @@ import numpy as np
 
 import progenax  # noqa: F401  (enables float64)
 from progenax.profiles.eff import EFFProfile
-from progenax.profiles.king import KingProfile, king_lowered_maxwellian_density
 
 
 def _fine_trapezoid_cdf(r_fine, f_fine, r_eval):
@@ -35,31 +35,11 @@ def _eff_reference_cdf(a, gamma, r_t, r_eval, n_fine=200_001):
     return _fine_trapezoid_cdf(rf, f, r_eval)
 
 
-def _king_reference_cdf(profile, r_eval, n_fine=200_001):
-    """Reconstruct King's integrand at fine resolution from the profile's own
-    ODE-interpolated psi (same density formula the constructor uses)."""
-    rf = jnp.linspace(0.0, profile.r_t, n_fine)
-    xi_local = rf / profile.r_c
-    psi = profile.potential(xi_local)
-    rho0 = king_lowered_maxwellian_density(profile.W0)
-    rho = jnp.where(rho0 > 1e-10, king_lowered_maxwellian_density(psi) / rho0, 0.0)
-    rho = jnp.where(rf <= profile.r_t, rho, 0.0)
-    f = 4.0 * jnp.pi * rf**2 * rho
-    return _fine_trapezoid_cdf(rf, f, r_eval)
-
-
 def test_eff_cdf_matches_fine_trapezoid_reference():
     prof = EFFProfile(a=1.0, gamma=3.0, r_t=10.0, n_grid=1000)
     ref = _eff_reference_cdf(1.0, 3.0, 10.0, prof._r_grid)
     max_err = float(jnp.max(jnp.abs(prof._cdf_grid - ref)))
     assert max_err < 1e-4, f"EFF CDF max error {max_err:.2e} (left-Riemann gives ~6e-3)"
-
-
-def test_king_cdf_matches_fine_trapezoid_reference():
-    prof = KingProfile.from_W0_rc(7.0, 1.0, n_grid=1000)
-    ref = _king_reference_cdf(prof, prof._r_grid)
-    max_err = float(jnp.max(jnp.abs(prof._cdf_grid - ref)))
-    assert max_err < 1e-4, f"King CDF max error {max_err:.2e} (left-Riemann gives ~e-3)"
 
 
 def test_eff_cdf_quadrature_is_second_order():

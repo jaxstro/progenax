@@ -31,34 +31,19 @@ _density_values = jax.jit(
         )
     )
 )
-_N_ODE = 2048
-_N_CDF = 1024
-_OUTER = 0.03
 
 
 def _normalization_chain(log_w):
     w = jnp.exp(log_w)
-    profile = MichieProfile.from_W0_rc(
-        w, 1.0, jnp.inf, xi_max=_OUTER, n_ode_points=_N_ODE, n_grid=_N_CDF
-    )
-    df = MichieVelocityDF(
-        w,
-        1.0,
-        jnp.inf,
-        xi_max=_OUTER,
-        n_ode_points=_N_ODE,
-        speed_method="quadrature",
-    )
-    profile_mu = jnp.trapezoid(
-        profile._r_grid**2 * profile.density(profile._r_grid), profile._r_grid
-    )
+    profile = MichieProfile.from_W0_rc(w, 1.0, jnp.inf)
+    df = MichieVelocityDF(w, 1.0, jnp.inf, speed_method="quadrature")
     aux = jnp.array(
         [
             profile.r_t,
-            profile_mu,
+            profile.mu(),
             df.mu,
             profile.density(jnp.array(0.0)),
-            profile._cdf_grid[-1],
+            profile.cdf(profile.r_t),
         ]
     )
     return jnp.log(df.mu), aux
@@ -83,7 +68,7 @@ def _king_reference(w):
     boundary.direction = -1
     sol = solve_ivp(
         rhs,
-        (start, _OUTER),
+        (start, 1.0),
         [w - 1.5 * start**2, -3 * start],
         rtol=3e-12,
         atol=3e-14 * w,
@@ -141,19 +126,13 @@ def test_resolved_shallow_michie_profile_and_df_scale_recover_isotropic_limit():
             "log_mu_log_W_derivative_error": float(derivative) - expected_derivative,
         },
     )
-    # Resolved W0^.5 spatial scale; these bounds include the fixed tangential
-    # quadrature, interpolation, stored radial grid and ODE error. The DF mass is
-    # -xi^2 psi'/9 from the ODE state beyond r_t, so its value and its AD
-    # derivative carry the Tsit5 global error and nothing else. For King at
-    # W0 = 1e-4 the value error falls 2.3e-7 -> 3.7e-9 -> 1e-11 and the
-    # dlnmu/dlnW0 error 2.7e-5 -> 1.9e-7 at rtol 1e-8 -> 1e-10 -> 1e-12; the
-    # trapezoid mass's derivative error is ~1e-5 at W0 = 3 and 9.4e-6 at any rtol.
-    # Measured at the default rtol 1e-10 with the closed-angle density: 2.0e-11
-    # (tidal; the King chain's ODE level), 5.7e-11 (profile mu), 3.7e-9 (DF mu),
-    # 1.9e-7 (derivative); bounds allow about 4 times.
+    # The shallow model's W0^(1/2) radial scale needs no domain choice. Profile and
+    # DF masses are both -xi_t^2 psi'(xi_t)/9 from the continuous solution, so they
+    # carry the Tsit5 error alone (absolute tolerance 1e-14 W0); the measured errors
+    # are printed above and the bounds allow about 4 times them.
     np.testing.assert_allclose(tidal, expected_tidal, rtol=8e-11, atol=0)
-    np.testing.assert_allclose(profile_mu, expected_mu, rtol=2.5e-10, atol=0)
-    np.testing.assert_allclose(df_mu, expected_mu, rtol=1.5e-8, atol=0)
+    np.testing.assert_allclose(profile_mu, expected_mu, rtol=2e-9, atol=0)
+    np.testing.assert_allclose(df_mu, expected_mu, rtol=2e-9, atol=0)
     np.testing.assert_allclose(derivative, expected_derivative, rtol=0, atol=8e-7)
     np.testing.assert_allclose(central_density, 1.0, rtol=0, atol=2e-15)
     np.testing.assert_allclose(final_cdf, 1.0, rtol=0, atol=2e-15)

@@ -27,8 +27,23 @@ Separate functional-potential regressions in
 $GM(1/r_t-1/r)$ in its tidal-zero convention, for gravitational constant $G$
 and total cluster mass $M$. They check values, exterior
 forces, selected forward/reverse parameter derivatives, mass homology, and
-value continuity through the final interpolation cell. These checks do not
-establish interior grid convergence or derivative continuity at the boundary.
+continuity of the potential across $r_t$ to the ODE tolerance (the King potential
+is $C^4$ there, since the density and its first two derivatives vanish at $W=0$).
+
+The Poisson equation is integrated by an adaptive Runge-Kutta solver (Tsit5,
+relative tolerance $10^{-10}$, absolute $10^{-14}W_0$) from the centre until
+$W=0$; the tidal radius is that root, located on the solver's own continuous
+(dense) solution, and its parameter derivatives follow from the
+implicit-function theorem. There is no output grid and no integration domain to
+choose. The enclosed mass is exact by Gauss's theorem,
+$\mu(<\xi)=-\xi^2W'(\xi)/9$, so the sampling CDF is $M(<r)/M=\mu(<\xi)/\mu$ and
+radii are drawn by its certified inverse. Against an independent DOP853 solve at
+relative tolerance $10^{-13}$ (`tests/unit/profiles/test_king.py`, measured
+2026-12-10 on the working branch) for $W_0=10^{-4}$–$16$: $\xi_t$ to
+$8\times10^{-11}$, $\rho/\rho_0$ to $2.5\times10^{-11}$, $\mu$ to
+$4\times10^{-10}$, in 118–348 adaptive steps; $d\xi_t/dW_0$ to $3\times10^{-7}$ in
+forward and reverse mode; the mass CDF equals adaptive quadrature of the density
+to $3\times10^{-10}$.
 See the [potential convention](../10-theory/spatial-profiles/index.md#profile-vacuum-potential)
 and the [functional API](../30-api/profiles.md#api-profiles-compute_profile_potential).
 
@@ -92,8 +107,8 @@ for every panel). Each figure recomputes the same quantities the tests assert.
 Table II (open circles) across the full tabulated range $W_0=2.5$–$15$. Panel (b)
 gives the residual of $r_t/r_c$ in units of half the last printed digit: every
 one of the 11 values rounds to King's entry (max $0.90$ half-unit, at $W_0=15$).
-$W_0 \gtrsim 11$ requires enlarging the ODE domain beyond the package default
-(see *What this suite does not test*); the figure does so per row.
+The solve stops at the tidal root wherever it lies, so no domain setting is
+needed at any $W_0$.
 :::
 
 :::{figure} figures/king_density_oracle.png
@@ -147,9 +162,8 @@ $D = 1\times10^{-4}$, gate $<0.02$; moment ratios to $<10^{-5}$). Script:
 **Concentration sweep.** Normalized density for $W_0=3,5,7,9$; dotted lines and
 floor markers give each model's natural $\xi_t=r_t/r_c$, matching King (1966)
 Table II (each rounds to King's printed value). Higher $W_0$ ⇒ more extended, more
-concentrated. `from_W0_rc` auto-sizes the ODE domain from $W_0$, so the full
-tabulated range (to $W_0=15$, $\xi_t\simeq2272$) integrates without a manual
-`xi_max`.
+concentrated. The solve stops at the tidal root, so the full tabulated range (to
+$W_0=15$, $\xi_t\simeq2272$) needs no domain setting.
 :::
 
 ## Differentiability
@@ -188,18 +202,15 @@ likelihood and domain-specific numerical and statistical checks.
   - Flows through the `diffrax` ODE → $\psi$ → density → CDF → sampling.
 * - $r_t$ (scalar tidal radius)
   - ✅ (zero-crossing slope)
-  - A bracketed simple zero of the unclamped potential supports an implicit
-    first derivative of the monotone-cubic interpolant. Accuracy depends on the
-    ODE, saved grid, and interpolation; an exact root identity does not make
-    the numerical physical derivative exact.
+  - The root of $W$ on the solver's continuous solution; its derivative by the
+    implicit-function theorem, $3\times10^{-7}$ against an independent solve.
 ```
 
 :::{seealso} Tidal-root derivative contract
 `KingProfile.from_W0_rc(W0,r_c).r_t` uses
 $\partial\xi_t/\partial W_0=-\psi_{W_0}/\psi_{\xi}|_{\xi_t}$ for a
-bracketed simple zero. A domain endpoint returned without a crossing is not
-a physically measured tidal radius. Compare derivatives under saved-grid,
-solver, and finite-difference-step refinement before using a new observable.
+simple zero located on the continuous solution. A model whose potential never
+reaches zero is refused (eagerly, under JIT, and in both AD modes).
 See [](../20-architecture/differentiability.md#roadmap-differentiable-rt).
 :::
 

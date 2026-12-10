@@ -23,7 +23,6 @@ from scipy import integrate
 from scipy.special import gammainc as scipy_gammainc
 
 from progenax.profiles.king import (
-    _find_tidal_radius,
     king_lowered_maxwellian_density,
     solve_king_profile,
 )
@@ -134,68 +133,56 @@ class TestSolveLimepyProfile:
     """
 
     def test_g1_profile_matches_king_solver(self):
-        """g=1 reproduces solve_king_profile's W(xi) to tight tolerance on a shared
-        grid — the self-consistent corner (density + Poisson solve together)."""
+        """g=1 reproduces solve_king_profile's W(xi): the same Poisson problem with
+        the density written two ways (incomplete gamma vs King's closed form)."""
         from progenax.profiles.limepy import solve_limepy_profile
 
-        W0 = 7.0
-        xi_k, psi_k, _, _ = solve_king_profile(W0, xi_max=300.0, n_points=3000)
-        xi_l, psi_l, _, _ = solve_limepy_profile(W0, g=1.0, xi_max=300.0, n_points=3000)
-        # Compare W(xi) inside the cluster (where psi_king > small) on King's grid.
-        inside = psi_k > 1e-3
-        psi_l_on_k = jnp.interp(xi_k, xi_l, psi_l)
+        king = solve_king_profile(7.0)
+        lim = solve_limepy_profile(7.0, g=1.0)
+        xi = jnp.linspace(0.0, 1.0, 300) * king.xi_t
         np.testing.assert_allclose(
-            np.asarray(psi_l_on_k[inside]),
-            np.asarray(psi_k[inside]),
-            rtol=1e-4,
-            atol=1e-4,
+            np.asarray(lim.potential(xi)), np.asarray(king.potential(xi)), atol=1e-9
         )
+        assert float(lim.xi_t) == pytest.approx(float(king.xi_t), rel=1e-9)
 
     @pytest.mark.parametrize(
         "W0,c_table_ii", [(5.0, 10.70), (7.0, 33.71), (9.0, 131.4)]
     )
     def test_g1_truncation_radius_matches_king_table_ii(self, W0, c_table_ii):
-        """g=1 truncation radius xi_t = r_t/r_c equals King (1966) Table II
-        concentration c(W0). A first-principles anchor: the general-g solver lands
-        on the historical King concentrations at g=1."""
+        """g=1 truncation radius xi_t = r_t/r_c rounds to King (1966) Table II."""
         from progenax.profiles.limepy import solve_limepy_profile
 
-        xi, psi, _, _ = solve_limepy_profile(W0, g=1.0)
-        xi_t = float(_find_tidal_radius(xi, psi))
-        # Table II is quoted to ~3-4 sig figs; allow 3% (ODE-grid + interp).
-        np.testing.assert_allclose(xi_t, c_table_ii, rtol=0.03)
+        xi_t = float(solve_limepy_profile(W0, g=1.0).xi_t)
+        half = 0.5 * 10.0 ** (np.floor(np.log10(c_table_ii)) - 3)
+        assert abs(xi_t - c_table_ii) <= half, (xi_t, c_table_ii)
 
     def test_extent_increases_with_g(self):
-        """The CORRECT physical g-statement (Gieles & Zocchi Fig. 1): at fixed
-        central potential W0, a softer truncation (larger g) yields a more extended
-        model — the truncation radius grows Woolley(0) < King(1) < Wilson(2). This is
-        the normalized profile-level property my fixed-W density test wrongly tried
-        to assert; here it is, in its proper place."""
+        """Gieles & Zocchi Fig. 1: at fixed W0 a softer truncation (larger g) is more
+        extended, Woolley(0) < King(1) < Wilson(2)."""
         from progenax.profiles.limepy import solve_limepy_profile
 
-        W0 = 6.0
-        xi_t = []
-        for g in (0.0, 1.0, 2.0):
-            xi, psi, _, _ = solve_limepy_profile(W0, g=g, xi_max=400.0, n_points=4000)
-            xi_t.append(float(_find_tidal_radius(xi, psi)))
+        xi_t = [float(solve_limepy_profile(6.0, g=g).xi_t) for g in (0.0, 1.0, 2.0)]
         assert xi_t[0] < xi_t[1] < xi_t[2], f"extent not ordered in g: {xi_t}"
 
     def test_differentiable_through_solve_in_W0_and_g(self):
-        """Gradients flow through the diffrax Poisson solve in BOTH W0 and g — the
-        property that makes (W0, g) jointly inferable. A profile-shape functional
-        (central-region potential integral) is used so the gradient is grid-stable
-        (it does not depend on the non-differentiable truncation-radius crossing)."""
+        """Gradients flow through the Poisson solve in both W0 and g, and agree with
+        central differences (the jointly inferable pair)."""
         from progenax.profiles.limepy import solve_limepy_profile
 
-        def shape_metric(W0, g):
-            xi, psi, _, _ = solve_limepy_profile(W0, g=g, xi_max=300.0, n_points=2000)
-            # mean potential over the fixed inner grid: smooth in (W0, g)
-            return jnp.mean(psi[:200])
+        xi = jnp.linspace(0.0, 2.0, 50)
 
-        dW0 = jax.grad(shape_metric, argnums=0)(7.0, 1.0)
-        dg = jax.grad(shape_metric, argnums=1)(7.0, 1.0)
-        assert jnp.isfinite(dW0) and jnp.abs(dW0) > 0.0
-        assert jnp.isfinite(dg) and jnp.abs(dg) > 0.0
+        def shape_metric(W0, g):
+            return jnp.mean(solve_limepy_profile(W0, g=g).potential(xi))
+
+        for argnum in (0, 1):
+            ad = float(jax.grad(shape_metric, argnums=argnum)(7.0, 1.0))
+            h = 1e-3
+            up = [7.0, 1.0]
+            dn = [7.0, 1.0]
+            up[argnum] += h
+            dn[argnum] -= h
+            fd = (float(shape_metric(*up)) - float(shape_metric(*dn))) / (2 * h)
+            assert ad == pytest.approx(fd, rel=1e-5), (argnum, ad, fd)
 
 
 class TestLimepyAnisotropicDensity:
@@ -297,69 +284,54 @@ class TestLimepyAnisotropicProfile:
     """
 
     def test_solve_g1_aniso_matches_michie_solver(self):
-        """solve_limepy_profile(g=1, ra_hat) reproduces solve_michie_profile's W(xi)
-        — the anisotropic self-consistent corner (radius-dependent RHS)."""
+        """solve_limepy_profile(g=1, ra_hat) reproduces solve_michie_profile's W(xi):
+        the anisotropic corner, with independent density quadratures."""
         from progenax.profiles.limepy import solve_limepy_profile
         from progenax.profiles.michie import solve_michie_profile
 
-        W0, ra = 7.0, 8.0
-        xi_m, psi_m, _, _ = solve_michie_profile(W0, ra, xi_max=800.0, n_points=4000)
-        xi_l, psi_l, _, _ = solve_limepy_profile(
-            W0, g=1.0, ra_hat=ra, xi_max=800.0, n_points=4000
-        )
-        inside = psi_m > 1e-3
-        psi_l_on_m = jnp.interp(xi_m, xi_l, psi_l)
+        mic = solve_michie_profile(7.0, 8.0)
+        lim = solve_limepy_profile(7.0, g=1.0, ra_hat=8.0)
+        xi = jnp.linspace(0.0, 1.0, 300) * mic.xi_t
         np.testing.assert_allclose(
-            np.asarray(psi_l_on_m[inside]),
-            np.asarray(psi_m[inside]),
-            rtol=3e-3,
-            atol=3e-3,
+            np.asarray(lim.potential(xi)), np.asarray(mic.potential(xi)), atol=1e-9
         )
 
     def test_profile_g1_aniso_matches_michie_profile(self):
-        """LIMEPYProfile(g=1, r_a).density(r) == MichieProfile.density(r) — the
-        anisotropic King profile corner, end to end (W0 -> r_t -> normalized rho)."""
+        """LIMEPYProfile(g=1, r_a).density(r) == MichieProfile.density(r) end to end."""
         from progenax.profiles.limepy import LIMEPYProfile
         from progenax.profiles.michie import MichieProfile
 
         mic = MichieProfile.from_W0_rc(W0=7.0, r_c=1.0, r_a=8.0)
-        lim = LIMEPYProfile.from_W0_rc(
-            W0=7.0, g=1.0, r_c=1.0, r_a=8.0, xi_max=800.0, n_ode_points=3000
-        )
+        lim = LIMEPYProfile.from_W0_rc(W0=7.0, g=1.0, r_c=1.0, r_a=8.0)
         r = jnp.linspace(0.0, float(mic.r_t), 400)
         np.testing.assert_allclose(
-            np.asarray(lim.density(r)), np.asarray(mic.density(r)), rtol=5e-3, atol=5e-3
+            np.asarray(lim.density(r)), np.asarray(mic.density(r)), rtol=0, atol=1e-9
         )
 
     def test_anisotropy_extends_the_model(self):
-        """Radial orbits puff the envelope out: at fixed (W0, g), a finite anisotropy
-        radius r_a gives a LARGER truncation radius than the isotropic model (r_a=inf).
-        The defining qualitative signature of Michie/OM anisotropy."""
+        """Radial orbits puff the envelope out: a finite r_a gives a larger
+        truncation radius than the isotropic model at fixed (W0, g)."""
         from progenax.profiles.limepy import LIMEPYProfile
 
-        iso = LIMEPYProfile.from_W0_rc(
-            W0=7.0, g=1.0, r_c=1.0, xi_max=800.0, n_ode_points=3000
-        )
-        ani = LIMEPYProfile.from_W0_rc(
-            W0=7.0, g=1.0, r_c=1.0, r_a=8.0, xi_max=800.0, n_ode_points=3000
-        )
-        assert float(ani.r_t) > float(iso.r_t), (
-            f"aniso r_t={float(ani.r_t)} !> iso {float(iso.r_t)}"
-        )
+        iso = LIMEPYProfile.from_W0_rc(W0=7.0, g=1.0, r_c=1.0)
+        ani = LIMEPYProfile.from_W0_rc(W0=7.0, g=1.0, r_c=1.0, r_a=8.0)
+        assert float(ani.r_t) > float(iso.r_t)
 
     def test_differentiable_in_anisotropy_radius(self):
-        """A profile-shape functional is differentiable in r_a through the radius-
-        dependent anisotropic solve — the anisotropy radius is inferable."""
+        """A profile-shape functional is differentiable in r_a through the
+        radius-dependent anisotropic solve, agreeing with central differences."""
         from progenax.profiles.limepy import solve_limepy_profile
 
-        def metric(ra_hat):
-            xi, psi, _, _ = solve_limepy_profile(
-                7.0, g=1.0, ra_hat=ra_hat, xi_max=800.0, n_points=3000
-            )
-            return jnp.mean(psi[:300])
+        xi = jnp.linspace(0.0, 30.0, 60)
 
-        d = jax.grad(metric)(5.0)
-        assert jnp.isfinite(d) and jnp.abs(d) > 0.0
+        def metric(ra_hat):
+            return jnp.mean(
+                solve_limepy_profile(7.0, g=1.0, ra_hat=ra_hat).potential(xi)
+            )
+
+        h = 1e-3
+        fd = (float(metric(8.0 + h)) - float(metric(8.0 - h))) / (2 * h)
+        assert float(jax.grad(metric)(8.0)) == pytest.approx(fd, rel=1e-5)
 
 
 class TestLimepyProfile:
@@ -380,8 +352,8 @@ class TestLimepyProfile:
         np.testing.assert_allclose(
             np.asarray(lim.density(r)),
             np.asarray(king.density(r)),
-            rtol=2e-3,
-            atol=2e-3,
+            rtol=0,
+            atol=1e-9,
         )
 
     def test_truncation_radius_grows_with_g(self):
@@ -442,67 +414,53 @@ class TestLimepyProfile:
         assert jnp.isfinite(dg) and jnp.abs(dg) > 0.0
 
 
-class TestLimepyTruncationGuard:
-    """Isotropic general-g models must not silently pin r_t to the ODE-domain edge.
+class TestLimepyTruncation:
+    """The solve stops at the zero of W wherever it lies: no domain to choose. A
+    Wilson-branch model at high W0 truncates far out (W0=9, g=2: xi_t ~ 2132); a model
+    with no finite truncation radius is refused."""
 
-    A Wilson-branch model (g=2) at high W0 truncates at a large xi_t (W0=9, g=2 ->
-    xi_t ~ 2132); with the default xi_max=300 the ODE never reaches the crossing,
-    so r_t would be pinned to 300*r_c — a wrong tidal radius, wrong mass CDF, and
-    wrong DF velocity scale, silently. The guard (mirroring KingProfile) refuses
-    concrete pinned inputs eagerly and flags the traced case via r_t_is_pinned.
-    """
-
-    def test_pinned_rt_raises_eagerly(self):
+    def test_wilson_model_truncates_far_out(self):
         from progenax.profiles.limepy import LIMEPYProfile
 
-        with pytest.raises(ValueError, match="xi_max"):
-            LIMEPYProfile.from_W0_rc(9.0, 2.0, 1.0)
-
-    def test_larger_domain_builds_true_rt(self):
-        from progenax.profiles.limepy import LIMEPYProfile
-
-        p = LIMEPYProfile.from_W0_rc(9.0, 2.0, 1.0, xi_max=5000.0)
+        p = LIMEPYProfile.from_W0_rc(9.0, 2.0, 1.0)
         assert 2100.0 < float(p.r_t / p.r_c) < 2160.0  # true xi_t ~ 2131.7
-        assert not bool(p.r_t_is_pinned)
 
-    def test_king_branch_unaffected(self):
-        # g=1, W0=5 truncates well inside the default domain -> not pinned.
+    def test_untruncated_model_raises(self):
         from progenax.profiles.limepy import LIMEPYProfile
 
-        p = LIMEPYProfile.from_W0_rc(5.0, 1.0, 1.0)
-        assert float(p.r_t / p.r_c) < 300.0 * 0.99
-        assert not bool(p.r_t_is_pinned)
+        with pytest.raises(ValueError, match="did not reach zero"):
+            LIMEPYProfile.from_W0_rc(5.0, 3.6, 1.0)  # g >= 3.5: infinite extent
 
-    def test_velocity_df_guard(self):
+    def test_velocity_df_refuses_untruncated_model(self):
         from progenax.kinematics.limepy_df import LIMEPYVelocityDF
 
-        with pytest.raises(ValueError, match="xi_max"):
-            LIMEPYVelocityDF(W0=9.0, g=2.0, r_c=1.0)
+        with pytest.raises(ValueError, match="did not reach zero"):
+            LIMEPYVelocityDF(W0=7.0, g=1.0, r_c=1.0, r_a=2.0)
 
 
-class TestLimepyCoreMassResolution:
-    """The tabulated mass CDF must resolve the core at high concentration.
+class TestLimepyMassProfile:
+    """The mass CDF is exact from the Poisson solution (Gauss's theorem); at high
+    concentration the core mass must equal an independent quadrature of the density
+    (the old linear 1000-point grid was +49% off at 0.5 r_c for W0 = 12)."""
 
-    A linear r-grid under-resolves M(<r) near the centre when r_t >> r_c
-    (W0=12, g=1: r_t ~ 548 r_c, so a 1000-pt linear grid has ~1 node inside
-    0.5 r_c -> ~+49% core-mass error). King/EFF use a sqrt-stretched grid
-    (r = r_t u^2) + a non-uniform trapezoid; LIMEPY must too (audit S2). Test:
-    the DEFAULT-resolution core mass must already match a fine-grid reference.
-    """
-
-    def test_core_mass_cdf_converged_at_default_resolution(self):
+    def test_core_mass_cdf_matches_quadrature(self):
         from progenax.profiles.limepy import LIMEPYProfile
 
-        kw = dict(
-            xi_max=800.0, n_ode_points=8000
-        )  # W0=12 needs a wide, fine ODE domain
-        coarse = LIMEPYProfile.from_W0_rc(12.0, 1.0, 1.0, n_grid=1000, **kw)
-        fine = LIMEPYProfile.from_W0_rc(12.0, 1.0, 1.0, n_grid=200000, **kw)
-        r_c = float(coarse.r_c)
-        m_coarse = float(jnp.interp(0.5 * r_c, coarse._r_grid, coarse._cdf_grid))
-        m_fine = float(jnp.interp(0.5 * r_c, fine._r_grid, fine._cdf_grid))
-        rel = abs(m_coarse - m_fine) / m_fine
-        assert rel < 0.02, (
-            f"core-mass CDF at 0.5 r_c is {rel:.1%} off the converged value "
-            f"(coarse={m_coarse:.4g}, fine={m_fine:.4g}) — grid under-resolves the core"
-        )
+        p = LIMEPYProfile.from_W0_rc(12.0, 1.0, 1.0)
+        r_t = float(p.r_t)
+
+        def mass(b):
+            breaks = [x for x in (1.0, 10.0, 100.0) if x < b]
+            return integrate.quad(
+                lambda x: float(p.density(jnp.asarray(x))) * x * x,
+                0.0,
+                b,
+                epsabs=0.0,
+                epsrel=1e-12,
+                limit=500,
+                points=breaks or None,
+            )[0]
+
+        total = mass(r_t)
+        for r in (0.5, 3.0):
+            assert float(p.cdf(r)) == pytest.approx(mass(r) / total, rel=1e-8)

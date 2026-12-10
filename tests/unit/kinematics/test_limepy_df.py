@@ -21,16 +21,12 @@ from jaxstro.units import STELLAR
 G = STELLAR.G
 
 
-def _build_ic(W0, g, r_c=1.0, N=5000, seed=0, r_a=None, xi_max=300.0, n_ode=2000):
+def _build_ic(W0, g, r_c=1.0, N=5000, seed=0, r_a=None):
     from progenax.kinematics.limepy_df import LIMEPYVelocityDF
     from progenax.profiles.limepy import LIMEPYProfile
 
-    prof = LIMEPYProfile.from_W0_rc(
-        W0=W0, g=g, r_c=r_c, r_a=r_a, xi_max=xi_max, n_ode_points=n_ode
-    )
-    df = LIMEPYVelocityDF(
-        W0=W0, g=g, r_c=r_c, r_a=r_a, xi_max=xi_max, n_ode_points=n_ode
-    )
+    prof = LIMEPYProfile.from_W0_rc(W0=W0, g=g, r_c=r_c, r_a=r_a)
+    df = LIMEPYVelocityDF(W0=W0, g=g, r_c=r_c, r_a=r_a)
     masses = jnp.ones(N)
     kp, kv = jax.random.split(jax.random.PRNGKey(seed))
     pos = prof.sample_positions(masses, kp)
@@ -168,9 +164,7 @@ class TestLimepyAnisotropicVelocity:
 
         Qs = []
         for seed in range(4):
-            _, _, m, pos, vel = _build_ic(
-                W0=7.0, g=1.0, r_a=8.0, N=6000, seed=seed, xi_max=800.0, n_ode=3000
-            )
+            _, _, m, pos, vel = _build_ic(W0=7.0, g=1.0, r_a=8.0, N=6000, seed=seed)
             T = compute_kinetic_energy(vel, m)
             V = compute_potential_energy(pos, m, G=G)
             Qs.append(float(T / jnp.abs(V)))
@@ -180,9 +174,7 @@ class TestLimepyAnisotropicVelocity:
     def test_radial_anisotropy_increases_outward(self):
         """The defining Michie/OM kinematic signature in a full IC: beta(r) is small in
         the core (r << r_a) and rises (radially biased) outward. r_a/r_c=8, r_t~56."""
-        _, df, m, pos, vel = _build_ic(
-            W0=7.0, g=1.0, r_a=8.0, N=60000, seed=1, xi_max=800.0, n_ode=3000
-        )
+        _, df, m, pos, vel = _build_ic(W0=7.0, g=1.0, r_a=8.0, N=60000, seed=1)
         r_t = float(df.r_t)
         edges = np.linspace(0.0, 0.8 * r_t, 8)
         centers, betas = _beta_profile(pos, vel, edges)
@@ -198,10 +190,8 @@ class TestLimepyAnisotropicVelocity:
         from progenax.profiles.michie import MichieProfile
 
         W0, r_a = 7.0, 8.0
-        lim = LIMEPYVelocityDF(
-            W0=W0, g=1.0, r_c=1.0, r_a=r_a, xi_max=800.0, n_ode_points=3000
-        )
-        mic = MichieVelocityDF(W0=W0, r_c=1.0, r_a=r_a, xi_max=800.0, n_ode_points=3000)
+        lim = LIMEPYVelocityDF(W0=W0, g=1.0, r_c=1.0, r_a=r_a)
+        mic = MichieVelocityDF(W0=W0, r_c=1.0, r_a=r_a)
         M = jnp.asarray(6000.0)
         # velocity scale s (LIMEPY) == sigma (Michie)
         s_lim = float(lim._s(M, G))
@@ -222,9 +212,7 @@ class TestLimepyAnisotropicVelocity:
         np.testing.assert_allclose(bl, bm, atol=0.06)
 
     def test_aniso_all_bound(self):
-        _, df, m, pos, vel = _build_ic(
-            W0=7.0, g=1.5, r_a=8.0, N=4000, seed=2, xi_max=800.0, n_ode=3000
-        )
+        _, df, m, pos, vel = _build_ic(W0=7.0, g=1.5, r_a=8.0, N=4000, seed=2)
         r = jnp.linalg.norm(pos, axis=1)
         v = jnp.linalg.norm(vel, axis=1)
         W = df.potential(r / df.r_c)

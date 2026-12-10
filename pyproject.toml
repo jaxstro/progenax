@@ -24,6 +24,7 @@ dependencies = [
     "equinox>=0.13.8",
     "jaxtyping>=0.3.11",
     "diffrax>=0.6",
+    "optimistix>=0.0.10",
     "jaxstro",
 ]
 

@@ -13,6 +13,7 @@ pre-release cross-tier test consolidation.
 
 import jax
 import jax.numpy as jnp
+import numpy as np
 import pytest
 
 from progenax.profiles.king import king_lowered_maxwellian_density
@@ -86,42 +87,34 @@ class TestMichieMatchesLimepyG1:
         from progenax.profiles.limepy import LIMEPYProfile
         from progenax.profiles.michie import MichieProfile
 
-        # Same saved grid for both, so the tidal-root interpolation error is common.
-        m = MichieProfile.from_W0_rc(W0, 1.0, r_a, xi_max=300.0, n_ode_points=4000)
-        lim = LIMEPYProfile.from_W0_rc(
-            W0, 1.0, 1.0, r_a=r_a, xi_max=300.0, n_ode_points=4000
-        )
-        assert abs(float(m.r_t) / float(lim.r_t) - 1.0) < 1e-12
-        assert abs(float(m.mu()) / float(lim.mu()) - 1.0) < 1e-12
+        m = MichieProfile.from_W0_rc(W0, 1.0, r_a)
+        lim = LIMEPYProfile.from_W0_rc(W0, 1.0, 1.0, r_a=r_a)
+        assert abs(float(m.r_t) / float(lim.r_t) - 1.0) < 1e-10
+        assert abs(float(m.mu()) / float(lim.mu()) - 1.0) < 1e-10
 
 
 class TestSolveMichieProfileIsotropicLimit:
     @pytest.mark.parametrize("W0", [3.0, 5.0, 7.0])
     def test_large_r_a_matches_king(self, W0):
-        """ra_hat -> inf reduces the anisotropic ODE to King's; psi(xi) must match."""
+        """ra_hat -> inf reduces the anisotropic ODE to King's; W(xi) must match."""
         from progenax.profiles.king import solve_king_profile
         from progenax.profiles.michie import solve_michie_profile
 
-        # Match King's grid (xi_max, n_points) so psi can be compared pointwise.
-        xi_m, psi_m, _, _ = solve_michie_profile(
-            W0, ra_hat=1e5, xi_max=300.0, n_points=2000
-        )
-        xi_k, psi_k, _, _ = solve_king_profile(W0)
-        assert jnp.allclose(xi_m, xi_k), "grids must align for comparison"
-        assert jnp.allclose(psi_m, psi_k, atol=5e-3, rtol=5e-3), (
-            f"max |dpsi| = {float(jnp.max(jnp.abs(psi_m - psi_k))):.2e}"
+        mic = solve_michie_profile(W0, ra_hat=jnp.inf)
+        king = solve_king_profile(W0)
+        xi = jnp.linspace(0.0, 1.0, 300) * king.xi_t
+        np.testing.assert_allclose(
+            np.asarray(mic.potential(xi)), np.asarray(king.potential(xi)), atol=1e-9
         )
 
-    def test_boundary_and_monotonic(self):
+    def test_centre_monotone_and_tidal_zero(self):
         from progenax.profiles.michie import solve_michie_profile
 
-        # ra_hat=10 is a physically valid (finitely truncated) anisotropic model.
-        xi, psi, _, _ = solve_michie_profile(7.0, ra_hat=10.0)
-        assert abs(float(psi[0]) - 7.0) < 1e-2, "psi(0) = W0"
-        # psi monotonically decreases from the centre outward (until it hits 0)
-        dpsi = jnp.diff(psi)
-        assert jnp.all(dpsi <= 1e-6), "psi must be non-increasing outward"
-        assert float(psi[-1]) == 0.0, "psi -> 0 at/after the tidal radius"
+        sol = solve_michie_profile(7.0, ra_hat=10.0)
+        assert float(sol.potential(0.0)) == 7.0, "psi(0) = W0"
+        xi = jnp.linspace(1e-3, 1.0, 400) * sol.xi_t
+        assert bool(jnp.all(sol.state(xi)[:, 1] < 0.0)), "psi decreases outward"
+        assert float(sol.potential(1.01 * sol.xi_t)) == 0.0
 
 
 class TestMichieMaxAnisotropy:
@@ -130,14 +123,15 @@ class TestMichieMaxAnisotropy:
     def test_too_anisotropic_raises(self):
         from progenax.profiles.michie import solve_michie_profile
 
-        with pytest.raises(ValueError, match="does not truncate"):
+        with pytest.raises(ValueError, match="did not reach zero"):
             solve_michie_profile(7.0, ra_hat=2.0)  # 1/r^2 tail, no finite r_t
 
     def test_valid_anisotropy_truncates(self):
         from progenax.profiles.michie import solve_michie_profile
 
-        xi, psi, _, _ = solve_michie_profile(7.0, ra_hat=10.0)
-        assert float(psi[-1]) == 0.0, "a valid model truncates within xi_max"
+        assert float(solve_michie_profile(7.0, ra_hat=10.0).xi_t) == pytest.approx(
+            45.323581, rel=1e-7
+        )
 
 
 class TestMichieProfile:
@@ -163,5 +157,5 @@ class TestMichieProfile:
     def test_too_anisotropic_raises(self):
         from progenax.profiles.michie import MichieProfile
 
-        with pytest.raises(ValueError, match="does not truncate"):
+        with pytest.raises(ValueError, match="did not reach zero"):
             MichieProfile.from_W0_rc(W0=7.0, r_c=1.0, r_a=2.0)

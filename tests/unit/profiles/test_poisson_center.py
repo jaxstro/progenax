@@ -108,16 +108,17 @@ def test_solver_wiring_passes_both_regular_initial_components(monkeypatch):
 
 
 def _central_solves(w):
-    kwargs = dict(xi_max=0.01, n_points=6)
+    # W at the solve's start radius 1e-6 and at xi = 0.01 on each solution.
+    xi = jnp.array([1e-6, 0.01])
     return jnp.stack(
         (
-            solve_king_profile(w, **kwargs)[2],
-            solve_michie_profile(w, 100.0, **kwargs)[2],
-            solve_limepy_profile(w, 1.0, **kwargs)[2],
-            solve_limepy_profile(w, 1.0, 100.0, **kwargs)[2],
+            solve_king_profile(w).raw_potential(xi),
+            solve_michie_profile(w, 100.0).raw_potential(xi),
+            solve_limepy_profile(w, 1.0).raw_potential(xi),
+            solve_limepy_profile(w, 1.0, 100.0).raw_potential(xi),
             solve_multicomponent_limepy(
-                jnp.array([0.3, 0.7]), jnp.ones(2), w, 1.0, **kwargs
-            )[2],
+                jnp.array([0.3, 0.7]), jnp.ones(2), w, 1.0, xi_max=0.01, n_points=6
+            )[2][jnp.array([0, -1])],
         )
     )
 

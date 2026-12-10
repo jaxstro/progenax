@@ -24,11 +24,7 @@ from progenax.kinematics._speed_kernels import (
     _ORACLE_BATCH,
     _sample_costheta_given_u,
 )
-from progenax.profiles._spherical_poisson import (
-    hermite_potential,
-    total_mass_from_exterior,
-)
-from progenax.profiles.king import _find_tidal_radius, _require_tidal_crossing
+from progenax.profiles._spherical_poisson import TidalPoissonSolution
 from progenax.profiles.limepy_tables import AnisoSpeedCDFTable
 from progenax.profiles.michie import solve_michie_profile
 
@@ -106,9 +102,9 @@ class MichieVelocityDF(eqx.Module):
     Accuracy also depends on convergence of the numerical reference.
 
     Attributes:
-        W0, r_c, r_a: model parameters. xi_grid, psi_raw_grid, dpsi_grid: ODE nodes,
-            the unclamped psi and the ODE's dpsi/dxi there (``potential``).
-        mu: int rho_tilde(psi, xi/ra_hat) xi^2 dxi = -xi^2 psi'/9 beyond r_t (sets sigma).
+        W0, r_c, r_a: model parameters. solution: the Poisson solution, continuous
+            in xi = r/r_c (``solve_michie_profile``).
+        mu: int rho_tilde(psi, xi/ra_hat) xi^2 dxi = -xi_t^2 psi'(xi_t)/9 (sets sigma).
         speed_method: static, "table" (default) or "quadrature" (numerical reference path).
 
     References:
@@ -118,9 +114,7 @@ class MichieVelocityDF(eqx.Module):
     W0: Float[Array, ""]
     r_c: Float[Array, ""]
     r_a: Float[Array, ""]
-    xi_grid: Float[Array, "n_ode"]
-    psi_raw_grid: Float[Array, "n_ode"]
-    dpsi_grid: Float[Array, "n_ode"]
+    solution: TidalPoissonSolution
     mu: Float[Array, ""]
     speed_table: AnisoSpeedCDFTable | None
     speed_method: str = eqx.field(static=True)
@@ -130,8 +124,6 @@ class MichieVelocityDF(eqx.Module):
         W0: ArrayLike = 7.0,
         r_c: ArrayLike = 1.0,
         r_a: ArrayLike = 10.0,
-        xi_max: float = 800.0,
-        n_ode_points: int = 3000,
         speed_method: str = "table",
         *,
         adjoint=None,
@@ -140,40 +132,27 @@ class MichieVelocityDF(eqx.Module):
         for forward AD, or diffrax.DirectAdjoint() for both. Keep this choice
         static under JIT; it does not change the physical equations or tolerances.
 
-        The finite raw ODE solution must start positive and bracket a tidal zero.
-        An unresolved domain is rejected before velocity normalization or table
-        construction, including under JIT and derivative-only AD. A failed
-        finite-domain crossing does not classify physical extent or total mass.
+        A model with no finite tidal radius is rejected before velocity
+        normalization or table construction, eagerly and under JIT.
         """
         if speed_method not in ("table", "quadrature"):
             raise ValueError(
                 f"speed_method must be 'table' or 'quadrature', got {speed_method!r}"
             )
-        # psi_raw (unclamped) and the ODE slope feed _find_tidal_radius below so
-        # the cached aniso-table box edge p_box carries d/dW0 (audit Task 1.2b).
-        xi_grid, _, psi_raw, dpsi = solve_michie_profile(
+        self._init_from_solution(
             W0,
-            r_a / r_c,
-            xi_max=xi_max,
-            n_points=n_ode_points,
-            adjoint=adjoint,
-        )
-        _require_tidal_crossing(psi_raw)
-        r_c_a = jnp.asarray(r_c)
-        r_t_a = r_c_a * _find_tidal_radius(xi_grid, psi_raw, dpsi)
-        self._init_from_grid(
-            W0, r_c_a, r_a, r_t_a, xi_grid, psi_raw, dpsi, speed_method=speed_method
+            r_c,
+            r_a,
+            solve_michie_profile(W0, r_a / r_c, adjoint=adjoint),
+            speed_method=speed_method,
         )
 
-    def _init_from_grid(
+    def _init_from_solution(
         self,
         W0: ArrayLike,
         r_c: ArrayLike,
         r_a: ArrayLike,
-        r_t: ArrayLike,
-        xi_grid: Float[Array, "n_ode"],
-        psi_raw_grid: Float[Array, "n_ode"],
-        dpsi_grid: Float[Array, "n_ode"],
+        solution: TidalPoissonSolution,
         *,
         speed_method: str = "table",
     ) -> None:
@@ -185,16 +164,14 @@ class MichieVelocityDF(eqx.Module):
         self.W0 = jnp.asarray(W0)
         self.r_c = jnp.asarray(r_c)
         self.r_a = jnp.asarray(r_a)
-        self.xi_grid = xi_grid
-        self.psi_raw_grid = psi_raw_grid
-        self.dpsi_grid = dpsi_grid
-        # mu = int rho_tilde xi^2 dxi (rho_tilde = 1 at the centre), exact from the
-        # ODE state: xi^2 psi' is constant beyond r_t, so mu = -xi_end^2 psi'_end / 9.
-        self.mu = total_mass_from_exterior(xi_grid, dpsi_grid)
+        self.solution = solution
+        # mu = int rho_tilde xi^2 dxi (rho_tilde = 1 at the centre), exact by Gauss's
+        # theorem from the ODE state at the tidal radius: mu = -xi_t^2 psi'(xi_t) / 9.
+        self.mu = solution.mu
         # Aniso table cached at construction (depends only on (W0, r_t/r_a);
         # g=1 is the exact Michie reduction) -- box covers every star: W <= W0, p <= r_t/r_a.
         if speed_method == "table":
-            p_box = jnp.maximum(jnp.asarray(r_t) / self.r_a, 1e-3)
+            p_box = jnp.maximum(self.r_c * solution.xi_t / self.r_a, 1e-3)
             self.speed_table = AnisoSpeedCDFTable.build(
                 self.W0, p_box, jnp.asarray(1.0)
             )
@@ -202,25 +179,20 @@ class MichieVelocityDF(eqx.Module):
             self.speed_table = None
 
     def potential(self, xi: Float[Array, "..."]) -> Float[Array, "..."]:
-        """Dimensionless potential W(xi): cubic Hermite through the ODE's (W, W')."""
-        return hermite_potential(
-            xi, self.xi_grid, self.psi_raw_grid, self.dpsi_grid, self.W0
-        )
+        """Dimensionless potential W(xi) from the ODE's continuous solution."""
+        return self.solution.potential(xi)
 
     @classmethod
     def from_profile(
         cls, profile, *, speed_method: str = "table"
     ) -> "MichieVelocityDF":
-        """Construct a matched DF reusing an existing ``MichieProfile`` ODE grid."""
+        """Construct a matched DF reusing an existing ``MichieProfile`` solution."""
         obj = cls.__new__(cls)
-        obj._init_from_grid(
+        obj._init_from_solution(
             profile.W0,
             profile.r_c,
             profile.r_a,
-            profile.r_t,
-            profile.xi_grid,
-            profile.psi_raw_grid,
-            profile.dpsi_grid,
+            profile.solution,
             speed_method=speed_method,
         )
         return obj

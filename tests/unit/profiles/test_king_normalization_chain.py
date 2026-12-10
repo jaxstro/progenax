@@ -9,46 +9,25 @@ from scipy.special import gammainc
 from progenax.kinematics.king_df import KingVelocityDF
 from progenax.profiles.api import compute_profile_potential, make_profile
 
-_N_ODE = 4096
-_N_CDF = 2048
 _FRACTIONS = np.array([0.0, 0.25, 0.5])
 
 
-def _chain(w0, outer):
-    profile = make_profile(
-        "king", 1.0, W0=w0, xi_max=outer, n_ode_points=_N_ODE, n_grid=_N_CDF
-    )
+def _chain(w0):
+    profile = make_profile("king", 1.0, W0=w0)
     radii = jnp.asarray(_FRACTIONS) * profile.r_t
     positions = jnp.stack((radii, jnp.zeros(3), jnp.zeros(3)), axis=1)
     potential = compute_profile_potential(
-        positions,
-        "king",
-        M_total=1.0,
-        R_half=1.0,
-        G=1.0,
-        W0=w0,
-        xi_max=outer,
-        n_ode_points=_N_ODE,
-        n_grid=_N_CDF,
+        positions, "king", M_total=1.0, R_half=1.0, G=1.0, W0=w0
     )
-    df = KingVelocityDF(
-        W0=w0,
-        r_c=1.0,
-        xi_max=outer,
-        n_ode_points=_N_ODE,
-        speed_method="quadrature",
-    )
+    df = KingVelocityDF(W0=w0, r_c=1.0, speed_method="quadrature")
     sigma_squared = df._sigma(1.0, 1.0) ** 2
-    mu_profile = jnp.trapezoid(
-        profile._r_grid**2 * profile.density(profile._r_grid), profile._r_grid
-    )
-    return profile.r_t, mu_profile, sigma_squared, potential, profile.xi_grid[-1]
+    return profile.r_t, profile.mu(), sigma_squared, potential
 
 
 _normalization_batch = jax.jit(jax.vmap(_chain))
 
 
-def _independent_reference(w0, outer):
+def _independent_reference(w0, outer=1e8):
     # SciPy's incomplete gamma identity and DOP853 are independent of the
     # JAX density series, Tsit5 solve, and stored-grid trapezoidal normalization.
     rho0 = np.exp(w0) * gammainc(2.5, w0)
@@ -84,14 +63,13 @@ def _independent_reference(w0, outer):
 
 
 def test_resolved_shallow_king_normalization_reaches_potential_and_df():
-    """Catch absolute-density cutoffs and ignored ODE options yielding infinite King scales."""
+    """Catch absolute-density cutoffs yielding infinite King scales; the shallow
+    W0 = 1e-4 model (xi_t ~ 0.02) needs no domain choice."""
     w0 = np.array([1e-4, 5.0])
-    outer = np.array([0.03, 50.0])
-    tidal, mu, sigma_squared, potential, actual_outer = map(
-        np.asarray, _normalization_batch(jnp.asarray(w0), jnp.asarray(outer))
+    tidal, mu, sigma_squared, potential = map(
+        np.asarray, _normalization_batch(jnp.asarray(w0))
     )
-    np.testing.assert_allclose(actual_outer, outer, rtol=0, atol=0)
-    reference = [_independent_reference(w, x) for w, x in zip(w0, outer)]
+    reference = [_independent_reference(w) for w in w0]
     expected_tidal = np.array([r[0] for r in reference])
     expected_mu = np.array([r[1] for r in reference])
     expected_sigma = np.array([r[2] for r in reference])
@@ -105,15 +83,11 @@ def test_resolved_shallow_king_normalization_reaches_potential_and_df():
             "potential": (potential / expected_phi - 1).tolist(),
         },
     )
-    # The shallow grid resolves its W0^(1/2) radial scale. Measured maxima at
-    # rtol 1e-10: 3.9e-11 (tidal), 4.0e-11 (profile mass through the Hermite
-    # potential; 3.3e-6 with the old linear interpolation), and 3.7e-9 (DF scale
-    # and potential; 2.3e-7 at rtol 1e-8). The DF scale uses mu = -xi^2 psi'/9
-    # from the ODE state beyond r_t, so its error is the Tsit5 tolerance
-    # accumulated over the shallow W0 = 1e-4 model (1.3e-10 at W0 = 5),
-    # independent of the output grid. Budgets allow ~4-5 times those errors;
-    # they do not qualify unresolved default grids.
-    np.testing.assert_allclose(tidal, expected_tidal, rtol=2e-10, atol=0)
-    np.testing.assert_allclose(mu, expected_mu, rtol=2e-10, atol=0)
-    np.testing.assert_allclose(sigma_squared, expected_sigma, rtol=1.5e-8, atol=0)
-    np.testing.assert_allclose(potential, expected_phi, rtol=1.5e-8, atol=0)
+    # rtol 1e-10 and atol 1e-4 rtol W0 (the potential's own scale), continuous
+    # solution: King W0 = 1e-4 to 16 measured |xi_t| <= 8e-11 and |mu| <= 4e-10
+    # relative to DOP853 at 1e-13 (the mass carries W' at the edge, a few rtol of
+    # global error). Budgets allow ~5 times those.
+    np.testing.assert_allclose(tidal, expected_tidal, rtol=4e-10, atol=0)
+    np.testing.assert_allclose(mu, expected_mu, rtol=2e-9, atol=0)
+    np.testing.assert_allclose(sigma_squared, expected_sigma, rtol=2e-9, atol=0)
+    np.testing.assert_allclose(potential, expected_phi, rtol=2e-9, atol=0)

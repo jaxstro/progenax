@@ -10,20 +10,19 @@ See docs/website/99-bibliography/per-paper/michie-1963.md and
 an internal design note.
 """
 
-import diffrax
 import equinox as eqx
 import jax
 import jax.numpy as jnp
+from jaxstro.numerics.rootfinding import certified_ppf
 from jaxstro.quad import gauss_legendre_nodes
 from jaxtyping import Array, ArrayLike, Float, PRNGKeyArray
 
 from progenax.profiles._spherical_poisson import (
-    hermite_potential,
+    TidalPoissonSolution,
     poisson_second_derivative,
     regular_center_state,
-    total_mass_from_exterior,
+    solve_to_tidal_radius,
 )
-from progenax.profiles.king import _find_tidal_radius, _require_tidal_crossing
 
 # Gauss-Legendre rule for each of the two speed panels of the density integral.
 _PANEL_NODES, _PANEL_WEIGHTS = gauss_legendre_nodes(32)
@@ -104,33 +103,25 @@ def _michie_poisson_rhs(xi, y, args):
 
 
 def solve_michie_profile(
-    W0: ArrayLike,
-    ra_hat: ArrayLike,
-    xi_max: float = 800.0,
-    n_points: int = 3000,
-    *,
-    adjoint=None,
-):
-    """Solve the Michie-King Poisson equation from the centre outward to psi -> 0.
+    W0: ArrayLike, ra_hat: ArrayLike, *, adjoint=None
+) -> TidalPoissonSolution:
+    """Solve the Michie-King Poisson equation from the centre to the tidal radius.
+
+    Integrates from xi = 1e-6 on the regular central series with Tsit5 (rtol 1e-10,
+    absolute tolerance 1e-14 W0) and stops where psi = 0: the tidal radius, located
+    on the solver's continuous solution. The returned solution gives psi(xi),
+    psi'(xi) and the enclosed mass mu(<xi) = -xi^2 psi'/9 at any radius; there is no
+    output grid or integration domain to choose.
 
     Args:
         W0: Central concentration (psi(0) = W0).
         ra_hat: Anisotropy radius in core-radius units, r_a / r_c. ra_hat -> infinity is
-            the isotropic King limit. Below a W0-dependent threshold the radial orbits
-            can produce very extended models. A concrete-input call raises
-            ValueError when the finite integration domain does not establish
-            the potential crossing; that alone does not classify infinite extent.
-        xi_max: Maximum dimensionless radius. Larger than King's default because
-            anisotropic models are far more extended (xi_t up to several hundred).
-        n_points: output grid size.
+            the isotropic King limit. Below a W0-dependent value the radial orbits
+            give a model with no finite tidal radius (Gieles & Zocchi 2015, Sec. 3);
+            the solve then raises ValueError, eagerly and under JIT.
 
-    Returns:
-        3-tuple ``(xi_grid, psi_clamped, psi_raw)``. ``psi_clamped`` is psi >= 0,
-        truncated at the tidal radius (the physical potential used for density /
-        CDF / mu). ``psi_raw`` is the UNCLAMPED ODE solution (negative past the
-        crossing) -- feed it to ``_find_tidal_radius`` so d(xi_t)/dW0 flows (audit
-        Task 1.2b; see ``solve_king_profile``). The forward value of xi_t is the
-        same either way; only the gradient differs.
+    Measured: xi_t equals the crossing on a 40,000-point fixed grid to 5e-9
+    (W0 = 3-7, r_a/r_c = 5-10), in 142-349 adaptive steps.
 
     References:
         Michie (1963), MNRAS 125, 127 (Eq. 5.8); King (1966), AJ 71, 64.
@@ -139,44 +130,15 @@ def solve_michie_profile(
     for forward AD, or diffrax.DirectAdjoint() for both. Keep this choice
     static under JIT; it does not change the physical equations or tolerances.
     """
-    xi_span = (1e-6, xi_max)
-    y0 = regular_center_state(W0, xi_span[0])
-    term = diffrax.ODETerm(_michie_poisson_rhs)
-    solver = diffrax.Tsit5()
-    stepsize_controller = diffrax.PIDController(rtol=1e-10, atol=1e-12)
-    saveat = diffrax.SaveAt(ts=jnp.linspace(xi_span[0], xi_span[1], n_points))
-    solution = diffrax.diffeqsolve(
-        term,
-        solver,
-        t0=xi_span[0],
-        t1=xi_span[1],
-        dt0=1e-4,
-        y0=y0,
-        args=(W0, ra_hat),
-        saveat=saveat,
-        stepsize_controller=stepsize_controller,
-        adjoint=diffrax.RecursiveCheckpointAdjoint() if adjoint is None else adjoint,
-        max_steps=100000,
+    xi_start = 1e-6
+    return solve_to_tidal_radius(
+        _michie_poisson_rhs,
+        regular_center_state(W0, xi_start),
+        (W0, ra_hat),
+        W0,
+        xi_start=xi_start,
+        adjoint=adjoint,
     )
-    xi_grid = solution.ts
-    psi_end = solution.ys[-1, 0]  # psi at xi_max (negative once truncated)
-    psi_raw = solution.ys[:, 0]  # UNCLAMPED (negative past r_t); for _find_tidal_radius
-    dpsi_raw = solution.ys[:, 1]  # the ODE's own dpsi/dxi at the nodes
-    psi_grid = jnp.maximum(psi_raw, 0.0)
-
-    # Finite-domain crossing guard (concrete inputs only; skipped under tracing).
-    # A positive endpoint does not by itself distinguish an unresolved extended
-    # model from an infinite-extent model, or determine its total mass.
-    if isinstance(W0, (int, float)) and isinstance(ra_hat, (int, float)):
-        if float(psi_end) > 1e-3 * W0:
-            raise ValueError(
-                f"Michie-King model with W0={W0}, r_a/r_c={ra_hat} does not truncate "
-                f"within xi_max={xi_max} (psi(xi_max)={float(psi_end):.3f} > 0): the "
-                f"finite domain has not established a tidal crossing. Check resolution "
-                f"and a larger integration domain, and assess the anisotropy before "
-                f"classifying the model's extent."
-            )
-    return xi_grid, psi_grid, psi_raw, dpsi_raw
 
 
 _michie_density_vec = jax.vmap(michie_density)  # over (W, s) grids
@@ -191,10 +153,8 @@ class MichieProfile(eqx.Module):
 
     Attributes:
         W0: central concentration. r_c: core radius. r_a: anisotropy radius [length].
-        r_t: tidal radius (derived). xi_grid, psi_grid: ODE nodes and max(psi, 0).
-        psi_raw_grid, dpsi_grid: unclamped psi and the ODE's dpsi/dxi at the nodes;
-        between nodes psi is their cubic Hermite (``potential``). _r_grid, _cdf_grid:
-        precomputed mass-CDF for inverse-transform position sampling.
+        r_t: tidal radius r_c xi_t (derived). solution: the Poisson solution,
+        continuous in xi = r/r_c (psi, psi', enclosed mass; ``solve_michie_profile``).
 
     References:
         Michie (1963), MNRAS 125, 127; King (1966), AJ 71, 64.
@@ -204,185 +164,77 @@ class MichieProfile(eqx.Module):
     r_c: Float[Array, ""]
     r_a: Float[Array, ""]
     r_t: Float[Array, ""]
-    xi_grid: Float[Array, "n_points"]
-    psi_grid: Float[Array, "n_points"]
-    psi_raw_grid: Float[Array, "n_points"]
-    dpsi_grid: Float[Array, "n_points"]
-    _r_grid: Float[Array, "n_grid"]
-    _cdf_grid: Float[Array, "n_grid"]
+    solution: TidalPoissonSolution
 
-    def __init__(
-        self, W0, r_c, r_a, r_t, xi_grid, psi_raw_grid, dpsi_grid, n_grid: int = 1000
-    ):
-        """Build the profile from a solved Michie-King ODE and precompute the mass CDF.
-
-        Prefer the :meth:`from_W0_rc` constructor, which solves the ODE and derives r_t;
-        this initializer takes the already-solved (xi_grid, psi_raw_grid, dpsi_grid) plus the derived
-        r_t and builds the inverse-transform position-sampling CDF on a sqrt-stretched
-        radial grid (r = r_t u^2), which concentrates points in the core that a linear
-        grid under-resolves at high W0 (audit R4, same fix as KingProfile).
-
-        Args:
-            W0: Central concentration psi(0) = W0 (dimensionless).
-            r_c: Core radius [length].
-            r_a: Anisotropy radius [length].
-            r_t: Tidal radius [length] (derived by :meth:`from_W0_rc`).
-            xi_grid: Dimensionless-radius grid xi = r/r_c from the Poisson solve.
-            psi_raw_grid: Unclamped dimensionless potential on ``xi_grid``.
-            dpsi_grid: The ODE's dpsi/dxi on ``xi_grid``.
-            n_grid: Number of points on the precomputed mass-CDF grid (default 1000).
-
-        Differentiability:
-            The sqrt-stretched CDF grid is smooth in r_t, so the constructor is
-            reverse-mode differentiable wrt the inputs.
-        """
-        W0_a = jnp.asarray(W0, dtype=jnp.float64)
-        r_c_a = jnp.asarray(r_c, dtype=jnp.float64)
-        r_a_a = jnp.asarray(r_a, dtype=jnp.float64)
-        r_t_a = jnp.asarray(r_t, dtype=jnp.float64)
-        xi_a = jnp.asarray(xi_grid, dtype=jnp.float64)
-        psi_raw_a = jnp.asarray(psi_raw_grid, dtype=jnp.float64)
-        dpsi_a = jnp.asarray(dpsi_grid, dtype=jnp.float64)
-        psi_a = jnp.maximum(psi_raw_a, 0.0)
-
-        # sqrt-stretched grid (r = r_t * u^2): concentrates points in the core,
-        # which a linear grid under-resolves at high W0 (audit R4 — same fix as
-        # KingProfile). Smooth in r_t -> differentiable.
-        u_grid = jnp.linspace(0.0, 1.0, n_grid)
-        r_grid = r_t_a * u_grid**2
-        psi_vals = hermite_potential(r_grid / r_c_a, xi_a, psi_raw_a, dpsi_a, W0_a)
-        s_vals = r_grid / r_a_a  # = (r/r_c) / (r_a/r_c)
-
-        rho0 = michie_density(W0_a, 0.0)
-        rho_vals = _michie_density_vec(psi_vals, s_vals)
-        rho_grid = jnp.where(
-            rho0 > 0.0, rho_vals / jnp.where(rho0 > 0.0, rho0, 1.0), 0.0
-        )
-        rho_grid = jnp.where(r_grid <= r_t_a, rho_grid, 0.0)
-
-        # Non-uniform trapezoid: variable spacing -> weight by diff(r_grid).
-        integrand = 4.0 * jnp.pi * r_grid**2 * rho_grid
-        M_cum = jnp.concatenate(
-            [
-                jnp.zeros(1, dtype=integrand.dtype),
-                jnp.cumsum(0.5 * (integrand[1:] + integrand[:-1]) * jnp.diff(r_grid)),
-            ]
-        )
-        cdf_grid = M_cum / (M_cum[-1] + 1e-30)
-
-        object.__setattr__(self, "W0", W0_a)
-        object.__setattr__(self, "r_c", r_c_a)
-        object.__setattr__(self, "r_a", r_a_a)
-        object.__setattr__(self, "r_t", r_t_a)
-        object.__setattr__(self, "xi_grid", xi_a)
-        object.__setattr__(self, "psi_grid", psi_a)
-        object.__setattr__(self, "psi_raw_grid", psi_raw_a)
-        object.__setattr__(self, "dpsi_grid", dpsi_a)
-        object.__setattr__(self, "_r_grid", r_grid)
-        object.__setattr__(self, "_cdf_grid", cdf_grid)
+    def __init__(self, W0, r_c, r_a, solution: TidalPoissonSolution):
+        """Michie-King profile of core radius ``r_c`` and anisotropy radius ``r_a`` on
+        the Poisson ``solution`` for (W0, r_a/r_c); r_t = r_c xi_t. Prefer
+        :meth:`from_W0_rc`, which solves the Poisson equation."""
+        self.W0 = jnp.asarray(W0, dtype=jnp.float64)
+        self.r_c = jnp.asarray(r_c, dtype=jnp.float64)
+        self.r_a = jnp.asarray(r_a, dtype=jnp.float64)
+        self.solution = solution
+        self.r_t = self.r_c * solution.xi_t
 
     @classmethod
     def from_W0_rc(
-        cls,
-        W0: float,
-        r_c: float,
-        r_a: float,
-        xi_max: float = 800.0,
-        n_ode_points: int = 3000,
-        n_grid: int = 1000,
-        *,
-        adjoint=None,
+        cls, W0: float, r_c: float, r_a: float, *, adjoint=None
     ) -> "MichieProfile":
         """Construct a self-consistent Michie-King profile from (W0, r_c, r_a).
 
-        Solves the anisotropic Michie-King Poisson equation outward from the centre
-        (:func:`solve_michie_profile`) and derives the tidal radius r_t from where the
-        dimensionless potential psi crosses 0. The UNCLAMPED psi_raw is fed to
-        ``_find_tidal_radius`` so d(r_t)/dW0 flows through the crossing interpolation
-        (audit Task 1.2b); the forward value of r_t is identical either way.
-
-        Args:
-            W0: Central concentration psi(0) = W0 (dimensionless).
-            r_c: Core radius [length].
-            r_a: Anisotropy radius [length]; r_a -> infinity recovers the isotropic
-                King model. Strong radial anisotropy can require a much larger
-                resolved integration domain to assess the model's extent.
-            xi_max: Maximum dimensionless radius xi = r/r_c for the ODE solve
-                (default 800.0; larger than King's because anisotropic models are far
-                more extended).
-            n_ode_points: Number of output points on the Poisson ODE grid (default 3000).
-            n_grid: Number of points on the precomputed mass-CDF position-sampling grid
-                (default 1000).
-
-        Returns:
-            MichieProfile with W0, r_c, r_a, derived r_t, the ODE solution
-            (xi_grid, psi_raw_grid, dpsi_grid), and the precomputed CDF.
-
-        Raises:
-            ValueError: Via :func:`solve_michie_profile` for concrete inputs when
-                the finite domain has not established a tidal crossing. This is
-                not a proof of infinite extent or infinite mass.
-
-        The factory also requires a finite raw potential that starts positive
-        and brackets an actual tidal zero, including under JIT. The manual
-        precomputed-grid constructor does not impose this factory check.
-
-        Differentiability:
-            Reverse-mode differentiable wrt W0/r_c/r_a (the r_t crossing uses the
-            UNCLAMPED psi_raw so the gradient flows).
+        Solves the anisotropic Poisson equation to its tidal zero
+        (:func:`solve_michie_profile`); r_t = r_c xi_t carries its parameter
+        derivatives by the implicit-function theorem. Raises ValueError, eagerly and
+        under JIT, when the model has no finite tidal radius.
 
         Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode()
         for forward AD, or diffrax.DirectAdjoint() for both. Keep this choice
         static under JIT; it does not change the physical equations or tolerances.
         """
-        # Feed UNCLAMPED psi_raw to _find_tidal_radius so d(r_t)/dW0 flows
-        # through the crossing interpolation (audit Task 1.2b).
-        xi_grid, _, psi_raw, dpsi = solve_michie_profile(
-            W0,
-            r_a / r_c,
-            xi_max=xi_max,
-            n_points=n_ode_points,
-            adjoint=adjoint,
-        )
-        xi_t = _find_tidal_radius(xi_grid, psi_raw, dpsi)
-        prof = cls(W0, r_c, r_a, r_c * xi_t, xi_grid, psi_raw, dpsi, n_grid=n_grid)
-        _require_tidal_crossing(psi_raw)
-        return prof
+        return cls(W0, r_c, r_a, solve_michie_profile(W0, r_a / r_c, adjoint=adjoint))
 
     def sample_positions(
         self, masses: Float[Array, "N"], key: PRNGKeyArray
     ) -> Float[Array, "N 3"]:
-        """Inverse-transform sample 3-D positions from the Michie-King density.
-
-        Draws radii by inverting the precomputed mass CDF and assigns isotropic angular
-        directions (uniform on the sphere). The Michie-King density is spatially
-        isotropic; the model's radial anisotropy lives in velocity space (the DF), not
-        in the positions.
-
-        Args:
-            masses: Particle masses (N,) [M_sun]. Only the length N is used -- the mass
-                values do not affect the spatial sampling.
-            key: JAX random key.
-
-        Returns:
-            Cartesian positions (N, 3) [length units].
-
-        Differentiability:
-            Reverse-mode differentiable wrt the profile parameters through the CDF
-            interpolation; the random draw itself is reparameterized (uniform u).
-        """
+        """Positions: radii by the certified inverse of the exact mass CDF, directions
+        uniform on the sphere (the density is spherical; the anisotropy is in the
+        velocities). Only the length of ``masses`` is used."""
         N = len(masses)
-        key_r, key_theta, key_phi = jax.random.split(key, 3)
-        u = jax.random.uniform(key_r, shape=(N,))
-        radii = jnp.interp(u, self._cdf_grid, self._r_grid)
-
-        cos_theta = 1.0 - 2.0 * jax.random.uniform(key_theta, shape=(N,))
-        theta = jnp.arccos(cos_theta)
+        key_r, key_c, key_phi = jax.random.split(key, 3)
+        radii = self._sample_radii(key_r, N)
+        c = 1.0 - 2.0 * jax.random.uniform(key_c, shape=(N,))
+        sin_theta = jnp.sqrt((1.0 - c) * (1.0 + c))
         phi = 2.0 * jnp.pi * jax.random.uniform(key_phi, shape=(N,))
-        x = radii * jnp.sin(theta) * jnp.cos(phi)
-        y = radii * jnp.sin(theta) * jnp.sin(phi)
-        z = radii * jnp.cos(theta)
-        return jnp.stack([x, y, z], axis=1)
+        return jnp.stack(
+            [
+                radii * sin_theta * jnp.cos(phi),
+                radii * sin_theta * jnp.sin(phi),
+                radii * c,
+            ],
+            axis=1,
+        )
+
+    def cdf(self, r: Float[Array, "..."]) -> Float[Array, "..."]:
+        """Mass fraction M(<r)/M = mu(<r/r_c)/mu, exact by Gauss's theorem."""
+        r = jnp.asarray(r, dtype=jnp.float64)
+        return self.solution.enclosed_mass(r / self.r_c) / self.solution.mu
+
+    def radial_pdf(self, r: Float[Array, "..."]) -> Float[Array, "..."]:
+        """dF/dr = rho_tilde(r) xi^2 / (mu r_c), the radius density of the mass CDF."""
+        xi = jnp.asarray(r, dtype=jnp.float64) / self.r_c
+        return self.density(r) * xi**2 / (self.solution.mu * self.r_c)
+
+    def _sample_radii(self, key: PRNGKeyArray, N: int) -> Float[Array, "N"]:
+        """Radii by the certified inverse of :meth:`cdf` on [0, r_t]."""
+        u = jax.random.uniform(key, shape=(N,))
+        return certified_ppf(
+            lambda r, prof: prof.cdf(r),
+            self,
+            u,
+            jnp.zeros((), dtype=jnp.float64),
+            self.r_t,
+            pdf=lambda r, prof: prof.radial_pdf(r),
+        )
 
     def density(self, r: Float[Array, "..."]) -> Float[Array, "..."]:
         """Normalized Michie-King volume density rho(r)/rho_0.
@@ -404,6 +256,7 @@ class MichieProfile(eqx.Module):
             at r_t is a smooth-elsewhere step; cf. the gradient notes on the King/Michie
             equilibrium-solver profiles in ``kinematics/dispersion.py``).
         """
+        r = jnp.asarray(r, dtype=jnp.float64)
         psi = self.potential(r / self.r_c)
         rho0 = michie_density(self.W0, 0.0)
         rho = jnp.where(
@@ -416,15 +269,13 @@ class MichieProfile(eqx.Module):
         return jnp.where(r <= self.r_t, rho, 0.0)
 
     def potential(self, xi: Float[Array, "..."]) -> Float[Array, "..."]:
-        """Dimensionless potential psi(xi), xi = r/r_c: cubic Hermite through the ODE's
-        (psi, dpsi/dxi) at the saved nodes, fourth order; 0 beyond the tidal radius."""
-        return hermite_potential(
-            xi, self.xi_grid, self.psi_raw_grid, self.dpsi_grid, self.W0
-        )
+        """Dimensionless potential psi(xi) >= 0, xi = r/r_c, from the ODE's continuous
+        solution; 0 at and beyond the tidal radius."""
+        return self.solution.potential(xi)
 
     def mu(self) -> Float[Array, ""]:
-        """Dimensionless mass int_0^xi_t rho_tilde xi^2 dxi = -xi^2 psi'/9 beyond r_t."""
-        return total_mass_from_exterior(self.xi_grid, self.dpsi_grid)
+        """Dimensionless mass int_0^xi_t rho_tilde xi^2 dxi = -xi_t^2 psi'(xi_t)/9."""
+        return self.solution.mu
 
     def characteristic_radius(self) -> Float[Array, ""]:
         """Return the stored tidal radius r_t as the characteristic length.
@@ -434,8 +285,7 @@ class MichieProfile(eqx.Module):
             (pc when using STELLAR units).
 
         Notes:
-            The :meth:`from_W0_rc` constructor derives this boundary from the
-            potential's zero crossing. This accessor returns the stored value.
+            The tidal radius is the zero of the potential on the continuous solution.
         """
         return self.r_t
 

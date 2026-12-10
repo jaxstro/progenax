@@ -40,46 +40,17 @@ from progenax.profiles.king import KingProfile, solve_king_profile
 
 
 class TestKingODESolution:
-    """Verify King profile ODE solver."""
-
-    def test_boundary_conditions(self):
-        """ODE solution satisfies boundary conditions: ψ(0) = W0, dψ/dξ|₀ = 0."""
-        W0 = 7.0
-        xi_grid, psi_grid, _, _ = solve_king_profile(W0)
-
-        # ψ(0) = W0 (start near W0, not exactly at ξ=0 due to singularity)
-        assert abs(float(psi_grid[0]) - W0) < 0.1, (
-            f"ψ(0) = {float(psi_grid[0]):.4f}, expected {W0}"
-        )
-
-    def test_potential_monotonic_decrease(self):
-        """Dimensionless potential ψ(ξ) decreases with radius."""
-        W0 = 7.0
-        xi_grid, psi_grid, _, _ = solve_king_profile(W0)
-
-        # After first few points, should be monotonically decreasing
-        diffs = jnp.diff(psi_grid[5:])
-        assert jnp.all(diffs <= 0.01), "ψ(ξ) should decrease with radius"
-
-    def test_potential_reaches_zero(self):
-        """Potential reaches zero at tidal radius (truncation)."""
-        W0 = 7.0
-        xi_grid, psi_grid, _, _ = solve_king_profile(W0, xi_max=50.0)
-
-        # Should reach ψ → 0 somewhere (tidal radius)
-        min_psi = float(jnp.min(psi_grid))
-        assert min_psi < 0.1, f"Minimum ψ = {min_psi}, expected ~0"
+    """The King Poisson solution: centre, monotone decrease, zero at the tidal root."""
 
     @pytest.mark.parametrize("W0", [3.0, 5.0, 7.0, 9.0])
-    def test_different_concentrations(self, W0):
-        """ODE solver works for different W0 values."""
-        xi_grid, psi_grid, _, _ = solve_king_profile(W0)
-
-        # ψ(0) should be close to W0
-        assert abs(float(psi_grid[0]) - W0) < 0.2
-
-        # ψ should be non-negative
-        assert jnp.all(psi_grid >= -0.01)
+    def test_centre_monotone_and_tidal_zero(self, W0):
+        sol = solve_king_profile(W0)
+        y0 = sol.state(jnp.array(0.0))
+        assert float(y0[0]) == W0 and float(y0[1]) == 0.0
+        xi = jnp.linspace(1e-3, 1.0, 400) * sol.xi_t
+        assert bool(jnp.all(sol.state(xi)[:, 1] < 0.0)), "W must decrease outward"
+        assert abs(float(sol.raw_potential(sol.xi_t))) < 1e-13 * W0
+        assert float(sol.potential(1.01 * sol.xi_t)) == 0.0
 
 
 class TestKingTidalTruncation:
@@ -108,38 +79,9 @@ class TestKingConcentration:
     """Verify King concentration parameter W0 affects profile shape."""
 
     def test_w0_affects_natural_tidal_radius(self):
-        """Higher W0 produces larger natural tidal radius (ξ where ψ→0).
-
-        This is the fundamental property of King models: higher W0 = more extended
-        profile relative to core radius.
-        """
-        natural_tidal_radii = []
-        for W0 in [3.0, 7.0, 11.0]:
-            xi_grid, psi_grid, _, _ = solve_king_profile(
-                W0, xi_max=200.0, n_points=2000
-            )
-
-            # Find where ψ FIRST drops below 0.01 (approximate tidal radius)
-            # Use threshold relative to W0 for robustness
-            threshold = 0.01 * W0
-            below_threshold = psi_grid < threshold
-
-            if jnp.any(below_threshold):
-                # Find first index where psi drops below threshold
-                first_idx = int(jnp.argmax(below_threshold))
-                xi_t = float(xi_grid[first_idx])
-            else:
-                # Potential didn't drop below threshold - use last grid point
-                xi_t = float(xi_grid[-1])
-
-            natural_tidal_radii.append(xi_t)
-
-        # Higher W0 should have larger natural tidal radius (in core radius units)
-        assert (
-            natural_tidal_radii[0] < natural_tidal_radii[1] < natural_tidal_radii[2]
-        ), (
-            f"Natural ξ_t should increase with W0: W0=[3,7,11] → ξ_t={natural_tidal_radii}"
-        )
+        """Higher W0 produces a larger tidal radius in core radii (King 1966)."""
+        xi_t = [float(solve_king_profile(W0).xi_t) for W0 in (3.0, 7.0, 11.0)]
+        assert xi_t[0] < xi_t[1] < xi_t[2], f"xi_t(W0) not increasing: {xi_t}"
 
     def test_w0_affects_half_mass_radius(self, N_validation, key):
         """Half-mass radius (in core radius units) varies with W0.
@@ -286,13 +228,13 @@ class TestKingLoweredMaxwellianDensity:
     # Table II begins at W0=2.5; W0<2.5 is not tabulated, so it is not asserted here.
     @pytest.mark.parametrize("W0", [3.0, 5.0, 7.0, 9.0])
     def test_concentration_matches_king_table_ii(self, W0):
-        prof = KingProfile.from_W0_rc(W0, 1.0, xi_max=400.0, n_ode_points=8000)
+        prof = KingProfile.from_W0_rc(W0, 1.0)
         _assert_rounds_to_table_ii(W0, float(prof.r_t / prof.r_c))
 
     def test_density_shape_matches_direct_velocity_integral(self):
         """KingProfile.density(r) follows the lowered-Maxwellian volume-density
         shape, verified against an independent oracle (direct velocity integration)."""
-        prof = KingProfile.from_W0_rc(7.0, 1.0, xi_max=400.0, n_ode_points=8000)
+        prof = KingProfile.from_W0_rc(7.0, 1.0)
         r = jnp.linspace(0.02 * float(prof.r_t), 0.9 * float(prof.r_t), 25)
         xi = r / prof.r_c
         psi = prof.potential(xi)
@@ -434,57 +376,38 @@ def test_concentration_matches_king1966_table_ii():
         _assert_rounds_to_table_ii(w0, float(p.r_t / p.r_c))
 
 
-class TestKingAutoDomain:
-    """from_W0_rc auto-sizes the ODE integration domain from W0 (no manual xi_max).
+class TestKingHighConcentration:
+    """High-W0 models need no domain choice: the solve stops at the tidal root."""
 
-    The default ODE domain must scale with concentration so high-W0 models (whose
-    tidal radius grows super-exponentially) integrate to psi->0 instead of pinning
-    to the boundary. For W0 <= 9 the auto domain must reproduce the previous fixed
-    default exactly (backward compatibility), and differentiability in r_c must be
-    preserved (W0 keys only the static domain, never a differentiated path).
-    """
-
-    # King (1966) Table II: c = log10(r_t/r_c)
     @pytest.mark.parametrize("W0", [12.0, 15.0])
-    def test_auto_domain_recovers_high_W0_concentration(self, W0):
-        """High-W0 King models converge to Table II with NO explicit xi_max."""
-        p = KingProfile.from_W0_rc(W0=W0, r_c=1.0)  # auto domain
+    def test_high_W0_concentration_matches_table_ii(self, W0):
+        p = KingProfile.from_W0_rc(W0=W0, r_c=1.0)
         _assert_rounds_to_table_ii(W0, float(p.r_t / p.r_c))
 
-    @pytest.mark.parametrize("W0", [3.0, 5.0, 7.0, 9.0])
-    def test_auto_domain_backward_compatible(self, W0):
-        """For W0<=9 the auto domain reproduces the previous fixed default
-        (xi_max=300, n_ode_points=2000) bit-for-bit."""
-        auto = KingProfile.from_W0_rc(W0=W0, r_c=1.0)
-        explicit = KingProfile.from_W0_rc(
-            W0=W0, r_c=1.0, xi_max=300.0, n_ode_points=2000
-        )
-        assert float(auto.r_t) == float(explicit.r_t)
-
-    def test_auto_domain_preserves_differentiability_high_W0(self):
-        """grad of a sampled summary statistic w.r.t. r_c flows through the
-        auto-domain high-W0 profile and matches a finite difference."""
+    def test_high_W0_sampled_radii_differentiate(self):
+        """grad of a sampled summary statistic w.r.t. r_c matches a difference."""
 
         def loss(r_c):
-            p = KingProfile.from_W0_rc(W0=12.0, r_c=r_c)  # auto domain
+            p = KingProfile.from_W0_rc(W0=12.0, r_c=r_c)
             pos = p.sample_positions(jnp.ones(200), jax.random.PRNGKey(0))
             return jnp.mean(jnp.linalg.norm(pos, axis=1))
 
         g = float(jax.grad(loss)(1.0))
-        assert jnp.isfinite(g) and g != 0.0, f"grad non-finite/zero: {g}"
         fd = float((loss(1.0 + 1e-5) - loss(1.0 - 1e-5)) / 2e-5)
-        rel = abs(g - fd) / (abs(g) + abs(fd) + 1e-30)
-        assert rel < 1e-5, f"AD {g:.6f} vs FD {fd:.6f} rel={rel:.2e}"
+        # radii are proportional to r_c, so the derivative is loss(1); the implicit
+        # derivative divides by the Poisson density while the CDF is read from the
+        # interpolated W', so they agree to the ODE tolerance (measured 1.8e-9)
+        assert g == pytest.approx(float(loss(1.0)), rel=1e-8)
+        assert g == pytest.approx(fd, rel=1e-8)
 
-    def test_velocity_df_auto_domain_high_W0_equilibrium(self):
-        """KingVelocityDF auto-sizes its domain too: a W0=12 IC sampled with the
-        matched DF (no explicit xi_max) is in virial equilibrium (Q~0.5)."""
+    def test_velocity_df_high_W0_equilibrium(self):
+        """A W0=12 IC sampled with the matched DF is in virial equilibrium."""
         from jaxstro.units import STELLAR
 
         from progenax.builders import compute_kinetic_energy, compute_potential_energy
 
         prof = KingProfile.from_W0_rc(W0=12.0, r_c=1.0)
-        df = KingVelocityDF(W0=12.0, r_c=1.0)  # auto domain
+        df = KingVelocityDF(W0=12.0, r_c=1.0)
         m = jnp.ones(3000)
         kp, kv = jax.random.split(jax.random.PRNGKey(0))
         pos = prof.sample_positions(m, kp)
@@ -492,71 +415,70 @@ class TestKingAutoDomain:
         T = compute_kinetic_energy(vel, m)
         V = compute_potential_energy(pos, m, G=STELLAR.G)
         Q = float(T / jnp.abs(V))
-        assert abs(Q - 0.5) < 0.06, f"W0=12 auto-domain Q={Q:.3f} (expected ~0.5)"
+        assert abs(Q - 0.5) < 0.06, f"W0=12 Q={Q:.3f} (expected ~0.5)"
 
 
-def _dense_king_cumulative_mass(W0):
-    """Reference M(<r)/M_total on a dense ODE solve, independent of the profile's
-    internal CDF grid. Returns (xi, M) with M cumulative (dimensionless, ∝ enclosed
-    mass; the rho0 normalization cancels in M/M[-1])."""
-    from progenax.profiles.king import (
-        king_lowered_maxwellian_density,
-        solve_king_profile,
+def _independent_king_mass_fraction(W0, radii):
+    """M(<r)/M from an independent solve: scipy DOP853 at rtol 1e-13, density
+    e^W P(5/2, W), mass by adaptive quadrature of rho xi^2."""
+    from scipy.integrate import quad, solve_ivp
+    from scipy.special import gammainc
+
+    def rho(w):
+        return np.exp(w) * gammainc(2.5, w) if w > 0 else 0.0
+
+    def rhs(x, y):
+        return [y[1], -9 * rho(y[0]) / rho(W0) - 2 * y[1] / x]
+
+    def crossing(x, y):
+        return y[0]
+
+    crossing.terminal, crossing.direction = True, -1
+    x0 = 1e-6
+    sol = solve_ivp(
+        rhs,
+        (x0, 1e8),
+        [W0 - 1.5 * x0**2, -3 * x0],
+        method="DOP853",
+        rtol=1e-13,
+        atol=1e-15,
+        dense_output=True,
+        events=crossing,
     )
+    xi_t = sol.t_events[0][0]
 
-    xi, psi, _, _ = solve_king_profile(W0, xi_max=600.0, n_points=20_000)
-    rho = king_lowered_maxwellian_density(jnp.maximum(psi, 0.0))
-    integ = rho * xi**2
-    M = jnp.concatenate(
-        [jnp.zeros(1), jnp.cumsum(0.5 * (integ[1:] + integ[:-1]) * jnp.diff(xi))]
-    )
-    return xi, M
+    def mass(b):
+        return quad(
+            lambda x: rho(sol.sol(x)[0]) * x * x, x0, b, epsrel=1e-12, limit=400
+        )[0]
+
+    return np.array([mass(r) for r in radii]) / mass(xi_t)
 
 
-@pytest.mark.slow
 class TestHighW0CoreResolution:
-    """Audit R4: the linear 1000-pt CDF grid under-resolves the core at W0 >= 9.
-
-    Reference = direct quadrature of rho_hat(psi) on a dense ODE solve
-    (xi_max=600, n_points=20000) — independent of the profile's internal CDF.
-    Measured pre-fix errors at 0.3 r_c: +18% (W0=9), +270% (W0=12).
-    """
+    """Sampled core mass fractions agree with an independent reference within
+    binomial noise (the mass CDF is exact to the ODE tolerance; the old 1000-point
+    grid was off by +18% at W0 = 9 and +270% at W0 = 12 at 0.3 r_c)."""
 
     @pytest.mark.parametrize("W0", [7.0, 9.0, 12.0])
-    def test_sampled_core_mass_matches_dense_reference(self, W0):
-        xi, M = _dense_king_cumulative_mass(W0)
+    def test_sampled_core_mass_matches_independent_reference(self, W0):
+        probes = (0.3, 1.0, 3.0)
+        m_ref = _independent_king_mass_fraction(W0, probes)
         prof = KingProfile.from_W0_rc(W0=W0, r_c=1.0)
-        n = 2_000_000
+        n = 200_000
         pos = prof.sample_positions(jnp.ones(n), jax.random.PRNGKey(3))
-        r = jnp.linalg.norm(pos, axis=1)
-        for r_probe in (0.3, 1.0, 3.0):
-            m_ref = float(jnp.interp(r_probe, xi, M) / M[-1])
-            m_samp = float(jnp.mean(r < r_probe))
-            shot = 3.0 / (m_ref * n) ** 0.5  # 3 sigma binomial
-            tol = max(0.03, shot)  # 3% grid budget or shot noise, whichever larger
-            assert abs(m_samp / m_ref - 1.0) < tol, (
-                f"W0={W0}, r={r_probe} r_c: sampled M(<r)/M = {m_samp:.3e} vs "
-                f"reference {m_ref:.3e} (rel err {(m_samp / m_ref - 1) * 100:+.1f}%)"
-            )
+        r = np.asarray(jnp.linalg.norm(pos, axis=1))
+        for r_probe, p in zip(probes, m_ref):
+            m_samp = np.mean(r < r_probe)
+            z = (m_samp - p) / np.sqrt(p * (1 - p) / n)
+            assert abs(z) < 4.0, f"W0={W0}, r={r_probe} r_c: {m_samp:.4e} vs {p:.4e}"
 
-
-def test_high_w0_core_mass_fast_enforcer():
-    """Non-slow PR-lane guard for the R4 core-resolution fix (single W0=9 / 0.3 r_c
-    probe, smaller N). The full W0 grid lives in the slow TestHighW0CoreResolution."""
-    xi, M = _dense_king_cumulative_mass(9.0)
-    prof = KingProfile.from_W0_rc(W0=9.0, r_c=1.0)
-    n = 500_000
-    pos = prof.sample_positions(jnp.ones(n), jax.random.PRNGKey(5))
-    r = jnp.linalg.norm(pos, axis=1)
-    r_probe = 0.3
-    m_ref = float(jnp.interp(r_probe, xi, M) / M[-1])
-    m_samp = float(jnp.mean(r < r_probe))
-    shot = 3.0 / (m_ref * n) ** 0.5
-    tol = max(0.05, shot)
-    assert abs(m_samp / m_ref - 1.0) < tol, (
-        f"W0=9, r=0.3 r_c: sampled {m_samp:.3e} vs reference {m_ref:.3e} "
-        f"(rel err {(m_samp / m_ref - 1) * 100:+.1f}%)"
-    )
+    def test_profile_cdf_equals_independent_reference(self):
+        probes = (0.3, 1.0, 3.0, 30.0)
+        m_ref = _independent_king_mass_fraction(9.0, probes)
+        prof = KingProfile.from_W0_rc(W0=9.0, r_c=1.0)
+        got = np.asarray(prof.cdf(jnp.asarray(probes)))
+        np.testing.assert_allclose(got, m_ref, rtol=5e-9)
 
 
 if __name__ == "__main__":

@@ -63,11 +63,7 @@ def make_profile(
 
             **King profile**:
                 - W0: float = 5.0 - King concentration parameter (typical 1-12)
-                - n_grid: int = 1000 - CDF interpolation grid points
-                - xi_max: optional ODE outer radius in core-radius units
-                - n_ode_points: optional saved ODE grid size
-                  Both ODE options pass to KingProfile.from_W0_rc; omitted
-                  options retain that constructor's automatic configuration.
+                  (no grid options: the Poisson solution is continuous)
 
             **EFF profile**:
                 - gamma: float = 3.0 - Power-law index (concentration)
@@ -102,17 +98,8 @@ def make_profile(
         return PlummerProfile(r_h=R_half)
 
     elif name_lower == "king":
-        W0 = kwargs.get("W0", 5.0)
-        n_grid = kwargs.get("n_grid", 1000)
-        # Use R_half as core radius r_c
-        # Tidal radius is derived self-consistently from W0
-        return KingProfile.from_W0_rc(
-            W0=W0,
-            r_c=R_half,
-            n_grid=n_grid,
-            xi_max=kwargs.get("xi_max"),
-            n_ode_points=kwargs.get("n_ode_points"),
-        )
+        # Use R_half as core radius r_c; the tidal radius follows from W0
+        return KingProfile.from_W0_rc(W0=kwargs.get("W0", 5.0), r_c=R_half)
 
     elif name_lower == "eff":
         gamma = kwargs.get("gamma", 3.0)
@@ -232,8 +219,8 @@ def compute_profile_potential(
         **King potential** (ODE-defined tidal-zero potential):
             Inside r_t, Phi(r) = -sigma^2 * psi(r), with psi the dimensionless King ODE
             potential (psi(r_t) = 0) and sigma^2 = G M / (9 r_c mu(W0)) the
-            self-consistent velocity scale (matches KingVelocityDF).
-            The last positive interpolation interval ends at (r_t, 0).
+            self-consistent velocity scale (matches KingVelocityDF), psi read from
+            the ODE's continuous solution (ODE tolerance, C^1 through r_t).
             Outside r_t, Phi(r) = G M (1/r_t - 1/r), in the same gauge.
 
         **EFF potential** (infinity-zero spherical potential):
@@ -242,12 +229,9 @@ def compute_profile_potential(
             grid (interior monopole + outer-shell term).
             Outside r_t, Phi(r) = -G M / r.
 
-        King and EFF interiors use grid quadrature and interpolation; King also
-        uses an ODE solve. Their exterior expressions follow the spherical shell
-        theorem because the density is zero outside r_t. King requires a resolved
-        tidal crossing, rather than a radius pinned to an insufficient ODE domain.
-        The interpolation does not guarantee derivative continuity at grid nodes
-        or at r_t.
+        The EFF interior uses grid quadrature and interpolation. Exterior
+        expressions follow the spherical shell theorem because the density is zero
+        outside r_t.
 
         The potential is computed per-particle and vectorized for efficiency.
     """
@@ -273,11 +257,11 @@ def compute_profile_potential(
         # profile_lower == "king" => make_profile returned a KingProfile.
         assert isinstance(profile_instance, KingProfile)
         sigma_sq = G * M_total / (9.0 * profile_instance.r_c * profile_instance.mu())
-        psi = profile_instance.potential(r / profile_instance.r_c)
-        exterior = r >= profile_instance.r_t
-        r_safe = jnp.where(exterior, r, profile_instance.r_t)
-        phi_exterior = G * M_total * (1.0 / profile_instance.r_t - 1.0 / r_safe)
-        phi = jnp.where(exterior, phi_exterior, -sigma_sq * psi)
+        # The raw solution continues into vacuum as xi^2 W' = const (Gauss), i.e.
+        # -sigma^2 W = G M (1/r_t - 1/r) beyond r_t: one expression at every radius.
+        phi = -sigma_sq * profile_instance.solution.raw_potential(
+            r / profile_instance.r_c
+        )
 
     elif profile_lower == "eff":
         # EFF potential from the numerically integrated enclosed mass on the grid:

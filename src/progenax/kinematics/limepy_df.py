@@ -38,11 +38,7 @@ from progenax.kinematics._speed_kernels import (
     _ORACLE_BATCH,
     _sample_costheta_given_u,
 )
-from progenax.profiles._spherical_poisson import (
-    hermite_potential,
-    total_mass_from_exterior,
-)
-from progenax.profiles.king import _find_tidal_radius, _require_tidal_crossing
+from progenax.profiles._spherical_poisson import TidalPoissonSolution
 from progenax.profiles.limepy import (
     solve_limepy_profile,
 )
@@ -123,9 +119,9 @@ class LIMEPYVelocityDF(eqx.Module):
 
     Attributes:
         W0, g, r_c: model parameters. r_a: anisotropy radius (inf = isotropic).
-        r_t: truncation radius. xi_grid, psi_raw_grid, dpsi_grid: ODE nodes, the
-            unclamped W and the ODE's dW/dxi there (W between nodes: ``potential``).
-        mu: dimensionless mass int rho_tilde xi^2 dxi = -xi^2 W'/9 beyond r_t (sets s).
+        r_t: truncation radius. solution: the Poisson solution, continuous in
+            xi = r/r_c (``solve_limepy_profile``).
+        mu: dimensionless mass int rho_tilde xi^2 dxi = -xi_t^2 W'(xi_t)/9 (sets s).
         is_aniso: static flag selecting the anisotropic sampler.
         speed_method: static, "table" (default) or "quadrature" (numerical reference path).
     """
@@ -135,9 +131,7 @@ class LIMEPYVelocityDF(eqx.Module):
     r_c: Float[Array, ""]
     r_a: Float[Array, ""]
     r_t: Float[Array, ""]
-    xi_grid: Float[Array, "n_ode"]
-    psi_raw_grid: Float[Array, "n_ode"]
-    dpsi_grid: Float[Array, "n_ode"]
+    solution: TidalPoissonSolution
     mu: Float[Array, ""]
     speed_table: SpeedCDFTable | AnisoSpeedCDFTable | None
     is_aniso: bool = eqx.field(static=True)
@@ -149,8 +143,6 @@ class LIMEPYVelocityDF(eqx.Module):
         g: ArrayLike = 1.0,
         r_c: ArrayLike = 1.0,
         r_a: ArrayLike | None = None,
-        xi_max: float = 300.0,
-        n_ode_points: int = 2000,
         speed_method: str = "table",
         *,
         adjoint=None,
@@ -159,54 +151,32 @@ class LIMEPYVelocityDF(eqx.Module):
         for forward AD, or diffrax.DirectAdjoint() for both. Keep this choice
         static under JIT; it does not change the physical equations or tolerances.
 
-        The finite raw ODE solution must start positive and bracket a tidal zero.
-        An unresolved domain is rejected before velocity normalization or table
-        construction, including under JIT and derivative-only AD. A failed
-        finite-domain crossing does not classify physical extent or total mass.
+        A model with no finite truncation radius is rejected before velocity
+        normalization or table construction, eagerly and under JIT.
         """
         if speed_method not in ("table", "quadrature"):
             raise ValueError(
                 f"speed_method must be 'table' or 'quadrature', got {speed_method!r}"
             )
         is_aniso = r_a is not None
-        r_c_arr = jnp.asarray(r_c, dtype=jnp.float64)
         ra_hat = None if r_a is None else r_a / r_c
-        xi_grid, _, psi_raw, dpsi = solve_limepy_profile(
+        self._init_from_solution(
             W0,
             g,
-            ra_hat=ra_hat,
-            xi_max=xi_max,
-            n_points=n_ode_points,
-            adjoint=adjoint,
-        )
-        _require_tidal_crossing(psi_raw)
-        # Feed UNCLAMPED psi_raw so d(r_t)/dW0 flows (the clamp zeros the crossing
-        # node's gradient). Forward r_t is the interpolated crossing.
-        r_t_arr = r_c_arr * _find_tidal_radius(xi_grid, psi_raw, dpsi)
-        r_a_arr = jnp.asarray(jnp.inf if r_a is None else r_a, dtype=jnp.float64)
-        self._init_from_grid(
-            W0,
-            g,
-            r_c_arr,
-            r_a_arr,
-            r_t_arr,
-            xi_grid,
-            psi_raw,
-            dpsi,
+            r_c,
+            jnp.inf if r_a is None else r_a,
+            solve_limepy_profile(W0, g, ra_hat, adjoint=adjoint),
             is_aniso=is_aniso,
             speed_method=speed_method,
         )
 
-    def _init_from_grid(
+    def _init_from_solution(
         self,
         W0: ArrayLike,
         g: ArrayLike,
         r_c: ArrayLike,
         r_a: ArrayLike,
-        r_t: ArrayLike,
-        xi_grid: Float[Array, "n_ode"],
-        psi_raw_grid: Float[Array, "n_ode"],
-        dpsi_grid: Float[Array, "n_ode"],
+        solution: TidalPoissonSolution,
         *,
         is_aniso: bool,
         speed_method: str = "table",
@@ -220,14 +190,12 @@ class LIMEPYVelocityDF(eqx.Module):
         self.g = jnp.asarray(g, dtype=jnp.float64)
         self.r_c = jnp.asarray(r_c, dtype=jnp.float64)
         self.r_a = jnp.asarray(r_a, dtype=jnp.float64)
-        self.xi_grid = xi_grid
-        self.psi_raw_grid = psi_raw_grid
-        self.dpsi_grid = dpsi_grid
-        self.r_t = jnp.asarray(r_t, dtype=jnp.float64)
+        self.solution = solution
+        self.r_t = self.r_c * solution.xi_t
 
-        # mu = int rho_tilde xi^2 dxi (rho_tilde = 1 at the centre), exact from the
-        # ODE state: xi^2 W' is constant beyond r_t, so mu = -xi_end^2 W'_end / 9.
-        self.mu = total_mass_from_exterior(xi_grid, dpsi_grid)
+        # mu = int rho_tilde xi^2 dxi (rho_tilde = 1 at the centre), exact by Gauss's
+        # theorem from the ODE state at the truncation radius: -xi_t^2 W'(xi_t) / 9.
+        self.mu = solution.mu
         self.is_aniso = is_aniso
 
         if speed_method == "table":
@@ -240,26 +208,21 @@ class LIMEPYVelocityDF(eqx.Module):
             self.speed_table = None  # quadrature oracle needs no table
 
     def potential(self, xi: Float[Array, "..."]) -> Float[Array, "..."]:
-        """Dimensionless potential W(xi): cubic Hermite through the ODE's (W, W')."""
-        return hermite_potential(
-            xi, self.xi_grid, self.psi_raw_grid, self.dpsi_grid, self.W0
-        )
+        """Dimensionless potential W(xi) from the ODE's continuous solution."""
+        return self.solution.potential(xi)
 
     @classmethod
     def from_profile(
         cls, profile, *, speed_method: str = "table"
     ) -> "LIMEPYVelocityDF":
-        """Construct a matched DF reusing an existing ``LIMEPYProfile`` ODE grid."""
+        """Construct a matched DF reusing an existing ``LIMEPYProfile`` solution."""
         obj = cls.__new__(cls)
-        obj._init_from_grid(
+        obj._init_from_solution(
             profile.W0,
             profile.g,
             profile.r_c,
             profile.r_a,
-            profile.r_t,
-            profile.xi_grid,
-            profile.psi_raw_grid,
-            profile.dpsi_grid,
+            profile.solution,
             is_aniso=profile.is_aniso,
             speed_method=speed_method,
         )

@@ -41,8 +41,8 @@ def test_grad_of_psi_through_solve_king_profile_is_finite():
     from progenax.profiles.king import solve_king_profile
 
     def loss(w0):
-        _, psi, _, _ = solve_king_profile(w0, n_points=200)
-        return jnp.sum(psi)
+        sol = solve_king_profile(w0)
+        return jnp.sum(sol.potential(jnp.linspace(0.0, 1.2, 200) * sol.xi_t))
 
     g = jax.grad(loss)(7.0)
     assert jnp.isfinite(g), f"grad(sum psi) wrt W0 is non-finite: {g} (C2)"

@@ -139,7 +139,7 @@ jax.grad over a ClusterParams gives joint gradients over the profile's float lea
 any non-None modifier (the structure declares which params are free). `tidal_mass`/
 `softening` are static config -> kwargs of build_cluster_from_params, not fields.
 
-*Source: [`src/progenax/builders_cluster.py#L533`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders_cluster.py#L533)*
+*Source: [`src/progenax/builders_cluster.py#L532`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders_cluster.py#L532)*
 
 (api-builders_cluster-build_cluster_from_params)=
 ## `builders_cluster.build_cluster_from_params`
@@ -154,7 +154,7 @@ build_cluster_from_params(params: 'ClusterParams', *, key, masses=None, n=None, 
 
 Unpack a ClusterParams θ-PyTree into build_cluster (the inference forward map).
 
-*Source: [`src/progenax/builders_cluster.py#L548`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders_cluster.py#L548)*
+*Source: [`src/progenax/builders_cluster.py#L547`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders_cluster.py#L547)*
 
 (api-builders_cluster-build_plummer_cluster)=
 ## `builders_cluster.build_plummer_cluster`
@@ -219,9 +219,8 @@ by [`build_cluster`](builders_cluster.md#api-builders_cluster-build_cluster).
 
 **Notes**
 
-[`KingProfile.from_W0_rc`](profiles.md#api-profiles-kingprofile-from_w0_rc) derives the tidal radius using its default
-solve settings. To select profile solve settings, construct the profile
-explicitly and consult [`matched_velocity_df`](builders_cluster.md#api-builders_cluster-matched_velocity_df)'s domain limitation.
+[`KingProfile.from_W0_rc`](profiles.md#api-profiles-kingprofile-from_w0_rc) derives the tidal radius as the root of the
+Poisson solution; the matched DF reuses that solution.
 
 *Source: [`src/progenax/builders_cluster.py#L393`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders_cluster.py#L393)*
 
@@ -256,7 +255,7 @@ Build a truncated EFF IC through [`build_cluster`](builders_cluster.md#api-build
 [`ICResult`](builders.md#api-builders-icresult) with the units, shapes and modifier behavior documented
 by [`build_cluster`](builders_cluster.md#api-builders_cluster-build_cluster). EFF profile/DF boundary limitations still apply.
 
-*Source: [`src/progenax/builders_cluster.py#L426`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders_cluster.py#L426)*
+*Source: [`src/progenax/builders_cluster.py#L425`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders_cluster.py#L425)*
 
 (api-builders_cluster-build_michie_cluster)=
 ## `builders_cluster.build_michie_cluster`
@@ -295,7 +294,7 @@ by [`build_cluster`](builders_cluster.md#api-builders_cluster-build_cluster).
 default solve settings and concrete-input non-truncation guard.
 Consult [`matched_velocity_df`](builders_cluster.md#api-builders_cluster-matched_velocity_df) for custom profile solve domains.
 
-*Source: [`src/progenax/builders_cluster.py#L458`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders_cluster.py#L458)*
+*Source: [`src/progenax/builders_cluster.py#L457`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders_cluster.py#L457)*
 
 (api-builders_cluster-build_limepy_cluster)=
 ## `builders_cluster.build_limepy_cluster`
@@ -336,4 +335,4 @@ derives the tidal radius. Consult [`matched_velocity_df`](builders_cluster.md#ap
 profile solve domains. Stellar masses share this one spatial/velocity
 population; multicomponent equilibrium uses MultiComponentCluster.
 
-*Source: [`src/progenax/builders_cluster.py#L494`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders_cluster.py#L494)*
+*Source: [`src/progenax/builders_cluster.py#L493`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders_cluster.py#L493)*

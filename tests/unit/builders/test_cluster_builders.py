@@ -61,7 +61,7 @@ def test_matched_limepy_isotropic_passes_none_r_a():
 
 
 def test_matched_limepy_anisotropic_threads_r_a():
-    p = LIMEPYProfile.from_W0_rc(W0=5.0, g=1.0, r_c=1.0, r_a=6.0, xi_max=800.0)
+    p = LIMEPYProfile.from_W0_rc(W0=5.0, g=1.0, r_c=1.0, r_a=6.0)
     df = matched_velocity_df(p)
     assert isinstance(df, LIMEPYVelocityDF)
     assert float(df.r_a) == pytest.approx(6.0)

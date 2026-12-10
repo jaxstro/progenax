@@ -40,23 +40,21 @@ References:
 """
 
 from functools import partial
-from typing import Tuple
 
-import diffrax
 import equinox as eqx
 import jax
 import jax.numpy as jnp
 from jax.custom_derivatives import SymbolicZero
+from jaxstro.numerics.rootfinding import certified_ppf
 from jaxstro.quad import gauss_legendre_nodes
-from jaxtyping import Array, ArrayLike, Bool, Float, PRNGKeyArray
+from jaxtyping import Array, ArrayLike, Float, PRNGKeyArray
 
 from progenax.profiles._spherical_poisson import (
-    hermite_potential,
+    TidalPoissonSolution,
     poisson_second_derivative,
     regular_center_state,
-    total_mass_from_exterior,
+    solve_to_tidal_radius,
 )
-from progenax.profiles.king import _find_tidal_radius, _require_tidal_crossing
 
 
 @jax.custom_jvp
@@ -270,114 +268,51 @@ def solve_limepy_profile(
     W0: ArrayLike,
     g: ArrayLike,
     ra_hat: ArrayLike | None = None,
-    xi_max: float = 300.0,
-    n_points: int = 2000,
     *,
     adjoint=None,
-) -> Tuple[
-    Float[Array, "n_points"],
-    Float[Array, "n_points"],
-    Float[Array, "n_points"],
-    Float[Array, "n_points"],
-]:
-    """Solve the general-g (optionally anisotropic) LIMEPY Poisson equation (diffrax).
+) -> TidalPoissonSolution:
+    """Solve the general-g (optionally anisotropic) LIMEPY Poisson equation to r_t.
 
-    Integrates W(xi) from the centre (W=W0, dW/dxi=0) outward to the truncation
-    radius where W -> 0. Generalizes `solve_king_profile` with the continuous
-    truncation parameter g (g=0 Woolley, g=1 King, g=2 Wilson) and an optional
-    Michie exponential angular-momentum radial anisotropy radius. At g=1: isotropic reproduces King,
-    anisotropic reproduces the Michie-King model.
-
-    JIT/grad-safe in (W0, g, ra_hat): n_points and xi_max are static; W0, g, ra_hat
-    may be tracers and the ODE -> W(xi) path carries their gradients.
+    Integrates W(xi) from xi = 1e-6 on the regular central series with Tsit5 (rtol
+    1e-10, absolute tolerance 1e-14 W0) and stops where W = 0: the truncation radius,
+    located on the solver's continuous solution. Generalizes `solve_king_profile`
+    with the continuous truncation parameter g (g=0 Woolley, g=1 King, g=2 Wilson)
+    and an optional Michie exponential angular-momentum anisotropy radius. At g=1
+    the isotropic model is King and the anisotropic one Michie-King. There is no
+    output grid or integration domain to choose; W0, g and ra_hat may be traced.
 
     Args:
         W0: Dimensionless central potential.
-        g: Truncation parameter. Finite extent requires g < 3.5 and also
-            depends on W0 and anisotropy; verify an actual zero crossing.
-        ra_hat: Anisotropy radius in core-radius units, r_a/r_c. None (default) =
-            isotropic (uses the fast isotropic density). Finite values add radial
-            anisotropy (more extended; too-small ra_hat -> no finite tidal radius).
-        xi_max: Max dimensionless radius (anisotropic models are more extended;
-            pass a larger value, e.g. 800).
-        n_points: Output grid size.
+        g: Truncation parameter. Finite extent requires g < 3.5 and also depends
+            on W0 and anisotropy (Gieles & Zocchi 2015, Sec. 3.1.3).
+        ra_hat: Anisotropy radius in core-radius units, r_a/r_c; None (default) is
+            isotropic and uses the isotropic density.
 
     Returns:
-        4-tuple ``(xi_grid, psi_clamped, psi_raw, dpsi_raw)`` (mirrors
-        ``solve_king_profile``; ``dpsi_raw`` is the ODE's own dW/dxi at the nodes):
+        The continuous Poisson solution: W(xi), W'(xi), the enclosed mass
+        mu(<xi) = -xi^2 W'/9, the truncation radius ``xi_t`` and ``mu``.
 
-        - ``xi_grid``: dimensionless radii.
-        - ``psi_clamped``: ``max(psi, 0)`` -- the physical potential W(xi) >= 0
-          used for density / CDF / mu / virial.
-        - ``psi_raw``: the UNCLAMPED ODE solution (negative past the zero-crossing).
-          Feed ``psi_raw`` to ``_find_tidal_radius`` so the crossing interpolation
-          carries d(xi_t)/dW0 -- the clamp would zero psi at the crossing node and
-          kill that gradient (audit Task 1.2b pattern). The forward xi_t value is
-          identical either way; only the gradient differs.
+    Raises:
+        ValueError, eagerly and under JIT, when W does not reach zero: the model has
+        no finite truncation radius.
+
+    Measured: W0 = 3-9, g = 0-2.5 (isotropic and r_a/r_c = 10-20) in 146-388
+    adaptive steps (W0 = 9, g = 2: xi_t = 2132).
 
     Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode()
     for forward AD, or diffrax.DirectAdjoint() for both. Keep this choice
     static under JIT; it does not change the physical equations or tolerances.
     """
     isotropic = ra_hat is None  # static (Python) -> picks the RHS at trace time
-    rhs = _limepy_poisson_rhs_iso if isotropic else _limepy_poisson_rhs_aniso
-    args = (W0, g) if isotropic else (W0, g, ra_hat)
-
-    xi_span = (1e-6, xi_max)
-    y0 = regular_center_state(W0, xi_span[0])
-    term = diffrax.ODETerm(rhs)
-    solver = diffrax.Tsit5()
-    stepsize_controller = diffrax.PIDController(rtol=1e-10, atol=1e-12)
-    saveat = diffrax.SaveAt(ts=jnp.linspace(xi_span[0], xi_span[1], n_points))
-
-    solution = diffrax.diffeqsolve(
-        term,
-        solver,
-        t0=xi_span[0],
-        t1=xi_span[1],
-        dt0=1e-4,
-        y0=y0,
-        args=args,
-        saveat=saveat,
-        stepsize_controller=stepsize_controller,
-        adjoint=diffrax.RecursiveCheckpointAdjoint() if adjoint is None else adjoint,
-        max_steps=100000,
+    xi_start = 1e-6
+    return solve_to_tidal_radius(
+        _limepy_poisson_rhs_iso if isotropic else _limepy_poisson_rhs_aniso,
+        regular_center_state(W0, xi_start),
+        (W0, g) if isotropic else (W0, g, ra_hat),
+        W0,
+        xi_start=xi_start,
+        adjoint=adjoint,
     )
-    xi_grid = solution.ts
-    psi_end = solution.ys[-1, 0]  # W at xi_max (negative once truncated)
-    psi_raw = solution.ys[:, 0]  # UNCLAMPED W(xi) (negative past r_t)
-    dpsi_raw = solution.ys[:, 1]  # the ODE's own dW/dxi at the nodes
-    psi_grid = jnp.maximum(psi_raw, 0.0)
-
-    # Non-truncation guard (concrete inputs only; skipped under tracing). If W(xi_max)
-    # has not crossed ~0, the model does not truncate within the ODE domain and r_t
-    # would be silently PINNED to xi_max*r_c — a wrong tidal radius, and hence a wrong
-    # mass CDF and DF velocity scale (mu / the virial scale become grid-dependent).
-    # A positive finite-domain endpoint does not determine whether a larger domain
-    # would establish a crossing, or classify the model's total mass or stability.
-    if (
-        isinstance(W0, (int, float))
-        and isinstance(g, (int, float))
-        and (isotropic or isinstance(ra_hat, (int, float)))
-        and float(psi_end) > 1e-3 * W0
-    ):
-        if isotropic:
-            raise ValueError(
-                f"LIMEPY model (W0={W0}, g={g}) does not truncate within "
-                f"xi_max={xi_max} (W(xi_max)={float(psi_end):.3g} > 0): r_t would be "
-                f"silently PINNED to the domain edge (a wrong tidal radius). Increase "
-                f"xi_max — the true xi_t can be large (e.g. W0=9, g=2 needs xi_t~2100). "
-                f"Note g >= 3.5 models have no finite extent at all (Gieles & Zocchi "
-                f"2015, Sec. 3.1.3)."
-            )
-        raise ValueError(
-            f"Anisotropic LIMEPY model (W0={W0}, g={g}, r_a/r_c={ra_hat}) does not "
-            f"truncate within xi_max={xi_max} (W(xi_max)={float(psi_end):.3f} > 0): the "
-            f"finite domain has not established a tidal crossing. Check resolution "
-            f"and a larger integration domain, and assess the anisotropy before "
-            f"classifying the model's extent."
-        )
-    return xi_grid, psi_grid, psi_raw, dpsi_raw
 
 
 # ==============================================================================
@@ -393,22 +328,18 @@ class LIMEPYProfile(eqx.Module):
     optional Michie exponential angular-momentum radial anisotropy radius r_a. Corners: g=1
     isotropic == KingProfile; g=1 anisotropic == MichieProfile.
 
-    The CDF is precomputed at construction for inverse-transform position sampling.
+    The mass CDF is exact from the Poisson solution (Gauss's theorem); radii are drawn
+    by its certified inverse.
 
     Attributes:
         W0: Dimensionless central potential.
         g: Truncation parameter; g < 3.5 is necessary but not sufficient for finite extent.
         r_c: Core (King) radius [length units].
         r_a: Anisotropy radius [length units]; inf for the isotropic model.
-        r_t: Truncation radius [length units], where W(r) -> 0.
-        xi_grid, psi_grid: ODE nodes and max(W, 0) there.
-        psi_raw_grid, dpsi_grid: unclamped W and the ODE's dW/dxi at the nodes;
-            between nodes W(xi) is their cubic Hermite (``potential``).
+        r_t: Truncation radius r_c xi_t [length units], where W(r) -> 0.
+        solution: the Poisson solution, continuous in xi = r/r_c (W, W', enclosed
+            mass; ``solve_limepy_profile``).
         is_aniso: static flag selecting the anisotropic density path.
-        _r_grid, _cdf_grid: precomputed mass CDF for sampling.
-        r_t_is_pinned: Traced diagnostic for a stored potential with no nonpositive
-            node. ``from_W0_rc`` rejects unresolved crossings, including under JIT;
-            manual precomputed-grid construction retains this diagnostic.
     """
 
     W0: Float[Array, ""]
@@ -416,91 +347,19 @@ class LIMEPYProfile(eqx.Module):
     r_c: Float[Array, ""]
     r_a: Float[Array, ""]
     r_t: Float[Array, ""]
-    xi_grid: Float[Array, "n_points"]
-    psi_grid: Float[Array, "n_points"]
-    psi_raw_grid: Float[Array, "n_points"]
-    dpsi_grid: Float[Array, "n_points"]
-    _r_grid: Float[Array, "n_grid"]
-    _cdf_grid: Float[Array, "n_grid"]
-    r_t_is_pinned: Bool[Array, ""]
+    solution: TidalPoissonSolution
     is_aniso: bool = eqx.field(static=True)
 
-    def __init__(
-        self,
-        W0,
-        g,
-        r_c,
-        r_t,
-        xi_grid,
-        psi_raw_grid,
-        dpsi_grid,
-        r_a=None,
-        n_grid: int = 1000,
-    ):
-        is_aniso = r_a is not None
-        W0_arr = jnp.asarray(W0, dtype=jnp.float64)
-        g_arr = jnp.asarray(g, dtype=jnp.float64)
-        r_c_arr = jnp.asarray(r_c, dtype=jnp.float64)
-        r_a_arr = jnp.asarray(jnp.inf if r_a is None else r_a, dtype=jnp.float64)
-        r_t_arr = jnp.asarray(r_t, dtype=jnp.float64)
-        xi_grid_arr = jnp.asarray(xi_grid, dtype=jnp.float64)
-        psi_raw_arr = jnp.asarray(psi_raw_grid, dtype=jnp.float64)
-        dpsi_arr = jnp.asarray(dpsi_grid, dtype=jnp.float64)
-        psi_grid_arr = jnp.maximum(psi_raw_arr, 0.0)
-
-        # Sqrt-stretched grid r = r_t * u^2 (as in KingProfile / EFFProfile, audit R4/S2):
-        # a linear grid under-resolves the core when r_t >> r_c (W0=12, g=1: r_t ~ 548 r_c,
-        # so a 1000-pt linear grid has ~1 node inside 0.5 r_c -> ~+49% core-mass error).
-        # u^2 concentrates nodes near the centre where the mass is; smooth in r_t, so the
-        # sampling stays differentiable in r_t.
-        r_grid = r_t_arr * jnp.linspace(0.0, 1.0, n_grid) ** 2
-        xi_local = r_grid / r_c_arr
-        psi_vals = hermite_potential(
-            xi_local, xi_grid_arr, psi_raw_arr, dpsi_arr, W0_arr
-        )
-
-        if is_aniso:
-            rho0 = _aniso_density_scalar(W0_arr, jnp.asarray(0.0), g_arr)
-            rho_vals = _aniso_density_vec(psi_vals, r_grid / r_a_arr, g_arr)
-            rho_grid = jnp.where(rho0 > 1e-300, rho_vals / rho0, 0.0)
-        else:
-            rho0 = limepy_density_hat(W0_arr, g_arr)
-            rho_grid = jnp.where(
-                rho0 > 1e-300, limepy_density_hat(psi_vals, g_arr) / rho0, 0.0
-            )
-        rho_grid = jnp.where(r_grid <= r_t_arr, rho_grid, 0.0)
-
-        integrand = 4.0 * jnp.pi * r_grid**2 * rho_grid
-        # Non-uniform trapezoid: the sqrt-stretched grid has per-interval widths, so weight
-        # each interval by its own diff(r_grid) (a scalar dr would be wrong here).
-        M_cum = jnp.concatenate(
-            [
-                jnp.zeros(1, dtype=integrand.dtype),
-                jnp.cumsum(0.5 * (integrand[1:] + integrand[:-1]) * jnp.diff(r_grid)),
-            ]
-        )
-        cdf_grid = M_cum / (M_cum[-1] + 1e-30)
-
-        # Traced diagnostic (mirrors KingProfile.r_t_is_pinned): the clamped psi_grid
-        # has a node <= 0 iff the model truncated within the ODE domain. If none does,
-        # r_t was pinned to the grid boundary — a wrong tidal radius. Self-consistent
-        # factory construction rejects an unresolved crossing; the manual
-        # precomputed-grid constructor retains this diagnostic without that check.
-        r_t_is_pinned = jnp.logical_not(jnp.any(psi_grid_arr <= 0.0))
-
-        object.__setattr__(self, "W0", W0_arr)
-        object.__setattr__(self, "g", g_arr)
-        object.__setattr__(self, "r_c", r_c_arr)
-        object.__setattr__(self, "r_a", r_a_arr)
-        object.__setattr__(self, "r_t", r_t_arr)
-        object.__setattr__(self, "xi_grid", xi_grid_arr)
-        object.__setattr__(self, "psi_grid", psi_grid_arr)
-        object.__setattr__(self, "psi_raw_grid", psi_raw_arr)
-        object.__setattr__(self, "dpsi_grid", dpsi_arr)
-        object.__setattr__(self, "is_aniso", is_aniso)
-        object.__setattr__(self, "_r_grid", r_grid)
-        object.__setattr__(self, "_cdf_grid", cdf_grid)
-        object.__setattr__(self, "r_t_is_pinned", r_t_is_pinned)
+    def __init__(self, W0, g, r_c, solution: TidalPoissonSolution, r_a=None):
+        """LIMEPY profile of core radius ``r_c`` on the Poisson ``solution`` for
+        (W0, g, r_a/r_c); r_a=None is isotropic. Prefer :meth:`from_W0_rc`."""
+        self.is_aniso = r_a is not None
+        self.W0 = jnp.asarray(W0, dtype=jnp.float64)
+        self.g = jnp.asarray(g, dtype=jnp.float64)
+        self.r_c = jnp.asarray(r_c, dtype=jnp.float64)
+        self.r_a = jnp.asarray(jnp.inf if r_a is None else r_a, dtype=jnp.float64)
+        self.solution = solution
+        self.r_t = self.r_c * solution.xi_t
 
     @classmethod
     def from_W0_rc(
@@ -509,82 +368,70 @@ class LIMEPYProfile(eqx.Module):
         g: float,
         r_c: float,
         r_a: float | None = None,
-        xi_max: float = 300.0,
-        n_ode_points: int = 2000,
-        n_grid: int = 1000,
         *,
         adjoint=None,
     ) -> "LIMEPYProfile":
-        """Self-consistent constructor: r_t derived from where W(xi) -> 0.
+        """Self-consistent constructor: r_t = r_c xi_t, xi_t the zero of W(xi).
 
-        r_a=None (default) is the isotropic model; a finite r_a adds Michie exponential angular-momentum radial
-        anisotropy (more extended -- pass a larger xi_max, e.g. 800).
-
-        JIT/grad-safe in (W0, g, r_a): the fixed (xi_max, n_ode_points) keep array
-        sizes static, so the parameters may be tracers and profile-shape functionals
-        carry their gradients. The truncation radius r_t is the interpolated
-        zero-crossing of the UNCLAMPED psi, so d(r_t)/dW0 flows (as in KingProfile).
-
-        The raw solution must be finite, start positive and bracket an actual
-        tidal zero. An unresolved domain is rejected eagerly and under JIT.
-        This does not classify its physical extent, mass or stability, and does
-        not constrain the manual precomputed-grid constructor.
+        r_a=None (default) is the isotropic model; a finite r_a adds Michie
+        exponential angular-momentum radial anisotropy. JIT/grad-safe in
+        (W0, g, r_c, r_a); r_t carries its derivatives by the implicit-function
+        theorem. Raises ValueError, eagerly and under JIT, when the model has no
+        finite truncation radius.
 
         Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode()
         for forward AD, or diffrax.DirectAdjoint() for both. Keep this choice
         static under JIT; it does not change the physical equations or tolerances.
         """
         ra_hat = None if r_a is None else r_a / r_c
-        xi_grid, _, psi_raw, dpsi = solve_limepy_profile(
-            W0,
-            g,
-            ra_hat=ra_hat,
-            xi_max=xi_max,
-            n_points=n_ode_points,
-            adjoint=adjoint,
-        )
-        # Feed UNCLAMPED psi_raw and the ODE slope so d(r_t)/dW0 flows (clamped psi
-        # zeros the crossing node's gradient).
-        xi_t = _find_tidal_radius(xi_grid, psi_raw, dpsi)
-        r_t = r_c * xi_t
-        prof = cls(
-            W0=W0,
-            g=g,
-            r_c=r_c,
-            r_t=r_t,
-            xi_grid=xi_grid,
-            psi_raw_grid=psi_raw,
-            dpsi_grid=dpsi,
-            r_a=r_a,
-            n_grid=n_grid,
-        )
-        _require_tidal_crossing(psi_raw)
-        return prof
+        solution = solve_limepy_profile(W0, g, ra_hat, adjoint=adjoint)
+        return cls(W0, g, r_c, solution, r_a=r_a)
 
     def sample_positions(
         self, masses: Float[Array, "N"], key: PRNGKeyArray
     ) -> Float[Array, "N 3"]:
-        """Sample isotropic positions via the precomputed inverse mass CDF."""
+        """Positions: radii by the certified inverse of the exact mass CDF, directions
+        uniform on the sphere. Only the length of ``masses`` is used."""
         N = len(masses)
-        key, sub = jax.random.split(key)
-        radii = self._sample_radii(sub, N)
-        key, sub = jax.random.split(key)
-        theta = jnp.arccos(1.0 - 2.0 * jax.random.uniform(sub, shape=(N,)))
-        key, sub = jax.random.split(key)
-        phi = 2.0 * jnp.pi * jax.random.uniform(sub, shape=(N,))
-        x = radii * jnp.sin(theta) * jnp.cos(phi)
-        y = radii * jnp.sin(theta) * jnp.sin(phi)
-        z = radii * jnp.cos(theta)
-        return jnp.stack([x, y, z], axis=1)
+        key_r, key_c, key_phi = jax.random.split(key, 3)
+        radii = self._sample_radii(key_r, N)
+        c = 1.0 - 2.0 * jax.random.uniform(key_c, shape=(N,))
+        sin_theta = jnp.sqrt((1.0 - c) * (1.0 + c))
+        phi = 2.0 * jnp.pi * jax.random.uniform(key_phi, shape=(N,))
+        return jnp.stack(
+            [
+                radii * sin_theta * jnp.cos(phi),
+                radii * sin_theta * jnp.sin(phi),
+                radii * c,
+            ],
+            axis=1,
+        )
+
+    def cdf(self, r: Float[Array, "..."]) -> Float[Array, "..."]:
+        """Mass fraction M(<r)/M = mu(<r/r_c)/mu, exact by Gauss's theorem."""
+        r = jnp.asarray(r, dtype=jnp.float64)
+        return self.solution.enclosed_mass(r / self.r_c) / self.solution.mu
+
+    def radial_pdf(self, r: Float[Array, "..."]) -> Float[Array, "..."]:
+        """dF/dr = rho_tilde(r) xi^2 / (mu r_c), the radius density of the mass CDF."""
+        xi = jnp.asarray(r, dtype=jnp.float64) / self.r_c
+        return self.density(r) * xi**2 / (self.solution.mu * self.r_c)
 
     def _sample_radii(self, key: PRNGKeyArray, N: int) -> Float[Array, "N"]:
+        """Radii by the certified inverse of :meth:`cdf` on [0, r_t]."""
         u = jax.random.uniform(key, shape=(N,))
-        r_sampled = jnp.interp(u, self._cdf_grid, self._r_grid)
-        return jnp.clip(r_sampled, 0.0, self.r_t)
+        return certified_ppf(
+            lambda r, prof: prof.cdf(r),
+            self,
+            u,
+            jnp.zeros((), dtype=jnp.float64),
+            self.r_t,
+            pdf=lambda r, prof: prof.radial_pdf(r),
+        )
 
     def density(self, r: Float[Array, "..."]) -> Float[Array, "..."]:
         """Normalized radial density rho(r)/rho_0 (general-g; anisotropic if r_a set)."""
-        r_arr = jnp.asarray(r)
+        r_arr = jnp.asarray(r, dtype=jnp.float64)
         psi_vals = self.potential(r_arr / self.r_c)
         if self.is_aniso:
             rho0 = _aniso_density_scalar(self.W0, jnp.asarray(0.0), self.g)
@@ -601,15 +448,13 @@ class LIMEPYProfile(eqx.Module):
         return jnp.where(r_arr <= self.r_t, rho, 0.0)
 
     def potential(self, xi: Float[Array, "..."]) -> Float[Array, "..."]:
-        """Dimensionless potential W(xi), xi = r/r_c: cubic Hermite through the ODE's
-        (W, dW/dxi) at the saved nodes, fourth order; 0 beyond the tidal radius."""
-        return hermite_potential(
-            xi, self.xi_grid, self.psi_raw_grid, self.dpsi_grid, self.W0
-        )
+        """Dimensionless potential W(xi) >= 0, xi = r/r_c, from the ODE's continuous
+        solution; 0 at and beyond the truncation radius."""
+        return self.solution.potential(xi)
 
     def mu(self) -> Float[Array, ""]:
-        """Dimensionless mass int_0^xi_t rho_tilde xi^2 dxi = -xi^2 W'/9 beyond r_t."""
-        return total_mass_from_exterior(self.xi_grid, self.dpsi_grid)
+        """Dimensionless mass int_0^xi_t rho_tilde xi^2 dxi = -xi_t^2 W'(xi_t)/9."""
+        return self.solution.mu
 
     def characteristic_radius(self) -> Float[Array, ""]:
         """Truncation radius r_t (the model's outer scale)."""

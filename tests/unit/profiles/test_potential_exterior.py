@@ -9,17 +9,13 @@ import pytest
 
 from progenax.profiles import compute_profile_potential, make_profile
 
-_KING = dict(W0=5.0, xi_max=50.0, n_ode_points=4096, n_grid=2048)
+_KING = dict(W0=5.0)
 _SCALE = 1.3
 
 
 @jax.jit
 def _king_tidal_radius():
-    profile = make_profile("king", _SCALE, **_KING)
-    last_positive = jnp.max(
-        jnp.where(profile.psi_grid > 0, profile.xi_grid * profile.r_c, 0.0)
-    )
-    return profile.r_t, last_positive
+    return make_profile("king", _SCALE, **_KING).r_t
 
 
 def _potential(theta, profile):
@@ -54,7 +50,9 @@ def _batch(theta, *, profile):
 @pytest.fixture(scope="module")
 def exterior_results():
     records = {}
-    king_tidal, king_last = map(float, _king_tidal_radius())
+    king_tidal = float(_king_tidal_radius())
+    # No interior grid: probe the last 1e-3 r_t of the continuous solution.
+    king_last = king_tidal * (1.0 - 1e-3)
     eff_tidal = 13.0
     eff_last = eff_tidal * (998 / 999) ** 2
     for profile, tidal, last in (
@@ -134,15 +132,18 @@ def test_boundary_cell_continuity_and_inactive_center_denominator(exterior_resul
     """Catch an unanchored King boundary cell and inactive exterior 1/0 poisoning mass AD."""
     for profile, (tidal, theta, values, _, _, center) in exterior_results.items():
         scale = theta[0, 3] * theta[0, 1] / tidal
-        # In its last interval the King potential is the cubic Hermite of the ODE
-        # state (the tidal root is that cubic's zero) and the EFF one is linear, so
-        # cubic Lagrange extrapolation of the four probes to the boundary is exact
-        # up to roundoff, amplified by sum|weights| = 135/21.
+        # EFF is linear in its last interval, so cubic Lagrange extrapolation of the
+        # four probes to the boundary is exact up to roundoff, amplified by
+        # sum|weights| = 135/21. The King potential is C^4 across r_t (the density
+        # and its first two derivatives vanish there), so over the last 1e-3 r_t
+        # the extrapolation error is the continuous solution's own error: the ODE
+        # tolerance (rtol 1e-10) times the amplification.
         weights = np.array([-1 / 21, 2 / 3, -8 / 3, 64 / 21])
         endpoint = weights @ values[4:8]
         seam = abs(endpoint - values[0]) / scale
         print(profile, "boundary extrapolation error / (GM/rt):", seam)
-        assert seam < 4 * np.abs(weights).sum() * np.finfo(float).eps
+        bound = 1e-9 if profile == "king" else np.finfo(float).eps
+        assert seam < 4 * np.abs(weights).sum() * bound
         # Radius is fixed at zero here: only mass AD is asserted. Cartesian
         # radial-norm differentiation at the origin is outside this test's claim.
         np.testing.assert_allclose(

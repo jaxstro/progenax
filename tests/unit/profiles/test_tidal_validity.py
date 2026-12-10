@@ -1,8 +1,9 @@
-"""Finite-profile factory guards, separate from raw partial-solve diagnostics.
+"""Tidal-radius contract of the continuous Poisson solution.
 
-The mocked linear potential has the independent root xi=W0. Five transformed
-programs per family share traced endpoint values. Three physical ODE programs
-per family cover values and forward/reverse AD on resolved and short domains.
+The solve stops where W = 0, located on the solver's continuous solution; a model
+whose potential never reaches zero is refused, eagerly, under JIT, in forward and
+reverse AD, and per member under vmap. Valid roots are checked against an
+independent DOP853 solve and their length-scale homology.
 """
 
 from functools import partial
@@ -14,6 +15,10 @@ import numpy as np
 import pytest
 
 from progenax.profiles import king, limepy, michie
+from progenax.profiles._spherical_poisson import (
+    regular_center_state,
+    solve_to_tidal_radius,
+)
 
 _FAMILIES = ("king", "michie", "limepy")
 # King W0=3 tidal root and its W0 derivative from an independent SciPy DOP853
@@ -22,204 +27,129 @@ _DOP853_XI_T = 4.699407432758886
 _DOP853_DXI_T = 1.7688732227050252
 
 
-def _linear_solve(W0, *args, xi_max, n_points, **kwargs):
-    del args, kwargs
-    xi = jnp.linspace(0.0, xi_max, n_points)
-    raw = W0 - xi
-    return xi, jnp.maximum(raw, 0.0), raw, -jnp.ones_like(xi)
+def _source_scaled_king(xi, y, args):
+    """King's Poisson equation with its source scaled by c: c = 1 is King at
+    W0 = 3; c = 0 is source free, W stays at W0 and never reaches zero."""
+    (c,) = args
+    rho = king.king_lowered_maxwellian_density(y[0])
+    rho0 = king.king_lowered_maxwellian_density(jnp.asarray(3.0))
+    return jnp.array([y[1], -2.0 * y[1] / xi - 9.0 * c * rho / rho0])
 
 
-def _make_profile(w, endpoint, *, family, r_c=1.0):
-    kwargs = dict(xi_max=endpoint, n_ode_points=5, n_grid=8)
-    if family == "king":
-        return king.KingProfile.from_W0_rc(w, r_c, **kwargs)
-    if family == "michie":
-        return michie.MichieProfile.from_W0_rc(w, r_c, 100.0 * r_c, **kwargs)
-    return limepy.LIMEPYProfile.from_W0_rc(w, 1.0, r_c, **kwargs)
+def _xi_t(c, adjoint=None):
+    return solve_to_tidal_radius(
+        _source_scaled_king,
+        regular_center_state(3.0, 1e-6, c),
+        (c,),
+        3.0,
+        central_source=c,
+        adjoint=adjoint,
+    ).xi_t
 
 
-def _unrelated_field(w, endpoint, *, family):
-    # W0 carries no root/CDF dependency. Its constant derivative can discard
-    # the entire primal profile, so a value-dependent error wrapper is insufficient.
-    return _make_profile(w, endpoint, family=family).W0
-
-
-_compiled_value = jax.jit(_unrelated_field, static_argnames="family")
-_compiled_forward = jax.jit(jax.jacfwd(_unrelated_field), static_argnames="family")
-_compiled_reverse = jax.jit(jax.grad(_unrelated_field), static_argnames="family")
-
-
-@partial(jax.jit, static_argnames="family")
-def _compiled_batch(w, endpoints, *, family):
-    return jax.vmap(lambda endpoint: _unrelated_field(w, endpoint, family=family))(
-        endpoints
-    )
-
-
-@pytest.fixture
-def linear_solvers(monkeypatch):
-    for module, name in (
-        (king, "solve_king_profile"),
-        (michie, "solve_michie_profile"),
-        (limepy, "solve_limepy_profile"),
+def test_untruncated_solution_rejected_in_eager_jit_ad_and_vmap():
+    """A potential that never reaches zero is refused on every transformation path;
+    a truncating member of the same batch is not."""
+    assert float(_xi_t(1.0)) == pytest.approx(_DOP853_XI_T, rel=1e-10)
+    for function in (
+        _xi_t,
+        jax.jit(_xi_t),
+        jax.jit(jax.jacfwd(lambda c: _xi_t(c, diffrax.ForwardMode()))),
+        jax.jit(jax.grad(_xi_t)),
     ):
-        monkeypatch.setattr(module, name, _linear_solve)
+        with pytest.raises(Exception, match="did not reach zero"):
+            jax.block_until_ready(function(0.0))
+    batch = jax.jit(jax.vmap(_xi_t))
+    np.testing.assert_allclose(batch(jnp.array([1.0, 1.0])), _DOP853_XI_T, rtol=1e-10)
+    with pytest.raises(Exception, match="did not reach zero"):
+        jax.block_until_ready(batch(jnp.array([1.0, 0.0])))
 
 
-@pytest.mark.parametrize("family", _FAMILIES)
-def test_unresolved_factory_rejected_in_eager_jit_and_ad(linear_solvers, family):
-    """Catch invalid factories returning when only an unrelated field is consumed."""
-    # Same W0=3 model: endpoint 2 has no zero, endpoint 4 brackets xi_t=3.
-    functions = (
-        _unrelated_field,
-        _compiled_value,
-        _compiled_forward,
-        _compiled_reverse,
-    )
-    for function, expected in zip(functions, (3.0, 3.0, 1.0, 1.0), strict=True):
-        assert float(function(3.0, 4.0, family=family)) == expected
-        with pytest.raises(Exception, match="tidal crossing|xi_max"):
-            jax.block_until_ready(function(3.0, 2.0, family=family))
+def _make_profile(w, r_c=1.0, *, family, forward=False):
+    adjoint = diffrax.ForwardMode() if forward else None
+    if family == "king":
+        return king.KingProfile.from_W0_rc(w, r_c, adjoint=adjoint)
+    if family == "michie":
+        return michie.MichieProfile.from_W0_rc(w, r_c, 100.0 * r_c, adjoint=adjoint)
+    return limepy.LIMEPYProfile.from_W0_rc(w, 1.0, r_c, adjoint=adjoint)
 
 
 @partial(jax.jit, static_argnames="family")
-def _root_and_scale_derivatives(w, endpoint, *, family):
-    def radius(r_c):
-        return _make_profile(w, endpoint, family=family, r_c=r_c).r_t
+def _root_and_scale_derivatives(w, *, family):
+    def radius(r_c, forward=False):
+        return _make_profile(w, r_c, family=family, forward=forward).r_t
 
-    return radius(2.0), jax.jacfwd(radius)(2.0), jax.grad(radius)(2.0)
-
-
-@pytest.mark.parametrize("family", _FAMILIES)
-def test_valid_factory_preserves_root_and_unit_homology(linear_solvers, family):
-    """Catch a guard altering a valid root or its analytic length-scale derivative."""
-    # The supplied potential W0-xi has the exact simple root W0=3. Thus
-    # r_t=3*r_c and d(r_t)/d(r_c)=3, independently of profile density arithmetic.
-    value, forward, reverse = _root_and_scale_derivatives(3.0, 4.0, family=family)
-    np.testing.assert_allclose(
-        [value, forward, reverse], [6.0, 3.0, 3.0], atol=2e-14, rtol=0
+    return (
+        radius(2.0),
+        jax.jacfwd(lambda r: radius(r, True))(2.0),
+        jax.grad(radius)(2.0),
     )
 
 
 @pytest.mark.parametrize("family", _FAMILIES)
-def test_batched_factory_distinguishes_valid_and_invalid_members(
-    linear_solvers, family
-):
-    """Catch unconditional callback refusal when vmap executes both cond branches."""
-    valid = _compiled_batch(3.0, jnp.array([4.0, 5.0]), family=family)
-    np.testing.assert_array_equal(valid, [3.0, 3.0])
-    with pytest.raises(Exception, match="tidal crossing"):
-        jax.block_until_ready(
-            _compiled_batch(3.0, jnp.array([4.0, 2.0]), family=family)
-        )
-
-
-_crossing_batch = jax.jit(jax.vmap(king._has_tidal_crossing))
-
-
-def test_raw_crossing_requires_finite_positive_start_and_adjacent_sign_bracket():
-    """Catch nonfinite or initially nonpositive false tidal boundaries."""
-    raw = jnp.array(
-        [
-            [3.0, 1.0, 0.0, -1.0],
-            [3.0, 1.0, -0.5, -1.0],
-            [3.0, 2.0, 1.0, 0.1],
-            [3.0, 1.0, jnp.nan, -1.0],
-            [3.0, 1.0, jnp.inf, -1.0],
-            [0.0, -1.0, -2.0, -3.0],
-            [-1.0, 1.0, 0.0, -1.0],
-        ]
-    )
-    np.testing.assert_array_equal(
-        _crossing_batch(raw), [True, True, False, False, False, False, False]
-    )
-
-
-def _make_physical_profile(w, endpoint, *, family, forward=False):
-    kwargs = dict(
-        xi_max=endpoint,
-        n_ode_points=512,
-        n_grid=32,
-        adjoint=diffrax.ForwardMode() if forward else None,
-    )
-    if family == "king":
-        return king.KingProfile.from_W0_rc(w, 1.0, **kwargs)
-    if family == "michie":
-        return michie.MichieProfile.from_W0_rc(w, 1.0, 100.0, **kwargs)
-    return limepy.LIMEPYProfile.from_W0_rc(w, 1.0, 1.0, **kwargs)
-
-
-_physical_profile = jax.jit(_make_physical_profile, static_argnames="family")
+def test_root_and_unit_homology(family):
+    """r_t = r_c xi_t and d r_t / d r_c = xi_t (the root is found in xi; Michie's
+    anisotropy radius scales with r_c here, so xi_t is independent of r_c)."""
+    value, forward, reverse = _root_and_scale_derivatives(3.0, family=family)
+    xi_t = float(_make_profile(3.0, family=family).r_t)
+    np.testing.assert_allclose(value, 2.0 * xi_t, rtol=1e-14, atol=0)
+    np.testing.assert_allclose([forward, reverse], xi_t, rtol=1e-12, atol=0)
 
 
 @partial(jax.jit, static_argnames=("family", "forward"))
-def _physical_derivative(w, endpoint, *, family, forward):
+def _root_derivative(w, *, family, forward):
     def radius(value):
-        return _make_physical_profile(
-            value, endpoint, family=family, forward=forward
-        ).r_t
+        return _make_profile(value, family=family, forward=forward).r_t
 
     return jax.jacfwd(radius)(w) if forward else jax.grad(radius)(w)
 
 
-@pytest.mark.parametrize(
-    "family,baseline_rt",
-    zip(
-        _FAMILIES,
-        (4.699407432733262, 4.699704724052517, 4.699407432733264),
-        strict=True,
-    ),
-)
-def test_physical_factory_retains_valid_solution_and_rejects_short_domain(
-    family, baseline_rt
-):
-    """Catch a real partial ODE solve being exposed as a finite self-consistent model."""
-    # Values of the Hermite root (ODE slopes) at W0=3, r_c=1, g=1, r_a=100
-    # (Michie), xi_max=20, 512 saved ODE points and 32 CDF points: a change
-    # regression allowing a few ulps of arithmetic reordering. King and LIMEPY
-    # g=1 are also checked against the independent DOP853 root (rtol 3e-12).
-    profile = _physical_profile(3.0, 20.0, family=family)
+@pytest.mark.parametrize("family", ["king", "limepy"])
+def test_root_and_derivative_match_independent_solve(family):
+    """King and LIMEPY g=1 at W0 = 3 against an independent DOP853 root and a
+    central difference of it (step 1e-4, error ~1e-7): the root by event location
+    on the continuous solution, its derivative by the implicit-function theorem."""
     np.testing.assert_allclose(
-        profile.r_t, baseline_rt, rtol=16 * np.finfo(float).eps, atol=0
+        _make_profile(3.0, family=family).r_t, _DOP853_XI_T, rtol=1e-10
     )
-    if family != "michie":
-        # Measured -5.5e-12. The Hermite root converges with the saved spacing h:
-        # -5.3e-7, -2.3e-8, -4.3e-10, -5.5e-12 at 64, 128, 256, 512 points.
-        np.testing.assert_allclose(profile.r_t, _DOP853_XI_T, rtol=3e-11, atol=0)
-    assert 0.0 < float(profile.r_t) < 20.0
-    # The regular central expansion is W(0.1) = 3 - 0.015 + O(0.1^4)>0;
-    # this domain cannot contain the retained root near xi=4.7.
-    with pytest.raises(Exception, match="tidal crossing"):
-        jax.block_until_ready(_physical_profile(3.0, 0.1, family=family))
+    for forward in (True, False):
+        np.testing.assert_allclose(
+            _root_derivative(3.0, family=family, forward=forward),
+            _DOP853_DXI_T,
+            rtol=3e-7,
+        )
+
+
+def test_michie_root_and_derivative_match_limepy_g1():
+    """Michie-King equals anisotropic LIMEPY g=1 (independent density quadratures)."""
+    mic = michie.MichieProfile.from_W0_rc(3.0, 1.0, 100.0)
+    lim = limepy.LIMEPYProfile.from_W0_rc(3.0, 1.0, 1.0, r_a=100.0)
+    np.testing.assert_allclose(mic.r_t, lim.r_t, rtol=1e-10)
+
+    def lim_radius(w):
+        return limepy.LIMEPYProfile.from_W0_rc(w, 1.0, 1.0, r_a=100.0).r_t
+
+    # Two solves with different density quadratures take different adaptive steps;
+    # their discrete derivatives agree to the derivative's discretization error
+    # (measured 2.1e-8; King's against DOP853 is 4e-7).
+    expected = jax.grad(lim_radius)(3.0)
+    for forward in (True, False):
+        np.testing.assert_allclose(
+            _root_derivative(3.0, family="michie", forward=forward),
+            expected,
+            rtol=2e-7,
+        )
 
 
 @pytest.mark.parametrize(
-    "family,baseline_derivatives",
-    zip(
-        _FAMILIES,
-        (
-            (1.7688731005545186, 1.7688731005545184),
-            (1.769257426292878, 1.7692574262926224),
-            (1.7688731005547307, 1.7688731005547305),
-        ),
-        strict=True,
-    ),
+    "family,args", [("michie", (7.0, 1.0, 2.0)), ("limepy", (5.0, 3.6, 1.0))]
 )
-def test_physical_factory_preserves_ad_and_rejects_short_domain_derivatives(
-    family, baseline_derivatives
-):
-    """Catch changed valid ODE gradients or AD admitting a partial-domain model."""
-    # Change regression at the configuration above; King and LIMEPY g=1 also
-    # against a central difference of the DOP853 root (step 1e-4, error ~1e-7).
-    for forward, expected in zip((True, False), baseline_derivatives, strict=True):
-        actual = _physical_derivative(3.0, 20.0, family=family, forward=forward)
-        np.testing.assert_allclose(
-            actual, expected, rtol=16 * np.finfo(float).eps, atol=0
-        )
-        if family != "michie":
-            # Measured -6.9e-8 (+6.9e-6 at 128 points: also the saved spacing).
-            np.testing.assert_allclose(actual, _DOP853_DXI_T, rtol=3e-7, atol=0)
-        with pytest.raises(Exception, match="tidal crossing"):
-            jax.block_until_ready(
-                _physical_derivative(3.0, 0.1, family=family, forward=forward)
-            )
+def test_untruncated_family_models_raise(family, args):
+    """Strong radial anisotropy (Michie r_a = 2 r_c at W0 = 7) and g >= 3.5 LIMEPY
+    have no finite truncation radius: refused eagerly and under JIT."""
+    cls = michie.MichieProfile if family == "michie" else limepy.LIMEPYProfile
+    with pytest.raises(ValueError, match="did not reach zero"):
+        cls.from_W0_rc(*args)
+    traced = jax.jit(lambda w: cls.from_W0_rc(w, *args[1:]).r_t)
+    with pytest.raises(Exception, match="did not reach zero"):
+        jax.block_until_ready(traced(args[0]))

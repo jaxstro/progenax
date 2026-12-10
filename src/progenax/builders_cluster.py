@@ -409,9 +409,8 @@ def build_king_cluster(*, key, masses=None, n=None, W0=7.0, r_c=1.0, imf=None, *
         by :func:`build_cluster`.
 
     Notes:
-        :meth:`KingProfile.from_W0_rc` derives the tidal radius using its default
-        solve settings. To select profile solve settings, construct the profile
-        explicitly and consult :func:`matched_velocity_df`'s domain limitation.
+        :meth:`KingProfile.from_W0_rc` derives the tidal radius as the root of the
+        Poisson solution; the matched DF reuses that solution.
     """
     return build_cluster(
         KingProfile.from_W0_rc(W0=W0, r_c=r_c),
