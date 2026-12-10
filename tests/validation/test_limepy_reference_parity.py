@@ -4,10 +4,10 @@ Engine A (`MultiComponentCluster` / `find_alpha_for_masses`) is asserted to be a
 FAITHFUL reimplementation of the reference at ref-repos/limepy (git ef2a479):
 same alpha_j, density shapes rho_j(r)/rho_j(0), dispersion shapes
 sigma_j(r)/sigma_j(0), realized per-component mass fractions M_j/M,
-concentration log10(rt/r0), and rh/r0, at the gates
-frozen from the measured 2026-06-11 parity table (scripts/
-validate_limepy_reference.py; measured deviations 5e-7..1.5e-4, gates ~3-10x
-that, all <=5e-4 -- 20x below the 1% physics target).
+concentration log10(rt/r0), and rh/r0, at the gates frozen from the measured
+2026-12-10 parity table (scripts/validate_limepy_reference.py, both codes
+converged: reference ODE 1e-11 and mass fractions to 1e-10; progenax ODE 1e-10
+and alpha fit 1e-10). Measured deviations 8e-12..2.8e-9; gates ~3-5x that.
 
 The reference uses a separate pinned environment. Structural caches live at
 ``validation/data/limepy_reference/*.npz``; the retained absolute-moment and
@@ -71,7 +71,7 @@ CASES = {
         delta=None,
         eta=None,
         ra=None,
-        gates=dict(rho=2e-5, sig=2e-5, alpha=1e-8, mfrac=1e-8, c=5e-4, rh=1e-4),
+        gates=dict(rho=1e-10, sig=1e-9, alpha=2e-10, mfrac=3e-10, c=1e-8, rh=5e-9),
     ),
     "twocomp_iso": dict(
         W0=5.0,
@@ -81,7 +81,7 @@ CASES = {
         delta=0.5,
         eta=None,
         ra=None,
-        gates=dict(rho=5e-5, sig=3e-4, alpha=5e-4, mfrac=5e-4, c=5e-4, rh=1e-4),
+        gates=dict(rho=1e-10, sig=1e-9, alpha=2e-10, mfrac=3e-10, c=1e-8, rh=5e-9),
     ),
     "imf4": dict(
         W0=5.0,
@@ -101,7 +101,7 @@ CASES = {
         delta=0.4,
         eta=None,
         ra=None,
-        gates=dict(rho=5e-5, sig=3e-4, alpha=5e-4, mfrac=5e-4, c=5e-4, rh=1e-4),
+        gates=dict(rho=1e-10, sig=1e-9, alpha=2e-10, mfrac=3e-10, c=1e-8, rh=5e-9),
     ),
     "twocomp_ra_eta05": dict(
         W0=5.0,
@@ -111,7 +111,7 @@ CASES = {
         delta=0.5,
         eta=0.5,
         ra=5.0,
-        gates=dict(rho=5e-5, sig=3e-4, alpha=5e-4, mfrac=5e-4, c=5e-4, rh=1e-4),
+        gates=dict(rho=1e-10, sig=1e-9, alpha=2e-10, mfrac=3e-10, c=1e-8, rh=5e-9),
     ),
 }
 
@@ -150,6 +150,8 @@ def _build_ours(cfg):
         cfg["delta"],
         ra_hat=cfg["ra"],
         eta=eta,
+        tol=1e-10,
+        n_iter=200,
     )
     return MultiComponentCluster.from_mass_segregation(
         alpha_j=alpha_j,

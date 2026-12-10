@@ -221,36 +221,44 @@ Maschberger IMF ($\delta=0.4$); and the 2-component anisotropic pair
 $\hat r_a = 5$, $\eta \in \{0, 0.5\}$ — compared on scale-invariant
 quantities only:
 
-```{list-table} Ours-vs-reference-LIMEPY parity (2026-06-11, ALL PASS; worst case across the 6 configs, per quantity).
+Both codes are converged: the reference ODE at relative and absolute
+tolerance $10^{-11}$ with every realized mass fraction within $10^{-10}$ of its
+target, and progenax at ODE tolerance $10^{-10}$ with its central-fraction fit
+to $10^{-10}$.
+
+```{list-table} Ours-vs-reference-LIMEPY parity (2026-12-10, ALL PASS; worst case across the 6 configs, per quantity).
 :header-rows: 1
 
 * - Quantity (scale-invariant)
   - worst measured
   - gate
 * - density shape $\max|\Delta[\rho_j(r)/\rho_j(0)]|$
-  - $1.3\times10^{-5}$
-  - $2$–$5\times10^{-5}$
+  - $2.1\times10^{-11}$
+  - $10^{-10}$
 * - dispersion shape $\max|\Delta[\sigma_j(r)/\sigma_j(0)]|$
-  - $8.4\times10^{-5}$
-  - $2\times10^{-5}$–$3\times10^{-4}$
+  - $2.9\times10^{-10}$
+  - $10^{-9}$
 * - central density fractions $\max|\Delta\alpha_j|$
-  - $4.9\times10^{-5}$
-  - $10^{-8}$–$5\times10^{-4}$
+  - $5.3\times10^{-11}$
+  - $2\times10^{-10}$
 * - realized mass fractions $\max|\Delta M_j/M|$
-  - $7.1\times10^{-5}$
-  - $10^{-8}$–$5\times10^{-4}$
+  - $6.1\times10^{-11}$
+  - $3\times10^{-10}$
 * - concentration $|\Delta\log_{10}(r_t/r_0)|$
-  - $1.5\times10^{-4}$
-  - $5\times10^{-4}$
+  - $2.8\times10^{-9}$
+  - $10^{-8}$
 * - half-mass radius $|\Delta r_h|/r_h$
-  - $6.3\times10^{-6}$
-  - $10^{-4}$
+  - $9.5\times10^{-10}$
+  - $5\times10^{-9}$
 ```
 
-All scale-invariant quantities agree to $\lesssim 1.5\times10^{-4}$ — Engine A
-is a faithful (and differentiable) reimplementation of the published model.
-Gates were measured first, then frozen with honest headroom (~3–10× the
-measured deviations); the skip-if-absent regression test is
+All scale-invariant quantities agree to $\lesssim 3\times10^{-9}$: Engine A
+reproduces the published model to the accuracy of the two solvers. The earlier
+(2026-06-11) agreement of $1.5\times10^{-4}$ was set by the reference's default
+stopping rule for its central-fraction iteration, a mean squared error of
+$10^{-8}$ that left its mass fractions off by up to $10^{-4}$. Gates were
+measured first, then frozen at 3–5 times the measured deviations; the
+skip-if-absent regression test is
 `tests/validation/test_limepy_reference_parity.py`.
 
 ::::{figure} ../../50-validation/figures/limepy_reference_parity.png

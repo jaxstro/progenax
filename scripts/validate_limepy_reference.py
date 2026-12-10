@@ -81,10 +81,22 @@ WORKER = os.path.join(REPO_ROOT, "scripts", "_limepy_reference_worker.py")
 IMF_N_COMP, IMF_M_RANGE, IMF_ALPHA = 4, (0.1, 20.0), 2.3
 
 # Each config: the model in BOTH codes + the measured-then-frozen PASS gates.
-# Gates were MEASURED FIRST (2026-06-11, this script's table), then frozen at
-# ~3-10x the measured deviations: shapes measured at 5e-7..8.4e-5, alpha and
-# mass fractions at 0..7.1e-5, c at 1.4e-5..1.5e-4, r_h at <=6.3e-6. Every gate
-# is <=5e-4 -- 20x tighter than the 1% physics target. NEVER loosen to pass.
+# Measured 2026-12-10 with both codes converged (reference ODE 1e-11, mass
+# fractions to 1e-10 per component; progenax ODE 1e-10, alpha fit 1e-10):
+# density shapes 8e-12..2.1e-11, dispersion shapes 1.3e-11..2.9e-10, alpha
+# 4e-11..5.3e-11, mass fractions 4e-11..6.1e-11, log10(rt/r0) 1e-9..2.8e-9,
+# r_h 1.8e-11..9.5e-10. Gates ~3-5x those. The 2026-06-11 gates (2e-5..5e-4)
+# were set by the reference's default alpha criterion, a mean SQUARED error of
+# 1e-8 that left its mass fractions off by up to 1e-4. NEVER loosen to pass.
+# Reference solver controls: the reference ODE at relative and absolute tolerance
+# 1e-11, and its alpha iteration stopped when every component's realized mass
+# fraction is within 1e-10 (relative) of its target (diffdef='rel'; the default
+# 'mse' criterion of 1e-8 is a mean SQUARED error and left fractions off by up to
+# 1e-4, which dominated the pre-2026-12-10 comparison).
+REFERENCE_NUMERICS = dict(ode_rtol=1e-11, ode_atol=1e-11, diffdef="rel", diffcrit=1e-10)
+# progenax's alpha fit for the comparison: converged to its own solver accuracy.
+OURS_FIT_TOL = 1e-10
+
 CONFIGS = [
     dict(
         name="single_g1",
@@ -96,7 +108,8 @@ CONFIGS = [
         delta=None,
         eta=None,
         ra=None,
-        gates=dict(rho=2e-5, sig=2e-5, alpha=1e-8, mfrac=1e-8, c=5e-4, rh=1e-4),
+        numerics=REFERENCE_NUMERICS,
+        gates=dict(rho=1e-10, sig=1e-9, alpha=2e-10, mfrac=3e-10, c=1e-8, rh=5e-9),
     ),
     dict(
         name="single_g15",
@@ -108,7 +121,8 @@ CONFIGS = [
         delta=None,
         eta=None,
         ra=None,
-        gates=dict(rho=5e-5, sig=2e-5, alpha=1e-8, mfrac=1e-8, c=5e-4, rh=1e-4),
+        numerics=REFERENCE_NUMERICS,
+        gates=dict(rho=1e-10, sig=1e-9, alpha=2e-10, mfrac=3e-10, c=1e-8, rh=5e-9),
     ),
     dict(
         name="twocomp_iso",
@@ -120,7 +134,8 @@ CONFIGS = [
         delta=0.5,
         eta=None,
         ra=None,
-        gates=dict(rho=5e-5, sig=3e-4, alpha=5e-4, mfrac=5e-4, c=5e-4, rh=1e-4),
+        numerics=REFERENCE_NUMERICS,
+        gates=dict(rho=1e-10, sig=1e-9, alpha=2e-10, mfrac=3e-10, c=1e-8, rh=5e-9),
     ),
     dict(
         name="imf4",
@@ -132,7 +147,8 @@ CONFIGS = [
         delta=0.4,
         eta=None,
         ra=None,
-        gates=dict(rho=5e-5, sig=3e-4, alpha=5e-4, mfrac=5e-4, c=5e-4, rh=1e-4),
+        numerics=REFERENCE_NUMERICS,
+        gates=dict(rho=1e-10, sig=1e-9, alpha=2e-10, mfrac=3e-10, c=1e-8, rh=5e-9),
     ),
     dict(
         name="twocomp_ra_eta0",
@@ -144,7 +160,8 @@ CONFIGS = [
         delta=0.5,
         eta=0.0,
         ra=5.0,
-        gates=dict(rho=5e-5, sig=3e-4, alpha=5e-4, mfrac=5e-4, c=5e-4, rh=1e-4),
+        numerics=REFERENCE_NUMERICS,
+        gates=dict(rho=1e-10, sig=1e-9, alpha=2e-10, mfrac=3e-10, c=1e-8, rh=5e-9),
     ),
     dict(
         name="twocomp_ra_eta05",
@@ -156,7 +173,8 @@ CONFIGS = [
         delta=0.5,
         eta=0.5,
         ra=5.0,
-        gates=dict(rho=5e-5, sig=3e-4, alpha=5e-4, mfrac=5e-4, c=5e-4, rh=1e-4),
+        numerics=REFERENCE_NUMERICS,
+        gates=dict(rho=1e-10, sig=1e-9, alpha=2e-10, mfrac=3e-10, c=1e-8, rh=5e-9),
     ),
 ]
 
@@ -343,7 +361,11 @@ def build_ours(cfg):
         cfg["delta"],
         ra_hat=ra_hat,
         eta=eta,
+        tol=OURS_FIT_TOL,
+        n_iter=200,
     )
+    if not float(residual) <= OURS_FIT_TOL:
+        raise RuntimeError(f"alpha fit residual {float(residual):.2e} > {OURS_FIT_TOL}")
     model = MultiComponentCluster.from_mass_segregation(
         alpha_j=alpha_j,
         m_j=m_j,
