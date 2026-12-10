@@ -257,8 +257,8 @@ def sample_masses_from_params(
         ),
     )
 
-    # Clip to valid range (numerical safety)
-    masses = jnp.clip(masses, m_min, m_max)
+    # No clip: each segment inverse is exact (power_ppf_stable), so u = 0 and
+    # u -> 1 land on m_min and m_max to rounding with their exact derivatives.
 
     return masses
 
