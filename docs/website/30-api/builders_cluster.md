@@ -29,7 +29,7 @@ Public symbols: **10**
 
 *function*
 
-[📇 model card](../15-model-reference/builders_stellar.md#card-cluster_builders) · [∇ gradient-verified — 3 audit cases](../50-validation/differentiability-audit.md)
+[📇 model card](../15-model-reference/builders_stellar.md#card-cluster_builders) · [∇ gradient-verified — 4 audit cases](../50-validation/differentiability-audit.md)
 
 ```python
 build_cluster(profile: 'SpatialProfile', *, key: 'PRNGKeyArray', masses: "Optional[Float[Array, 'N']]" = None, n: 'Optional[int]' = None, imf=None, units=None, Q: 'Optional[float]' = None, anisotropy_radius: "Optional[Float[Array, '']]" = None, tidal_radius: "Optional[Float[Array, '']]" = None, tidal_mass: 'str' = 'fixed', rotation: 'Optional[Union[float, RotationSpec]]' = None, softening: 'float' = 0.0) -> 'ICResult'

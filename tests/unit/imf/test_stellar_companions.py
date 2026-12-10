@@ -55,8 +55,8 @@ def test_duchene_kraus_nodes_keep_only_stellar_companions(
     )
     pred = mf * quad(integrand, 0.08 / m1, 1.0, epsabs=1e-13, epsrel=1e-12)[0]
     f = float(joint.binary_probability(jnp.array([m1]))[0])
-    # trapezoid on the 257-point log P grid: measured 2.5e-7 change against 1025 points
-    assert abs(f - pred) < 1e-6
+    # closed-form log P window and Gauss-Legendre in q: rounding-level agreement
+    assert abs(f - pred) < 1e-13
 
 
 def test_continuous_through_bridge_and_mds_edge(joint):
@@ -116,3 +116,86 @@ def test_no_companion_draws_stay_finite(joint):
         jnp.array([0.05, 0.3, 2.0])
     )
     assert bool(jnp.all(jnp.isfinite(g)))
+
+
+@pytest.mark.parametrize("m1", [0.15, 0.6, 1.0, 5.0, 40.0])
+def test_draws_invert_the_exact_cdfs_to_rounding(joint, m1):
+    """log P and q | log P are certified inverses of the exact CDFs: the CDF at the
+    draw returns the uniform to rounding (measured <= 1.3e-15)."""
+    n = 64
+    key = jax.random.PRNGKey(7)
+    P, q, _ = joint.sample(key, jnp.full(n, m1))
+    k_P, k_q, _ = jax.random.split(key, 3)
+    u_p = jax.random.uniform(k_P, (n,))
+    u_q = jax.random.uniform(k_q, (n,))
+    st = joint._star(jnp.asarray(m1))
+    hi = joint.period.logP_max
+    lp = jnp.log10(P)
+    fp = jax.vmap(lambda x: joint._logp_cumulative(st, x))(lp) / joint._logp_cumulative(
+        st, hi
+    )
+    fq = jax.vmap(
+        lambda qq, x: joint._q_cumulative(st, qq, x) / joint._q_cumulative(st, 1.0, x)
+    )(q, lp)
+    assert float(jnp.max(jnp.abs(fp - u_p))) < 4e-15
+    assert float(jnp.max(jnp.abs(fq - u_q))) < 4e-15
+
+
+@pytest.mark.parametrize("m1", [0.15, 0.6])
+def test_companion_probability_equals_quadrature_of_log_p_density(joint, m1):
+    """f(M1) from the closed-form/panel CDF equals scipy quadrature of the log P
+    density on the Table 13 panels (measured agreement 1e-16 relative)."""
+    from scipy.integrate import quad
+
+    st = joint._star(jnp.asarray(m1))
+    ex = quad(
+        lambda t: float(joint._logp_density(st, jnp.asarray(t))),
+        joint.period.logP_min,
+        joint.period.logP_max,
+        points=[1.0, 3.0, 5.0, 7.0],
+        epsabs=0.0,
+        epsrel=1e-13,
+        limit=200,
+    )[0]
+    f = float(joint.binary_probability(jnp.array([m1]))[0])
+    assert abs(f / ex - 1.0) < 1e-12
+
+
+def test_sampled_q_derivative_matches_finite_difference(joint):
+    """d(sum q)/d(mass scale) through both implicit inverses vs a fourth-order central
+    difference (measured 8e-11)."""
+    m1 = jnp.exp(jnp.linspace(jnp.log(0.1), jnp.log(30.0), 40))
+    key = jax.random.PRNGKey(2)
+
+    def total_q(s):
+        return jnp.sum(joint.sample(key, m1 * s)[1])
+
+    ad = float(jax.grad(total_q)(1.0))
+    h = 1e-5
+    fd = float(
+        (
+            -total_q(1 + 2 * h)
+            + 8 * total_q(1 + h)
+            - 8 * total_q(1 - h)
+            + total_q(1 - 2 * h)
+        )
+        / (12 * h)
+    )
+    assert abs(ad / fd - 1.0) < 1e-8
+
+
+@pytest.mark.parametrize("m1", [0.15, 0.6, 5.0])
+def test_mean_q_and_marginal_pdf_are_exact(joint, m1):
+    """The q marginal integrates to 1 and its first moment equals mean_q (scipy
+    quadrature split at the q-law breaks 0.3 and 0.95)."""
+    from scipy.integrate import quad
+
+    st = joint._star(jnp.asarray(m1))
+    lo = float(st.q_lo)
+    pdf = lambda x: float(joint.q_marginal_pdf(jnp.array([x]), m1)[0])  # noqa: E731
+    pts = [p for p in (0.3, 0.95) if lo < p < 1.0]
+    kw = dict(points=pts or None, epsabs=0.0, epsrel=1e-12, limit=200)
+    norm = quad(pdf, lo, 1.0, **kw)[0]
+    mean = quad(lambda x: x * pdf(x), lo, 1.0, **kw)[0]
+    assert abs(norm - 1.0) < 1e-11
+    assert abs(float(joint.mean_q(jnp.array([m1]))[0]) - mean) < 1e-11

@@ -395,7 +395,8 @@ $e^{1-R/R_{\rm peak}}$ rotation curve) and so carries the real teeth, FD-consist
   FD-consistent ($|\text{ratio}-1| = 2.6\times10^{-4}$). The shared tidal radius $r_t$ is itself
   differentiable in $W_0$ through `from_imf` (Tier-1 unclamped-$\psi$ fix, ratio $1.000000$).
 - **The discrete `is_binary` / `is_circular` branches do not block the $q$/$e$ gradient
-  (`MoeCompanions`).** The $(P, q, e)$ draw is a smooth grid-CDF inverse; the only discrete
+  (`MoeCompanions`).** The $(P, q, e)$ draw is the certified inverse of exact CDFs, with
+  implicit derivatives in $M_1$; the only discrete
   selections are the `is_binary` Heaviside mask and the `is_circular` ($e\to 0$) gate. Measured
   at the baseline: **0/400** `is_binary` flips and **0/400** `is_circular` flips at $h$, so the
   discrete selection injects zero finite-difference noise and the mask-independent

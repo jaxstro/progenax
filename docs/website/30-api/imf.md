@@ -1235,7 +1235,7 @@ All mass-ratio distributions must implement:
 
 Note: q = M_secondary / M_primary ∈ [q_min, 1] by convention.
 
-*Source: [`src/progenax/imf/binary/mass_ratio.py#L24`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/mass_ratio.py#L24)*
+*Source: [`src/progenax/imf/binary/mass_ratio.py#L25`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/mass_ratio.py#L25)*
 
 (api-imf-massratioprotocol-cdf)=
 ### `MassRatioProtocol.cdf`
@@ -1248,7 +1248,7 @@ cdf(self, q: "Float[Array, '...']") -> "Float[Array, '...']"
 
 Cumulative distribution function at mass ratio q.
 
-*Source: [`src/progenax/imf/binary/mass_ratio.py#L43`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/mass_ratio.py#L43)*
+*Source: [`src/progenax/imf/binary/mass_ratio.py#L44`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/mass_ratio.py#L44)*
 
 (api-imf-massratioprotocol-pdf)=
 ### `MassRatioProtocol.pdf`
@@ -1261,7 +1261,7 @@ pdf(self, q: "Float[Array, '...']") -> "Float[Array, '...']"
 
 Probability density function at mass ratio q.
 
-*Source: [`src/progenax/imf/binary/mass_ratio.py#L39`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/mass_ratio.py#L39)*
+*Source: [`src/progenax/imf/binary/mass_ratio.py#L40`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/mass_ratio.py#L40)*
 
 (api-imf-massratioprotocol-ppf)=
 ### `MassRatioProtocol.ppf`
@@ -1274,7 +1274,7 @@ ppf(self, u: "Float[Array, '...']") -> "Float[Array, '...']"
 
 Percent point function (inverse CDF).
 
-*Source: [`src/progenax/imf/binary/mass_ratio.py#L47`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/mass_ratio.py#L47)*
+*Source: [`src/progenax/imf/binary/mass_ratio.py#L48`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/mass_ratio.py#L48)*
 
 (api-imf-massratioprotocol-sample)=
 ### `MassRatioProtocol.sample`
@@ -1287,7 +1287,7 @@ sample(self, key: 'PRNGKeyArray', n: 'int') -> "Float[Array, 'n']"
 
 Sample n mass ratios.
 
-*Source: [`src/progenax/imf/binary/mass_ratio.py#L51`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/mass_ratio.py#L51)*
+*Source: [`src/progenax/imf/binary/mass_ratio.py#L52`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/mass_ratio.py#L52)*
 
 (api-imf-flatmassratio)=
 ## `imf.FlatMassRatio`
@@ -1310,7 +1310,7 @@ Reference:
 |---|---|
 | `q_min` | Minimum mass ratio (default: 0.1) Below ~0.1, companions become brown dwarfs. |
 
-*Source: [`src/progenax/imf/binary/mass_ratio.py#L61`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/mass_ratio.py#L61)*
+*Source: [`src/progenax/imf/binary/mass_ratio.py#L62`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/mass_ratio.py#L62)*
 
 (api-imf-flatmassratio-cdf)=
 ### `FlatMassRatio.cdf`
@@ -1333,7 +1333,7 @@ Uniform CDF: F(q) = (q - q_min) / (1 - q_min), clipped to [0, 1].
 
 Cumulative probability in [0, 1], same shape as `q`.
 
-*Source: [`src/progenax/imf/binary/mass_ratio.py#L89`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/mass_ratio.py#L89)*
+*Source: [`src/progenax/imf/binary/mass_ratio.py#L90`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/mass_ratio.py#L90)*
 
 (api-imf-flatmassratio-pdf)=
 ### `FlatMassRatio.pdf`
@@ -1357,7 +1357,7 @@ Uniform PDF: p(q) = 1/(1 - q_min) for q ∈ [q_min, 1], else 0.
 Probability density at q (dimensionless), same shape as `q`; 0 outside
 [q_min, 1].
 
-*Source: [`src/progenax/imf/binary/mass_ratio.py#L75`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/mass_ratio.py#L75)*
+*Source: [`src/progenax/imf/binary/mass_ratio.py#L76`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/mass_ratio.py#L76)*
 
 (api-imf-flatmassratio-ppf)=
 ### `FlatMassRatio.ppf`
@@ -1380,7 +1380,7 @@ Inverse CDF (percent point function): q = q_min + u × (1 - q_min).
 
 Mass ratios q in [q_min, 1], same shape as `u`.
 
-*Source: [`src/progenax/imf/binary/mass_ratio.py#L101`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/mass_ratio.py#L101)*
+*Source: [`src/progenax/imf/binary/mass_ratio.py#L102`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/mass_ratio.py#L102)*
 
 (api-imf-flatmassratio-sample)=
 ### `FlatMassRatio.sample`
@@ -1393,7 +1393,7 @@ sample(self, key: 'PRNGKeyArray', n: 'int') -> "Float[Array, 'n']"
 
 Sample n mass ratios uniformly.
 
-*Source: [`src/progenax/imf/binary/mass_ratio.py#L112`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/mass_ratio.py#L112)*
+*Source: [`src/progenax/imf/binary/mass_ratio.py#L113`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/mass_ratio.py#L113)*
 
 (api-imf-powerlawmassratio)=
 ## `imf.PowerLawMassRatio`
@@ -1425,7 +1425,7 @@ Reference:
 For γ = -1, the distribution is singular at q = 0.
 Use q_min > 0 to avoid singularity.
 
-*Source: [`src/progenax/imf/binary/mass_ratio.py#L118`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/mass_ratio.py#L118)*
+*Source: [`src/progenax/imf/binary/mass_ratio.py#L119`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/mass_ratio.py#L119)*
 
 (api-imf-powerlawmassratio-cdf)=
 ### `PowerLawMassRatio.cdf`
@@ -1441,7 +1441,7 @@ Power-law CDF, with stable values and gamma derivatives at gamma=-1.
 Queries outside [q_min, 1] return the corresponding endpoint probability.
 A zero lower cutoff requires gamma > -1 for a normalizable law.
 
-*Source: [`src/progenax/imf/binary/mass_ratio.py#L168`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/mass_ratio.py#L168)*
+*Source: [`src/progenax/imf/binary/mass_ratio.py#L169`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/mass_ratio.py#L169)*
 
 (api-imf-powerlawmassratio-pdf)=
 ### `PowerLawMassRatio.pdf`
@@ -1467,7 +1467,7 @@ Z is the normalization over [q_min, 1] (`_norm`).
 Probability density at q (dimensionless), same shape as `q`; 0 outside
 [q_min, 1].
 
-*Source: [`src/progenax/imf/binary/mass_ratio.py#L151`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/mass_ratio.py#L151)*
+*Source: [`src/progenax/imf/binary/mass_ratio.py#L152`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/mass_ratio.py#L152)*
 
 (api-imf-powerlawmassratio-ppf)=
 ### `PowerLawMassRatio.ppf`
@@ -1483,7 +1483,7 @@ Power-law quantiles, with stable gamma derivatives at gamma=-1.
 u must be in [0, 1]. A zero lower cutoff requires gamma > -1.
 Endpoint values are defined; endpoint derivatives are not qualified.
 
-*Source: [`src/progenax/imf/binary/mass_ratio.py#L188`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/mass_ratio.py#L188)*
+*Source: [`src/progenax/imf/binary/mass_ratio.py#L189`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/mass_ratio.py#L189)*
 
 (api-imf-powerlawmassratio-sample)=
 ### `PowerLawMassRatio.sample`
@@ -1496,7 +1496,7 @@ sample(self, key: 'PRNGKeyArray', n: 'int') -> "Float[Array, 'n']"
 
 Sample n mass ratios from power-law.
 
-*Source: [`src/progenax/imf/binary/mass_ratio.py#L206`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/mass_ratio.py#L206)*
+*Source: [`src/progenax/imf/binary/mass_ratio.py#L207`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/mass_ratio.py#L207)*
 
 (api-imf-twinpeakedmassratio)=
 ## `imf.TwinPeakedMassRatio`
@@ -1532,7 +1532,7 @@ Model:
 | `sigma_twin` | Width of twin peak (default: 0.03) Moe+17 suggest σ ≈ 0.02-0.05 |
 | `q_min` | Minimum mass ratio (default: 0.1) |
 
-*Source: [`src/progenax/imf/binary/mass_ratio.py#L212`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/mass_ratio.py#L212)*
+*Source: [`src/progenax/imf/binary/mass_ratio.py#L213`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/mass_ratio.py#L213)*
 
 (api-imf-twinpeakedmassratio-cdf)=
 ### `TwinPeakedMassRatio.cdf`
@@ -1544,7 +1544,7 @@ cdf(self, q: "Float[Array, '...']") -> "Float[Array, '...']"
 ```
 
 Twin-peaked CDF: the f_twin mixture of the power-law and truncated-Gaussian
-CDFs, clipped to [0, 1].
+CDFs on [q_min, 1]; 0 below q_min and 1 above 1.
 
 **Args**
 
@@ -1556,7 +1556,7 @@ CDFs, clipped to [0, 1].
 
 Cumulative probability in [0, 1], same shape as `q`.
 
-*Source: [`src/progenax/imf/binary/mass_ratio.py#L284`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/mass_ratio.py#L284)*
+*Source: [`src/progenax/imf/binary/mass_ratio.py#L285`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/mass_ratio.py#L285)*
 
 (api-imf-twinpeakedmassratio-pdf)=
 ### `TwinPeakedMassRatio.pdf`
@@ -1582,7 +1582,7 @@ Both components are normalized over [q_min, 1] before mixing.
 Probability density at q (dimensionless), same shape as `q`; 0 outside
 [q_min, 1].
 
-*Source: [`src/progenax/imf/binary/mass_ratio.py#L255`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/mass_ratio.py#L255)*
+*Source: [`src/progenax/imf/binary/mass_ratio.py#L256`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/mass_ratio.py#L256)*
 
 (api-imf-twinpeakedmassratio-ppf)=
 ### `TwinPeakedMassRatio.ppf`
@@ -1593,11 +1593,12 @@ Probability density at q (dimensionless), same shape as `q`; 0 outside
 ppf(self, u: "Float[Array, '...']") -> "Float[Array, '...']"
 ```
 
-Inverse CDF (percent point function) via fixed-count Newton iteration.
+Inverse CDF by jaxstro's certified bracketed Newton-bisection solve.
 
-The twin-peaked CDF has no closed-form inverse, so [`cdf`](imf.md#api-imf-twinpeakedmassratio-cdf) is inverted by a
-fixed 20-step Newton iteration (`jax.lax.fori_loop`, clamped to
-[q_min, 1]), keeping the map differentiable.
+The twin-peaked CDF has no closed-form inverse. `certified_ppf` solves
+F(q) = u on [q_min, 1] to a few ulp in q, returns NaN for u outside [0, 1] or
+a failed solve, and differentiates by the implicit function theorem,
+dq = (du - dF/dtheta . dtheta) / p(q), in (gamma, f_twin, sigma_twin, q_min).
 
 **Args**
 
@@ -1609,7 +1610,7 @@ fixed 20-step Newton iteration (`jax.lax.fori_loop`, clamped to
 
 Mass ratios q in [q_min, 1], same shape as `u`.
 
-*Source: [`src/progenax/imf/binary/mass_ratio.py#L315`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/mass_ratio.py#L315)*
+*Source: [`src/progenax/imf/binary/mass_ratio.py#L316`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/mass_ratio.py#L316)*
 
 (api-imf-twinpeakedmassratio-sample)=
 ### `TwinPeakedMassRatio.sample`
@@ -1622,7 +1623,7 @@ sample(self, key: 'PRNGKeyArray', n: 'int') -> "Float[Array, 'n']"
 
 Sample via inverse transform.
 
-*Source: [`src/progenax/imf/binary/mass_ratio.py#L346`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/mass_ratio.py#L346)*
+*Source: [`src/progenax/imf/binary/mass_ratio.py#L339`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/mass_ratio.py#L339)*
 
 (api-imf-stellarcompanionmassratio)=
 ## `imf.StellarCompanionMassRatio`
@@ -1641,7 +1642,20 @@ The q marginal of `StellarCompanionJoint` (Moe & Di Stefano 2017 from
 0.8 Msun up, Duchene & Kraus 2013 below, m2 >= 0.08 Msun). The default mass-ratio
 law of `progenax.imf.binary.BinaryIMF`.
 
-*Source: [`src/progenax/imf/binary/stellar_companions.py#L312`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/stellar_companions.py#L312)*
+*Source: [`src/progenax/imf/binary/stellar_companions.py#L351`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/stellar_companions.py#L351)*
+
+(api-imf-stellarcompanionmassratio-mean_given_primary)=
+### `StellarCompanionMassRatio.mean_given_primary`
+
+*method*
+
+```python
+mean_given_primary(self, m1: "Float[Array, 'K']") -> "Float[Array, 'K']"
+```
+
+E[q | M1] for primaries m1 [Msun] (exact to rounding).
+
+*Source: [`src/progenax/imf/binary/stellar_companions.py#L375`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/stellar_companions.py#L375)*
 
 (api-imf-stellarcompanionmassratio-pdf_given_primary)=
 ### `StellarCompanionMassRatio.pdf_given_primary`
@@ -1654,7 +1668,7 @@ pdf_given_primary(self, q: "Float[Array, 'Q']", m1: 'float') -> "Float[Array, 'Q
 
 Density p(q | M1) for one primary mass [Msun].
 
-*Source: [`src/progenax/imf/binary/stellar_companions.py#L332`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/stellar_companions.py#L332)*
+*Source: [`src/progenax/imf/binary/stellar_companions.py#L371`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/stellar_companions.py#L371)*
 
 (api-imf-stellarcompanionmassratio-sample_given_primary)=
 ### `StellarCompanionMassRatio.sample_given_primary`
@@ -1667,7 +1681,7 @@ sample_given_primary(self, key: 'PRNGKeyArray', m1: "Float[Array, 'n']") -> "Flo
 
 Mass ratios q for primaries m1 [Msun] (q drawn jointly with P, P discarded).
 
-*Source: [`src/progenax/imf/binary/stellar_companions.py#L326`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/stellar_companions.py#L326)*
+*Source: [`src/progenax/imf/binary/stellar_companions.py#L365`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/stellar_companions.py#L365)*
 
 (api-imf-moedistefano2017full)=
 ## `imf.MoeDiStefano2017Full`
@@ -1677,7 +1691,7 @@ Mass ratios q for primaries m1 [Msun] (q drawn jointly with P, P discarded).
 [📇 model card](../15-model-reference/binaries.md#card-moe_pqe)
 
 ```python
-MoeDiStefano2017Full(q_min: 'float' = 0.1, q_break: 'float' = 0.3, n_grid: 'int' = 512) -> None
+MoeDiStefano2017Full(q_min: 'float' = 0.1, q_break: 'float' = 0.3) -> None
 ```
 
 Faithful two-slope, period-dependent Moe & Di Stefano (2017) mass-ratio model.
@@ -1712,7 +1726,21 @@ Reference:
 |---|---|
 | `q_min` | Minimum mass ratio for the normalized range (default: 0.1). |
 
-*Source: [`src/progenax/imf/binary/moe_di_stefano.py#L91`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/moe_di_stefano.py#L91)*
+*Source: [`src/progenax/imf/binary/moe_di_stefano.py#L116`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/moe_di_stefano.py#L116)*
+
+(api-imf-moedistefano2017full-cdf)=
+### `MoeDiStefano2017Full.cdf`
+
+*method*
+
+```python
+cdf(self, q, masses, periods)
+```
+
+Conditional CDF F(q | M1, P) on [q_min, 1], exact: power-law segment
+integrals plus the uniform twin block; 0 below q_min and 1 above 1.
+
+*Source: [`src/progenax/imf/binary/moe_di_stefano.py#L208`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/moe_di_stefano.py#L208)*
 
 (api-imf-moedistefano2017full-f_twin)=
 ### `MoeDiStefano2017Full.f_twin`
@@ -1725,7 +1753,7 @@ f_twin(self, periods, masses)
 
 Excess twin fraction at q>0.95 (Table 13, bilinear; <0.03 cells -> 0).
 
-*Source: [`src/progenax/imf/binary/moe_di_stefano.py#L134`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/moe_di_stefano.py#L134)*
+*Source: [`src/progenax/imf/binary/moe_di_stefano.py#L158`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/moe_di_stefano.py#L158)*
 
 (api-imf-moedistefano2017full-gamma_largeq)=
 ### `MoeDiStefano2017Full.gamma_largeq`
@@ -1738,7 +1766,7 @@ gamma_largeq(self, periods, masses)
 
 Power-law slope across 0.3<q<1.0 (Table 13, bilinear in logM1, logP).
 
-*Source: [`src/progenax/imf/binary/moe_di_stefano.py#L130`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/moe_di_stefano.py#L130)*
+*Source: [`src/progenax/imf/binary/moe_di_stefano.py#L154`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/moe_di_stefano.py#L154)*
 
 (api-imf-moedistefano2017full-gamma_smallq)=
 ### `MoeDiStefano2017Full.gamma_smallq`
@@ -1751,7 +1779,20 @@ gamma_smallq(self, periods, masses)
 
 Power-law slope across 0.1<q<0.3 (Table 13, bilinear in logM1, logP).
 
-*Source: [`src/progenax/imf/binary/moe_di_stefano.py#L126`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/moe_di_stefano.py#L126)*
+*Source: [`src/progenax/imf/binary/moe_di_stefano.py#L150`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/moe_di_stefano.py#L150)*
+
+(api-imf-moedistefano2017full-partial_mean)=
+### `MoeDiStefano2017Full.partial_mean`
+
+*method*
+
+```python
+partial_mean(self, lo, masses, periods)
+```
+
+∫_lo^1 q p(q | M1, P) dq for lo in [q_min, 1], exact.
+
+*Source: [`src/progenax/imf/binary/moe_di_stefano.py#L218`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/moe_di_stefano.py#L218)*
 
 (api-imf-moedistefano2017full-pdf)=
 ### `MoeDiStefano2017Full.pdf`
@@ -1767,7 +1808,7 @@ Conditional mass-ratio pdf p(q | M1, P), normalized on [q_min, 1].
 F_twin follows the paper convention: excess-twin fraction of the
 q > 0.3 population (NOT of all q > q_min companions — audit R3).
 
-*Source: [`src/progenax/imf/binary/moe_di_stefano.py#L168`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/moe_di_stefano.py#L168)*
+*Source: [`src/progenax/imf/binary/moe_di_stefano.py#L193`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/moe_di_stefano.py#L193)*
 
 (api-imf-moedistefano2017full-sample)=
 ### `MoeDiStefano2017Full.sample`
@@ -1778,12 +1819,10 @@ q > 0.3 population (NOT of all q > q_min companions — audit R3).
 sample(self, key: 'PRNGKeyArray', masses, periods)
 ```
 
-Sample q | (M1 [Msun], P [days]) from the two-slope + twin mixture.
+Sample q | (M1 [Msun], P [days]) by the certified inverse of the exact CDF.
 
-Uses a grid-based inverse-CDF of the analytic `pdf` (like `MoePeriod`): this is
-smooth and **properly reparameterized**, so gradients wrt the mixture weights
-(γ, F_twin -> M1, P) are FD-accurate — unlike a multi-uniform segment/twin
-decision, which would block the reassignment gradient.
+`certified_ppf` solves F(q | M1, P) = u to a few ulp and differentiates by the
+implicit function theorem, so q is reparameterized in (M1, P).
 
 **Args**
 
@@ -1791,7 +1830,7 @@ decision, which would block the reassignment gradient.
 |---|---|
 | `masses` | primary masses (n,) [Msun]; periods: orbital periods (n,) [days]. |
 
-*Source: [`src/progenax/imf/binary/moe_di_stefano.py#L177`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/moe_di_stefano.py#L177)*
+*Source: [`src/progenax/imf/binary/moe_di_stefano.py#L229`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/moe_di_stefano.py#L229)*
 
 (api-imf-moeperiod)=
 ## `imf.MoePeriod`
@@ -1799,7 +1838,7 @@ decision, which would block the reassignment gradient.
 *class*
 
 ```python
-MoePeriod(logP_min: 'float' = 0.2, logP_max: 'float' = 8.0, n_grid: 'int' = 257) -> None
+MoePeriod(logP_min: 'float' = 0.2, logP_max: 'float' = 8.0) -> None
 ```
 
 Mass-dependent orbital-period distribution from Moe & Di Stefano (2017) Table 13.
@@ -1807,14 +1846,28 @@ Mass-dependent orbital-period distribution from Moe & Di Stefano (2017) Table 13
 The companion-frequency anchors f_logP;q>0.1(M1) at logP={1,3,5,7} (bilinear in
 M1) define the period-distribution *shape*; we sample logP by inverting the
 normalized cumulative of the piecewise-linear density over [logP_min, logP_max]
-(clamped at the edges). Differentiable wrt M1 via jnp.interp / cumsum.
+(held constant outside the nodes): the CDF is exact and piecewise quadratic, and
+its certified inverse carries the implicit derivative in M1.
 
 Solar-type companion frequency peaks at long periods (logP~5); early-type is
 flatter and weighted to shorter periods — reproducing Moe's period trend.
 
 Reference: Moe & Di Stefano (2017) ApJS 230, 15, Table 13, Figure 37.
 
-*Source: [`src/progenax/imf/binary/moe_di_stefano.py#L211`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/moe_di_stefano.py#L211)*
+*Source: [`src/progenax/imf/binary/moe_di_stefano.py#L267`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/moe_di_stefano.py#L267)*
+
+(api-imf-moeperiod-cdf)=
+### `MoePeriod.cdf`
+
+*method*
+
+```python
+cdf(self, logp, masses)
+```
+
+CDF of log P | M1 [Msun] (one primary), exact piecewise quadratic.
+
+*Source: [`src/progenax/imf/binary/moe_di_stefano.py#L303`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/moe_di_stefano.py#L303)*
 
 (api-imf-moeperiod-sample)=
 ### `MoePeriod.sample`
@@ -1825,9 +1878,38 @@ Reference: Moe & Di Stefano (2017) ApJS 230, 15, Table 13, Figure 37.
 sample(self, key: 'PRNGKeyArray', masses) -> "Float[Array, 'n']"
 ```
 
-Sample one period [days] per primary mass [Msun] (shape n,).
+Sample one period [days] per primary mass [Msun] (shape n,), by the certified
+inverse of the exact CDF (implicit derivative in M1).
 
-*Source: [`src/progenax/imf/binary/moe_di_stefano.py#L239`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/moe_di_stefano.py#L239)*
+*Source: [`src/progenax/imf/binary/moe_di_stefano.py#L309`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/moe_di_stefano.py#L309)*
+
+(api-imf-moeperiod-shape)=
+### `MoePeriod.shape`
+
+*method*
+
+```python
+shape(self, logp, masses)
+```
+
+Companion frequency per dex f(log P | M1) (unnormalized), linear in log P
+between the Table 13 nodes and held outside them; 0 outside the window.
+
+*Source: [`src/progenax/imf/binary/moe_di_stefano.py#L285`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/moe_di_stefano.py#L285)*
+
+(api-imf-moeperiod-shape_integral)=
+### `MoePeriod.shape_integral`
+
+*method*
+
+```python
+shape_integral(self, x, masses)
+```
+
+∫_{logP_min}^{x} f dlogP, exact (trapezoid between the panel edges, where f
+is linear). `masses` is one primary mass [Msun].
+
+*Source: [`src/progenax/imf/binary/moe_di_stefano.py#L295`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/moe_di_stefano.py#L295)*
 
 (api-imf-moejointorbit)=
 ## `imf.MoeJointOrbit`
@@ -1851,7 +1933,7 @@ so `imf` need not hard-import `binaries`.
 
 Reference: Moe & Di Stefano (2017) ApJS 230, 15 (full joint distribution).
 
-*Source: [`src/progenax/imf/binary/moe_di_stefano.py#L251`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/moe_di_stefano.py#L251)*
+*Source: [`src/progenax/imf/binary/moe_di_stefano.py#L328`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/moe_di_stefano.py#L328)*
 
 (api-imf-moejointorbit-default)=
 ### `MoeJointOrbit.default`
@@ -1864,7 +1946,7 @@ default() -> "'MoeJointOrbit'"
 
 Standard Moe joint sampler (lazy-imports the Roche-capped MoeEccentricity).
 
-*Source: [`src/progenax/imf/binary/moe_di_stefano.py#L270`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/moe_di_stefano.py#L270)*
+*Source: [`src/progenax/imf/binary/moe_di_stefano.py#L347`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/moe_di_stefano.py#L347)*
 
 (api-imf-moejointorbit-sample)=
 ### `MoeJointOrbit.sample`
@@ -1877,7 +1959,7 @@ sample(self, key: 'PRNGKeyArray', masses)
 
 Sample (P [days], q, e) jointly given primary masses [Msun] (shape n,).
 
-*Source: [`src/progenax/imf/binary/moe_di_stefano.py#L281`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/moe_di_stefano.py#L281)*
+*Source: [`src/progenax/imf/binary/moe_di_stefano.py#L358`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/moe_di_stefano.py#L358)*
 
 (api-imf-constantbinaryfraction)=
 ## `imf.ConstantBinaryFraction`
@@ -2056,7 +2138,7 @@ binary_fraction_overall(self) -> "Float[Array, '']"
 
 IMF-weighted fraction of primaries with a companion, E[f(M1)].
 
-*Source: [`src/progenax/imf/binary/imf.py#L320`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/imf.py#L320)*
+*Source: [`src/progenax/imf/binary/imf.py#L307`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/imf.py#L307)*
 
 (api-imf-binaryimf-massive_stars)=
 ### `BinaryIMF.massive_stars`
@@ -2086,7 +2168,7 @@ Reference:
 
 BinaryIMF configured for OB star populations
 
-*Source: [`src/progenax/imf/binary/imf.py#L382`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/imf.py#L382)*
+*Source: [`src/progenax/imf/binary/imf.py#L369`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/imf.py#L369)*
 
 (api-imf-binaryimf-mean_system_mass)=
 ### `BinaryIMF.mean_system_mass`
@@ -2103,7 +2185,7 @@ E[M_tot] = E[M1] + E[f(M1) M1 E[q | M1]], the second term integrated over the
 primary IMF. For a constant binary fraction and a mass-independent q law this
 is E[M1] (1 + f E[q]), using the IMF's own analytic mean.
 
-*Source: [`src/progenax/imf/binary/imf.py#L301`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/imf.py#L301)*
+*Source: [`src/progenax/imf/binary/imf.py#L288`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/imf.py#L288)*
 
 (api-imf-binaryimf-moe2017)=
 ### `BinaryIMF.moe2017`
@@ -2130,7 +2212,7 @@ Moe & Di Stefano (2017) ApJS 230, 15 for M1 >= 0.8 Msun, Duchene & Kraus
 
 BinaryIMF with mass-dependent q and f_bin
 
-*Source: [`src/progenax/imf/binary/imf.py#L333`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/imf.py#L333)*
+*Source: [`src/progenax/imf/binary/imf.py#L320`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/imf.py#L320)*
 
 (api-imf-binaryimf-sample_all_masses)=
 ### `BinaryIMF.sample_all_masses`
@@ -2233,7 +2315,7 @@ Reference:
 
 BinaryIMF with flat q distribution and constant f_bin
 
-*Source: [`src/progenax/imf/binary/imf.py#L353`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/imf.py#L353)*
+*Source: [`src/progenax/imf/binary/imf.py#L340`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/imf.py#L340)*
 
 (api-imf-imfparams)=
 ## `imf.IMFParams`

@@ -201,7 +201,7 @@
   validation:
     - "tests/validation/test_michie_physics.py::TestMichieEquilibrium::test_virial_ratio_half_unscaled"
     - "tests/validation/test_michie_physics.py::TestMichieAnisotropyProfile::test_beta_increases_outward"
-    - "tests/validation/test_michie_physics.py::TestMichieAnisotropyProfile::test_beta_matches_df_oracle"
+    - "tests/validation/test_michie_physics.py::TestMichieAnisotropyProfile::test_moments_and_beta_match_df_oracle"
   status: verified
   deviations: []
 
@@ -216,7 +216,7 @@
     mismatch or qualify arbitrary domains.
   when_to_use:
     good_for:
-      - "equilibrium velocities for EFF positions (Q_vir ~ 0.5 at gamma=5, mild truncation)"
+      - "equilibrium velocities for EFF positions (Q_vir below 1/2 by the predicted truncation-edge offset)"
       - "young-cluster power-law halos where Plummer is too steep"
     not_for:
       - "strong truncation r_t <~ few a at steep gamma (a few percent sub-virial — see the EFF chapter)"
@@ -259,7 +259,7 @@
   code_refs:
     - "kinematics/eff_df.py::EFFVelocityDF"
   validation:
-    - "tests/validation/test_eff_physics.py::TestEFFVelocityDF::test_eff_eddington_virial_ratio_mild_truncation"
+    - "tests/validation/test_eff_physics.py::TestEFFVelocityDF::test_sampled_cluster_virial_ratio_matches_edge_offset_prediction"
     - "tests/validation/test_eff_physics.py::TestEFFVelocityDF::test_eff_eddington_f_is_physical"
     - "tests/validation/test_eff_physics.py::TestEFFVelocityDF::test_eff_all_particles_bound"
     - "tests/unit/kinematics/test_eff_df.py::test_eff_relative_cutoff_preserves_table_and_velocity_homology"

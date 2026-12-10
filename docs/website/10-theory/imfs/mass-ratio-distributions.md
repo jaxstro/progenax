@@ -125,9 +125,13 @@ p(q\mid M_1) = \frac{1}{f(M_1)}\int p(\log P, q\mid M_1)\,\mathrm{d}\log P,
 \qquad q\in[q_{\mathrm{lo}}(M_1),1],
 ```
 
-computed by quadrature on a 257-point $\log P$ grid. It is not a power law: a period
-mixture of power laws with a twin block is not one. Its mean falls with primary mass,
-$\langle q\rangle = 0.81,\ 0.53,\ 0.38$ at $M_1 = 0.15,\ 1,\ 28\,\Msun$: very-low-mass
+evaluated exactly. In the Duchêne & Kraus part the Gaussian in $\log P$ integrates in
+closed form over the window, $\Phi\big((8-\mu(q))/\sigma\big)-\Phi\big((0.2-\mu(q))/\sigma\big)$;
+in the Moe & Di Stefano part the integrand is smooth between the Table 13 nodes
+$\log P = 1, 3, 5, 7$, so Gauss–Legendre on each of those panels converges to rounding.
+It is not a power law: a period mixture of power laws with a twin block is not one. Its
+mean, computed the same way, falls with primary mass,
+$\langle q\rangle = 0.814,\ 0.532,\ 0.376$ at $M_1 = 0.15,\ 1,\ 28\,\Msun$: very-low-mass
 binaries are near-twins, O-star companions favour small $q$.
 
 For period-selective surveys (spectroscopic: short $P$; imaging: wide $P$) the
@@ -138,15 +142,29 @@ the survey's selection to $(P, q)$.
 
 `StellarCompanionJoint.sample(key, M1)` draws, per primary:
 
-1. $\log P$ by inverse CDF of $\int p(\log P,q\mid M_1)\,\mathrm{d}q$ (trapezoid on
-   the $\log P$ grid; the $q$ integral of the Duchêne & Kraus part by 24-node
-   Gauss–Legendre, converged to $3\times10^{-15}$ at 16 nodes);
-2. $q$ by inverse CDF of $p(q\mid \log P, M_1)$ on $[q_{\mathrm{lo}},1]$ (512 points);
+1. $\log P$ by the inverse of its exact CDF $F(\log P\mid M_1)$: the Duchêne & Kraus
+   part is $\int (\gamma+1)q^\gamma\,[\Phi(\cdot)-\Phi(\cdot)]\,\mathrm{d}q$ by 24-node
+   Gauss–Legendre in $q$ (converged to $3\times10^{-15}$ at 16 nodes), the Moe & Di Stefano
+   part the panel integral of the piecewise-linear period law times the probability
+   $q \ge q_{\mathrm{lo}}$;
+2. $q$ by the inverse of its exact conditional CDF on $[q_{\mathrm{lo}},1]$: Gauss–Legendre
+   on $[q_{\mathrm{lo}}, q]$ for the Duchêne & Kraus part plus the analytic two-slope and
+   twin-block CDF of Moe & Di Stefano;
 3. $e$ from the period-dependent law of [](../binaries/eccentricity.md).
 
+Both inverses are jaxstro's certified bracketed solves, run to a few ulp, with the
+derivative in $M_1$ from the implicit function theorem. The earlier tabulated inverses
+(257 $\log P$ points, 512 $q$ points) were in error by up to $6\times10^{-4}$ dex in
+$\log P$ and $10^{-3}$ in $q$, converging only at first order because the twin excess
+is a jump in the density at $q = 0.95$.
+
 `StellarCompanionMassRatio.sample_given_primary` keeps the $q$. Checks
-(`tests/unit/imf/test_stellar_companions.py`): the companion probability matches an
-independent quadrature of {eq}`dk-stellar` with the period window to $10^{-6}$; at
+(`tests/unit/imf/test_stellar_companions.py`): the CDF at each draw returns its uniform
+to $1.3\times10^{-15}$; the companion probability matches an independent quadrature of
+{eq}`dk-stellar` with the period window to $10^{-13}$ and a quadrature of the full
+$\log P$ density to $10^{-16}$; the $q$ marginal integrates to 1 and its mean equals
+`mean_q` to $10^{-11}$; $\mathrm{d}q/\mathrm{d}M_1$ matches a fourth-order finite
+difference to $8\times10^{-11}$; at
 $0.15\,\Msun$ the sampled $q$ passes a KS test against $q^\gamma$ on
 $[q_{\mathrm{lo}},1]$; above $0.8\,\Msun$ the $(P,q)$ draws match the Moe & Di Stefano
 joint sampler.

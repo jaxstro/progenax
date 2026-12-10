@@ -302,7 +302,7 @@ Accuracy also depends on convergence of the numerical reference.
 
 Michie (1963), MNRAS 125, 127; King (1966), AJ 71, 64.
 
-*Source: [`src/progenax/kinematics/michie_df.py#L79`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/michie_df.py#L79)*
+*Source: [`src/progenax/kinematics/michie_df.py#L80`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/michie_df.py#L80)*
 
 (api-kinematics-michievelocitydf-from_profile)=
 ### `MichieVelocityDF.from_profile`
@@ -315,7 +315,7 @@ from_profile(profile, *, speed_method: str = 'table') -> 'MichieVelocityDF'
 
 Construct a matched DF reusing an existing `MichieProfile` ODE grid.
 
-*Source: [`src/progenax/kinematics/michie_df.py#L209`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/michie_df.py#L209)*
+*Source: [`src/progenax/kinematics/michie_df.py#L210`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/michie_df.py#L210)*
 
 (api-kinematics-michievelocitydf-potential)=
 ### `MichieVelocityDF.potential`
@@ -328,7 +328,7 @@ potential(self, xi: Float[Array, '...']) -> Float[Array, '...']
 
 Dimensionless potential W(xi): cubic Hermite through the ODE's (W, W').
 
-*Source: [`src/progenax/kinematics/michie_df.py#L203`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/michie_df.py#L203)*
+*Source: [`src/progenax/kinematics/michie_df.py#L204`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/michie_df.py#L204)*
 
 (api-kinematics-michievelocitydf-sample_velocities)=
 ### `MichieVelocityDF.sample_velocities`
@@ -343,7 +343,7 @@ Sample velocities from the Michie-King DF via the 2-D (u_r, u_t) sampler.
 
 G is REQUIRED (explicit-units policy; e.g. `STELLAR.G`).
 
-*Source: [`src/progenax/kinematics/michie_df.py#L227`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/michie_df.py#L227)*
+*Source: [`src/progenax/kinematics/michie_df.py#L228`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/michie_df.py#L228)*
 
 (api-kinematics-limepyvelocitydf)=
 ## `kinematics.LIMEPYVelocityDF`
@@ -453,14 +453,17 @@ velocity scale is fixed self-consistently from (G, M_total, a, gamma, r_t), so n
 external virial rescale is needed.
 
 :::{warning}
-The DEFAULT (gamma=3, sharp truncation) is KNOWN ~8% sub-virial by
-construction: a truncated rho with rho(r_t)>0 cannot be represented by an
-f(E), so the sampled cluster is only approximately stationary (measured
-Q = T/|V| ~ 0.458, not 0.5; pinned by test_eff_physics
-test_gamma3_default_subvirial_offset_is_pinned). This is a documented
-limitation, NOT an inversion error. For mild truncation (gamma>=5) the
-offset shrinks to ~1% (Q ~ 0.495); for a strict lowered-DF equilibrium
-use the King/Michie models instead.
+A hard truncation leaves an edge density rho_t = rho(r_t) > 0 that no
+ergodic f(E) carries: the Eddington DF represents rho - rho_t, so speeds are
+drawn with sigma_DF^2 = (rho sigma_J^2 - rho_t Psi)/(rho - rho_t), below the
+Jeans dispersion, while positions follow rho. The sampled cluster is then
+sub-virial by a predictable amount,
+Q = T/|W| = (1/2) int rho sigma_DF^2 dV / int rho sigma_J^2 dV:
+Q = 0.4513 for the DEFAULT (gamma=3, r_t=10a; 10% sub-virial), 0.4897 for
+gamma=4, 0.4984 for gamma=5 (truncated Plummer) at r_t=10a, and 0.49999 at
+r_t=100a. The draw reproduces these to 1e-5 and sampled clusters agree
+within their sampling error (test_eff_physics). It is only approximately
+stationary; for a strict lowered-DF equilibrium use King/Michie/LIMEPY.
 :::
 
 With `anisotropy_radius` (r_a) set, the DF is the Osipkov-Merritt radially
@@ -513,7 +516,7 @@ anisotropy_radius is None, else the Osipkov-Merritt stretched split (Merritt 198
 
 G is REQUIRED (explicit-units policy; e.g. `STELLAR.G`).
 
-*Source: [`src/progenax/kinematics/eff_df.py#L176`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/eff_df.py#L176)*
+*Source: [`src/progenax/kinematics/eff_df.py#L179`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/eff_df.py#L179)*
 
 (api-kinematics-apply_solid_body_rotation)=
 ## `kinematics.apply_solid_body_rotation`

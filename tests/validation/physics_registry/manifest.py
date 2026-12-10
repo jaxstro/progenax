@@ -57,7 +57,7 @@ MODEL_INVARIANTS: dict[str, dict[str, str]] = {
     },
     "MichieProfile": {
         "isotropic limit (r_a -> inf) recovers King density": "tests/validation/test_michie_physics.py::TestMichieIsotropicLimit::test_density_matches_king_at_large_ra",
-        "anisotropy beta(r) tracks the DF's own analytic 2nd-moment oracle": "tests/validation/test_michie_physics.py::TestMichieAnisotropyProfile::test_beta_matches_df_oracle",
+        "anisotropy beta(r) tracks the DF's own analytic 2nd-moment oracle": "tests/validation/test_michie_physics.py::TestMichieAnisotropyProfile::test_moments_and_beta_match_df_oracle",
         "lowered model: beta(r) below the pure Osipkov-Merritt ceiling r^2/(r^2+r_a^2)": "tests/validation/test_michie_physics.py::TestMichieAnisotropyProfile::test_beta_below_osipkov_merritt_ceiling",
         "stronger anisotropy => more extended (larger r_t at fixed W0,r_c)": "tests/validation/test_michie_physics.py::TestMichieAnisotropyStructure::test_more_anisotropic_more_extended",
     },
@@ -89,7 +89,7 @@ MODEL_INVARIANTS: dict[str, dict[str, str]] = {
         "radial anisotropy grows outward (beta_inner < beta_outer)": "tests/validation/test_michie_physics.py::TestMichieAnisotropyProfile::test_beta_increases_outward",
     },
     "EFFVelocityDF": {
-        "Eddington-DF virial Q ~ 0.5 for mild truncation (gamma=5)": "tests/validation/test_eff_physics.py::TestEFFVelocityDF::test_eff_eddington_virial_ratio_mild_truncation",
+        "sampled-cluster virial Q matches the truncation-edge prediction (Q < 1/2 by the edge offset)": "tests/validation/test_eff_physics.py::TestEFFVelocityDF::test_sampled_cluster_virial_ratio_matches_edge_offset_prediction",
         # QUOTED WITNESS: gamma=5,r_t=15 build; assert |Q - 0.5| < 0.05 (unscaled, mild truncation)
         "tabulated Eddington f(E) physical: non-negative and increasing in E": "tests/validation/test_eff_physics.py::TestEFFVelocityDF::test_eff_eddington_f_is_physical",
         "velocity isotropy (<vx^2> ~ <vy^2> ~ <vz^2>)": "tests/validation/test_eff_physics.py::TestEFFVelocityDF::test_velocity_isotropy",

@@ -1106,10 +1106,10 @@ def _resolve_binary_a_mixed(a_scalar):
 # (c) MoeCompanions.sample — a sampler that MIXES a smooth grid-CDF-reparameterized
 #     (P, q, e) draw with a DISCRETE is_binary = uniform(kb) < f_bin(m1) Heaviside
 #     mask and a m2 = where(is_binary, m1·q, 0) gate (companions.py:153-157). The
-#     MoePeriod / MoeDiStefano2017Full / MoeEccentricity samplers are all grid-CDF
-#     inverses (smooth, properly reparameterized — moe_di_stefano.py:318,378), so q,
+#     MoePeriod / MoeDiStefano2017Full samplers are certified inverses of exact CDFs
+#     with implicit derivatives (MoeEccentricity is a closed-form inverse), so q,
 #     P, e are smooth in M1. None of the constructor leaves are traceable (q_min,
-#     logP_min, n_grid are floats/ints; the Table-13 grids are module constants), so
+#     logP_min are floats; the Table-13 grids are module constants), so
 #     the only smooth knob is m1 itself — we vary a SCALAR multiplier s on a fixed
 #     Kroupa mass set and reduce <e> (mean of the sampled eccentricities). e is
 #     gated by NEITHER the is_binary mask NOR the m2 where, so it isolates the pure

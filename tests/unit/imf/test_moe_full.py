@@ -9,6 +9,7 @@ shape (slopes + twin + normalization + q=0.3 continuity), the sampler, and grads
 
 import jax
 import jax.numpy as jnp
+import pytest
 
 
 def _full():
@@ -145,8 +146,8 @@ class TestMoeFullSampling:
         assert jnp.isfinite(g)
 
     def test_grad_fd_accurate(self):
-        """The grid-based inverse-CDF is properly reparameterized: autodiff matches FD
-        (a multi-uniform segment/twin sampler would lose the mixture-weight gradient)."""
+        """The certified inverse of the exact CDF is reparameterized: the implicit
+        derivative in q_min matches a fourth-order central difference."""
         from progenax.imf.binary import MoeDiStefano2017Full
 
         key = jax.random.PRNGKey(7)
@@ -157,9 +158,14 @@ class TestMoeFullSampling:
             return jnp.mean(MoeDiStefano2017Full(q_min=qmin).sample(key, m1, P))
 
         ad = jax.grad(loss)(0.1)
-        h = 1e-5
-        fd = (loss(0.1 + h) - loss(0.1 - h)) / (2 * h)
-        assert jnp.abs(ad - fd) / (jnp.abs(ad) + 1e-12) < 1e-3, f"ad={ad} fd={fd}"
+        h = 1e-4
+        fd = (
+            -loss(0.1 + 2 * h)
+            + 8 * loss(0.1 + h)
+            - 8 * loss(0.1 - h)
+            + loss(0.1 - 2 * h)
+        ) / (12 * h)
+        assert jnp.abs(ad / fd - 1.0) < 1e-8, f"ad={ad} fd={fd}"
 
 
 class TestFTwinPaperConvention:
@@ -286,3 +292,54 @@ class TestMoeJointOrbit:
             and jnp.all(jnp.isfinite(q))
             and jnp.all(jnp.isfinite(e))
         )
+
+
+class TestMoeExactCDFs:
+    """The period and q laws are sampled by certified inverses of exact CDFs."""
+
+    @pytest.mark.parametrize("m1", [1.0, 6.7, 30.0])
+    def test_q_cdf_is_integral_of_pdf_and_inverts_draws(self, m1):
+        from scipy.integrate import quad
+
+        from progenax.imf.binary import MoeDiStefano2017Full
+
+        law = MoeDiStefano2017Full()
+        P = 10.0**2.2
+        for qv in (0.2, 0.3, 0.7, 0.96, 1.0):
+            ex = quad(
+                lambda x: float(law.pdf(jnp.asarray(x), m1, P)),
+                0.1,
+                qv,
+                points=[p for p in (0.3, 0.95) if p < qv] or None,
+                epsabs=0.0,
+                epsrel=1e-12,
+            )[0]
+            assert abs(float(law.cdf(jnp.asarray(qv), m1, P)) - ex) < 1e-13
+        n = 50
+        key = jax.random.PRNGKey(5)
+        q = law.sample(key, jnp.full(n, m1), jnp.full(n, P))
+        u = jax.random.uniform(key, (n,))
+        assert float(jnp.max(jnp.abs(law.cdf(q, m1, P) - u))) < 4e-15
+
+    @pytest.mark.parametrize("m1", [1.0, 6.7, 30.0])
+    def test_period_cdf_is_integral_of_shape_and_inverts_draws(self, m1):
+        from scipy.integrate import quad
+
+        from progenax.imf.binary import MoePeriod
+
+        law = MoePeriod()
+        z = quad(
+            lambda t: float(law.shape(jnp.asarray(t), m1)),
+            0.2,
+            8.0,
+            points=[1.0, 3.0, 5.0, 7.0],
+            epsabs=0.0,
+            epsrel=1e-13,
+        )[0]
+        assert abs(float(law.shape_integral(8.0, m1)) / z - 1.0) < 1e-13
+        n = 50
+        key = jax.random.PRNGKey(6)
+        lp = jnp.log10(law.sample(key, jnp.full(n, m1)))
+        u = jax.random.uniform(key, (n,))
+        cdf = jax.vmap(lambda x: law.cdf(x, m1))(lp)
+        assert float(jnp.max(jnp.abs(cdf - u))) < 4e-15

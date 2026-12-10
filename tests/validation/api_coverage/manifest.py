@@ -28,7 +28,7 @@ SYMBOL_TESTS: dict[str, str] = {
     # --- Spatial profiles (asserting on density / sampling physics) ---
     "PlummerProfile": "tests/validation/test_plummer_physics.py::TestPlummerDensityProfile::test_half_mass_radius_statistical",  # assert |frac_within_r_h - 0.5| < HALF_MASS on sample_positions output
     "KingProfile": "tests/validation/test_king_physics.py::TestKingDensityProfile::test_density_decreases_with_radius",  # assert sampled King density monotone-decreasing
-    "MichieProfile": "tests/validation/test_michie_physics.py::TestMichieAnisotropyProfile::test_beta_matches_df_oracle",  # assert sampled beta(r) matches DF oracle
+    "MichieProfile": "tests/validation/test_michie_physics.py::TestMichieAnisotropyProfile::test_moments_and_beta_match_df_oracle",  # assert sampled beta(r) matches DF oracle
     "EFFProfile": "tests/validation/test_eff_physics.py::TestEFFDensityFormula::test_central_density_unity",  # assert EFF central density == 1
     "LIMEPYProfile": "tests/validation/test_limepy_reference_parity.py::test_parity_with_reference_limepy",  # assert LIMEPY density/potential matches the reference-LIMEPY oracle
     "UniformSphereProfile": "tests/unit/substructure/test_q_baselines.py::TestUniformSphereBaseline::test_q_matches_cw04_range",  # assert 0.75 < Q_mean < 0.90 on sample_positions output (CW04 uniform-sphere; sensitive to uniform-density correctness)
@@ -41,7 +41,7 @@ SYMBOL_TESTS: dict[str, str] = {
     "PlummerVelocityDF": "tests/validation/test_plummer_physics.py::TestPlummerVirialEquilibrium::test_virial_ratio",  # assert Q = T/|V| ~ 0.5 on sample_velocities output
     "KingVelocityDF": "tests/validation/test_king_physics.py::TestKingEquilibriumVelocityDF::test_virial_ratio_is_half_unscaled",  # assert unscaled King DF Q ~ 0.5
     "MichieVelocityDF": "tests/validation/test_michie_physics.py::TestMichieEquilibrium::test_virial_ratio_half_unscaled",  # assert unscaled Michie DF Q ~ 0.5
-    "EFFVelocityDF": "tests/validation/test_eff_physics.py::TestEFFVelocityDF::test_eff_eddington_virial_ratio_mild_truncation",  # assert EFF Eddington-DF Q ~ 0.5
+    "EFFVelocityDF": "tests/validation/test_eff_physics.py::TestEFFVelocityDF::test_sampled_cluster_virial_ratio_matches_edge_offset_prediction",  # assert sampled EFF Q matches the edge-offset prediction
     "LIMEPYVelocityDF": "tests/unit/builders/test_cluster_builders.py::test_matched_limepy_isotropic_passes_none_r_a",  # constructs LIMEPYVelocityDF, assert isinstance + isotropic r_a non-finite
     # --- Kinematic transforms / rotation overlays ---
     "apply_solid_body_rotation": "tests/unit/kinematics/test_rotation.py::TestSolidBodyRotation::test_adds_rotation",  # assert |v| == omega*R after overlay

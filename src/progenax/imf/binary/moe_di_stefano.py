@@ -11,7 +11,11 @@ from typing import TYPE_CHECKING, cast
 import equinox as eqx
 import jax
 import jax.numpy as jnp
+import numpy as np
+from jaxstro.numerics.rootfinding import certified_ppf
 from jaxtyping import Array, Float, PRNGKeyArray
+
+from ...numerics import power_integral_stable
 
 if TYPE_CHECKING:
     from ...binaries import MoeEccentricity
@@ -80,12 +84,33 @@ def _bilinear(grid: Float[Array, "4 5"], logP, logm1):
 
 
 def _pl_integral(a, b, gamma):
-    """∫_a^b q^gamma dq, divide-safe at gamma=-1 (double-where)."""
-    gp1 = gamma + 1.0
-    is_m1 = jnp.abs(gp1) < 1e-10
-    gp1s = jnp.where(is_m1, 1.0, gp1)
-    general = (b**gp1s - a**gp1s) / gp1s
-    return jnp.where(is_m1, jnp.log(b / a), general)
+    """∫_a^b q^gamma dq for 0 < a <= b, one smooth expression through gamma = -1."""
+    return power_integral_stable(a, b, gamma + 1.0)
+
+
+# provenance: numerical method; Gauss-Legendre nodes for integrals over log P panels
+# whose integrand is smooth inside each panel (the Table 13 nodes are the panel edges).
+_PANEL_X, _PANEL_W = (jnp.asarray(a) for a in np.polynomial.legendre.leggauss(24))
+
+# provenance: Moe & Di Stefano (2017) p. 5: the excess twins sit at q > 0.95; they are
+# spread uniformly over [0.95, 1].
+_Q_TWIN = 0.95
+
+
+def _logp_panels(lo, hi, x):
+    """Edges of the log P panels on [lo, x], x in [lo, hi]: the Table 13 nodes that lie
+    inside, clipped (zero-width panels add nothing). Between edges the companion
+    frequency is linear in log P and the q-law parameters are smooth."""
+    edges = jnp.concatenate([jnp.atleast_1d(lo), _LOGP_NODES, jnp.atleast_1d(hi)])
+    return jnp.clip(edges, lo, x)
+
+
+def _panel_integral(fn, lo, hi, x):
+    """∫_lo^x fn(t) dt by Gauss-Legendre on each log P panel (fn vectorized in t)."""
+    e = _logp_panels(lo, hi, x)
+    a, b = e[:-1, None], e[1:, None]
+    t = a + 0.5 * (b - a) * (_PANEL_X[None] + 1.0)
+    return jnp.sum(0.5 * (b - a) * _PANEL_W[None] * fn(t))
 
 
 class MoeDiStefano2017Full(eqx.Module):
@@ -121,7 +146,6 @@ class MoeDiStefano2017Full(eqx.Module):
 
     q_min: float = 0.1
     q_break: float = 0.3
-    n_grid: int = 512
 
     def gamma_smallq(self, periods, masses):
         """Power-law slope across 0.1<q<0.3 (Table 13, bilinear in logM1, logP)."""
@@ -156,9 +180,10 @@ class MoeDiStefano2017Full(eqx.Module):
         p_lo = jnp.power(q, gs)
         p_hi = C * jnp.power(q, gl)
         p_pl_unnorm = jnp.where(q < self.q_break, p_lo, p_hi)
-        ft_safe = jnp.minimum(ft, 0.95)  # Table 13 max is ~0.3; guard 1/(1-ft)
-        twin_mass = ft_safe / (1.0 - ft_safe) * I_B
-        twin_unnorm = twin_mass * jnp.where((q >= 0.95) & (q <= 1.0), 1.0 / 0.05, 0.0)
+        twin_mass = ft / (1.0 - ft) * I_B  # Table 13 F_twin <= 0.30
+        twin_unnorm = twin_mass * jnp.where(
+            (q >= _Q_TWIN) & (q <= 1.0), 1.0 / (1.0 - _Q_TWIN), 0.0
+        )
         Z_tot = I_A + I_B + twin_mass
         in_range = (q >= self.q_min) & (q <= 1.0)
         p_pl = jnp.where(in_range, p_pl_unnorm / Z_tot, 0.0)
@@ -174,26 +199,57 @@ class MoeDiStefano2017Full(eqx.Module):
         p_pl, p_twin = self._components(q, masses, periods)
         return p_pl + p_twin
 
-    def sample(self, key: PRNGKeyArray, masses, periods):
-        """Sample q | (M1 [Msun], P [days]) from the two-slope + twin mixture.
+    def _blocks(self, masses, periods):
+        gs, gl, C, I_A, I_B = self._two_slope(periods, masses)
+        ft = self.f_twin(periods, masses)
+        twin_mass = ft / (1.0 - ft) * I_B  # Table 13 F_twin <= 0.30
+        return gs, gl, C, twin_mass, I_A + I_B + twin_mass
 
-        Uses a grid-based inverse-CDF of the analytic `pdf` (like `MoePeriod`): this is
-        smooth and **properly reparameterized**, so gradients wrt the mixture weights
-        (γ, F_twin -> M1, P) are FD-accurate — unlike a multi-uniform segment/twin
-        decision, which would block the reassignment gradient.
+    def cdf(self, q, masses, periods):
+        """Conditional CDF F(q | M1, P) on [q_min, 1], exact: power-law segment
+        integrals plus the uniform twin block; 0 below q_min and 1 above 1."""
+        gs, gl, C, twin_mass, Z = self._blocks(masses, periods)
+        qx = jnp.clip(q, self.q_min, 1.0)
+        below = _pl_integral(self.q_min, jnp.minimum(qx, self.q_break), gs)
+        above = C * _pl_integral(self.q_break, jnp.maximum(qx, self.q_break), gl)
+        twin = twin_mass * jnp.clip((qx - _Q_TWIN) / (1.0 - _Q_TWIN), 0.0, 1.0)
+        return (below + above + twin) / Z
+
+    def partial_mean(self, lo, masses, periods):
+        """∫_lo^1 q p(q | M1, P) dq for lo in [q_min, 1], exact."""
+        gs, gl, C, twin_mass, Z = self._blocks(masses, periods)
+        lo = jnp.clip(lo, self.q_min, 1.0)
+        a = jnp.minimum(lo, self.q_break)
+        below = _pl_integral(a, self.q_break, gs + 1.0)
+        above = C * _pl_integral(jnp.maximum(lo, self.q_break), 1.0, gl + 1.0)
+        b = jnp.maximum(lo, _Q_TWIN)
+        twin = twin_mass * 0.5 * (1.0 - b**2) / (1.0 - _Q_TWIN)
+        return (below + above + twin) / Z
+
+    def sample(self, key: PRNGKeyArray, masses, periods):
+        """Sample q | (M1 [Msun], P [days]) by the certified inverse of the exact CDF.
+
+        ``certified_ppf`` solves F(q | M1, P) = u to a few ulp and differentiates by the
+        implicit function theorem, so q is reparameterized in (M1, P).
 
         Args:
             masses: primary masses (n,) [Msun]; periods: orbital periods (n,) [days].
         """
-        n = masses.shape[0]
-        q_grid = jnp.linspace(self.q_min, 1.0, self.n_grid)
-        p = self.pdf(q_grid, masses[:, None], periods[:, None])  # (n, G)
-        dq = q_grid[1] - q_grid[0]
-        cdf = jnp.cumsum(p, axis=1) * dq
-        cdf = cdf - cdf[:, :1]
-        cdf = cdf / cdf[:, -1:]
-        u = jax.random.uniform(key, (n,))
-        return jax.vmap(lambda c, uu: jnp.interp(uu, c, q_grid))(cdf, u)
+        u = jax.random.uniform(key, (masses.shape[0],))
+
+        # The law itself is a parameter of the solve, so its fields (q_min, ...) are
+        # differentiated by the implicit derivative too.
+        def one(m, per, uu):
+            return certified_ppf(
+                lambda q, p: p[0].cdf(q, p[1], p[2]),
+                (self, m, per),
+                uu,
+                self.q_min,
+                1.0,
+                pdf=lambda q, p: p[0].pdf(q, p[1], p[2]),
+            )
+
+        return jax.vmap(one)(masses, periods, u)
 
 
 # Companion frequency f_logP;q>0.1 per dex (Table 13) — the M1-dependent period
@@ -214,7 +270,8 @@ class MoePeriod(eqx.Module):
     The companion-frequency anchors f_logP;q>0.1(M1) at logP={1,3,5,7} (bilinear in
     M1) define the period-distribution *shape*; we sample logP by inverting the
     normalized cumulative of the piecewise-linear density over [logP_min, logP_max]
-    (clamped at the edges). Differentiable wrt M1 via jnp.interp / cumsum.
+    (held constant outside the nodes): the CDF is exact and piecewise quadratic, and
+    its certified inverse carries the implicit derivative in M1.
 
     Solar-type companion frequency peaks at long periods (logP~5); early-type is
     flatter and weighted to shorter periods — reproducing Moe's period trend.
@@ -224,28 +281,48 @@ class MoePeriod(eqx.Module):
 
     logP_min: float = 0.2
     logP_max: float = 8.0
-    n_grid: int = 257
 
-    def _density_grid(self, masses):
+    def shape(self, logp, masses):
+        """Companion frequency per dex f(log P | M1) (unnormalized), linear in log P
+        between the Table 13 nodes and held outside them; 0 outside the window."""
         logm1 = jnp.log10(masses)
         anchors = jnp.stack(
-            [jnp.interp(logm1, _MASS_NODES_LOG, _COMPANION_FREQ[i]) for i in range(4)],
-            axis=-1,
-        )  # (n, 4)
-        grid = jnp.linspace(self.logP_min, self.logP_max, self.n_grid)
-        f = jax.vmap(lambda a: jnp.interp(grid, _LOGP_NODES, a))(anchors)  # (n, G)
-        return grid, f
+            [jnp.interp(logm1, _MASS_NODES_LOG, _COMPANION_FREQ[i]) for i in range(4)]
+        )
+        f = jnp.interp(logp, _LOGP_NODES, anchors)
+        return jnp.where((logp >= self.logP_min) & (logp <= self.logP_max), f, 0.0)
+
+    def shape_integral(self, x, masses):
+        """∫_{logP_min}^{x} f dlogP, exact (trapezoid between the panel edges, where f
+        is linear). ``masses`` is one primary mass [Msun]."""
+        x = jnp.clip(x, self.logP_min, self.logP_max)
+        e = _logp_panels(self.logP_min, self.logP_max, x)
+        fe = self.shape(e, masses)
+        return jnp.sum(0.5 * (e[1:] - e[:-1]) * (fe[1:] + fe[:-1]))
+
+    def cdf(self, logp, masses):
+        """CDF of log P | M1 [Msun] (one primary), exact piecewise quadratic."""
+        return self.shape_integral(logp, masses) / self.shape_integral(
+            self.logP_max, masses
+        )
 
     def sample(self, key: PRNGKeyArray, masses) -> Float[Array, "n"]:
-        """Sample one period [days] per primary mass [Msun] (shape n,)."""
-        grid, f = self._density_grid(masses)
-        dx = grid[1] - grid[0]
-        cdf = jnp.cumsum(f, axis=1) * dx
-        cdf = cdf - cdf[:, :1]
-        cdf = cdf / cdf[:, -1:]
+        """Sample one period [days] per primary mass [Msun] (shape n,), by the certified
+        inverse of the exact CDF (implicit derivative in M1)."""
         u = jax.random.uniform(key, (masses.shape[0],))
-        log_P = jax.vmap(lambda c, uu: jnp.interp(uu, c, grid))(cdf, u)
-        return 10.0**log_P
+
+        def one(m, uu):
+            return certified_ppf(
+                lambda x, p: p[0].cdf(x, p[1]),
+                (self, m),
+                uu,
+                self.logP_min,
+                self.logP_max,
+                pdf=lambda x, p: p[0].shape(x, p[1])
+                / p[0].shape_integral(p[0].logP_max, p[1]),
+            )
+
+        return 10.0 ** jax.vmap(one)(masses, u)
 
 
 class MoeJointOrbit(eqx.Module):

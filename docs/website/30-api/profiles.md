@@ -500,7 +500,7 @@ r_a -> infinity recovers King. Construct with `from_W0_rc`.
 
 Michie (1963), MNRAS 125, 127; King (1966), AJ 71, 64.
 
-*Source: [`src/progenax/profiles/michie.py#L190`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L190)*
+*Source: [`src/progenax/profiles/michie.py#L185`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L185)*
 
 (api-profiles-michieprofile-characteristic_radius)=
 ### `MichieProfile.characteristic_radius`
@@ -523,7 +523,7 @@ Scalar tidal radius in the same length units as r_c and r_a
 The [`from_W0_rc`](profiles.md#api-profiles-michieprofile-from_w0_rc) constructor derives this boundary from the
 potential's zero crossing. This accessor returns the stored value.
 
-*Source: [`src/progenax/profiles/michie.py#L434`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L434)*
+*Source: [`src/progenax/profiles/michie.py#L429`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L429)*
 
 (api-profiles-michieprofile-density)=
 ### `MichieProfile.density`
@@ -557,7 +557,7 @@ Differentiability:
     at r_t is a smooth-elsewhere step; cf. the gradient notes on the King/Michie
     equilibrium-solver profiles in ``kinematics/dispersion.py``).
 
-*Source: [`src/progenax/profiles/michie.py#L392`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L392)*
+*Source: [`src/progenax/profiles/michie.py#L387`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L387)*
 
 (api-profiles-michieprofile-from_w0_rc)=
 ### `MichieProfile.from_W0_rc`
@@ -610,7 +610,7 @@ Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode()
 for forward AD, or diffrax.DirectAdjoint() for both. Keep this choice
 static under JIT; it does not change the physical equations or tolerances.
 
-*Source: [`src/progenax/profiles/michie.py#L289`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L289)*
+*Source: [`src/progenax/profiles/michie.py#L284`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L284)*
 
 (api-profiles-michieprofile-mu)=
 ### `MichieProfile.mu`
@@ -623,7 +623,7 @@ mu(self) -> Float[Array, '']
 
 Dimensionless mass int_0^xi_t rho_tilde xi^2 dxi = -xi^2 psi'/9 beyond r_t.
 
-*Source: [`src/progenax/profiles/michie.py#L430`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L430)*
+*Source: [`src/progenax/profiles/michie.py#L425`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L425)*
 
 (api-profiles-michieprofile-potential)=
 ### `MichieProfile.potential`
@@ -637,7 +637,7 @@ potential(self, xi: Float[Array, '...']) -> Float[Array, '...']
 Dimensionless potential psi(xi), xi = r/r_c: cubic Hermite through the ODE's
 (psi, dpsi/dxi) at the saved nodes, fourth order; 0 beyond the tidal radius.
 
-*Source: [`src/progenax/profiles/michie.py#L423`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L423)*
+*Source: [`src/progenax/profiles/michie.py#L418`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L418)*
 
 (api-profiles-michieprofile-sample_positions)=
 ### `MichieProfile.sample_positions`
@@ -670,7 +670,7 @@ Differentiability:
     Reverse-mode differentiable wrt the profile parameters through the CDF
     interpolation; the random draw itself is reparameterized (uniform u).
 
-*Source: [`src/progenax/profiles/michie.py#L357`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L357)*
+*Source: [`src/progenax/profiles/michie.py#L352`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L352)*
 
 (api-profiles-solve_michie_profile)=
 ## `profiles.solve_michie_profile`
@@ -711,7 +711,7 @@ Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode()
 for forward AD, or diffrax.DirectAdjoint() for both. Keep this choice
 static under JIT; it does not change the physical equations or tolerances.
 
-*Source: [`src/progenax/profiles/michie.py#L111`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L111)*
+*Source: [`src/progenax/profiles/michie.py#L106`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L106)*
 
 (api-profiles-limepyprofile)=
 ## `profiles.LIMEPYProfile`
@@ -900,7 +900,7 @@ static under JIT; it does not change the physical equations or tolerances.
 *function*
 
 ```python
-solve_multimass_limepy(alpha_j: Float[Array, 'n_comp'], m_j: Float[Array, 'n_comp'], W0: ArrayLike, g: ArrayLike, delta: ArrayLike, xi_max: float = 300.0, n_points: int = 2000, ra_hat: float | None = None, eta: float = 0.0, aniso_method: str = 'table', *, rtol: float = 1e-08, atol: float = 1e-10, adjoint=None) -> Tuple[Float[Array, 'n_points'], Float[Array, 'n_points'], Float[Array, 'n_points'], Float[Array, 'n_comp n_points']]
+solve_multimass_limepy(alpha_j: Float[Array, 'n_comp'], m_j: Float[Array, 'n_comp'], W0: ArrayLike, g: ArrayLike, delta: ArrayLike, xi_max: float = 300.0, n_points: int = 2000, ra_hat: float | None = None, eta: float = 0.0, aniso_method: str = 'table', *, rtol: float = 1e-10, atol: float = 1e-12, adjoint=None) -> Tuple[Float[Array, 'n_points'], Float[Array, 'n_points'], Float[Array, 'n_points'], Float[Array, 'n_comp n_points']]
 ```
 
 Mass-segregation convenience over solve_multicomponent_limepy (Engine A).
@@ -931,7 +931,7 @@ static under JIT; it does not change the physical equations or tolerances.
 *function*
 
 ```python
-find_alpha_for_masses(m_j: Float[Array, 'n_comp'], M_j: Float[Array, 'n_comp'], W0: ArrayLike, g: ArrayLike, delta: ArrayLike, n_iter: int = 30, xi_max: float = 300.0, n_points: int = 2000, ra_hat=None, eta: float = 0.0, aniso_method: str = 'table', tol: float = 1e-06, *, rtol: float = 1e-08, atol: float = 1e-10, adjoint=None, return_diagnostics: bool = False) -> Union[Tuple[Float[Array, 'n_comp'], Float[Array, '']], Tuple[Float[Array, 'n_comp'], progenax.profiles.limepy_multimass.AlphaSolveDiagnostics]]
+find_alpha_for_masses(m_j: Float[Array, 'n_comp'], M_j: Float[Array, 'n_comp'], W0: ArrayLike, g: ArrayLike, delta: ArrayLike, n_iter: int = 30, xi_max: float = 300.0, n_points: int = 2000, ra_hat=None, eta: float = 0.0, aniso_method: str = 'table', tol: float = 1e-06, *, rtol: float = 1e-10, atol: float = 1e-12, adjoint=None, return_diagnostics: bool = False) -> Union[Tuple[Float[Array, 'n_comp'], Float[Array, '']], Tuple[Float[Array, 'n_comp'], progenax.profiles.limepy_multimass.AlphaSolveDiagnostics]]
 ```
 
 Find the central density fractions alpha_j that reproduce target masses M_j (Layer B).

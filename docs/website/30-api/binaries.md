@@ -1100,7 +1100,7 @@ and η = 1 is thermal; on [0, c] their means are c/2 and 2c/3. Eqs. 17-18 themse
 drive short-period (logP ≲ 1) massive binaries to η < 0 (tidal
 circularization); solar-type binaries asymptote to η ≈ 0.5 at long P;
 intermediate-period massive binaries reach η ≈ 0.8 (near-thermal). For short periods where η <= -1 (e^η non-normalizable),
-the orbit is tidally circularized and this returns e ≈ 0 (Moe notes η is "not
+the orbit is tidally circularized and this returns e = 0 (Moe notes η is "not
 well defined" for logP ≲ 1).
 
 Sampling uses the inverse CDF e = e_max(P) * u^(1/(η+1)); as η -> -1+ the
@@ -1168,6 +1168,10 @@ eta(self, periods: "Float[Array, 'N']", masses: "Float[Array, 'N']") -> "Float[A
 
 Power-law slope η(logP, M1) (Moe & Di Stefano 2017 Eqs. 17-18).
 
+Defined for logP > 0.5, where both fits are finite; η -> -inf as
+logP -> 0.5+. At and below logP = 0.5 the fits do not apply and the orbit
+is circular (see `_is_circular`); η is returned as -inf there.
+
 *Source: [`src/progenax/binaries/eccentricity.py#L240`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L240)*
 
 (api-binaries-moeeccentricity-pdf)=
@@ -1186,7 +1190,7 @@ against (periods, masses): result[..., i, j] is p(e_j | P_i, M_i).
 Circular branches have a point mass at zero; this continuous-density
 method returns zero there and does not encode that atom.
 
-*Source: [`src/progenax/binaries/eccentricity.py#L285`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L285)*
+*Source: [`src/progenax/binaries/eccentricity.py#L292`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L292)*
 
 (api-binaries-moeeccentricity-sample)=
 ### `MoeEccentricity.sample`
@@ -1211,7 +1215,7 @@ Sample e ∝ e^η(logP, M1) on [0, e_max] via inverse-CDF.
 
 Eccentricities (shape N,). η <= -1 (very short P) -> circular (e=0).
 
-*Source: [`src/progenax/binaries/eccentricity.py#L257`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L257)*
+*Source: [`src/progenax/binaries/eccentricity.py#L265`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L265)*
 
 (api-binaries-sample_isotropic_orientations)=
 ## `binaries.sample_isotropic_orientations`

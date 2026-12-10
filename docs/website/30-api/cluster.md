@@ -334,7 +334,7 @@ under qualification.
 *classmethod*
 
 ```python
-from_components(alpha_j, w_j, m_j, W0, g, r_c=1.0, ra_hat_j=None, xi_max: float = 300.0, n_ode_points: int = 2000, n_grid: int = 1000, aniso_method: str = 'table', *, rtol: float = 1e-08, atol: float = 1e-10, adjoint=None)
+from_components(alpha_j, w_j, m_j, W0, g, r_c=1.0, ra_hat_j=None, xi_max: float = 300.0, n_ode_points: int = 2000, n_grid: int = 1000, aniso_method: str = 'table', *, rtol: float = 1e-10, atol: float = 1e-12, adjoint=None)
 ```
 
 Direct constructor: components defined by their velocity-scale ratios w_j.
@@ -399,7 +399,7 @@ them raises an informative AttributeError naming the engine.
 *classmethod*
 
 ```python
-from_imf(imf, n_comp, W0, g, delta, m_range=(0.1, 100.0), r_c=1.0, r_a=None, eta=0.0, n_iter: int = 30, xi_max: float = 300.0, n_ode_points: int = 2000, n_grid: int = 1000, aniso_method: str = 'table', *, rtol: float = 1e-08, atol: float = 1e-10, adjoint=None, fit_tol: float = 1e-06)
+from_imf(imf, n_comp, W0, g, delta, m_range=(0.1, 100.0), r_c=1.0, r_a=None, eta=0.0, n_iter: int = 30, xi_max: float = 300.0, n_ode_points: int = 2000, n_grid: int = 1000, aniso_method: str = 'table', *, rtol: float = 1e-10, atol: float = 1e-12, adjoint=None, fit_tol: float = 1e-06)
 ```
 
 IMF constructor: bin into n_comp log-spaced components, solve for alpha_j.
@@ -435,7 +435,7 @@ diffrax.ForwardMode() for forward, or diffrax.DirectAdjoint() for both.
 *classmethod*
 
 ```python
-from_mass_segregation(alpha_j, m_j, W0, g, delta, r_a=None, eta=0.0, r_c=1.0, xi_max: float = 300.0, n_ode_points: int = 2000, n_grid: int = 1000, aniso_method: str = 'table', *, rtol: float = 1e-08, atol: float = 1e-10, adjoint=None)
+from_mass_segregation(alpha_j, m_j, W0, g, delta, r_a=None, eta=0.0, r_c=1.0, xi_max: float = 300.0, n_ode_points: int = 2000, n_grid: int = 1000, aniso_method: str = 'table', *, rtol: float = 1e-10, atol: float = 1e-12, adjoint=None)
 ```
 
 Equipartition constructor: w_j = mu_j^(-delta) (Gieles & Zocchi 2015).

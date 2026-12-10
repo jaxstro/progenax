@@ -195,13 +195,6 @@ ALLOWLIST_NON_COEFFICIENT: dict[str, dict[float, str]] = {
         0.2: "smooth_width default — the sigmoid transition half-width for the soft alpha3 "
         "step (a numerical-smoothing knob, not a Marks/Jerabkova coefficient)",
     },
-    "src/progenax/imf/binary/moe_di_stefano.py": {
-        257.0: "MoeJointOrbit n_grid (inverse-CDF grid resolution; numerical-method literal)",
-        512.0: "period/q n_grid (inverse-CDF grid resolution; numerical-method literal)",
-    },
-    "src/progenax/imf/binary/mass_ratio.py": {
-        20.0: "Newton-iteration count in a fori_loop (numerical-method literal, not a coeff)",
-    },
     "src/progenax/binaries/period.py": {
         4.8: "LogNormal/DM91 default mean log-period mu (a distribution default surfaced in "
         "the file; cited to Duquennoy & Mayor 1991 in the class docstring)",

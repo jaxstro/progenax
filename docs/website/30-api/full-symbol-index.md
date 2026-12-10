@@ -7,7 +7,7 @@ description: Alphabetical index of every public progenax symbol with classificat
 
 *Auto-generated alphabetical index of every public progenax symbol. Click the symbol name to jump to its per-module page entry.*
 
-Total API entries: **426**, including public methods and documented properties.
+Total API entries: **432**, including public methods and documented properties.
 
 > Entries include each submodule export, public class members and `DEFAULT_UNITS`. The top-level `progenax` package re-exports a curated subset for convenience (e.g. `from progenax import PlummerProfile`); import the submodule (e.g. `from progenax.imf import ...`) to reach the rest.
 
@@ -254,9 +254,11 @@ Total API entries: **426**, including public methods and documented properties.
 | [`MoeCompanions`](binaries.md#api-binaries-moecompanions) | class | `progenax.binaries` |
 | [`MoeCompanions.sample`](binaries.md#api-binaries-moecompanions-sample) | method | `progenax.binaries` |
 | [`MoeDiStefano2017Full`](imf.md#api-imf-moedistefano2017full) | class | `progenax.imf` |
+| [`MoeDiStefano2017Full.cdf`](imf.md#api-imf-moedistefano2017full-cdf) | method | `progenax.imf` |
 | [`MoeDiStefano2017Full.f_twin`](imf.md#api-imf-moedistefano2017full-f_twin) | method | `progenax.imf` |
 | [`MoeDiStefano2017Full.gamma_largeq`](imf.md#api-imf-moedistefano2017full-gamma_largeq) | method | `progenax.imf` |
 | [`MoeDiStefano2017Full.gamma_smallq`](imf.md#api-imf-moedistefano2017full-gamma_smallq) | method | `progenax.imf` |
+| [`MoeDiStefano2017Full.partial_mean`](imf.md#api-imf-moedistefano2017full-partial_mean) | method | `progenax.imf` |
 | [`MoeDiStefano2017Full.pdf`](imf.md#api-imf-moedistefano2017full-pdf) | method | `progenax.imf` |
 | [`MoeDiStefano2017Full.sample`](imf.md#api-imf-moedistefano2017full-sample) | method | `progenax.imf` |
 | [`MoeEccentricity`](binaries.md#api-binaries-moeeccentricity) | class | `progenax.binaries` |
@@ -268,7 +270,10 @@ Total API entries: **426**, including public methods and documented properties.
 | [`MoeJointOrbit.default`](imf.md#api-imf-moejointorbit-default) | classmethod | `progenax.imf` |
 | [`MoeJointOrbit.sample`](imf.md#api-imf-moejointorbit-sample) | method | `progenax.imf` |
 | [`MoePeriod`](imf.md#api-imf-moeperiod) | class | `progenax.imf` |
+| [`MoePeriod.cdf`](imf.md#api-imf-moeperiod-cdf) | method | `progenax.imf` |
 | [`MoePeriod.sample`](imf.md#api-imf-moeperiod-sample) | method | `progenax.imf` |
+| [`MoePeriod.shape`](imf.md#api-imf-moeperiod-shape) | method | `progenax.imf` |
+| [`MoePeriod.shape_integral`](imf.md#api-imf-moeperiod-shape_integral) | method | `progenax.imf` |
 | [`mst_edges`](diagnostics.md#api-diagnostics-mst_edges) | function | `progenax.diagnostics` |
 | [`mst_length`](diagnostics.md#api-diagnostics-mst_length) | function | `progenax.diagnostics` |
 | [`MultiComponentCluster`](cluster.md#api-cluster-multicomponentcluster) | class | `progenax.cluster` |
@@ -378,6 +383,7 @@ Total API entries: **426**, including public methods and documented properties.
 | [`spectral_slope_from_mach`](cluster.md#api-cluster-spectral_slope_from_mach) | function | `progenax.cluster` |
 | [`Stars`](builders.md#api-builders-stars) | class | `progenax.builders` |
 | [`StellarCompanionMassRatio`](imf.md#api-imf-stellarcompanionmassratio) | class | `progenax.imf` |
+| [`StellarCompanionMassRatio.mean_given_primary`](imf.md#api-imf-stellarcompanionmassratio-mean_given_primary) | method | `progenax.imf` |
 | [`StellarCompanionMassRatio.pdf_given_primary`](imf.md#api-imf-stellarcompanionmassratio-pdf_given_primary) | method | `progenax.imf` |
 | [`StellarCompanionMassRatio.sample_given_primary`](imf.md#api-imf-stellarcompanionmassratio-sample_given_primary) | method | `progenax.imf` |
 | [`sun_earth_jupiter_3body`](analytical.md#api-analytical-sun_earth_jupiter_3body) | function | `progenax.analytical` |

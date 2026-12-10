@@ -41,6 +41,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 from jaxstro.constants import AU_CM, G_CGS, MSUN_G
+from jaxstro.numerics.rootfinding import certified_ppf
 from jaxtyping import Array, Float, PRNGKeyArray
 
 from .moe_di_stefano import (
@@ -48,6 +49,7 @@ from .moe_di_stefano import (
     _MULTIPLICITY_FRACTION,
     MoeDiStefano2017Full,
     MoePeriod,
+    _panel_integral,
 )
 
 __all__ = ["StellarCompanionJoint", "StellarCompanionMassRatio", "M2_MIN_STELLAR"]
@@ -98,37 +100,45 @@ def _gauss(x, mu, sigma):
     return jnp.exp(-0.5 * ((x - mu) / sigma) ** 2) / (sigma * jnp.sqrt(2.0 * jnp.pi))
 
 
-def _uniform_cdf(cdf):
-    """Uniform CDF on the same grid (placeholder for rows with zero probability)."""
-    n = cdf.shape[-1]
-    return jnp.broadcast_to(jnp.linspace(0.0, 1.0, n), cdf.shape)
+def _gl_nodes(a, b):
+    """Gauss-Legendre nodes and weights on [a, b] (the shared q rule)."""
+    half = 0.5 * (b - a)
+    return a + half * (jnp.asarray(_GL_X) + 1.0), half * jnp.asarray(_GL_W)
 
 
-def _trapz_cdf(density, dx):
-    """Cumulative trapezoid integral along the last axis, starting at 0."""
-    inc = 0.5 * (density[..., 1:] + density[..., :-1]) * dx
-    return jnp.concatenate([jnp.zeros_like(density[..., :1]), jnp.cumsum(inc, -1)], -1)
+class _Star(eqx.Module):
+    """Constants of the stellar-companion law for one primary mass m1 [Msun]."""
+
+    m1: Float[Array, ""]
+    log_m1: Float[Array, ""]
+    q_lo: Float[Array, ""]  # max(0.1, 0.08/m1), at most 1
+    c_dk: Float[Array, ""]  # (1-w) * MF_DK
+    g: Float[Array, ""]
+    sig: Float[Array, ""]
+    c_mds: Float[Array, ""]  # w * f_MDS / int f(log P) dlog P
 
 
 class StellarCompanionJoint(eqx.Module):
     """Stellar-companion probability and joint (P, q, e) for primaries of any mass.
 
-    See the module docstring for sources, the bridge and the period conversion.
-    Every array op is per star; peak memory is ``N * (n_logp + n_q)`` doubles.
+    See the module docstring for sources, the bridge and the period conversion. Every
+    probability is exact to rounding: the Duchene & Kraus part integrates the Gaussian
+    in log P in closed form (erf) and q by Gauss-Legendre; the Moe & Di Stefano part
+    uses the exact piecewise-quadratic period CDF and the analytic q CDF, integrated
+    over log P by Gauss-Legendre on each Table 13 panel. Draws are certified inverses
+    of these CDFs (log P, then q | log P), differentiated by the implicit function
+    theorem.
 
     Fields:
-        period: Moe & Di Stefano period law (its grid sets the log P grid).
+        period: Moe & Di Stefano period law (sets the log P window).
         massratio: Moe & Di Stefano mass-ratio law.
         eccentricity: any ``.sample(key, periods, masses)`` (MoeEccentricity);
             may be None when only ``binary_probability`` is used.
-        n_q: mass-ratio grid points for the conditional q | P inverse CDF.
     """
 
     period: MoePeriod
     massratio: MoeDiStefano2017Full
     eccentricity: eqx.Module | None
-    # provenance: numerical method; same q grid as MoeDiStefano2017Full (Table 13 law).
-    n_q: int = 512
 
     @classmethod
     def default(cls) -> "StellarCompanionJoint":
@@ -137,133 +147,145 @@ class StellarCompanionJoint(eqx.Module):
         return cls(MoePeriod(), MoeDiStefano2017Full(), MoeEccentricity())
 
     # ------------------------------------------------------------------ pieces
-    def _logp_grid(self):
-        return jnp.linspace(
-            self.period.logP_min, self.period.logP_max, self.period.n_grid
-        )
-
     def _dk_logp_mean(self, log_m1, q):
         """Mean log10 P [d] of the Duchene & Kraus law given q (Kepler at M1(1+q))."""
         # provenance: Kepler (1619) third law, P^2 = 4 pi^2 a^3 / (G M), in log form.
         log_a0 = _interp_dk(log_m1, _DK_LOG_A_PEAK_AU)
         return 1.5 * log_a0 - 0.5 * (log_m1 + jnp.log10(1.0 + q)) + _KEPLER_LOGP0
 
-    def _components_logp(self, m1):
-        """Unnormalised densities over the log P grid of the two laws, (N, G) each.
-
-        DK: (1-w) MF * int_{x}^{1} (g+1) q^g N(logP; mu(q), sigma) dq, x = 0.08/M1.
-        MDS: w f_MDS p_MDS(logP | M1) * P(q >= max(x, 0.1) | logP, M1).
-        """
-        grid = self._logp_grid()
+    def _star(self, m1) -> _Star:
         log_m1 = jnp.log10(m1)
-        x = M2_MIN_STELLAR / m1
         w = _mixture_weight(log_m1)
-
-        # Duchene & Kraus: Gauss-Legendre in q on [x, 1] (empty for x >= 1).
-        g = _interp_dk(log_m1, _DK_GAMMA)
-        sig = _interp_dk(log_m1, _DK_SIGMA_LOGP)
-        mf = _interp_dk(log_m1, _DK_MULTIPLICITY)
-        lo = jnp.minimum(x, 1.0)
-        half = 0.5 * (1.0 - lo)
-
-        def node(acc, xw):
-            xi, wi = xw
-            q = lo + half * (xi + 1.0)
-            pq = (g + 1.0) * q**g
-            mu = self._dk_logp_mean(log_m1, q)
-            return acc + (wi * half * pq)[:, None] * _gauss(
-                grid[None], mu[:, None], sig[:, None]
-            ), None
-
-        dk, _ = jax.lax.scan(
-            node,
-            jnp.zeros((m1.shape[0], grid.shape[0])),
-            (jnp.asarray(_GL_X), jnp.asarray(_GL_W)),
-        )
-        dk = ((1.0 - w) * mf)[:, None] * dk
-
-        # Moe & Di Stefano: normalised period law times the q-survival above max(x, 0.1).
-        _, f_p = self.period._density_grid(m1)  # (N, G), shape only
-        dx = grid[1] - grid[0]
-        f_p = f_p / _trapz_cdf(f_p, dx)[:, -1:]
+        q_lo = jnp.minimum(jnp.maximum(M2_MIN_STELLAR / m1, self.massratio.q_min), 1.0)
         f_mds = jnp.interp(log_m1, _MASS_NODES_LOG, _MULTIPLICITY_FRACTION)
-        x_mds = jnp.maximum(x, self.massratio.q_min)
-        surv = 1.0 - self._mds_q_cdf(x_mds[:, None], m1[:, None], 10.0 ** grid[None])
-        mds = (w * f_mds)[:, None] * f_p * surv
-        return grid, dk, mds
+        z_p = self.period.shape_integral(self.period.logP_max, m1)
+        return _Star(
+            m1=m1,
+            log_m1=log_m1,
+            q_lo=q_lo,
+            c_dk=(1.0 - w) * _interp_dk(log_m1, _DK_MULTIPLICITY),
+            g=_interp_dk(log_m1, _DK_GAMMA),
+            sig=_interp_dk(log_m1, _DK_SIGMA_LOGP),
+            c_mds=w * f_mds / z_p,
+        )
 
-    def _mds_q_cdf(self, qx, masses, periods):
-        """Moe & Di Stefano conditional CDF of q at qx (two-slope + twin, analytic)."""
-        mr = self.massratio
-        gs, gl, C, I_A, I_B = mr._two_slope(periods, masses)
-        ft = mr.f_twin(periods, masses)
-        twin_mass = ft / (1.0 - ft) * I_B  # Table 13 F_twin <= 0.30
-        Z = I_A + I_B + twin_mass
+    def _dk_q_density(self, st, q, logp):
+        """Duchene & Kraus joint density in (log P, q) [per dex per unit q]."""
+        mu = self._dk_logp_mean(st.log_m1, q)
+        return st.c_dk * (st.g + 1.0) * q**st.g * _gauss(logp, mu, st.sig)
 
-        def pl(a, b, gam):
-            gp1 = gam + 1.0
-            m1_ = jnp.abs(gp1) < 1e-12
-            gs_ = jnp.where(m1_, 1.0, gp1)
-            return jnp.where(m1_, jnp.log(b / a), (b**gs_ - a**gs_) / gs_)
+    def _dk_logp_window(self, st, q, x):
+        """P(logP_min < log P < x | q) of the Duchene & Kraus Gaussian (closed form)."""
+        mu = self._dk_logp_mean(st.log_m1, q)
+        z = lambda y: jax.scipy.special.ndtr((y - mu) / st.sig)  # noqa: E731
+        return z(x) - z(self.period.logP_min)
 
-        qx = jnp.clip(qx, mr.q_min, 1.0)
-        below = pl(mr.q_min, jnp.minimum(qx, mr.q_break), gs)
-        above = C * pl(mr.q_break, jnp.maximum(qx, mr.q_break), gl)
-        # provenance: Moe & Di Stefano (2017) p. 5: excess twins at q > 0.95; spread uniformly
-        # over 0.95-1 exactly as MoeDiStefano2017Full.pdf does.
-        twin = twin_mass * jnp.clip((qx - 0.95) / 0.05, 0.0, 1.0)
-        return (below + above + twin) / Z
+    def _mds_surv(self, st, logp):
+        """P(q >= q_lo | log P, M1) of the Moe & Di Stefano q law."""
+        return 1.0 - self.massratio.cdf(st.q_lo, st.m1, 10.0**logp)
+
+    def _logp_density(self, st, logp):
+        """Density of log P for a companion (unnormalized: integrates to f(M1))."""
+        q, wq = _gl_nodes(st.q_lo, 1.0)
+        dk = jnp.sum(wq * self._dk_q_density(st, q, logp))
+        mds = st.c_mds * self.period.shape(logp, st.m1) * self._mds_surv(st, logp)
+        return dk + mds
+
+    def _logp_cumulative(self, st, x):
+        """int_{logP_min}^{x} of :meth:`_logp_density` (x in the window)."""
+        q, wq = _gl_nodes(st.q_lo, 1.0)
+        dk = st.c_dk * jnp.sum(
+            wq * (st.g + 1.0) * q**st.g * self._dk_logp_window(st, q, x)
+        )
+
+        def mds_integrand(t):
+            return self.period.shape(t, st.m1) * self._mds_surv(st, t)
+
+        mds = st.c_mds * _panel_integral(
+            mds_integrand, self.period.logP_min, self.period.logP_max, x
+        )
+        return dk + mds
+
+    def _q_cumulative(self, st, q_up, logp):
+        """int_{q_lo}^{q_up} of the joint density at fixed log P (q_up in [q_lo, 1])."""
+        q, wq = _gl_nodes(st.q_lo, q_up)
+        dk = jnp.sum(wq * self._dk_q_density(st, q, logp))
+        P = 10.0**logp
+        mds = (
+            st.c_mds
+            * self.period.shape(logp, st.m1)
+            * (
+                self.massratio.cdf(q_up, st.m1, P)
+                - self.massratio.cdf(st.q_lo, st.m1, P)
+            )
+        )
+        return dk + mds
+
+    def _q_density(self, st, q, logp):
+        mds = (
+            st.c_mds
+            * self.period.shape(logp, st.m1)
+            * self.massratio.pdf(q, st.m1, 10.0**logp)
+        )
+        return self._dk_q_density(st, q, logp) + mds
 
     # ----------------------------------------------------------------- public
     def binary_probability(self, m1: Float[Array, "N"]) -> Float[Array, "N"]:
         """Probability of a stellar companion (m2 >= 0.08 Msun, 0.2 < log P < 8)."""
-        grid, dk, mds = self._components_logp(m1)
-        return _trapz_cdf(dk + mds, grid[1] - grid[0])[:, -1]
+
+        def one(m):
+            return self._logp_cumulative(self._star(m), self.period.logP_max)
+
+        return jax.vmap(one)(jnp.asarray(m1))
+
+    def _draw_one(self, m1, u_p, u_q):
+        # The normalizing totals are computed once, outside the root solves, and passed
+        # as parameters: their tangents then enter the implicit derivative by the chain
+        # rule, and each Newton step evaluates only the partial integral.
+        # The law (self) is a parameter of each solve, so its fields are differentiated
+        # by the implicit derivative too.
+        lo, hi = self.period.logP_min, self.period.logP_max
+        tot_p = self._logp_cumulative(self._star(m1), hi)
+
+        def cdf_p(x, p):
+            law, m, tot = p
+            return law._logp_cumulative(law._star(m), x) / tot
+
+        def pdf_p(x, p):
+            law, m, tot = p
+            return law._logp_density(law._star(m), x) / tot
+
+        log_p = certified_ppf(cdf_p, (self, m1, tot_p), u_p, lo, hi, pdf=pdf_p)
+        st = self._star(m1)
+        tot_q = self._q_cumulative(st, 1.0, log_p)
+
+        def cdf_q(q, p):
+            law, m, x, tot = p
+            return law._q_cumulative(law._star(m), q, x) / tot
+
+        def pdf_q(q, p):
+            law, m, x, tot = p
+            return law._q_density(law._star(m), q, x) / tot
+
+        q = certified_ppf(
+            cdf_q, (self, m1, log_p, tot_q), u_q, st.q_lo, 1.0, pdf=pdf_q
+        )
+        return log_p, q
 
     def sample(self, key: PRNGKeyArray, masses: Float[Array, "N"]):
-        """Draw (P [days], q, e) for each primary [Msun], given it has a companion."""
+        """Draw (P [days], q, e) for each primary [Msun], given it has a companion.
+
+        A primary at or below 0.08 Msun has no stellar companion; its entries are the
+        draw of a 1 Msun primary with the same uniforms (finite, zero derivative), and
+        the caller's companion label removes them.
+        """
         m1 = jnp.asarray(masses)
         k_P, k_q, k_e = jax.random.split(key, 3)
-        grid, dk, mds = self._components_logp(m1)
-        dx = grid[1] - grid[0]
-        cdf = _trapz_cdf(dk + mds, dx)
-        # A primary at or below 0.08 Msun has no stellar companion (total 0): keep its
-        # dummy draw finite so gradients through the masked branch stay finite.
-        tot = cdf[:, -1:]
-        cdf = jnp.where(tot > 0, cdf / jnp.where(tot > 0, tot, 1.0), _uniform_cdf(cdf))
-        u = jax.random.uniform(k_P, m1.shape)
-        log_p = jax.vmap(lambda c, uu: jnp.interp(uu, c, grid))(cdf, u)
-
-        # q | log P: mixture of the two conditional laws on [q_min(M1), 1].
-        log_m1 = jnp.log10(m1)
-        x = M2_MIN_STELLAR / m1
-        q_lo = jnp.maximum(x, self.massratio.q_min)
-        t = jnp.linspace(0.0, 1.0, self.n_q)
-        q = q_lo[:, None] + (1.0 - q_lo[:, None]) * t[None]  # (N, Q)
-        w = _mixture_weight(log_m1)[:, None]
-        g = _interp_dk(log_m1, _DK_GAMMA)[:, None]
-        sig = _interp_dk(log_m1, _DK_SIGMA_LOGP)[:, None]
-        mf = _interp_dk(log_m1, _DK_MULTIPLICITY)[:, None]
-        dens_dk = (
-            (1.0 - w)
-            * mf
-            * (g + 1.0)
-            * q**g
-            * _gauss(log_p[:, None], self._dk_logp_mean(log_m1[:, None], q), sig)
-        )
-        f_mds = jnp.interp(log_m1, _MASS_NODES_LOG, _MULTIPLICITY_FRACTION)[:, None]
-        _, f_p = self.period._density_grid(m1)
-        f_p = f_p / _trapz_cdf(f_p, dx)[:, -1:]
-        p_at = jax.vmap(lambda fp, lp: jnp.interp(lp, grid, fp))(f_p, log_p)[:, None]
-        P = 10.0 ** log_p[:, None]
-        dens_mds = w * f_mds * p_at * self.massratio.pdf(q, m1[:, None], P)
-        dq = (1.0 - q_lo)[:, None] / (self.n_q - 1)
-        cq = _trapz_cdf(dens_dk + dens_mds, dq)
-        totq = cq[:, -1:]
-        cq = jnp.where(totq > 0, cq / jnp.where(totq > 0, totq, 1.0), _uniform_cdf(cq))
-        uq = jax.random.uniform(k_q, m1.shape)
-        q_s = jax.vmap(lambda c, qq, uu: jnp.interp(uu, c, qq))(cq, q, uq)
-
+        u_p = jax.random.uniform(k_P, m1.shape)
+        u_q = jax.random.uniform(k_q, m1.shape)
+        has = m1 > M2_MIN_STELLAR
+        m_eff = jnp.where(has, m1, 1.0)
+        log_p, q_s = jax.vmap(self._draw_one)(m_eff, u_p, u_q)
         periods = 10.0**log_p
         e = (
             None
@@ -279,34 +301,51 @@ class StellarCompanionJoint(eqx.Module):
         [max(0.1, 0.08/M1), 1]. ``m1`` is one primary mass [Msun].
         """
         q = jnp.asarray(q)
-        m1 = jnp.asarray(m1, dtype=q.dtype)
-        grid = self._logp_grid()
-        dx = grid[1] - grid[0]
-        log_m1 = jnp.log10(m1)
-        q_lo = jnp.maximum(M2_MIN_STELLAR / m1, self.massratio.q_min)
-        w = _mixture_weight(log_m1)
-        g = _interp_dk(log_m1, _DK_GAMMA)
-        sig = _interp_dk(log_m1, _DK_SIGMA_LOGP)
-        mf = _interp_dk(log_m1, _DK_MULTIPLICITY)
-        qq = jnp.clip(q, q_lo, 1.0)[
-            :, None
-        ]  # densities are evaluated inside the support
-        dens_dk = (
-            (1.0 - w)
-            * mf
-            * (g + 1.0)
-            * qq**g
-            * _gauss(grid[None], self._dk_logp_mean(log_m1, qq), sig)
+        st = self._star(jnp.asarray(m1, dtype=q.dtype))
+        lo, hi = self.period.logP_min, self.period.logP_max
+        qq = jnp.clip(q, st.q_lo, 1.0)  # densities are evaluated inside the support
+        mu = self._dk_logp_mean(st.log_m1, qq)
+        window = jax.scipy.special.ndtr((hi - mu) / st.sig) - jax.scipy.special.ndtr(
+            (lo - mu) / st.sig
         )
-        f_mds = jnp.interp(log_m1, _MASS_NODES_LOG, _MULTIPLICITY_FRACTION)
-        _, f_p = self.period._density_grid(m1[None])
-        f_p = f_p / _trapz_cdf(f_p, dx)[:, -1:]
-        dens_mds = w * f_mds * f_p * self.massratio.pdf(qq, m1, 10.0 ** grid[None])
-        joint = dens_dk + dens_mds  # (Q, G)
-        marg = _trapz_cdf(joint, dx)[:, -1]
-        inside = (q >= q_lo) & (q <= 1.0)
-        f = self.binary_probability(m1[None])[0]
-        return jnp.where(inside, marg / jnp.where(f > 0, f, 1.0), 0.0)
+        dk = st.c_dk * (st.g + 1.0) * qq**st.g * window
+
+        def mds_one(qv):
+            return _panel_integral(
+                lambda t: self.period.shape(t, st.m1)
+                * self.massratio.pdf(qv, st.m1, 10.0**t),
+                lo,
+                hi,
+                hi,
+            )
+
+        mds = st.c_mds * jax.vmap(mds_one)(qq.ravel()).reshape(qq.shape)
+        f = self._logp_cumulative(st, hi)
+        inside = (q >= st.q_lo) & (q <= 1.0) & (f > 0)
+        return jnp.where(inside, (dk + mds) / jnp.where(f > 0, f, 1.0), 0.0)
+
+    def mean_q(self, m1: Float[Array, "N"]) -> Float[Array, "N"]:
+        """E[q | M1] of stellar companions [exact to rounding]; 1 where no companion
+        is possible (m1 <= 0.08 Msun), a finite placeholder multiplied by f = 0."""
+
+        def one(m):
+            st = self._star(m)
+            lo, hi = self.period.logP_min, self.period.logP_max
+            q, wq = _gl_nodes(st.q_lo, 1.0)
+            dk = st.c_dk * jnp.sum(
+                wq * (st.g + 1.0) * q ** (st.g + 1.0) * self._dk_logp_window(st, q, hi)
+            )
+            mds = st.c_mds * _panel_integral(
+                lambda t: self.period.shape(t, st.m1)
+                * self.massratio.partial_mean(st.q_lo, st.m1, 10.0**t),
+                lo,
+                hi,
+                hi,
+            )
+            f = self._logp_cumulative(st, hi)
+            return jnp.where(f > 0, (dk + mds) / jnp.where(f > 0, f, 1.0), 1.0)
+
+        return jax.vmap(one)(jnp.asarray(m1))
 
 
 class StellarCompanionMassRatio(eqx.Module):
@@ -332,3 +371,7 @@ class StellarCompanionMassRatio(eqx.Module):
     def pdf_given_primary(self, q: Float[Array, "Q"], m1: float) -> Float[Array, "Q"]:
         """Density p(q | M1) for one primary mass [Msun]."""
         return self.joint.q_marginal_pdf(q, m1)
+
+    def mean_given_primary(self, m1: Float[Array, "K"]) -> Float[Array, "K"]:
+        """E[q | M1] for primaries m1 [Msun] (exact to rounding)."""
+        return self.joint.mean_q(m1)

@@ -56,7 +56,7 @@ Total Euclidean MST length, differentiable in `x` away from ties.
 
 *function*
 
-[📇 model card](../15-model-reference/tidal_diagnostics.md#card-cw04_q)
+[📇 model card](../15-model-reference/tidal_diagnostics.md#card-cw04_q) · [∇ gradient-verified — 1 audit case](../50-validation/differentiability-audit.md)
 
 ```python
 q_parameter(positions: "Float[Array, 'N D']", *, project: 'bool' = True) -> "Float[Array, '']"
@@ -86,7 +86,7 @@ Cartwright & Whitworth (2004) Q = m_bar / s_bar, exact MST.
 
 *function*
 
-[📇 model card](../15-model-reference/tidal_diagnostics.md#card-mass_segregation)
+[📇 model card](../15-model-reference/tidal_diagnostics.md#card-mass_segregation) · [∇ gradient-verified — 1 audit case](../50-validation/differentiability-audit.md)
 
 ```python
 lambda_msr(positions: "Float[Array, 'N D']", rank_key: "Float[Array, 'N']", n_mst: 'int', key: 'jax.Array', *, n_random: 'int' = 500, project: 'bool' = False)

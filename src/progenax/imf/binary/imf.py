@@ -22,7 +22,7 @@ from .mass_ratio import (
     PowerLawMassRatio,
     TwinPeakedMassRatio,
 )
-from .stellar_companions import M2_MIN_STELLAR, StellarCompanionMassRatio
+from .stellar_companions import StellarCompanionMassRatio
 
 # Type aliases
 BinaryFractionCallable = Callable[[Float[Array, "..."]], Float[Array, "..."]]
@@ -271,22 +271,9 @@ class BinaryIMF(eqx.Module):
             return jnp.full_like(m, mean)
         if isinstance(q_dist, FlatMassRatio):
             return jnp.full_like(m, 0.5 * (1.0 + q_dist.q_min))
-        if hasattr(q_dist, "pdf_given_primary"):
-            # q-grid on each primary's own support [q_lo(m1), 1].
-            t = jnp.linspace(0.0, 1.0, 1025)
-
-            def one(mm):
-                q_lo = jnp.maximum(q_dist.joint.massratio.q_min, M2_MIN_STELLAR / mm)
-                q = q_lo + (1.0 - q_lo) * t
-                p = q_dist.pdf_given_primary(q, mm)
-                z = jnp.trapezoid(p, q)
-                # m1 <= 0.08 Msun: no stellar companion (q_lo = 1, f = 0); E[q] is then
-                # multiplied by f = 0, and any finite value keeps the product finite.
-                return jnp.where(
-                    z > 0, jnp.trapezoid(q * p, q) / jnp.where(z > 0, z, 1.0), 1.0
-                )
-
-            return jax.lax.map(one, m)
+        if hasattr(q_dist, "mean_given_primary"):
+            # Exact E[q | m1] on each primary's own support [q_lo(m1), 1].
+            return q_dist.mean_given_primary(m)
         if hasattr(q_dist, "ppf"):
             # E[q] = int_0^1 F^{-1}(u) du (Gauss-Legendre, 128 nodes).
             x, w = np.polynomial.legendre.leggauss(128)

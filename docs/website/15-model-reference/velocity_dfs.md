@@ -205,7 +205,7 @@ f(E, J) \propto \exp\!\left(-\frac{J^2}{2 r_a^2 \sigma^2}\right) \left[\exp\!\le
 - code: [`MichieVelocityDF`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/michie_df.py) (`src/progenax/kinematics/michie_df.py`)
 - validation: `tests/validation/test_michie_physics.py::TestMichieEquilibrium::test_virial_ratio_half_unscaled`
 - validation: `tests/validation/test_michie_physics.py::TestMichieAnisotropyProfile::test_beta_increases_outward`
-- validation: `tests/validation/test_michie_physics.py::TestMichieAnisotropyProfile::test_beta_matches_df_oracle`
+- validation: `tests/validation/test_michie_physics.py::TestMichieAnisotropyProfile::test_moments_and_beta_match_df_oracle`
 
 
 (card-eff_df)=
@@ -217,7 +217,7 @@ The isotropic ergodic DF of the (truncated) EFF density, obtained by numerical E
 
 | Use it for | Not for |
 |---|---|
-| ✓ equilibrium velocities for EFF positions (Q_vir ~ 0.5 at gamma=5, mild truncation) | ✗ strong truncation r_t <~ few a at steep gamma (a few percent sub-virial — see the EFF chapter) |
+| ✓ equilibrium velocities for EFF positions (Q_vir below 1/2 by the predicted truncation-edge offset) | ✗ strong truncation r_t <~ few a at steep gamma (a few percent sub-virial — see the EFF chapter) |
 | ✓ young-cluster power-law halos where Plummer is too steep | ✗ self-consistent anisotropy (OM overlay available via anisotropy_radius) |
 
 ### Parameters
@@ -248,7 +248,7 @@ f(\mathcal{E}) \;=\; \frac{1}{\sqrt{8}\,\pi^2} \left[\int_0^{\mathcal{E}} \frac{
 ### Code & validation
 
 - code: [`EFFVelocityDF`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/eff_df.py) (`src/progenax/kinematics/eff_df.py`)
-- validation: `tests/validation/test_eff_physics.py::TestEFFVelocityDF::test_eff_eddington_virial_ratio_mild_truncation`
+- validation: `tests/validation/test_eff_physics.py::TestEFFVelocityDF::test_sampled_cluster_virial_ratio_matches_edge_offset_prediction`
 - validation: `tests/validation/test_eff_physics.py::TestEFFVelocityDF::test_eff_eddington_f_is_physical`
 - validation: `tests/validation/test_eff_physics.py::TestEFFVelocityDF::test_eff_all_particles_bound`
 - validation: `tests/unit/kinematics/test_eff_df.py::test_eff_relative_cutoff_preserves_table_and_velocity_homology`
