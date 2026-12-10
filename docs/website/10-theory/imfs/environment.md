@@ -202,20 +202,21 @@ with $\Delta\alpha \approx 0.5$ and canonical values
 $\alpha_1^{\mathrm{c}} = 1.3$, $\alpha_2^{\mathrm{c}} = 2.3$.
 
 ```{warning}
-**Low-mass variation is observationally tentative, and defined only for
-$[\mathrm{Fe/H}] \ge -0.5$.** {cite:t}`Marks2012` (p. 2252) state that the
-relation "has been suggested for metallicities $\gtrsim -0.5$" and call
-their own metal-poor values extrapolations; they state no upper limit
-(their Table 4 runs to $+1.0$). {cite:t}`Kroupa2001` reports the qualitative
-trend (more low-mass stars at higher metallicity) without a linear
-$[\mathrm{Fe/H}]$ relation in that paper. progenax exposes the variation as
-the opt-in flag `include_lowmass_variation` (default off) and raises for
-$[\mathrm{Fe/H}] < -0.5$, eagerly and under `jit`: globular-cluster
-metallicities ($[\mathrm{Fe/H}] \le -1$) are outside it. Inside the domain
-the relation is linear, with exact gradients $\partial\alpha_{1,2}/
-\partial[\mathrm{Fe/H}] = 0.5$; there is no clip and no slope floor
-($\alpha_1 \ge 1.05$ and $\alpha_2 \ge 2.05$ there). The slopes use the
-environment's own metallicity, not the value clipped by `clamp_domain`.
+**Low-mass variation is observationally tentative, and defined for
+$-2 \le [\mathrm{Fe/H}] \le +1$.** That is the range over which
+{cite:t}`Marks2012` tabulate and apply the relation (their Table 4).
+{cite:t}`Jerabkova2018` (Sect. 3.2) trace it to a rough estimate by Kroupa
+(2002) from populations spanning $[\mathrm{Fe/H}] \approx +0.2$ to $\approx -2$;
+Marks et al. (p. 2252) note it was suggested for $[\mathrm{Fe/H}] \gtrsim -0.5$,
+so their metal-poor values, and the metal-rich ones above $+0.2$, rest on
+extrapolation. Kroupa (2002, Eq. 3) states it for a single slope below
+$0.7\,M_\odot$; applying it to $\alpha_2$ as well is Marks et al.'s choice.
+progenax exposes the variation as the opt-in flag `include_lowmass_variation`
+(default off) and raises outside the domain, eagerly and under `jit`. Inside it
+the relation is linear, with exact gradients
+$\partial\alpha_{1,2}/\partial[\mathrm{Fe/H}] = 0.5$; there is no clip and no
+slope floor ($\alpha_1 \ge 0.3$ and $\alpha_2 \ge 1.3$ there). The slopes use
+the environment's own metallicity, not the value clipped by `clamp_domain`.
 ```
 
 ## The Fundamental Plane: $\alpha_3(\rho_{\mathrm{cl}}, [\mathrm{Fe/H}])$
@@ -399,7 +400,7 @@ physical-domain validator. Positive mass and density and a meaningful SFE
 remain caller responsibilities. `clamp_domain=False` disables the mapping's
 metallicity and mass-input clips; the high-mass slope helpers retain their
 output clips. The low-mass slopes have no clip or floor: they raise outside
-$[\mathrm{Fe/H}] \ge -0.5$. The public API is `env_to_imf_params()` plus the
+$-2 \le [\mathrm{Fe/H}] \le +1$. The public API is `env_to_imf_params()` plus the
 `alpha3_*` / `x_*` helpers.
 
 ## Implementation in progenax

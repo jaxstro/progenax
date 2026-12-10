@@ -234,10 +234,10 @@ class TestLowMassSlopes:
         assert jnp.isclose(alpha2, 2.3, atol=0.01)  # 2.3 + 0.5*0
 
     def test_metal_poor_edge(self):
-        """At the domain edge [Fe/H] = -0.5: alpha1 = 1.05, alpha2 = 2.05."""
-        alpha1, alpha2 = lowmass_slopes_metallicity(jnp.array(-0.5))
-        assert float(alpha1) == 1.05
-        assert float(alpha2) == 2.05
+        """At the domain edge [Fe/H] = -2: alpha1 = 0.3, alpha2 = 1.3."""
+        alpha1, alpha2 = lowmass_slopes_metallicity(jnp.array(-2.0))
+        assert float(alpha1) == pytest.approx(0.3, abs=1e-15)
+        assert float(alpha2) == pytest.approx(1.3, abs=1e-15)
 
     def test_metal_rich(self):
         """Metal-rich gives steeper slopes."""
@@ -248,23 +248,31 @@ class TestLowMassSlopes:
         assert jnp.isclose(alpha2, 2.55, atol=0.01)
 
     def test_table4_grid(self):
-        """Marks+2012 Table 4 rows inside the stated domain ([Fe/H] >= -0.5)."""
-        expected = {0.0: (1.30, 2.30), 0.5: (1.55, 2.55), 1.0: (1.80, 2.80)}
+        """All six Marks+2012 Table 4 rows (the domain is their tabulated range)."""
+        expected = {
+            -2.0: (0.30, 1.30),
+            -1.5: (0.55, 1.55),
+            -1.0: (0.80, 1.80),
+            0.0: (1.30, 2.30),
+            0.5: (1.55, 2.55),
+            1.0: (1.80, 2.80),
+        }
         for FeH, (exp_a1, exp_a2) in expected.items():
             alpha1, alpha2 = lowmass_slopes_metallicity(jnp.array(FeH))
             assert float(alpha1) == pytest.approx(exp_a1, abs=1e-12), FeH
             assert float(alpha2) == pytest.approx(exp_a2, abs=1e-12), FeH
 
-    def test_below_domain_raises(self):
-        """[Fe/H] < -0.5 raises, eagerly and under jit; no clip, no floor."""
-        with pytest.raises(Exception, match="-0.5"):
-            lowmass_slopes_metallicity(jnp.array(-0.51))
-        with pytest.raises(Exception, match="-0.5"):
-            jax.jit(lowmass_slopes_metallicity)(jnp.array(-2.0))
+    def test_outside_domain_raises(self):
+        """[Fe/H] outside [-2, 1] raises, eagerly and under jit; no clip, no floor."""
+        for FeH in (-2.01, 1.01):
+            with pytest.raises(Exception, match="-2 <= .Fe/H. <= 1"):
+                lowmass_slopes_metallicity(jnp.array(FeH))
+            with pytest.raises(Exception, match="-2 <= .Fe/H. <= 1"):
+                jax.jit(lowmass_slopes_metallicity)(jnp.array(FeH))
 
     def test_gradient_exact(self):
         """d alpha_{1,2} / d[Fe/H] = 0.5 everywhere in the domain."""
-        for FeH in (-0.5, 0.0, 0.3, 1.0):
+        for FeH in (-2.0, -0.5, 0.3, 1.0):
             g1 = jax.grad(lambda f: lowmass_slopes_metallicity(f)[0])(FeH)
             g2 = jax.grad(lambda f: lowmass_slopes_metallicity(f)[1])(FeH)
             assert float(g1) == 0.5 and float(g2) == 0.5
@@ -341,9 +349,9 @@ class TestEnvToIMFParams:
         assert jnp.isclose(params_without.alpha1, 1.3)
 
     def test_include_lowmass_variation_metal_poor_raises(self):
-        """A globular-cluster metallicity is outside the low-mass relation."""
-        env = BirthEnvironment.from_cluster_mass(M_ecl=1e6, FeH=-2.0)
-        with pytest.raises(Exception, match="-0.5"):
+        """Below Marks's tabulated range the low-mass relation raises."""
+        env = BirthEnvironment.from_cluster_mass(M_ecl=1e6, FeH=-2.3)
+        with pytest.raises(Exception, match="-2 <= .Fe/H. <= 1"):
             env_to_imf_params(env, include_lowmass_variation=True)
 
     def test_include_lowmass_variation_uses_unclipped_feh(self):

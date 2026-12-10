@@ -2929,7 +2929,7 @@ Models:
 |---|---|
 | `env` | BirthEnvironment with metallicity, log_mecl, sfe |
 | `model` | Model name (see above) |
-| `include_lowmass_variation` | Apply Marks Eq. 12 to α₁, α₂ (default False); needs [Fe/H] >= -0.5 (raises otherwise), and uses the environment's own metallicity, never the clipped one. |
+| `include_lowmass_variation` | Apply Marks Eq. 12 to α₁, α₂ (default False); needs -2 <= [Fe/H] <= 1 (raises otherwise), and uses the environment's own metallicity, never the clipped one. |
 | `smooth_alpha3` | Opt-in tanh blending at the threshold; default False. This changes the empirical piecewise prescription near the switch. |
 | `smooth_width` | Width in the chosen relation's dimensionless coordinate; default 0.2, used only when smooth_alpha3=True. |
 | `clamp_domain` | By default, clip metallicity to [-2.5, +0.5] and log_mecl to [3, 8]. SFE and explicit log_rho_cl are not clipped or validated. These numerical guards do not certify empirical extrapolation. |
@@ -2954,7 +2954,7 @@ breaks in solar masses. High-mass slopes are clipped to [0.5, 2.3].
 >>> params = env_to_imf_params(env, model="jerabkova_generalized")
 ```
 
-*Source: [`src/progenax/imf/environment/mapping.py#L389`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/environment/mapping.py#L389)*
+*Source: [`src/progenax/imf/environment/mapping.py#L392`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/environment/mapping.py#L392)*
 
 (api-imf-compute_r_half)=
 ## `imf.compute_r_half`
@@ -3343,21 +3343,22 @@ For the 4-segment IMF convention:
     α₁([Fe/H]) = 1.3 + 0.5 × [Fe/H]  (0.08-0.50 M☉)
     α₂([Fe/H]) = 2.3 + 0.5 × [Fe/H]  (0.50-1.00 M☉)
 
-Defined for [Fe/H] >= -0.5, the domain Marks+2012 (p. 2252) give for the
-relation; below it the call raises (under `jit` too), so a fit cannot
-leave the domain silently. Linear and exact inside, with exact gradients.
+Defined for -2.0 <= [Fe/H] <= +1.0, the range over which Marks+2012
+tabulate and apply it (Table 4); outside it the call raises (under `jit`
+too), so a fit cannot leave the domain silently. Linear and exact inside,
+with exact gradients.
 
 **Args**
 
 | Parameter | Description |
 |---|---|
-| `FeH` | Metallicity [Fe/H], >= -0.5. |
+| `FeH` | Metallicity [Fe/H], in [-2.0, +1.0]. |
 
 **Returns**
 
 (α₁, α₂) - slopes for segments 1 and 2
 
-*Source: [`src/progenax/imf/environment/mapping.py#L353`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/environment/mapping.py#L353)*
+*Source: [`src/progenax/imf/environment/mapping.py#L355`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/environment/mapping.py#L355)*
 
 (api-imf-jerabkova_coefficients)=
 ## `imf.JERABKOVA_COEFFICIENTS`

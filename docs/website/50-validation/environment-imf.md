@@ -68,7 +68,7 @@ not regenerated for the tracing repair. The test criteria remain unchanged.
   - $0.40$ vs $0.06$ (ratio $7.1$)
   - Fundamental-Plane $\sin/\cos$
 * - Low-mass slopes $\alpha_1,\alpha_2$([Fe/H])
-  - $|\Delta| < 0.02$ (3 anchors, $[\mathrm{Fe/H}] \ge -0.5$)
+  - $|\Delta| < 0.02$ (6 anchors, $-2 \le [\mathrm{Fe/H}] \le 1$)
   - $0.0000$ (exact)
   - {cite:t}`Marks2012` Table 4, Eq. 12
 * - Marks / Jeřábková density-relation comparison
@@ -129,13 +129,12 @@ $\alpha_3 = 2.3$.
 :align: center
 
 **Metallicity-dependent low-mass slopes.** $\alpha_1$ ($0.08$–$0.5\,M_\odot$) and
-$\alpha_2$ ($0.5$–$1\,M_\odot$) vs $[\mathrm{Fe/H}]$ ({cite:t}`Marks2012` Eq. 12) over its stated domain
-$[\mathrm{Fe/H}] \ge -0.5$, passing through the three Table 4 anchors inside it
-(markers; deviation $0$ to rounding). Their rows at $-2.0$, $-1.5$ and $-1.0$ are
-extrapolations, which progenax refuses. Metal-poor clusters are bottom-light
-(shallower low-mass slopes): at the domain edge $\alpha_1=1.05$, $\alpha_2=2.05$;
-at solar metallicity the canonical $1.3$ and $2.3$; at $[\mathrm{Fe/H}]=+1.0$,
-$1.80$ and $2.80$.
+$\alpha_2$ ($0.5$–$1\,M_\odot$) vs $[\mathrm{Fe/H}]$ ({cite:t}`Marks2012` Eq. 12) over its domain
+$-2 \le [\mathrm{Fe/H}] \le +1$, the range of their Table 4, passing through all
+six Table 4 anchors (markers; deviation $0$ to rounding). Metal-poor clusters are
+bottom-light (shallower low-mass slopes): at $[\mathrm{Fe/H}]=-2$, $\alpha_1=0.30$
+and $\alpha_2=1.30$; at solar metallicity the canonical $1.3$ and $2.3$; at
+$[\mathrm{Fe/H}]=+1.0$, $1.80$ and $2.80$.
 :::
 
 :::{figure} figures/env_marks_vs_jerabkova.png

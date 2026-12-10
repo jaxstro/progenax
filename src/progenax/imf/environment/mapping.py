@@ -344,10 +344,12 @@ def alpha3_marks_table3(
 # =============================================================================
 
 
-# Marks et al. (2012, MNRAS 422, 2246, p. 2252): the low-mass relation "has been
-# suggested for metallicities >~ -0.5"; no upper limit is stated (their Table 4
-# lists +0.5 and +1.0).
-LOWMASS_FEH_MIN = -0.5
+# Domain of the low-mass relation: Marks et al. (2012, MNRAS 422, 2246) tabulate
+# and apply it over -2.0 <= [Fe/H] <= +1.0 (Table 4, p. 2252); Jerabkova et al.
+# (2018, A&A 620, A39, Sect. 3.2) give the populations behind it as [Fe/H] ~ +0.2
+# to ~ -2, extrapolated beyond.
+LOWMASS_FEH_MIN = -2.0
+LOWMASS_FEH_MAX = 1.0
 
 
 def lowmass_slopes_metallicity(
@@ -359,12 +361,13 @@ def lowmass_slopes_metallicity(
         α₁([Fe/H]) = 1.3 + 0.5 × [Fe/H]  (0.08-0.50 M☉)
         α₂([Fe/H]) = 2.3 + 0.5 × [Fe/H]  (0.50-1.00 M☉)
 
-    Defined for [Fe/H] >= -0.5, the domain Marks+2012 (p. 2252) give for the
-    relation; below it the call raises (under ``jit`` too), so a fit cannot
-    leave the domain silently. Linear and exact inside, with exact gradients.
+    Defined for -2.0 <= [Fe/H] <= +1.0, the range over which Marks+2012
+    tabulate and apply it (Table 4); outside it the call raises (under ``jit``
+    too), so a fit cannot leave the domain silently. Linear and exact inside,
+    with exact gradients.
 
     Args:
-        FeH: Metallicity [Fe/H], >= -0.5.
+        FeH: Metallicity [Fe/H], in [-2.0, +1.0].
 
     Returns:
         (α₁, α₂) - slopes for segments 1 and 2
@@ -372,8 +375,8 @@ def lowmass_slopes_metallicity(
     FeH = jnp.asarray(FeH)
     FeH = eqx.error_if(
         FeH,
-        FeH < LOWMASS_FEH_MIN,
-        "Marks+2012 Eq. 12 low-mass slopes are defined only for [Fe/H] >= -0.5",
+        (FeH < LOWMASS_FEH_MIN) | (FeH > LOWMASS_FEH_MAX),
+        "Marks+2012 Eq. 12 low-mass slopes are defined only for -2 <= [Fe/H] <= 1",
     )
     c = MARKS_COEFFICIENTS
     alpha1 = 1.3 + c["lowmass_slope"] * FeH
@@ -415,7 +418,7 @@ def env_to_imf_params(
         env: BirthEnvironment with metallicity, log_mecl, sfe
         model: Model name (see above)
         include_lowmass_variation: Apply Marks Eq. 12 to α₁, α₂ (default False);
-            needs [Fe/H] >= -0.5 (raises otherwise), and uses the environment's
+            needs -2 <= [Fe/H] <= 1 (raises otherwise), and uses the environment's
             own metallicity, never the clipped one.
         smooth_alpha3: Opt-in tanh blending at the threshold; default False.
             This changes the empirical piecewise prescription near the switch.

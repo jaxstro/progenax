@@ -60,9 +60,11 @@ GCS = [
     ("NGC 7078", -2.16, 258.13, 0.76),
 ]
 # Marks+2012 Table 4: [Fe/H] -> (alpha1, alpha2)
-# Marks+2012 Table 4 rows inside the relation's stated domain [Fe/H] >= -0.5
-# (p. 2252); their rows at -2.0, -1.5, -1.0 are extrapolations.
+# Marks+2012 Table 4 (p. 2252); its range -2 <= [Fe/H] <= 1 is the domain.
 TABLE4 = [
+    (-2.0, 0.30, 1.30),
+    (-1.5, 0.55, 1.55),
+    (-1.0, 0.80, 1.80),
     (0.0, 1.30, 2.30),
     (0.5, 1.55, 2.55),
     (1.0, 1.80, 2.80),
@@ -209,7 +211,7 @@ def fig_lowmass_slopes(output_dir):
     print("\n" + "=" * 60)
     print("FIG 3: low-mass slopes alpha1, alpha2 vs [Fe/H] (Marks Eq. 12)")
     print("=" * 60)
-    feh = np.linspace(-0.5, 1.0, 200)
+    feh = np.linspace(-2.0, 1.0, 200)
     a1 = np.array(
         jax.vmap(lambda f: lowmass_slopes_metallicity(f)[0])(jnp.asarray(feh))
     )

@@ -260,8 +260,8 @@ def test_lowmass_source_and_unclipped_derivative(equations, tolerances):
     oracle = sp.lambdify(z, expressions, "numpy")
     derivative = sp.lambdify(z, [sp.diff(e, z) for e in expressions], "numpy")
     kernel = lambda t: jnp.stack(lowmass_slopes_metallicity(t))
-    # Inside the source's stated domain [Fe/H] >= -0.5, including its edge.
-    for point in jnp.array([-0.5, -0.2, 0.3, 1.0], dtype=jnp.float64):
+    # Inside the domain -2 <= [Fe/H] <= 1, including both edges.
+    for point in jnp.array([-2.0, -0.7, 0.3, 1.0], dtype=jnp.float64):
         for evaluated in (kernel, jax.jit(kernel)):
             np.testing.assert_allclose(
                 evaluated(point), oracle(float(point)), rtol=0, atol=tolerances.EXACT

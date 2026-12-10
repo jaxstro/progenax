@@ -221,7 +221,7 @@ $\log_{10}[\rho_{\rm cl}/(10^6\,\Msun\,\mathrm{pc}^{-3})]$;
 The mass-based and metallicity-only routes ignore that override.
 Optional `include_lowmass_variation=True` makes $\alpha_1$ and $\alpha_2$
 depend on metallicity for every route except `kroupa`; it is defined for
-$[\mathrm{Fe/H}] \ge -0.5$ and raises below (see the theory chapter).
+$-2 \le [\mathrm{Fe/H}] \le +1$ and raises outside (see the theory chapter).
 
 ```{important} Mass input and catalogue size have different roles
 $M_{\rm ecl}$ selects the mapping's birth environment. `sample(key, n)`

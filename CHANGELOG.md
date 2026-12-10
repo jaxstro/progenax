@@ -15,12 +15,12 @@ toward Release Candidate. Finding IDs (R*, J*, S*, A*, T*, D*, M*) refer to that
 - **Low-mass IMF slopes only inside their stated domain.** `lowmass_slopes_metallicity`
   (Marks+2012 Eq. 12, alpha_{1,2} = alpha_{1,2,c} + 0.5 [Fe/H]) clipped [Fe/H] to
   [-2.5, +0.5] and floored the slopes at alpha_1 >= 0, alpha_2 >= 0.5, so a fit outside
-  the range got a flat, zero-gradient value. It now raises for [Fe/H] < -0.5, the
-  domain Marks+2012 (p. 2252) state for the relation (no upper limit is stated), eagerly
-  and under jit; inside, it is linear with exact gradients and no floor. The
-  `clamp_FeH` argument is removed, and `env_to_imf_params(include_lowmass_variation=True)`
-  passes the environment's own [Fe/H], not the clipped one. Validation anchors are the
-  Table 4 rows at 0.0, +0.5, +1.0.
+  the range got a flat, zero-gradient value. It now raises outside -2 <= [Fe/H] <= +1,
+  the range over which Marks+2012 tabulate and apply it (Table 4), eagerly and under
+  jit; inside, it is linear with exact gradients and no floor. The `clamp_FeH`
+  argument is removed, and `env_to_imf_params(include_lowmass_variation=True)` passes
+  the environment's own [Fe/H], not the clipped one. All six Table 4 rows are
+  validation anchors.
 
 - **Exact speed draws for the lowered DFs; speed tables retired.** King, Michie,
   LIMEPY (isotropic and anisotropic) and the multimass Engine A sampler drew speeds
