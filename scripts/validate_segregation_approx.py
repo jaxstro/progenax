@@ -4,7 +4,7 @@ Differentiable mass-segregation observable validation figures.
 
 Five publication-quality figures for the three differentiable segregation observables
 (soft Lambda_MSR, radial concentration, soft Sigma--m) in
-``progenax.diagnostics.segregation_approx``, anchored to
+``calibrated_proxies.segregation_approx``, anchored to
 tests/validation/test_segregation_approx_physics.py. Each prints expected-vs-measured
 PASS/FAIL against an *external / exact* oracle.
 
@@ -40,7 +40,8 @@ from scipy.spatial import cKDTree
 from scipy.stats import spearmanr
 
 from progenax.diagnostics import compute_lambda_msr
-from progenax.diagnostics.segregation_approx import (
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "experimental"))  # calibrated proxies (repo-only)
+from calibrated_proxies.segregation_approx import (
     lambda_msr_approx,
     radial_concentration_approx,
     sigma_m_approx,

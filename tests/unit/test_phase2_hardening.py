@@ -24,13 +24,7 @@ from progenax import (
     build_spatial_ic,
     matched_velocity_df,
 )
-from progenax.diagnostics import (
-    lambda_msr_approx,
-    q_approx,
-    q_approx_fast,
-    radial_concentration_approx,
-    sigma_m_approx,
-)
+from progenax.diagnostics import q_parameter, radial_concentration
 from progenax.dynamics.virial import compute_kinetic_energy, compute_potential_energy
 from progenax.imf.base import IMFProtocol as BaseIMFProtocol
 from progenax.imf.differentiable_binary import DifferentiableBinaryModel
@@ -47,27 +41,10 @@ PC_TO_CM = 3.085677581491367e18
 MSUN_TO_G = 1.988409870698051e33
 
 
-def test_q_approx_and_fast_are_cgs_invariant_and_smooth():
-    """Catches unnormalized 1e10/1e-12/1e-10 distance thresholds breaking CGS scaling."""
+def test_exact_q_and_concentration_are_cgs_invariant_and_differentiable():
+    """Catches unit-dependent thresholds in the exact Q and radial concentration."""
     pos_pc = PlummerProfile(r_h=1.0).sample_positions(
         jnp.ones(64), jax.random.PRNGKey(0)
-    )
-    pos_cgs = pos_pc * PC_TO_CM
-
-    q_pc = q_approx(pos_pc)
-    q_cgs = q_approx(pos_cgs)
-    assert jnp.allclose(q_pc, q_cgs, rtol=1e-12, atol=0.0)
-    assert jnp.all(jnp.isfinite(jax.grad(q_approx)(pos_cgs)))
-
-    qf_pc = q_approx_fast(pos_pc, nbins_per_dim=16)
-    qf_cgs = q_approx_fast(pos_cgs, nbins_per_dim=16)
-    assert jnp.allclose(qf_pc, qf_cgs, rtol=1e-12, atol=0.0)
-
-
-def test_segregation_approx_observables_are_cgs_invariant():
-    """Catches unit-dependent pairwise floors and 1e10 self-masking in Sigma-m/Lambda/C."""
-    pos_pc = PlummerProfile(r_h=1.0).sample_positions(
-        jnp.ones(64), jax.random.PRNGKey(1)
     )
     masses_msun = jax.random.uniform(
         jax.random.PRNGKey(2), (64,), minval=0.3, maxval=8.0
@@ -75,28 +52,12 @@ def test_segregation_approx_observables_are_cgs_invariant():
     pos_cgs = pos_pc * PC_TO_CM
     masses_g = masses_msun * MSUN_TO_G
 
-    s_pc = sigma_m_approx(pos_pc, masses_msun, m_cut=2.0, tau=0.5, k=6)
-    s_cgs = sigma_m_approx(pos_cgs, masses_g, m_cut=2.0 * MSUN_TO_G, tau=0.5 * MSUN_TO_G, k=6)
-    assert jnp.allclose(s_pc, s_cgs, rtol=1e-12, atol=0.0)
-    assert jnp.all(
-        jnp.isfinite(
-            jax.grad(lambda p: sigma_m_approx(p, masses_g, m_cut=2.0 * MSUN_TO_G, tau=0.5 * MSUN_TO_G))(
-                pos_cgs
-            )
-        )
-    )
+    assert jnp.allclose(q_parameter(pos_pc), q_parameter(pos_cgs), rtol=1e-12, atol=0.0)
+    assert jnp.all(jnp.isfinite(jax.grad(q_parameter)(pos_cgs)))
 
-    c_pc = radial_concentration_approx(pos_pc, masses_msun, m_cut=2.0, tau=0.5)
-    c_cgs = radial_concentration_approx(
-        pos_cgs, masses_g, m_cut=2.0 * MSUN_TO_G, tau=0.5 * MSUN_TO_G
-    )
+    c_pc = radial_concentration(pos_pc, masses_msun, m_cut=2.0)
+    c_cgs = radial_concentration(pos_cgs, masses_g, m_cut=2.0 * MSUN_TO_G)
     assert jnp.allclose(c_pc, c_cgs, rtol=1e-12, atol=0.0)
-
-    l_pc = lambda_msr_approx(pos_pc, masses_msun, m_cut=2.0, tau=0.5, beta=0.1)
-    l_cgs = lambda_msr_approx(
-        pos_cgs, masses_g, m_cut=2.0 * MSUN_TO_G, tau=0.5 * MSUN_TO_G, beta=0.1
-    )
-    assert jnp.allclose(l_pc, l_cgs, rtol=1e-12, atol=0.0)
 
 
 def test_component_virial_ratios_scale_invariant_for_compact_clusters():

@@ -162,9 +162,8 @@ ALLOWLIST_MODULES: tuple[str, ...] = (
 # (plus the trivial set in the test). A genuinely-new coefficient is NOT in here, so it reds.
 ALLOWLIST_NON_COEFFICIENT: dict[str, dict[float, str]] = {
     "src/progenax/imf/power_law.py": {
-        0.01: "Kroupa-family default m_min [Msun] (sampling range, not a fitted coefficient)",
-        0.1: "Salpeter default m_min [Msun] (range default; ledger notes it is outside the "
-        "fitted ~0.4-10 Msun range — a hygiene note, not a coefficient)",
+        0.08: "default m_min [Msun] = hydrogen-burning limit (range default; Anna's decision "
+        "2026-12-09: IMF default range 0.08-100 Msun)",
         100.0: "default m_max [Msun] (sampling range default, not a fitted coefficient)",
     },
     "src/progenax/imf/chabrier.py": {
@@ -173,13 +172,9 @@ ALLOWLIST_NON_COEFFICIENT: dict[str, dict[float, str]] = {
         10.0: "log base / decade arithmetic (jnp.log(10.0)); not a coefficient",
     },
     "src/progenax/imf/smooth.py": {
-        0.01: "Maschberger fiducial lower limit m_l [Msun] — IS cited (Maschberger 2013) "
-        "inline; listed here only because the bare default also appears in the "
-        "Schechter/Larson helper defaults where it is a range default",
         0.3: "Larson-form turnover-mass default m_peak [Msun] (helper default, not a "
         "Maschberger-table coefficient)",
         100.0: "default m_max / m_star [Msun] (range default)",
-        300.0: "internal grid size (numerical-method literal)",
         512.0: "composite Gauss-Legendre cell count for the smooth-IMF CDFs (numerical-method "
         "literal; convergence measured against 40-digit mpmath, tests/unit/imf/test_smooth.py)",
     },
@@ -222,28 +217,16 @@ ALLOWLIST_NON_COEFFICIENT: dict[str, dict[float, str]] = {
         2.0: "Tout R(M) denominator mass exponent M**2 (eq.2 structure, not a fitted coeff)",
         8.5: "Tout R(M) denominator mass exponent M**8.5 (eq.2 structure, not a fitted coeff)",
         18.5: "Tout R(M) denominator mass exponent M**18.5 (eq.2 structure, not a fitted coeff)",
-        # Homology-motivated inverse-Newton initial-guess literals (numerical method, NOT
-        # Tout table cells): the L<1e-3 regime split and the high-mass L~M^3.5 exponent used
-        # ONLY to seed the Newton iterate (low-mass uses the already-carved M^5.5):
-        0.001: "inverse-Newton initial-guess regime threshold L<1e-3 [Lsun] (numerical "
-        "helper: low- vs high-mass homology guess split, not a cited coefficient)",
-        3.5: "inverse-Newton high-mass initial-guess exponent L~M^3.5 (numerical helper: "
-        "homology seed for the Newton iterate, not a cited Tout coefficient)",
-        # Numerical guards (avoid 0/0 and NaN slopes; not paper coefficients):
-        1e-10: "denominator guard jnp.maximum(den, 1e-10) (numerical-method literal)",
-        1e-15: "inverse-Newton L_target floor jnp.clip(..., 1e-15, 1e8) (guard, not a coeff)",
-        1e-30: "inverse-Newton slope/log-density floor (divide-by-zero guard, not a coeff)",
-        # Inverse-Newton clip bounds / initial-guess + iteration count (numerical method):
-        0.005: "inverse-Newton mass lower clip [Msun] (sampling-domain guard, not a coeff)",
-        125.0: "inverse-Newton initial-guess upper clip [Msun] (numerical-method literal)",
-        150.0: "inverse-Newton step upper clip [Msun] (numerical-method literal)",
-        1e8: "inverse-Newton L_target ceiling jnp.clip(..., 1e-15, 1e8) (guard, not a coeff)",
-        20.0: "_INVERSE_NEWTON_ITERS fixed lax.scan length (numerical-method literal)",
-        # Solar-metallicity reference + Tout-mandated Z-clip range (cited in PROVENANCE/inline):
+        # inverse_zams_luminosity mass bracket (range default, not a Tout coefficient):
+        0.08: "inverse_zams_luminosity default m_lo [Msun] (hydrogen-burning limit; matches "
+        "the IMF default range, Anna's decision 2026-12-09)",
+        100.0: "inverse_zams_luminosity default m_hi [Msun] (Tout fit upper mass; matches the "
+        "IMF default range)",
+        # Solar-metallicity reference + Tout-mandated Z range (now an error outside it) (cited in PROVENANCE/inline):
         0.02: "_Z_SUN Tout+1996 reference solar metallicity + default Z (cited inline; also "
         "the Z-band centre for the log10(Z/Zsun) basis)",
-        1e-4: "Tout+1996 lower Z-clip bound (p.262 extrapolation guard, not a fitted coeff)",
-        0.03: "Tout+1996 upper Z-clip bound (p.262 extrapolation guard, not a fitted coeff)",
+        1e-4: "Tout+1996 lower Z bound; outside it eqx.error_if raises (p.262: no Z extrapolation)",
+        0.03: "Tout+1996 upper Z bound; outside it eqx.error_if raises (p.262: no Z extrapolation)",
     },
 }
 

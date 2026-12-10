@@ -24,6 +24,15 @@ toward Release Candidate. Finding IDs (R*, J*, S*, A*, T*, D*, M*) refer to that
   M > 0. `inverse_zams_luminosity` is a certified bracketed root in ln M on [m_lo, m_hi]
   (default 0.08-100 Msun) with the exact implicit derivative, replacing 20 clamped Newton
   steps; NaN outside the bracket.
+- **Calibrated proxies leave the public API.** `q_approx` (mean nearest-neighbour distance times
+  a constant fitted on uniform spheres at N = 500) and the sigmoid-mass-cut segregation
+  observables (`radial_concentration_approx`, `lambda_msr_approx`, `sigma_m_approx`) do not
+  converge to the statistics they imitate; they move to the repo-only
+  `src/experimental/calibrated_proxies/` with their tests. The public replacements are the
+  exact `q_parameter`, `lambda_msr` and the new `radial_concentration` (hard selection by mass
+  cut or by count, centroid of the massive stars; equal to a NumPy oracle to 1e-13, position
+  gradient equal to central differences to 1e-7). Derivatives with respect to component
+  weights and masses come from the label-replacement term of the expectation estimator.
 - **Exact MST statistics with exact derivatives.** `progenax.diagnostics.q_parameter`
   (Cartwright & Whitworth 2004) and `lambda_msr` (Allison et al. 2009, Eq. 1) build the
   exact Euclidean MST in JAX (Prim, O(N^2) time, O(N) memory) and differentiate the tree

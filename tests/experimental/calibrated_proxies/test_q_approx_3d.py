@@ -3,7 +3,11 @@
 import jax
 import jax.numpy as jnp
 
-from progenax.diagnostics.q_approx import q_approx_fast
+from calibrated_proxies.q_approx import q_approx_fast
+
+import pytest
+
+pytestmark = pytest.mark.experimental
 
 _q_3d = jax.jit(
     lambda pos: q_approx_fast(

@@ -1,7 +1,7 @@
 """Extended Rung-4 qualification for coupled antithetic expectation estimation.
 
 Covers:
-1. Engine A isotropic non-additive observables (``radial_concentration_approx``
+1. Engine A isotropic non-additive observables (``radial_concentration``
    at N=100,000 and direct-sum virial ratio ``Q`` at N=1,000).
 2. Engine A anisotropic model (N=100,000, M^2 and 2T/N vs conditional oracle).
 3. Engine B isotropic and OM-anisotropic Plummer/EFF models (N=10,000, M^2 and
@@ -26,7 +26,7 @@ from diagnose_engine_b_population_moments import model_at as build_engine_b_mode
 from diagnose_population_moments import THETA as THETA_ISO
 from diagnose_population_moments import build_model as build_iso_model
 
-from progenax.diagnostics.segregation_approx import radial_concentration_approx
+from progenax.diagnostics.segregation import radial_concentration
 from progenax.dynamics.virial import compute_virial_ratio
 
 G = 1.0
@@ -46,10 +46,8 @@ def obs_kinetic(ic):
 
 
 def obs_radial_concentration(ic):
-    """Projected soft-mass-cut radial concentration."""
-    return radial_concentration_approx(
-        ic.positions, ic.masses, m_cut=2.0, tau=0.5, project_to_2d=True
-    )
+    """Projected radial concentration of stars above a hard mass cut."""
+    return radial_concentration(ic.positions, ic.masses, m_cut=2.0)
 
 
 def obs_virial_ratio(ic):

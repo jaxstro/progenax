@@ -5,7 +5,7 @@ Mass segregation is commonly *measured* with non-differentiable estimators
 autodiff: a hard top-k selection of the "massive" stars (``argsort``) and a
 combinatorial spatial statistic (MST). This module provides smooth surrogates so
 segregation can enter gradient-based / HMC inference, mirroring the surrogate +
-calibration pattern of :mod:`progenax.diagnostics.q_approx` (CW04 Q).
+calibration pattern of :mod:`calibrated_proxies.q_approx` (CW04 Q).
 
 Design: internal design note.
 

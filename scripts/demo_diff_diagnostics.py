@@ -59,8 +59,9 @@ import numpy as np
 jax.config.update("jax_enable_x64", True)
 
 from progenax.diagnostics import compute_lambda_msr
-from progenax.diagnostics.q_approx import q_approx
-from progenax.diagnostics.segregation_approx import lambda_msr_approx
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "experimental"))  # calibrated proxies (repo-only)
+from calibrated_proxies.q_approx import q_approx
+from calibrated_proxies.segregation_approx import lambda_msr_approx
 from progenax.diagnostics.substructure import compute_q_parameter
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

@@ -7,15 +7,15 @@ This module provides tools for measuring and quantifying:
 - Spatial substructure (Cartwright-Whitworth Q parameter)
 - Azimuthal density variation (correlated with fractal dimension)
 
-Exact MST-based diagnostics use NumPy and SciPy and are not differentiable
-IC-generator components. Approximate Q and segregation observables use JAX
-and have separate estimator and gradient contracts. The graph and distance
-imports needed by the exact estimators are deferred until those functions run.
-This does not make the JAX runtime independent of its own SciPy dependency.
-
 Exact JAX statistics (``progenax.diagnostics.mst``): ``q_parameter`` and
 ``lambda_msr`` build the exact MST and differentiate the tree length over its
 fixed edge set; they agree with the SciPy oracles below to 1e-12.
+``radial_concentration`` (``progenax.diagnostics.segregation``) selects the
+massive stars exactly, by mass cut or by count.
+
+``compute_lambda_msr`` and ``compute_q_parameter`` are the NumPy/SciPy reference
+implementations (not differentiable); their graph imports are deferred until
+they run.
 
 Functions:
     compute_lambda_msr: Mass segregation ratio via MST (Allison+2009)
@@ -46,20 +46,7 @@ References:
 
 from progenax.diagnostics.mass_segregation import compute_lambda_msr
 from progenax.diagnostics.mst import lambda_msr, mst_edges, mst_length, q_parameter
-from progenax.diagnostics.q_approx import (
-    DEFAULT_CALIBRATION,
-    calibrate_q_approx,
-    q_approx,
-    q_approx_fast,
-    q_approx_naive,
-)
-from progenax.diagnostics.segregation_approx import (
-    calibrate_segregation_approx,
-    lambda_msr_approx,
-    radial_concentration_approx,
-    sigma_m_approx,
-    soft_mass_weights,
-)
+from progenax.diagnostics.segregation import radial_concentration
 from progenax.diagnostics.substructure import (
     compute_azimuthal_variation,
     compute_q_parameter,
@@ -74,15 +61,5 @@ __all__ = [
     "compute_lambda_msr",
     "compute_q_parameter",
     "compute_azimuthal_variation",
-    "q_approx",
-    "q_approx_naive",
-    "q_approx_fast",
-    "calibrate_q_approx",
-    "DEFAULT_CALIBRATION",
-    # Differentiable segregation observables
-    "soft_mass_weights",
-    "radial_concentration_approx",
-    "lambda_msr_approx",
-    "sigma_m_approx",
-    "calibrate_segregation_approx",
+    "radial_concentration",
 ]

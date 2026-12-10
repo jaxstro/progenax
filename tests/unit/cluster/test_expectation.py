@@ -15,7 +15,7 @@ from progenax.cluster.sampling import (
     _expectation_with_score,
     _sample_cluster_arrays_given_components,
 )
-from progenax.diagnostics.segregation_approx import radial_concentration_approx
+from progenax.diagnostics.segregation import radial_concentration
 from progenax.dynamics.virial import compute_virial_ratio
 
 LABELS = jnp.array(list(itertools.product(range(2), repeat=2)))
@@ -408,14 +408,12 @@ def test_coupled_estimator_all_paths_and_non_additive_observables(
     obs_q = lambda ic: compute_virial_ratio(
         ic.positions, ic.velocities, ic.masses, G=1.0
     )
-    obs_rc = lambda ic: radial_concentration_approx(
-        ic.positions, ic.masses, m_cut=1.5, tau=0.25, project_to_2d=True
-    )
+    obs_rc = lambda ic: radial_concentration(ic.positions, ic.masses, m_cut=1.5)
 
     key = jax.random.PRNGKey(99)
     theta_a = jnp.array([0.4, 0.5])
 
-    # Engine A isotropic: kinetic, direct Q, and radial_concentration_approx
+    # Engine A isotropic: kinetic, direct Q, and radial_concentration
     for obs in (obs_kin, obs_q, obs_rc):
 
         def fn_a_iso(t, _obs=obs):

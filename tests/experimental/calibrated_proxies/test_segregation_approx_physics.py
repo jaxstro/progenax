@@ -1,6 +1,6 @@
 """Physics validation for the differentiable mass-segregation observables.
 
-Validates the soft observables in ``progenax.diagnostics.segregation_approx`` against
+Validates the soft observables in ``calibrated_proxies.segregation_approx`` against
 **external / exact** oracles (never self-consistency), per
 the internal design note:
 
@@ -19,7 +19,9 @@ import pytest
 from scipy.spatial import cKDTree
 
 from progenax.diagnostics import compute_lambda_msr
-from progenax.diagnostics.segregation_approx import (
+from calibrated_proxies.segregation_approx import (
+
+pytestmark = pytest.mark.experimental
     lambda_msr_approx,
     radial_concentration_approx,
     sigma_m_approx,

@@ -15,9 +15,9 @@ def test_missing_scipy_diagnostic_modules_give_actionable_error():
         "sys.modules['scipy.sparse.csgraph'] = None;"
         "sys.modules['scipy.spatial.distance'] = None;"
         "import progenax.diagnostics as d;"  # must import fine
-        "from progenax.diagnostics import q_approx;"  # JAX-native: must work
+        "from progenax.diagnostics import q_parameter;"  # JAX-native: must work
         "import jax.numpy as jnp, jax;"
-        "q_approx(jax.random.normal(jax.random.PRNGKey(0), (50, 3)));"
+        "q_parameter(jax.random.normal(jax.random.PRNGKey(0), (50, 3)));"
         "exc = None\n"
         "try:\n"
         "    d.compute_q_parameter(jax.random.normal(jax.random.PRNGKey(0), (50, 3)))\n"

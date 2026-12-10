@@ -5,6 +5,8 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 
+pytestmark = pytest.mark.experimental
+
 
 def generate_uniform_sphere_jax(N: int, key) -> jnp.ndarray:
     """Generate uniform sphere using JAX."""
@@ -23,7 +25,7 @@ def generate_uniform_sphere_jax(N: int, key) -> jnp.ndarray:
 class TestImports:
     def test_imports(self):
         """Module should be importable."""
-        from progenax.diagnostics.q_approx import (
+        from calibrated_proxies.q_approx import (
             q_approx,
             q_approx_fast,
             q_approx_naive,
@@ -39,7 +41,7 @@ class TestQApproxNaive:
 
     def test_returns_scalar(self):
         """q_approx_naive should return a scalar."""
-        from progenax.diagnostics.q_approx import q_approx_naive
+        from calibrated_proxies.q_approx import q_approx_naive
 
         key = jax.random.PRNGKey(42)
         positions = generate_uniform_sphere_jax(100, key)
@@ -48,7 +50,7 @@ class TestQApproxNaive:
 
     def test_uniform_sphere_reasonable_range(self):
         """Q for uniform sphere should be in [0.5, 1.2]."""
-        from progenax.diagnostics.q_approx import q_approx_naive
+        from calibrated_proxies.q_approx import q_approx_naive
 
         Q_values = []
         for seed in range(10):
@@ -61,7 +63,7 @@ class TestQApproxNaive:
 
     def test_degenerate_small_n(self):
         """Small N should return default value 0.79."""
-        from progenax.diagnostics.q_approx import q_approx_naive
+        from calibrated_proxies.q_approx import q_approx_naive
 
         positions = jnp.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]])
         Q = q_approx_naive(positions)
@@ -69,7 +71,7 @@ class TestQApproxNaive:
 
     def test_jit_compatible(self):
         """Function should work with @jax.jit."""
-        from progenax.diagnostics.q_approx import q_approx_naive
+        from calibrated_proxies.q_approx import q_approx_naive
 
         key = jax.random.PRNGKey(42)
         positions = generate_uniform_sphere_jax(100, key)
@@ -79,7 +81,7 @@ class TestQApproxNaive:
 
     def test_vmap_compatible(self):
         """Function should work with jax.vmap."""
-        from progenax.diagnostics.q_approx import q_approx_naive
+        from calibrated_proxies.q_approx import q_approx_naive
 
         keys = jax.random.split(jax.random.PRNGKey(42), 5)
         batch_positions = jax.vmap(lambda k: generate_uniform_sphere_jax(100, k))(keys)
@@ -88,7 +90,7 @@ class TestQApproxNaive:
 
     def test_grad_compatible(self):
         """Function should support gradients."""
-        from progenax.diagnostics.q_approx import q_approx_naive
+        from calibrated_proxies.q_approx import q_approx_naive
 
         key = jax.random.PRNGKey(42)
         positions = generate_uniform_sphere_jax(50, key)
@@ -102,7 +104,7 @@ class TestQApproxFast:
 
     def test_returns_scalar(self):
         """q_approx_fast should return a scalar."""
-        from progenax.diagnostics.q_approx import q_approx_fast
+        from calibrated_proxies.q_approx import q_approx_fast
 
         key = jax.random.PRNGKey(42)
         positions = generate_uniform_sphere_jax(500, key)
@@ -111,7 +113,7 @@ class TestQApproxFast:
 
     def test_consistent_with_naive(self):
         """Fast version should give similar results to naive."""
-        from progenax.diagnostics.q_approx import q_approx_fast, q_approx_naive
+        from calibrated_proxies.q_approx import q_approx_fast, q_approx_naive
 
         key = jax.random.PRNGKey(42)
         positions = generate_uniform_sphere_jax(300, key)
@@ -122,7 +124,7 @@ class TestQApproxFast:
 
     def test_jit_compatible(self):
         """Function should work with @jax.jit."""
-        from progenax.diagnostics.q_approx import q_approx_fast
+        from calibrated_proxies.q_approx import q_approx_fast
 
         key = jax.random.PRNGKey(42)
         positions = generate_uniform_sphere_jax(500, key)
@@ -132,7 +134,7 @@ class TestQApproxFast:
 
     def test_scales_to_large_n(self):
         """Should handle large N efficiently."""
-        from progenax.diagnostics.q_approx import q_approx_fast
+        from calibrated_proxies.q_approx import q_approx_fast
 
         key = jax.random.PRNGKey(42)
         positions = generate_uniform_sphere_jax(5000, key)
@@ -145,7 +147,7 @@ class TestQApproxUnified:
 
     def test_auto_dispatches_correctly(self):
         """Auto should dispatch based on N."""
-        from progenax.diagnostics.q_approx import q_approx
+        from calibrated_proxies.q_approx import q_approx
 
         key = jax.random.PRNGKey(42)
         positions = generate_uniform_sphere_jax(500, key)
@@ -154,7 +156,7 @@ class TestQApproxUnified:
 
     def test_explicit_method_selection(self):
         """Explicit method selection should work."""
-        from progenax.diagnostics.q_approx import q_approx
+        from calibrated_proxies.q_approx import q_approx
 
         key = jax.random.PRNGKey(42)
         positions = generate_uniform_sphere_jax(300, key)
@@ -164,14 +166,14 @@ class TestQApproxUnified:
 
     def test_auto_dispatch_small_n_equals_naive(self):
         """Audit J6: auto picks the naive path for small N (Python-if dispatch)."""
-        from progenax.diagnostics.q_approx import q_approx
+        from calibrated_proxies.q_approx import q_approx
 
         pos = jax.random.normal(jax.random.PRNGKey(0), (200, 3))
         assert jnp.allclose(q_approx(pos, method="auto"), q_approx(pos, method="naive"))
 
     def test_auto_dispatch_large_n_equals_fast(self):
         """Audit J6: auto picks the fast path for large N (Python-if dispatch)."""
-        from progenax.diagnostics.q_approx import q_approx
+        from calibrated_proxies.q_approx import q_approx
 
         pos = jax.random.normal(jax.random.PRNGKey(0), (1500, 3))
         assert jnp.allclose(q_approx(pos, method="auto"), q_approx(pos, method="fast"))
@@ -181,8 +183,8 @@ class TestExports:
     """Test module exports from progenax.diagnostics."""
 
     def test_import_from_diagnostics(self):
-        """Should be importable from progenax.diagnostics."""
-        from progenax.diagnostics import q_approx
+        """Should be importable from the experimental proxies package."""
+        from calibrated_proxies.q_approx import q_approx
 
         assert callable(q_approx)
 
@@ -193,7 +195,7 @@ class TestCalibration:
     @pytest.mark.slow
     def test_calibration_produces_valid_factors(self):
         """Calibration should produce reasonable factors."""
-        from progenax.diagnostics.q_approx import calibrate_q_approx
+        from calibrated_proxies.q_approx import calibrate_q_approx
 
         results = calibrate_q_approx(n_samples=50, N_stars=300, seed=42)
         assert 0.5 < results["calibration_naive"] < 2.0
@@ -202,7 +204,7 @@ class TestCalibration:
     def test_monotonicity_preserved(self):
         """Q_approx should preserve ordering vs Q_exact."""
         from progenax.diagnostics import compute_q_parameter
-        from progenax.diagnostics.q_approx import q_approx_naive
+        from calibrated_proxies.q_approx import q_approx_naive
 
         # Create two distributions with different substructure levels
         # More substructure = lower Q
@@ -248,7 +250,7 @@ class TestQApproxCalibrationAccuracy:
             "scipy"
         )  # exact compute_q_parameter needs the [diagnostics] extra
         from progenax import UniformSphereProfile
-        from progenax.diagnostics.q_approx import q_approx
+        from calibrated_proxies.q_approx import q_approx
         from progenax.diagnostics.substructure import compute_q_parameter
 
         key = jax.random.PRNGKey(11)
