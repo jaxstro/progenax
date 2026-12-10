@@ -32,6 +32,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 import pytest
+from scipy import integrate
 
 from progenax import project_dispersion
 from progenax.kinematics import (
@@ -42,7 +43,7 @@ from progenax.kinematics import (
     jeans_dispersion,
 )
 from progenax.kinematics.dispersion import ftable_sigma_r_isotropic
-from progenax.profiles import EFFProfile, MichieProfile, PlummerProfile
+from progenax.profiles import EFFProfile, KingProfile, MichieProfile, PlummerProfile
 
 G = 0.00449
 
@@ -89,55 +90,52 @@ def _plummer_om_sigma_r2_analytic(r, M, a, r_a):
 
 
 def test_plummer_isotropic_jeans_vs_analytic():
-    """TIGHT oracle: isotropic Jeans sigma_r vs the exact closed form, rtol 1e-3."""
+    """TIGHT oracle: isotropic Jeans sigma_r vs the exact closed form, rtol 1e-9.
+
+    Measured: max relative error 1.2e-10 in sigma_r (2.5e-10 in sigma_r^2) at the
+    default ODE tolerance 1e-10."""
     prof = PlummerProfile(r_h=1.0)
     M = 400.0
     r = jnp.array([0.3, 0.7, 1.0, 2.0])
     dp = jeans_dispersion(prof, None, r, M=M, G=G)
     truth = jnp.sqrt(_plummer_isotropic_sigma_r2_analytic(r, M, prof.a))
     # Isotropic: sigma_r == sigma_1d == sigma_t.
-    assert jnp.allclose(dp.sigma_r, truth, rtol=1e-3)
-    assert jnp.allclose(dp.sigma_1d, truth, rtol=1e-3)
-    assert jnp.allclose(dp.sigma_r, dp.sigma_t, rtol=1e-6)
+    assert jnp.allclose(dp.sigma_r, truth, rtol=1e-9, atol=0.0)
+    assert jnp.allclose(dp.sigma_1d, truth, rtol=1e-9, atol=0.0)
+    assert jnp.array_equal(dp.sigma_r, dp.sigma_t)
 
 
-def test_jeans_quadrature_convergence():
-    """Order-of-accuracy: the trapezoid s-quadrature converges at O(h^2) (~4x/doubling).
+def test_jeans_tolerance_convergence():
+    """The Jeans ODE error tracks its tolerance: |sigma_r^2/exact - 1| <= 20 rtol.
 
-    SELF-CONVERGENCE (Cauchy) study, NOT error-vs-analytic. As of Task C,
-    ``jeans_dispersion`` no longer truncates the Plummer tail: the outward Jeans
-    integral is now evaluated on an algebraically compactified s-grid
-    (s = a t/(1-t), the full semi-infinite tail mapped to a finite uniform-t grid),
-    so there is no n_s-independent truncation floor to remove. The self-difference
-    ``d_n = |sigma(n) - sigma(2n)|`` is therefore a DEFENSIVE O(h^2) probe: with the
-    truncation floor gone, both |sigma(n) - analytic| AND d_n are dominated by the
-    pure discretisation term, and d_n falls ~4x per doubling (textbook trapezoid).
-    Using the self-difference (rather than the absolute error) keeps the probe robust
-    to any residual sub-leading modelling term and to interpolation noise at the
-    finest grids. (numerical-method-validation: self-convergence as an order-of-
-    accuracy check that is insensitive to the absolute-error constant.)
-
-    The tight absolute accuracy vs the exact closed form is gated separately, at the
-    production resolution, by ``test_plummer_isotropic_jeans_vs_analytic`` (rtol 1e-3).
+    Error-controlled solve, so the error against the exact isotropic and
+    Osipkov-Merritt Plummer closed forms (r from 0 to 100 a) must fall with rtol
+    over six decades. Measured error/rtol at rtol = 1e-6, 1e-8, 1e-10, 1e-12:
+    1.8, 2.9, 2.5, 2.4 (isotropic) and 1.2, 0.8, 1.5, 7.5 (OM, r_a = 1); the
+    per-step control lets the global error grow with the step count (~1700 steps
+    at 1e-12).
     """
     prof = PlummerProfile(r_h=1.0)
     M = 400.0
-    r = jnp.array([1.0])
-
-    ns = [500, 1000, 2000, 4000, 8000]
-    vals = [
-        float(jeans_dispersion(prof, None, r, M=M, G=G, n_s=n_s).sigma_r[0])
-        for n_s in ns
-    ]
-    # Cauchy differences d_n = |sigma(n) - sigma(2n)|: the truncation bias cancels.
-    diffs = [abs(vals[i] - vals[i + 1]) for i in range(len(vals) - 1)]
-    ratios = [diffs[i] / diffs[i + 1] for i in range(len(diffs) - 1)]
-    for ratio in ratios:
-        # O(h^2) -> ratio ~ 4. Allow [3.0, 5.0]: the finest pair approaches float
-        # noise / sub-leading terms (interp), the rest are textbook ~4.
-        assert 3.0 <= ratio <= 5.0, (
-            f"self-convergence ratio {ratio:.3f} not ~4 (O(h^2)); diffs={diffs}"
+    a = prof.a
+    r = jnp.array([0.0, 0.5, 1.0, 2.0, 5.0, 20.0, 100.0])
+    errors = []
+    for rtol in (1e-6, 1e-8, 1e-10, 1e-12):
+        iso = jeans_dispersion(prof, None, r, M=M, G=G, rtol=rtol).sigma_r ** 2
+        om = jeans_dispersion(prof, 1.0, r, M=M, G=G, rtol=rtol).sigma_r ** 2
+        err = max(
+            float(
+                jnp.max(
+                    jnp.abs(iso / _plummer_isotropic_sigma_r2_analytic(r, M, a) - 1)
+                )
+            ),
+            float(
+                jnp.max(jnp.abs(om / _plummer_om_sigma_r2_analytic(r, M, a, 1.0) - 1))
+            ),
         )
+        assert err <= 20.0 * rtol, (rtol, err)
+        errors.append(err)
+    assert errors == sorted(errors, reverse=True), errors
 
 
 def test_plummer_isotropic_jeans_equals_ftable():
@@ -175,34 +173,20 @@ def test_plummer_isotropic_jeans_equals_ftable():
     assert rel < 1e-4, rel
 
 
-@pytest.mark.slow
 def test_plummer_isotropic_tail_machine_precision():
-    """Compactified Plummer Jeans matches GM/(6 sqrt(r^2+a^2)) at OUTER radii.
+    """Plummer Jeans matches GM/(6 sqrt(r^2+a^2)) at OUTER radii, out to 100 a.
 
-    The old s-grid truncated the semi-infinite Plummer outward Jeans integral at
-    r_max=30a, leaving a fixed n_s-independent tail bias that grows outward (~8.6e-4
-    rel. at r=20). Task C maps the semi-infinite domain to t in [_T_MIN, _T_MAX] via
-    s = a t/(1-t) (Jacobian ds/dt = a/(1-t)^2), capturing the full tail, so the
-    outer-radius residual collapses far below the old truncation floor. The TIGHT
-    inner anchor (rtol 1e-3 at r<=2) is gated by
-    test_plummer_isotropic_jeans_vs_analytic; this probes the OUTER radii the
-    truncation bit.
+    The inward ODE starts at r = infinity (t = 1 of r = a t/(1-t)) and its error
+    control is relative, so the outer radii are as accurate as the core. Measured:
+    max relative error 1.2e-10 in sigma_1d over r = 2-100 a.
     """
     prof = PlummerProfile(r_h=1.0)
     M = 400.0
-    r = jnp.array([2.0, 5.0, 10.0, 20.0])  # outer radii where the 30a tail bit
-    # With compactification the residual is now PURE O(h^2) discretisation (no
-    # truncation floor): clean ~4x/doubling, e.g. n_s=4000 -> 9.8e-5, 8000 -> 2.2e-5,
-    # 16000 -> 6.2e-6 at r=20. The < 5e-5 gate is met at n_s=8000 (the resolution this
-    # anchor pins); this is a resolution CHOICE, not a tolerance loosening — the old
-    # 8.6e-4 was an n_s-independent truncation bias that NO resolution could remove.
-    dp = jeans_dispersion(prof, None, r, M=M, G=G, n_s=8000)
+    r = jnp.array([2.0, 5.0, 10.0, 20.0, 100.0])
+    dp = jeans_dispersion(prof, None, r, M=M, G=G)
     truth = jnp.sqrt(G * M / (6.0 * jnp.sqrt(r**2 + prof.a**2)))
     max_rel = float(jnp.max(jnp.abs(dp.sigma_1d / truth - 1.0)))
-    assert max_rel < 5e-5, (
-        f"Plummer tail residual {max_rel:.2e} >= 5e-5 (was ~8.6e-4 truncated at 30a); "
-        f"sigma_1d={dp.sigma_1d} truth={truth}"
-    )
+    assert max_rel < 1e-9, (max_rel, dp.sigma_1d, truth)
 
 
 @pytest.mark.slow
@@ -242,15 +226,14 @@ def test_plummer_om_jeans_matches_sampler():
 
 
 def test_plummer_om_jeans_vs_analytic():
-    """TIGHT OM oracle: OM Jeans sigma_r vs the derived closed form, rtol 1e-3.
+    """TIGHT OM oracle: OM Jeans sigma_r vs the derived closed form, rtol 1e-9.
 
     Completes the OM anchor begun by ``test_plummer_om_jeans_matches_sampler`` (which
     checks against a sampled population at 5% MC tol). Here the OM Jeans sigma_r is
     checked against the EXACT closed form ``_plummer_om_sigma_r2_analytic`` (derived
     from the OM anisotropic Jeans equation; see that helper's docstring) at three
-    anisotropy radii. The measured agreement at the default s-grid is ~1e-6 across
-    these radii, so the 1e-3 gate (mirroring the isotropic anchor) is robust, not
-    tuned — the residual is pure O(h^2) quadrature, the formula is exact.
+    anisotropy radii. Measured: max relative error 9e-11 in sigma_r at the default
+    ODE tolerance 1e-10.
 
     Also pins the by-construction OM tangential relation sigma_t^2 = (1 - beta)
     sigma_r^2 with beta(r) = r^2/(r^2 + r_a^2).
@@ -262,13 +245,13 @@ def test_plummer_om_jeans_vs_analytic():
     for r_a in (1.0, 2.0, 5.0):
         dp = jeans_dispersion(prof, r_a, r, M=M, G=G)
         truth_r = jnp.sqrt(_plummer_om_sigma_r2_analytic(r, M, a, r_a))
-        assert jnp.allclose(dp.sigma_r, truth_r, rtol=1e-3), (
+        assert jnp.allclose(dp.sigma_r, truth_r, rtol=1e-9, atol=0.0), (
             f"OM sigma_r r_a={r_a}: jeans={dp.sigma_r} analytic={truth_r}"
         )
         # sigma_t^2 = (1 - beta) sigma_r^2 by OM construction.
         beta = r**2 / (r**2 + r_a**2)
         truth_t = jnp.sqrt((1.0 - beta)) * truth_r
-        assert jnp.allclose(dp.sigma_t, truth_t, rtol=1e-3), (
+        assert jnp.allclose(dp.sigma_t, truth_t, rtol=1e-9, atol=0.0), (
             f"OM sigma_t r_a={r_a}: jeans={dp.sigma_t} analytic={truth_t}"
         )
 
@@ -348,6 +331,165 @@ def test_eff_om_beta_identity():
     assert jnp.all(dp.sigma_r >= dp.sigma_t)
 
 
+# =============================================================================
+# Error-controlled Jeans / projection against independent references
+# =============================================================================
+#
+# King: the isotropic King DF f ∝ exp(W - u^2/2) - 1 (u = v / sigma_K) gives
+# sigma_r^2 = sigma_K^2 <u^2>/3 with <u^2> = int f u^4 du / int f u^2 du on
+# [0, sqrt(2W)], and sigma_K^2 = G M / (9 r_c mu) (mu = -xi_t^2 W'(xi_t)/9). The
+# Jeans solve sees only rho(r) and M(<r) of the same Poisson solution, so the two
+# paths share W(r) and nothing else.
+
+_QUAD = dict(epsabs=0.0, epsrel=1e-13, limit=500)
+
+
+def _king_df_sigma2(king, r, M):
+    """sigma_r^2 of the isotropic King DF at radii r (velocity moments by scipy quad)."""
+    sigma_K2 = G * M / (9.0 * float(king.r_c) * float(king.solution.mu))
+    out = []
+    for W in np.asarray(king.potential(jnp.asarray(r) / king.r_c)):
+        if W <= 0.0:
+            out.append(0.0)
+            continue
+        umax = np.sqrt(2.0 * W)
+        n2 = integrate.quad(
+            lambda u: (np.exp(W - u * u / 2) - 1) * u**2, 0, umax, **_QUAD
+        )[0]
+        n4 = integrate.quad(
+            lambda u: (np.exp(W - u * u / 2) - 1) * u**4, 0, umax, **_QUAD
+        )[0]
+        out.append(sigma_K2 * n4 / n2 / 3.0)
+    return np.array(out)
+
+
+@pytest.mark.parametrize("W0", [3.0, 7.0, 12.0])
+def test_king_isotropic_jeans_vs_df_moment(W0):
+    """Isotropic King Jeans sigma_r^2 equals the DF second moment from the centre to
+    0.999 r_t, rtol 1e-9 (measured <= 3.2e-10 for W0 = 3, 7, 12), and is 0 past r_t."""
+    M = 400.0
+    king = KingProfile.from_W0_rc(W0=W0, r_c=1.3)
+    rt = float(king.r_t)
+    r = jnp.array([0.0, 0.1, 1.0, 3.0, 0.5 * rt, 0.9 * rt, 0.99 * rt, 0.999 * rt])
+    sigma2 = np.asarray(jeans_dispersion(king, None, r, M=M, G=G).sigma_r ** 2)
+    truth = _king_df_sigma2(king, r, M)
+    rel = np.abs(sigma2 / truth - 1.0)
+    assert rel.max() < 1e-9, rel
+    outside = jeans_dispersion(king, None, jnp.array([rt, 1.5 * rt]), M=M, G=G)
+    assert jnp.all(outside.sigma_r == 0.0)
+
+
+def _eff_reference_sigma2(r, r_a, M, gamma, r_t):
+    """EFF Jeans sigma_r^2 by nested scipy quadrature (mass and Jeans integrals)."""
+    rho = lambda s: (1.0 + s * s) ** (-gamma / 2.0)  # noqa: E731
+    mtot = integrate.quad(lambda s: s * s * rho(s), 0, r_t, **_QUAD)[0]
+    menc = lambda s: (
+        M * integrate.quad(lambda x: x * x * rho(x), 0, s, **_QUAD)[0] / mtot
+    )  # noqa: E731
+    f = (lambda s: 1.0) if r_a is None else (lambda s: s * s + r_a * r_a)
+    out = []
+    for x in np.asarray(r):
+        integral = integrate.quad(
+            lambda s: f(s) * rho(s) * G * menc(s) / s**2, x, r_t, **_QUAD
+        )[0]
+        out.append(integral / (f(x) * rho(x)))
+    return np.array(out)
+
+
+@pytest.mark.parametrize("r_a", [None, 3.0])
+def test_eff_jeans_vs_quadrature(r_a):
+    """EFF (no enclosed-mass function: its mass comes from the outward ODE) against a
+    nested scipy quadrature, gamma = 3.5, r_t = 20 a.
+
+    Measured at the default rtol 1e-10: 3.0e-10 isotropic, 5.4e-9 with r_a = 3 a. The
+    OM solve takes ~170 steps and its global error accumulates step by step (up to
+    2e-8 over r = 0-r_t; 5.5e-11 at rtol 1e-12), hence the gate 2e-8.
+    """
+    M, gamma, r_t = 400.0, 3.5, 20.0
+    eff = EFFProfile(a=1.0, gamma=gamma, r_t=r_t)
+    r = np.array([0.1, 1.0, 5.0, 15.0, 19.9])
+    sigma2 = np.asarray(
+        jeans_dispersion(eff, r_a, jnp.asarray(r), M=M, G=G).sigma_r ** 2
+    )
+    ref = _eff_reference_sigma2(r, r_a, M, gamma, r_t)
+    rel = np.abs(sigma2 / ref - 1.0)
+    assert rel.max() < 2e-8, rel
+
+
+def test_jeans_constant_beta_vs_quadrature():
+    """General beta(r) path: constant beta = 0.3 on King W0 = 6 against the exact
+    integrating factor r^(2 beta) (scipy quadrature). Measured <= 2.9e-10; gate 1e-9.
+    beta(0) != 0 makes the central sigma_r diverge, so the radii start at 0.05 r_c."""
+    M, b0 = 400.0, 0.3
+    king = KingProfile.from_W0_rc(W0=6.0, r_c=1.0)
+    rt = float(king.r_t)
+    r = np.array([0.05, 0.5, 2.0, 0.5 * rt, 0.95 * rt])
+    sigma2 = np.asarray(
+        jeans_dispersion(
+            king,
+            None,
+            jnp.asarray(r),
+            M=M,
+            G=G,
+            beta_fn=lambda x: b0 * jnp.ones_like(x),
+        ).sigma_r
+        ** 2
+    )
+    rho = lambda s: float(king.density(jnp.asarray(s)))  # noqa: E731
+    cdf = lambda s: float(king.cdf(jnp.asarray(s)))  # noqa: E731
+    q = dict(epsabs=0.0, epsrel=1e-12, limit=500)
+    ref = np.array(
+        [
+            integrate.quad(
+                lambda s: s ** (2 * b0) * rho(s) * G * M * cdf(s) / s**2, x, rt, **q
+            )[0]
+            / (x ** (2 * b0) * rho(x))
+            for x in r
+        ]
+    )
+    rel = np.abs(sigma2 / ref - 1.0)
+    assert rel.max() < 1e-9, rel
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("W0", [3.0, 7.0, 12.0])
+def test_projection_king_vs_df_moment(W0):
+    """Projected isotropic King sigma_los against the line-of-sight integral of the DF
+    moments (scipy), from R = 0 to 0.98 r_t, rtol 1e-9 (measured <= 4.6e-11); 0 past r_t."""
+    M = 400.0
+    king = KingProfile.from_W0_rc(W0=W0, r_c=1.0)
+    rt = float(king.r_t)
+    sigma_K2 = G * M / (9.0 * float(king.solution.mu))
+    R = jnp.array([0.0, 1.0, 0.3 * rt, 0.8 * rt, 0.98 * rt, 1.1 * rt])
+    pj = project_dispersion(king, None, R, M, G)
+
+    def moment(W, n):
+        if W <= 0.0:
+            return 0.0
+        umax = np.sqrt(2.0 * W)
+        return integrate.quad(
+            lambda u: (np.exp(W - u * u / 2) - 1) * u**n, 0, umax, **_QUAD
+        )[0]
+
+    def W_at(r):
+        return float(king.potential(jnp.asarray(r)))
+
+    q = dict(epsabs=0.0, epsrel=1e-11, limit=200)
+    for R_i, s_los in zip(np.asarray(R[:-1]), np.asarray(pj.sigma_los[:-1])):
+        u_max = np.sqrt(rt * rt - R_i * R_i)
+        num = integrate.quad(
+            lambda u: moment(W_at(np.hypot(R_i, u)), 4), 0, u_max, **q
+        )[0]
+        den = integrate.quad(
+            lambda u: moment(W_at(np.hypot(R_i, u)), 2), 0, u_max, **q
+        )[0]
+        assert abs(s_los / np.sqrt(sigma_K2 * num / den / 3.0) - 1.0) < 1e-9, (
+            R_i,
+            s_los,
+        )
+    assert pj.sigma_los[-1] == 0.0 and pj.Sigma[-1] == 0.0
+
+
 def test_eff_isotropic_jeans_equals_ftable():
     """Cross-check: isotropic EFF Jeans sigma_r == Eddington-table speed 2nd moment.
 
@@ -378,7 +520,7 @@ def test_eff_isotropic_jeans_equals_ftable():
         jax.vmap(lambda psi: ftable_sigma_r_isotropic(df.E_grid, df.F_grid, psi))(Psi_r)
         * kappa
     )
-    sigma_j = jeans_dispersion(prof, None, r, M=M, G=G, n_s=8000).sigma_r
+    sigma_j = jeans_dispersion(prof, None, r, M=M, G=G).sigma_r
 
     # closed-form truncated Plummer (a = 1, rho_0 = 1): mu = int_0^r_t rho r^2 dr
     rho, rho_t = (1.0 + r**2) ** -2.5, (1.0 + r_t**2) ** -2.5
@@ -484,14 +626,14 @@ def test_projection_isotropic_all_equal():
     With beta=0 every B&M82 kernel collapses to 1, so sigma_los, sigma_pm,R and
     sigma_pm,T are the SAME u-integral of (rho sigma_r^2) over (rho). No external
     formula is needed — this is a pure algebraic identity of the kernels, so any
-    mismatch exposes a bug in the kernel construction or the u-substitution. Tight
-    rtol 1e-3.
+    mismatch exposes a bug in the kernel construction or the u-substitution. The
+    three columns are the same floating-point numbers, so equality is bitwise.
     """
     prof = PlummerProfile(r_h=1.0)
     R = jnp.array([0.5, 1.0, 2.0, 4.0])
     pj = project_dispersion(prof, None, R, 400.0, G)  # r_a=None -> beta=0
-    assert jnp.allclose(pj.sigma_los, pj.sigma_pm_r, rtol=1e-3)
-    assert jnp.allclose(pj.sigma_los, pj.sigma_pm_t, rtol=1e-3)
+    assert jnp.array_equal(pj.sigma_los, pj.sigma_pm_r)
+    assert jnp.array_equal(pj.sigma_los, pj.sigma_pm_t)
 
 
 def test_projection_eff_finite_rt():
@@ -504,7 +646,7 @@ def test_projection_eff_finite_rt():
     time. No closed-form oracle is asserted (none is source-verified for the
     truncated EFF projection); this is a STRUCTURAL gate: finite, positive outputs
     plus the isotropic kernel identity. With beta=0 (r_a=None) every B&M82 kernel
-    collapses to 1, so sigma_los == sigma_pm_r == sigma_pm_t exactly (rtol 1e-3) —
+    collapses to 1, so sigma_los == sigma_pm_r == sigma_pm_t exactly (bitwise) —
     the same algebraic identity as ``test_projection_isotropic_all_equal``, now on
     the finite-r_t code path.
     """
@@ -525,8 +667,8 @@ def test_projection_eff_finite_rt():
         assert jnp.all(jnp.isfinite(sig))
         assert jnp.all(sig > 0.0)
     # Isotropic identity (beta=0): the three kernels collapse to 1.
-    assert jnp.allclose(pj.sigma_los, pj.sigma_pm_r, rtol=1e-3)
-    assert jnp.allclose(pj.sigma_los, pj.sigma_pm_t, rtol=1e-3)
+    assert jnp.array_equal(pj.sigma_los, pj.sigma_pm_r)
+    assert jnp.array_equal(pj.sigma_los, pj.sigma_pm_t)
 
 
 def test_projection_isotropic_plummer_los_oracle():
@@ -541,63 +683,34 @@ def test_projection_isotropic_plummer_los_oracle():
     closed form to 6+ significant figures across R in [1e-4, 4] a — so it is
     source-verified AND numerically cross-checked, not fabricated.
 
-    rtol 3e-3: the projected sigma^2 ratio (numerator/denominator share the same
-    r_max=30a tail) is far less truncation-sensitive than the absolute Sigma; the
-    independent reference quadrature on the same truncated grid agrees with the
-    analytic oracle to ~1e-5, leaving comfortable margin under 3e-3.
+    rtol 1e-9; measured 3.8e-11 over R = 0-30 a. The surface density is checked
+    against its own closed form Sigma = (4/3) a (1 + R^2/a^2)^(-2) (profile.density
+    units), measured to 2e-16.
     """
     prof = PlummerProfile(r_h=1.0)
     M = 400.0
-    R = jnp.array([0.5, 1.0, 2.0])
+    a = prof.a
+    R = jnp.array([0.0, 0.5, 1.0, 2.0, 4.0, 30.0])
     pj = project_dispersion(prof, None, R, M, G)
-    los2_oracle = (3.0 * jnp.pi / 64.0) * G * M / jnp.sqrt(prof.a**2 + R**2)
-    assert jnp.allclose(pj.sigma_los, jnp.sqrt(los2_oracle), rtol=3e-3)
+    los2_oracle = (3.0 * jnp.pi / 64.0) * G * M / jnp.sqrt(a**2 + R**2)
+    assert jnp.allclose(pj.sigma_los, jnp.sqrt(los2_oracle), rtol=1e-9, atol=0.0)
+    Sigma_exact = (4.0 / 3.0) * a * (1.0 + R**2 / a**2) ** -2
+    assert jnp.allclose(pj.Sigma, Sigma_exact, rtol=1e-12, atol=0.0)
 
 
-@pytest.mark.slow
-def test_projection_plummer_los_oracle_converges():
-    """The compactified projection u-grid kills the outer-R truncation floor.
+def test_projection_tolerance_convergence():
+    """Projected sigma_los error tracks the tolerance: <= 5 rtol vs Dejonghe (1987).
 
-    Before Task C (cont.), ``project_dispersion``'s OWN outward u-quadrature
-    truncated the Plummer tail at u_max = sqrt((30a)^2 - R^2), leaving a FIXED,
-    n_u-INDEPENDENT truncation floor of 1.634e-4 (rel.) in sigma_los at the outer
-    radius R=4a vs the exact Dejonghe (1987) isotropic oracle
-    sigma_los^2(R) = (3 pi / 64) G M / sqrt(a^2 + R^2). Replacing the truncated
-    u = linspace(0, u_max, n_u) with an algebraic compactification of the
-    semi-infinite u in [0, inf) (u = u_c t/(1-t)) integrates the full tail, so that
-    fixed floor is GONE.
-
-    The PROOF the floor is gone is the ABSOLUTE accuracy: the projected sigma_los
-    now matches the Dejonghe oracle to ~5e-6 (rel.) at the worst radius R=4a — 30x
-    below the old 1.634e-4 truncation floor a still-truncated u-grid would pin.
-
-    (Pre-2026-06-17 this test also asserted the error DECREASES as n_u grows, when
-    the residual was the projection-u O(h^2) trapezoid term. The C¹ PCHIP master
-    back-interp lowered the master-Jeans interpolation floor to ~5.2e-6
-    and that floor — controlled by the master n_s, NOT n_u — now dominates the
-    projection-u term for n_u >~ 1000. So refining n_u no longer reduces the total
-    (it approaches the master floor), and n_u-convergence can no longer discriminate
-    "truncated" from "well-resolved" — both are n_u-flat. The absolute-accuracy
-    assertion below IS the discriminating proof; the n_u-monotonicity sub-assertion
-    was dropped as no longer meaningful. project_dispersion does not expose the
-    master n_s, so the n_s-convergence of the new floor is not exercised here.)
+    Measured error/rtol 0.05-0.35 for rtol = 1e-6 to 1e-12 (R = 0-30 a).
     """
     prof = PlummerProfile(r_h=1.0)
     M = 400.0
-    R = jnp.array([0.5, 1.0, 2.0, 4.0])
-    oracle = jnp.sqrt((3.0 * jnp.pi / 64.0) * G * M / jnp.sqrt(prof.a**2 + R**2))
-
-    pj = project_dispersion(prof, None, R, M, G, n_u=8000)
-    max_rel = float(jnp.max(jnp.abs(pj.sigma_los / oracle - 1.0)))
-
-    # Floor is GONE: max rel err (~5.2e-6 at R=4a) is 30x below the old 1.634e-4
-    # n_u-independent truncation floor. The < 1e-5 bound (tightened from 2e-5 after
-    # the PCHIP back-interp improved oracle accuracy 7.10e-6 -> 5.16e-6) would be
-    # violated by a still-truncated u-grid pinning the 1.634e-4 floor.
-    assert max_rel < 1e-5, (
-        f"projection LOS max rel err {max_rel:.3e} not < 1e-5 — the old 1.634e-4 "
-        f"n_u-independent truncation floor would dominate if the u-grid were truncated"
-    )
+    R = jnp.array([0.0, 0.5, 1.0, 4.0, 30.0])
+    oracle2 = (3.0 * jnp.pi / 64.0) * G * M / jnp.sqrt(prof.a**2 + R**2)
+    for rtol in (1e-6, 1e-8, 1e-10, 1e-12):
+        pj = project_dispersion(prof, None, R, M, G, rtol=rtol)
+        err = float(jnp.max(jnp.abs(pj.sigma_los**2 / oracle2 - 1.0)))
+        assert err <= 5.0 * rtol, (rtol, err)
 
 
 def test_projection_anisotropy_signature():

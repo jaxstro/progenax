@@ -8,14 +8,12 @@ dimensionless ln-theta metric; the c/D/A criteria; the optax optimizer; and
 the sky-projection + mock-draw calibration). The predicted observable g(theta) and the
 per-star Fisher blocks M_{c,b} = 2 J J^T / (sigma^2 + eps_c^2) are computed via ONE
 reverse-mode jacrev through project_dispersion (the only place the forward model is
-differentiated). We use jacrev (reverse-mode) by policy: it is the supported/tested
-gradient path for project_dispersion across ALL profiles, and it keeps the demo robust
-to a future King/Michie swap, where the equilibrium-solver profiles hit custom_vjp ODE
-solvers with no jvp rule so forward-mode (jacfwd/hessian) would genuinely crash. For the
-Plummer profile used here the quadratures are plain jnp (no ODE / custom_vjp), so
-forward-mode also happens to work -- but reverse-mode is the canonical choice. See the
-src/progenax/kinematics/dispersion.py module docstring for the per-profile forward-mode
-support matrix.
+differentiated). The ODE solves inside project_dispersion (and inside the King/Michie
+profile constructors) default to diffrax's checkpointed reverse adjoint, which has no
+forward-mode rule, so this demo uses jacrev. Forward mode (jacfwd), the cheaper mode for a
+few parameters and many outputs, needs adjoint=diffrax.ForwardMode() passed to
+project_dispersion and to the profile's Poisson solve; the two modes agree to
+within the solver tolerance (measured 2026-12-10: 2e-10 relative or better, Plummer and EFF).
 """
 
 import os

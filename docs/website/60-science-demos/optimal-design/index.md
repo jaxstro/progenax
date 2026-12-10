@@ -15,6 +15,13 @@ dedicated test suite was retired in 2026-07 (the release gate no longer
 exercises it), so treat the scripts here as frozen reference copies.
 :::
 
+:::{warning} Numbers predate the December 2026 dispersion solver
+Every forecast in these demos was computed with the earlier table-and-interpolation Jeans
+solver. `jeans_dispersion` / `project_dispersion` are now error-controlled ODE and
+adaptive-quadrature solves (relative error $\sim10^{-10}$) with no interpolation; the demo
+numbers have not been regenerated with them yet.
+:::
+
 
 Every other demo on this site answers the same kind of question: *given data, can you
 recover a parameter?* This section asks the question that comes **before any data

@@ -12,6 +12,28 @@ toward Release Candidate. Finding IDs (R*, J*, S*, A*, T*, D*, M*) refer to that
 
 ### December 2026 submission-readiness fixes
 
+- **Jeans and projected dispersions without grids.** `jeans_dispersion` integrates the
+  anisotropic Jeans equation for P = rho sigma_r^2 inward from the edge (r_t, or infinity
+  for Plummer through r = a t/(1 - t)) with Tsit5 at rtol 1e-10 and an absolute tolerance
+  30 decades below the central scale, and reads sigma_r at any radius from the dense
+  solution. `project_dispersion` integrates the three projection kernels and the surface
+  density jointly in u = sqrt(r^2 - R^2) by adaptive Gauss-Kronrod (jaxstro, epsrel
+  1e-10); non-convergence raises. Removed: the master s-grid, `n_s` / `n_u`, the PCHIP
+  back-interpolation, the cumulative trapezoid and the grid-extent clamps. Measured:
+  Plummer isotropic and OM sigma_r within 2.5e-10 of the closed forms over r = 0-100 a;
+  King W0 = 3-12 within 3e-10 of the DF
+  moment; OM EFF within 2e-8 (the global error scales with rtol); sigma_los and both
+  proper-motion channels within 4e-11 of independent quadratures. New optional
+  `rtol` and `adjoint` (pass `diffrax.ForwardMode()` for jacfwd).
+- **Michie W0 derivative.** The Dawson ratio F(x)/x in the Michie density had a
+  derivative (1 - F/x)/x - 2F that cancelled as x -> 0 (100% wrong at x = 1e-8); it now
+  uses its Maclaurin series below x = 1 (value 2e-16, derivative 2e-13 against 40-digit
+  arithmetic). The tidal-radius Poisson solve stores every step for the reverse pass
+  (`RecursiveCheckpointAdjoint(checkpoints=max_steps)`): with the event, diffrax's
+  recomputed steps did not reproduce the forward pass, so d psi/d W0 was off by 1.7e-8
+  at rtol 1e-10 and 1.3e-6 at 1e-12 (Michie; King was unaffected). Reverse mode now
+  equals forward mode to 6e-16, and d sigma_r/d W0 matches a central difference to
+  1.4e-8 (was 4.5e-7).
 - **Eddington inversion without numerical differentiation (Engine B and the EFF DF).**
   `eddington_invert(r, rho, rho_x, rho_xx, Psi, Psi_x, Psi_xx, r_a=None, n_e=1000)` takes
   closed-form derivatives in x = r^2 and evaluates d^2rho/dPsi^2 = (h_x p - h p_x)/p^3

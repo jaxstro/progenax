@@ -1,17 +1,55 @@
 """Differentiable dispersion forward models for cluster kinematics.
 
-Two packaged, reverse-mode-differentiable forward models that expose the
-*equilibrium* velocity dispersion of a (potential, anisotropy) pair — a
-property of the spatial ``profile`` (which owns rho, M, Phi), not the
-stochastic velocity-DF sampler:
+Two packaged, differentiable forward models that expose the *equilibrium*
+velocity dispersion of a (potential, anisotropy) pair — a property of the
+spatial ``profile`` (which owns rho, M, Phi), not the stochastic velocity-DF
+sampler:
 
 - :func:`jeans_dispersion` — the 3-D anisotropic Jeans solution
   (sigma_r / sigma_t / sigma_1d / beta) for an Osipkov-Merritt (1985)
-  anisotropy radius ``r_a``.
+  anisotropy radius ``r_a`` or an arbitrary ``beta(r)``.
 - :func:`project_dispersion` — the OBSERVED line-of-sight and proper-motion
   dispersions (sigma_los / sigma_pm,R / sigma_pm,T / Sigma) via the
   anisotropic projection integrals (line-of-sight: Binney & Mamon 1982;
   the two proper-motion channels: Strigari, Bullock & Kaplinghat 2007).
+
+Numerical method
+----------------
+Both are error-controlled; neither has a grid or a resolution knob.
+
+- **Jeans equation.** ``P = rho sigma_r^2`` solves the anisotropic Jeans equation
+  ``dP/dr = -2 beta P / r - rho G M(<r) / r^2`` with ``P = 0`` at the outer edge
+  (``r_t``, or infinity). It is integrated inward as an ODE (diffrax Tsit5 with an
+  embedded error estimate, relative tolerance ``rtol``) with dense output, so
+  ``sigma_r^2 = P / rho`` is read at any radius from the continuous solution.
+  ``M(<r)`` is the profile's own enclosed-mass function (Plummer closed form;
+  King / Michie / LIMEPY from their Poisson solutions by Gauss's theorem); a
+  profile that exposes only a density is given its mass by an outward ODE of the
+  same tolerance. The absolute tolerance sits 30 decades below the central
+  scale ``rho(0) G M / L``, so the control is relative at every radius that holds
+  stars: ``P`` falls by 20 decades before the floor matters (Plummer ``r ~ 2000 a``;
+  King within ``1e-5 r_t`` of the edge).
+- **Projection.** Each projected integral ``2 int_R^edge K(r, R) g(r) r dr /
+  sqrt(r^2 - R^2)`` is taken in ``u = sqrt(r^2 - R^2)`` (which removes the endpoint
+  singularity exactly) by adaptive Gauss-Kronrod (21 points) with relative
+  tolerance ``epsrel`` on all four integrals jointly; non-convergence raises.
+
+Measured accuracy at the defaults (``rtol = epsrel = 1e-10``): isotropic and
+Osipkov-Merritt Plummer ``sigma_r`` within ``2.5e-10`` of the closed forms from
+``r = 0`` to ``100 a``; isotropic King ``sigma_r`` within ``3e-10`` of the
+distribution-function moment for ``W0 = 3-12`` out to ``0.999 r_t``; projected
+``sigma_los`` and both proper-motion channels within ``4e-11`` of independent
+quadratures (Plummer isotropic and OM; King ``W0 = 3, 7, 12``). The per-step
+control lets the global error grow with the number of steps: Osipkov-Merritt EFF
+(``gamma = 3.5``, ``r_t = 20 a``, ``r_a = 3 a``) is within ``5.4e-9`` at the sample
+radii and ``2e-8`` at worst against an independent quadrature, and every error
+falls in proportion to ``rtol`` (``1e-6`` to ``1e-12``).
+
+Derivatives follow the solver (reverse mode by default; forward mode with
+``adjoint=diffrax.ForwardMode()``, which also needs a forward-mode profile solve
+for King / Michie / LIMEPY). Against central differences they agree to the
+difference's own noise, ``1e-8`` to ``1e-7`` relative for ``r_a``, ``M``, scale
+radius, ``gamma``, ``r_t`` and ``W0`` (King and Michie).
 
 Physics references
 ------------------
@@ -33,15 +71,10 @@ Units follow the caller-supplied ``G`` and ``M`` (progenax DEFAULT_UNITS is
 STELLAR: Msun, pc, Myr): the returned dispersions are in whatever velocity unit
 ``sqrt(G M / length)`` implies, set entirely by the caller.
 
-All public functions are differentiated with **reverse-mode** AD
-(``jax.grad`` / ``jax.jacrev``) — that is what the OED Fisher uses and what the
-grad-audit gate tests. For the *analytic-density* profiles (Plummer, EFF) the
-quadratures here are plain ``jnp`` (``cumulative_trapezoid`` is a ``jnp.cumsum``,
-no custom rule), so forward-mode (``jax.jacfwd`` / ``jax.jvp``) also works. The
-forward-mode restriction is profile-specific: differentiating through the
-*equilibrium-solver* profiles (King / Michie) hits ``custom_vjp`` ODE solvers
-that define no ``jvp`` rule, so ``jacfwd`` through those raises. Reverse-mode
-works for all profiles and is the supported/tested path.
+Differentiation: reverse mode (``jax.grad`` / ``jax.jacrev``) by default, through
+the checkpointed ODE solve and the Gauss-Kronrod replay of the converged
+partition. Forward mode (``jax.jacfwd``) needs ``adjoint=diffrax.ForwardMode()``
+here and, for King / Michie / LIMEPY, a profile built with the same adjoint.
 
 Scope (Phase 0): spherical, single-population, mass-follows-light, Osipkov-Merritt
 anisotropy. Rotation, non-sphericity, tracer != mass, native (non-OM) anisotropy,
@@ -49,27 +82,26 @@ and multi-population kinematics are tracked extensions — see the versatility
 roadmap (internal design note).
 """
 
+from functools import partial
 from typing import NamedTuple, Optional
 
+import diffrax
+import equinox as eqx
 import jax
 import jax.core
 import jax.numpy as jnp
-from jaxstro.quad import cumulative_trapezoid
+from jaxstro import quad
 from jaxtyping import Array, Float
 
-# Default resolution of the master anisotropic-Jeans radial s-grid. Single source
-# of truth shared by jeans_dispersion (its n_s default) and project_dispersion
-# (which solves the Jeans equation once at this resolution, independent of n_u).
-_JEANS_N_S_DEFAULT = 4000
-
-# Algebraic compactification of the semi-infinite Plummer outward Jeans integral
-# (Task C). The Plummer profile has no finite cutoff, so a uniform s-grid must be
-# truncated (was 30a), leaving an outward-growing tail bias (~8.6e-4 rel. at r=20a).
-# Map s in [s_min, inf) to t in [_T_MIN, _T_MAX] via s = a t/(1-t): t->1 captures
-# s->inf, so the full tail is integrated on a finite, uniform-t grid. _T_MAX is held
-# a hair below 1 (s stays finite, ~1e6 a) and _T_MIN a hair above 0 (s_min ~ 1e-4 a).
-_T_MIN = 1e-4
-_T_MAX = 1.0 - 1e-6
+#: Relative tolerance of the Jeans ODE and the projection quadrature (the
+#: package-wide ODE tolerance).
+_RTOL = 1e-10
+#: Absolute floor of the Jeans ODE in units of the central scale rho(0) G M / L:
+#: 20 decades below rtol, so the control stays relative wherever stars are.
+_ATOL_CENTRAL = 1e-30
+_MAX_STEPS = 4096
+#: Region capacity of the adaptive projection quadrature (King W0 = 12 needs 10).
+_QUAD_MAX_REGIONS = 32
 
 
 def _safe_sqrt(x):
@@ -77,52 +109,6 @@ def _safe_sqrt(x):
     inf-derivative of sqrt at 0 that poisons jacrev over a radial grid past r_t)."""
     pos = x > 0.0
     return jnp.where(pos, jnp.sqrt(jnp.where(pos, x, 1.0)), 0.0)
-
-
-def _pchip_interp(xq, x, y):
-    """Monotone C¹ (PCHIP / Fritsch-Carlson) interpolation; reverse-mode differentiable.
-
-    Replaces a piecewise-linear ``jnp.interp`` where a C⁰ slope-jump at a node would,
-    on a grid whose nodes move with a differentiated parameter (e.g. r_t(W₀)), inject a
-    bracket-crossing kink into the parameter gradient. C¹ removes that jump. The abscissa
-    coordinate is irrelevant (``jnp.interp`` is scale-equivariant); only smoothness matters.
-    ``x`` must be monotone increasing (the master ``s``-grid is).
-
-    Note: the endpoint tangents are plain one-sided secants (``d[0]`` / ``d[-1]``), NOT
-    scipy's shape-preserving 3-point endpoint limiter — a deliberate, adequate choice
-    since the gradient kink being fixed lives at interior bracket crossings, not the
-    grid edges.
-    """
-    n = x.shape[0]
-    h = jnp.diff(x)
-    d = jnp.diff(y) / h  # secant slopes
-    # interior Fritsch-Carlson weighted-harmonic-mean slopes (0 at a sign change / extremum)
-    w1 = 2.0 * h[1:] + h[:-1]
-    w2 = h[1:] + 2.0 * h[:-1]
-    dprev, dnext = d[:-1], d[1:]
-    same = dprev * dnext > 0.0
-    denom = w1 / jnp.where(dprev == 0.0, 1.0, dprev) + w2 / jnp.where(
-        dnext == 0.0, 1.0, dnext
-    )
-    m_int = jnp.where(same, (w1 + w2) / jnp.where(same, denom, 1.0), 0.0)
-    m = jnp.concatenate([d[:1], m_int, d[-1:]])  # one-sided endpoint slopes
-    # Hermite evaluation on the bracketing interval
-    idx = jnp.clip(jnp.searchsorted(x, xq, side="right") - 1, 0, n - 2)
-    x0 = x[idx]
-    x1 = x[idx + 1]
-    y0 = y[idx]
-    y1 = y[idx + 1]
-    m0 = m[idx]
-    m1 = m[idx + 1]
-    hh = x1 - x0
-    t = (xq - x0) / hh
-    t2 = t * t
-    t3 = t2 * t
-    h00 = 2.0 * t3 - 3.0 * t2 + 1.0
-    h10 = t3 - 2.0 * t2 + t
-    h01 = -2.0 * t3 + 3.0 * t2
-    h11 = t3 - t2
-    return h00 * y0 + h10 * hh * m0 + h01 * y1 + h11 * hh * m1
 
 
 class DispersionProfile(NamedTuple):
@@ -201,189 +187,138 @@ def _sigma_components(
     return sigma_r, sigma_t, sigma_1d, beta
 
 
-def _log_factor(beta_fn, s):
-    """Log integrating factor ``F(s) = 2 int beta(s)/s ds`` (general-beta path).
+def _mass_fraction_fn(profile, rtol, adjoint):
+    """Enclosed-mass fraction ``M(<r)/M`` of ``profile`` as a callable of ``r``.
 
-    The anisotropic Jeans equation uses the integrating factor
-    ``f(r) = exp(2 int beta(s)/s ds)``; only the RATIO ``f(s)/f(r)`` enters
-    ``sigma_r^2``, so the (arbitrary) lower-limit constant of the indefinite
-    integral cancels and we may build the cumulative integral from the grid's
-    leading edge. Returned MAX-SUBTRACTED (``F - max F``) so the downstream
-    ``exp(F)`` never overflows: the subtracted constant is the same in numerator
-    (folded into the integrand) and denominator (the ``exp(-(F(r)-Fmax))``
-    prefactor), so it cancels exactly.
-
-    Integration is done in ``ln(s)`` — the exact change of variable
-    ``2 beta(s)/s ds = 2 beta(s) d(ln s)`` — rather than in the master grid's own
-    variable. This is the SAME integral on BOTH branches (uniform-s for finite
-    ``r_t``; compactified uniform-t for Plummer): ``ln(s)`` is smooth across both
-    grids, whereas the raw ``2 beta/s`` integrand (or its ``jac``-folded t form
-    ``2 beta/((1-t) t)``) has a ``1/(1-t)`` blow-up at the Plummer grid's outer
-    edge (``t -> 1``) that a uniform-dx trapezoid resolves poorly — a single
-    contaminated last panel that corrupts ``max F``. Because ``beta`` is bounded
-    and ``ln(s)`` is well-spaced, the ``ln(s)`` trapezoid reproduces the analytic
-    OM factor ``ln(s^2 + r_a^2)`` to ~1e-6 at every radius (the OM-reduction
-    proof). A variable-spacing trapezoid is used (the compactified ``ln(s)`` is
-    non-uniform); fully reverse-mode differentiable.
-
-    Returns ``(F_shifted, Fmax)`` with ``F_shifted = F - Fmax``. ``Fmax`` is the
-    subtracted constant; callers fold it away (``F_shifted, _ = _log_factor(...)``)
-    and it is returned only for testability (inspecting the absolute log factor).
+    Uses the profile's own exact mass function when it has one (``cdf`` for the
+    Poisson-solution profiles, ``enclosed_mass_fraction`` for Plummer). A profile
+    with only a density and a finite edge ``r_t`` gets ``m(t) = int_0^t t'^2
+    rho(r_t t') dt'`` from an outward ODE (dense output, same tolerances as the
+    Jeans solve), normalised by ``m(1)``.
     """
-    beta_s = beta_fn(s)
-    ln_s = jnp.log(jnp.maximum(s, 1e-30))
-    # Variable-spacing cumulative trapezoid of 2*beta in ln(s) (leading zero).
-    dx = jnp.diff(ln_s)
-    panel = 0.5 * (beta_s[1:] + beta_s[:-1]) * dx
-    F = 2.0 * jnp.concatenate([jnp.zeros(1, dtype=panel.dtype), jnp.cumsum(panel)])
-    Fmax = jnp.max(F)
-    return F - Fmax, Fmax
+    if hasattr(profile, "cdf"):
+        return profile.cdf
+    if hasattr(profile, "enclosed_mass_fraction"):
+        return profile.enclosed_mass_fraction
+    r_t = getattr(profile, "r_t", None)
+    if r_t is None:
+        raise TypeError(
+            f"{type(profile).__name__} has neither an enclosed-mass function nor a "
+            "finite edge r_t; the Jeans solution needs one of them."
+        )
+    rho0 = profile.density(jnp.zeros(()))
+
+    def rhs(t, m, args):
+        prof, rho_c = args
+        return t**2 * prof.density(prof.r_t * t) / rho_c
+
+    sol = diffrax.diffeqsolve(
+        diffrax.ODETerm(rhs),
+        diffrax.Tsit5(),
+        t0=0.0,
+        t1=1.0,
+        dt0=None,
+        y0=jnp.zeros((), dtype=jnp.result_type(rho0, float)),
+        args=(profile, rho0),
+        saveat=diffrax.SaveAt(t1=True, dense=True),
+        stepsize_controller=diffrax.PIDController(rtol=rtol, atol=_ATOL_CENTRAL),
+        adjoint=diffrax.RecursiveCheckpointAdjoint() if adjoint is None else adjoint,
+        max_steps=_MAX_STEPS,
+    )
+    m_tot = sol.ys[-1]
+
+    def fraction(r):
+        t = jnp.clip(jnp.asarray(r) / r_t, 0.0, 1.0)
+        return jnp.vectorize(sol.evaluate)(t) / m_tot
+
+    return fraction
 
 
-def _jeans_tables(profile, r_a, M, G, n_s: int, beta_fn=None):
-    """R-independent master tables for the anisotropic-Jeans ``sigma_r``.
+class _JeansSolution(NamedTuple):
+    """Dense solution of the Jeans equation for ``P = rho sigma_r^2`` (a pytree).
 
-    Builds, ONCE, the radial grid ``s`` and the quantities the per-radius
-    ``sigma_r^2`` needs: the density ``rho(s)`` and the outward integral
-    ``I_outward(s) = int_s^inf f(s) rho(s) G M(<s) / s^2 ds``. The integrating
-    factor ``f(s)`` takes one of two forms:
-
-    - **OM / isotropic (``beta_fn is None``):** ``f = s^2 + r_a^2`` (isotropic
-      ``f == 1``) — the analytic Osipkov-Merritt weight, with the matching
-      ``1/(r^2 + r_a^2)`` prefactor applied in :func:`_sigma_r2_from_tables`.
-      BIT-IDENTICAL to the pre-D1 path.
-    - **General-beta (``beta_fn`` given):** ``f(s) = exp(2 int beta(s)/s ds)``,
-      built NUMERICALLY in max-subtracted log form ``exp(F(s) - Fmax)`` (see
-      :func:`_log_factor`); the matching prefactor is ``exp(-(F(r) - Fmax))``.
-
-    This is the same construction the old per-call
-    :func:`jeans_dispersion` radial-dispersion path did, factored out so
-    :func:`project_dispersion` can solve the Jeans equation exactly once and
-    interpolate per projected radius ``R`` (instead of a fresh master solve
-    inside every vmapped ``_los_quantities``).
-
-    The enclosed mass ``M(<s)`` is a quadrature of ``profile.density``:
-    ``M_enc = M * cumtrap(rho s^2) / cumtrap_total(rho s^2)``.
-
-    Two grids, branched on ``profile.r_t``:
-
-    - **Finite ``r_t`` (King / EFF):** a uniform ``s`` grid on ``[1e-4 r_t, r_t]``
-      (the density has a finite cutoff, so no compactification is needed).
-    - **No ``r_t`` (Plummer; Task C):** the semi-infinite domain ``[s_min, inf)`` is
-      mapped to ``t in [_T_MIN, _T_MAX]`` by ``s = a t/(1-t)`` (Jacobian
-      ``ds/dt = a/(1-t)^2``). Both the ``M(<s)`` quadrature and the outward integral
-      ``I_outward`` are evaluated in UNIFORM ``t`` with the Jacobian folded into the
-      integrand — preserving ``cumulative_trapezoid``'s uniform-``dx`` contract — so
-      the full Plummer tail is captured (killing the old 30a truncation bias). On the
-      general-beta path the ``F = 2 int beta/s ds`` cumulative integral is done in
-      ``ln(s)`` (the exact ``2 beta/s ds = 2 beta d(ln s)`` change of variable), which
-      is smooth on BOTH grids and avoids the t-grid edge singularity (see
-      :func:`_log_factor`).
-
-    Both ``s`` grids are monotone increasing, so the downstream ``jnp.interp(r, s,
-    ...)`` works (the compactified ``s`` is non-uniform but still sorted). Fully
-    reverse-mode differentiable.
-
-    Returns ``(s, rho, I_outward, F_shifted)`` — ``F_shifted`` is ``None`` on the
-    OM/isotropic path and ``F(s) - Fmax`` on the general-beta path; pass these
-    straight to :func:`_sigma_r2_from_tables`.
+    The ODE runs in ``t``: ``r = L t`` for a profile with an edge ``L = r_t``, and
+    ``r = L t / (1 - t)`` with ``L = a`` for Plummer (no edge), so ``t = 1`` is the
+    outer boundary in both cases. ``p(t)`` is ``P`` in units of ``rho(0) G M / L``.
     """
-    r_max = getattr(profile, "r_t", None)
 
-    if r_max is None:
-        # Plummer (no finite cutoff): algebraic compactification s = a t/(1-t),
-        # integrate in uniform t with the Jacobian ds/dt = a/(1-t)^2 folded in so
-        # cumulative_trapezoid still sees a uniform dx grid (here dt).
-        a = profile.a
-        t = jnp.linspace(_T_MIN, _T_MAX, n_s)
-        s = a * t / (1.0 - t)
-        jac = a / (1.0 - t) ** 2  # ds/dt
-        rho = profile.density(s)
-        dt = t[1] - t[0]
-        s2 = s**2
+    sol: diffrax.Solution
+    L: Array
+    rho0: Array
+    scale: Array  # G M / L
 
-        # M(<s) = M * cumtrap(rho s^2 ds) / total, in t: integrand carries `jac`.
-        cum = cumulative_trapezoid(rho * s2 * jac, dx=dt)
-        M_enc = M * cum / jnp.maximum(cum[-1], 1e-30)
 
-        if beta_fn is not None:
-            # f(s) = exp(F-Fmax); F = 2 int beta d(ln s) (smooth on the t-grid).
-            F_shifted, _ = _log_factor(beta_fn, s)
-            f_weight = jnp.exp(F_shifted)
-        elif r_a is None:
-            f_weight = jnp.ones_like(s)
-            F_shifted = None
+def _t_of_r(r, L, infinite: bool):
+    if infinite:
+        return r / (r + L)
+    return jnp.minimum(r / L, 1.0)
+
+
+def _pressure(js: _JeansSolution, r, infinite: bool):
+    """``rho(r) sigma_r^2(r) / rho(0)`` from the dense Jeans solution (0 past the edge)."""
+    t = _t_of_r(r, js.L, infinite)
+    return js.scale * jnp.vectorize(js.sol.evaluate)(t)
+
+
+def _solve_jeans(profile, beta_of_r, M, G, r_inner, rtol, adjoint):
+    """Integrate the anisotropic Jeans equation inward from the edge to ``r_inner``.
+
+    ``dp/dt = -2 beta(r) p (dr/dt)/r - (rho/rho0) c(r) L (dr/dt)/r^2`` with
+    ``(dr/dt)/r = 1/t`` (edge) or ``1/(t(1-t))`` (Plummer) and ``L (dr/dt)/r^2 =
+    1/t^2`` in both maps; ``c = M(<r)/M``. At ``t = 0`` and (Plummer) ``t = 1`` the
+    right-hand side is evaluated by its exact limit, 0: ``c ~ t^3`` and ``beta(0) =
+    0`` at the centre (OM and isotropic), and ``rho -> 0``, ``P = o(r^-4)`` at
+    infinity for any finite-mass profile. A ``beta_fn`` with ``beta(0) != 0`` has a
+    divergent central ``P`` and must be queried at ``r > 0`` only.
+    """
+    r_t = getattr(profile, "r_t", None)
+    infinite = r_t is None
+    L = jnp.asarray(profile.a if infinite else r_t)
+    rho0 = profile.density(jnp.zeros(()))
+    cfrac = _mass_fraction_fn(profile, rtol, adjoint)
+
+    def rhs(t, p, args):
+        Lc, rho_c = args
+        if infinite:
+            interior = (t > 0.0) & (t < 1.0)
         else:
-            f_weight = s2 + jnp.asarray(r_a) ** 2
-            F_shifted = None
-        # I(s) = int_s^inf f rho G M(<s)/s^2 ds; in t the integrand carries `jac`.
-        integrand = f_weight * rho * G * M_enc / jnp.maximum(s2, 1e-30) * jac
-        I_outward = jnp.flip(cumulative_trapezoid(jnp.flip(integrand), dx=dt))
-        return s, rho, I_outward, F_shifted
+            interior = t > 0.0
+        ts = jnp.where(interior, t, 0.5)
+        if infinite:
+            r = Lc * ts / (1.0 - ts)
+            J1 = 1.0 / (ts * (1.0 - ts))
+        else:
+            r = Lc * ts
+            J1 = 1.0 / ts
+        J2 = 1.0 / ts**2
+        val = (
+            -2.0 * beta_of_r(r) * p * J1 - (profile.density(r) / rho_c) * cfrac(r) * J2
+        )
+        return jnp.where(interior, val, 0.0)
 
-    # Finite r_t (King / EFF): uniform s grid, no compactification needed.
-    s = jnp.linspace(1e-4 * r_max, r_max, n_s)
-    rho = profile.density(s)
-    ds = s[1] - s[0]
-
-    # Enclosed mass by quadrature of profile.density (builder-quality).
-    cum = cumulative_trapezoid(rho * s**2, dx=ds)
-    M_enc = M * cum / jnp.maximum(cum[-1], 1e-30)
-
-    # Integrand g(s) = f(s) * rho(s) * G M(<s) / s^2; on the OM path the weight is
-    # the analytic w(s) = (s^2 + r_a^2) (isotropic: w == 1). Guard s^2 at s=0.
-    s2 = s**2
-    if beta_fn is not None:
-        F_shifted, _ = _log_factor(beta_fn, s)
-        f_weight = jnp.exp(F_shifted)
-    elif r_a is None:
-        f_weight = jnp.ones_like(s)
-        F_shifted = None
-    else:
-        f_weight = s2 + jnp.asarray(r_a) ** 2
-        F_shifted = None
-    integrand = f_weight * rho * G * M_enc / jnp.maximum(s2, 1e-30)
-    # Reverse cumulative trapezoid -> I(s) = int_s^inf integrand ds.
-    I_outward = jnp.flip(cumulative_trapezoid(jnp.flip(integrand), dx=ds))
-    return s, rho, I_outward, F_shifted
+    t_inner = jax.lax.stop_gradient(_t_of_r(r_inner, L, infinite))
+    sol = diffrax.diffeqsolve(
+        diffrax.ODETerm(rhs),
+        diffrax.Tsit5(),
+        t0=1.0,
+        t1=t_inner,
+        dt0=None,
+        y0=jnp.zeros((), dtype=jnp.result_type(rho0, float)),
+        args=(L, rho0),
+        saveat=diffrax.SaveAt(t1=True, dense=True),
+        stepsize_controller=diffrax.PIDController(rtol=rtol, atol=_ATOL_CENTRAL),
+        adjoint=diffrax.RecursiveCheckpointAdjoint() if adjoint is None else adjoint,
+        max_steps=_MAX_STEPS,
+    )
+    return _JeansSolution(sol=sol, L=L, rho0=rho0, scale=G * M / L), infinite
 
 
-def _sigma_r2_from_tables(r, s, rho, I_outward, r_a, F_shifted=None):
-    """Anisotropic-Jeans ``sigma_r^2(r)`` from the master tables (no master solve).
-
-    Interpolates ``rho`` and ``I_outward`` (built by :func:`_jeans_tables`) onto
-    the query radii ``r`` and applies the integrating-factor prefactor::
-
-        sigma_r^2(r) = prefactor(r) * I_outward(r) / rho(r)
-
-    Two prefactors:
-
-    - **OM / isotropic (``F_shifted is None``):** ``1/(r^2 + r_a^2)`` (isotropic:
-      1) — the analytic Osipkov-Merritt prefactor. BIT-IDENTICAL to pre-D1.
-    - **General-beta (``F_shifted`` given):** ``exp(-(F(r) - Fmax))`` =
-      ``1/f(r)`` (the max-subtraction cancels with the same constant folded into
-      ``I_outward``'s integrand), interpolating ``F - Fmax`` onto ``r``.
-
-    This is exactly the tail of the anisotropic-Jeans ``sigma_r`` solve (same
-    operations: interpolate + prefactor), minus the (now R-independent)
-    integrand/``I_outward`` build done in :func:`_jeans_tables`.
-
-    The back-interpolation onto the query radii is the C¹ monotone PCHIP
-    (:func:`_pchip_interp`), replacing the C⁰ piecewise-linear ``jnp.interp``.
-    On a grid whose nodes move with a differentiated profile parameter (e.g.
-    ``r_t(W0)``), ``jnp.interp``'s slope-jump at each node injected a
-    bracket-crossing kink into ``∂σ/∂(param)``; the C¹ interpolant removes that
-    jump, making the parameter gradient FD-consistent.
-    """
-    rho_r = _pchip_interp(r, s, rho)
-    I_r = _pchip_interp(r, s, I_outward)
-    if F_shifted is not None:
-        prefactor = jnp.exp(-_pchip_interp(r, s, F_shifted))
-    elif r_a is None:
-        prefactor = jnp.ones_like(r)
-    else:
-        prefactor = 1.0 / jnp.maximum(r**2 + jnp.asarray(r_a) ** 2, 1e-30)
-    return prefactor * I_r / jnp.maximum(rho_r, 1e-30)
+def _om_beta(r_a):
+    """Osipkov-Merritt ``beta(r) = r^2/(r^2 + r_a^2)`` (isotropic for ``r_a=None``)."""
+    if r_a is None:
+        return lambda r: jnp.zeros_like(r)
+    r_a2 = jnp.asarray(r_a) ** 2
+    return lambda r: r**2 / (r**2 + r_a2)
 
 
 def ftable_sigma_r_isotropic(
@@ -404,7 +339,7 @@ def ftable_sigma_r_isotropic(
     ``<s^2>`` is the closed-form moment of exactly the distribution the speed
     sampler draws (:func:`~progenax.kinematics.eddington.speed_moments`). This is
     the DF-side cross-check of the anisotropic-Jeans ``sigma_r`` solve
-    (:func:`_jeans_tables` / :func:`_sigma_r2_from_tables`): the Jeans integral uses
+    (:func:`jeans_dispersion`): the Jeans equation uses
     only ``rho`` and ``Psi``, this path only the inverted DF. Isotropic only: the
     Osipkov-Merritt second moment is a 2-D (energy, angular-momentum) integral.
 
@@ -419,19 +354,24 @@ def ftable_sigma_r_isotropic(
 
 
 def jeans_dispersion(
-    profile, r_a, r, M, G, n_s: int = _JEANS_N_S_DEFAULT, beta_fn=None
+    profile, r_a, r, M, G, beta_fn=None, *, rtol: float = _RTOL, adjoint=None
 ) -> DispersionProfile:
     """3-D anisotropic Jeans dispersion of ``profile`` under OM ``r_a``.
 
     Returns the equilibrium ``(sigma_r, sigma_t, sigma_1d, beta)`` of the
     spatial ``profile`` (which owns rho, M, Phi) for an Osipkov-Merritt (1985)
-    anisotropy radius ``r_a`` (``None`` -> isotropic). The radial dispersion is
-    the anisotropic Jeans solution (master tables from :func:`_jeans_tables`,
-    evaluated by :func:`_sigma_r2_from_tables`); the tangential / 1-D components
-    and ``beta`` follow from OM (:func:`_sigma_components`).
+    anisotropy radius ``r_a`` (``None`` -> isotropic), or for an arbitrary
+    ``beta(r)`` given as ``beta_fn``. ``P = rho sigma_r^2`` solves::
+
+        dP/dr = -2 beta(r) P / r - rho(r) G M(<r) / r^2,   P(edge) = 0,
+
+    integrated inward as an error-controlled ODE with dense output (module
+    docstring, "Numerical method"); ``sigma_t^2 = (1 - beta) sigma_r^2`` and
+    ``sigma_1d^2 = (sigma_r^2 + 2 sigma_t^2)/3``. The edge is ``profile.r_t`` when
+    the profile has one (King / EFF / Michie / LIMEPY), else infinity (Plummer).
 
     Anisotropy model (IMPORTANT — read before using on a Michie/King profile).
-    This function **imposes the Osipkov-Merritt anisotropy law**
+    With ``r_a`` this function **imposes the Osipkov-Merritt anisotropy law**
     ``beta(r) = r^2 / (r^2 + r_a^2)`` on the *density* of ``profile``, regardless
     of the profile's own intrinsic anisotropy. Consequences:
 
@@ -441,52 +381,26 @@ def jeans_dispersion(
       anisotropy law, which agrees with OM in the core but DIVERGES outward.
       ``jeans_dispersion(MichieProfile, r_a)`` is therefore "the Michie *density*
       under OM anisotropy", NOT the native Michie equilibrium — validated only in
-      the inner region (r << r_t) where OM is a good model of the Michie law.
+      the inner region (r << r_t) where OM is a good model of the Michie law. The
+      native Michie dispersion is :func:`df_moment_dispersion`.
 
     Units follow the caller-supplied ``G`` and ``M``; the returned velocities are
-    in whatever ``sqrt(G M / length)`` implies. Differentiated with **reverse-mode**
-    AD (the supported/tested path); forward-mode also works for analytic-density
-    profiles (Plummer/EFF) but not through the King/Michie equilibrium-solver
-    profiles — see the module docstring.
-
-    General-``beta(r)`` anisotropy (Tier A, Phase 0.5 D1). Pass a callable
-    ``beta_fn(r) -> beta`` to use an ARBITRARY anisotropy profile (native
-    Michie/King anisotropy, custom ``beta(r)``) instead of the OM law, via the
-    general integrating factor ``f(r) = exp(2 int beta(s)/s ds)``::
-
-        rho sigma_r^2(r) = (1/f(r)) int_r^inf f(s) rho(s) G M(<s)/s^2 ds
-        sigma_t^2 = (1 - beta) sigma_r^2 ;  sigma_1d^2 = (sigma_r^2 + 2 sigma_t^2)/3
-
-    ``f`` is built numerically (max-subtracted log form for stability); the OM
-    special case ``f = r^2 + r_a^2`` (``beta = r^2/(r^2 + r_a^2)``) is the analytic
-    default and is BIT-PRESERVED when ``beta_fn is None``. When ``beta_fn`` is
-    given, ``r_a`` is unused and the Plummer-OM ``r_a >= 0.75 a`` validity guard
-    (an OM-only domain) is skipped. Note: the ``beta_fn`` path carries an O(h^2)
-    error from the numerically-built integrating factor (the trapezoid
-    ``F = 2 int beta/s ds``), whereas the analytic-OM default has none.
-
-    The enclosed mass ``M(<s)`` is a *quadrature of ``profile.density``*
-    (builder-quality, no re-differentiated Psi): ``M_enc = M * cumtrap(rho s^2)
-    / cumtrap_total(rho s^2)``. A fine radial s-grid runs to ``profile.r_t`` if
-    present (King/EFF); for Plummer (no finite cutoff) the semi-infinite domain is
-    algebraically compactified via ``s = a t/(1-t)`` (:func:`_jeans_tables`), so the
-    full outward tail is integrated (no truncation bias).
+    in whatever ``sqrt(G M / length)`` implies.
 
     Parameters
     ----------
-    profile : spatial profile exposing ``density(r)`` (and optionally ``r_t``,
-        ``a``).
-    r_a : Osipkov-Merritt anisotropy radius, or ``None`` for isotropic.
+    profile : spatial profile exposing ``density(r)`` and either an enclosed-mass
+        function (``cdf`` or ``enclosed_mass_fraction``) or a finite ``r_t``.
+    r_a : Osipkov-Merritt anisotropy radius, or ``None`` for isotropic. Ignored
+        when ``beta_fn`` is given.
     r : query radii (array-like; broadcast to at least 1-D).
-    M : total mass normalising the enclosed-mass quadrature.
+    M : total mass (``M(<r) = M * mass_fraction(r)``).
     G : gravitational constant (sets the velocity units).
-    n_s : number of points on the fine radial s-grid (default 4000). The trapezoid
-        quadrature is O(h^2 = (r_max/n_s)^2); exposed so a convergence study can
-        refine it. Backward-compatible (keyword, default unchanged) and traced-safe
-        (a static Python int, not a JAX value).
-    beta_fn : optional callable ``beta_fn(r) -> beta`` for general anisotropy. When
-        given, the numerical integrating-factor path is used (``r_a`` ignored);
-        ``None`` (default) keeps the bit-preserved analytic OM/isotropic path.
+    beta_fn : optional callable ``beta_fn(r) -> beta`` for general anisotropy. A
+        ``beta(0) != 0`` makes the central ``sigma_r`` diverge (``P ~ r^(-2 beta(0))``),
+        so query such a model at ``r > 0``.
+    rtol : relative tolerance of the ODE (default ``1e-10``).
+    adjoint : ``None`` (checkpointed reverse mode) or ``diffrax.ForwardMode()``.
 
     Returns
     -------
@@ -536,16 +450,12 @@ def jeans_dispersion(
             )
 
     r = jnp.atleast_1d(jnp.asarray(r))
-
-    # One master anisotropic-Jeans solve (R-independent tables), then evaluate
-    # sigma_r^2 at the query radii. Bit-identical to the old inlined
-    # rho/M_enc/s -> I_outward path — same grid, integrand, I_outward,
-    # prefactor, and interpolation, just factored into reusable helpers.
-    s, rho, I_outward, F_shifted = _jeans_tables(
-        profile, r_a, M, G, n_s, beta_fn=beta_fn
-    )
-    sigma_r2 = jnp.maximum(
-        _sigma_r2_from_tables(r, s, rho, I_outward, r_a, F_shifted=F_shifted), 0.0
+    beta_of_r = beta_fn if beta_fn is not None else _om_beta(r_a)
+    js, infinite = _solve_jeans(profile, beta_of_r, M, G, jnp.min(r), rtol, adjoint)
+    rho = profile.density(r) / js.rho0
+    has = rho > 0.0
+    sigma_r2 = jnp.where(
+        has, _pressure(js, r, infinite) / jnp.where(has, rho, 1.0), 0.0
     )
     beta = beta_fn(r) if beta_fn is not None else None
     sr, st, s1d, beta = _sigma_components(sigma_r2, r, r_a, beta=beta)
@@ -673,7 +583,40 @@ def df_moment_dispersion(
     )
 
 
-def project_dispersion(profile, r_a, R, M, G, n_u: int = 4000) -> ProjectedDispersion:
+def _projection_integrand(x, args, *, infinite: bool):
+    """The four projection integrands at unit-interval nodes ``x`` (one ``R``).
+
+    ``u = sqrt(r^2 - R^2)`` maps to ``x in (0, 1)`` by ``u = u_max x`` (edge) or
+    ``u = a x/(1 - x)`` (Plummer); the Jacobian is folded in. Columns: ``rho``,
+    and ``P`` times the line-of-sight, on-sky radial and on-sky tangential kernels.
+    Gauss-Kronrod nodes are interior, so ``x = 1`` is never evaluated.
+    """
+    R_i, js, profile, r_a2 = args
+    if infinite:
+        u = js.L * x / (1.0 - x)
+        jac = js.L / (1.0 - x) ** 2
+    else:
+        u_max = _safe_sqrt(js.L**2 - R_i**2)
+        u = u_max * x
+        jac = u_max * jnp.ones_like(x)
+    r = _safe_sqrt(R_i**2 + u**2)
+    pos = r > 0.0
+    ratio = jnp.where(pos, R_i**2 / jnp.where(pos, r, 1.0) ** 2, 0.0)  # R^2 / r^2
+    beta = jnp.zeros_like(r) if r_a2 is None else r**2 / (r**2 + r_a2)
+    P = _pressure(js, r, infinite)
+    rho = profile.density(r) / js.rho0
+    cols = [
+        rho,
+        (1.0 - beta * ratio) * P,  # Binney & Mamon 1982 Eq. 7
+        (1.0 - beta + beta * ratio) * P,  # Strigari+2007 Eq. 2
+        (1.0 - beta) * P,  # Strigari+2007 Eq. 3
+    ]
+    return jac[..., None] * jnp.stack(cols, axis=-1)
+
+
+def project_dispersion(
+    profile, r_a, R, M, G, *, rtol: float = _RTOL, adjoint=None
+) -> ProjectedDispersion:
     """Observed projected dispersions of ``profile`` (Binney & Mamon 1982 LOS +
     Strigari+2007 proper motions).
 
@@ -685,7 +628,7 @@ def project_dispersion(profile, r_a, R, M, G, n_u: int = 4000) -> ProjectedDispe
     radial) and ``(1 - beta)`` (on-sky tangential) are Strigari, Bullock &
     Kaplinghat (2007), ApJ 657, L1, Eqs. 2-3 (earliest first-principles
     derivation: Leonard & Merritt 1989, ApJ 339, 195). All three share the same
-    projection measure ``r/sqrt(r^2-R^2)`` and the weight ``rho sr^2``. With
+    projection measure ``r/sqrt(r^2-R^2)`` and the weight ``P = rho sr^2``. With
     Osipkov-Merritt anisotropy ``beta(r) = r^2 / (r^2 + r_a^2)``::
 
         Sigma(R)            = 2 int_R^inf rho                       r/sqrt(r^2-R^2) dr
@@ -693,170 +636,70 @@ def project_dispersion(profile, r_a, R, M, G, n_u: int = 4000) -> ProjectedDispe
         Sigma sigma_pmR^2   = 2 int_R^inf (1 - beta + beta R^2/r^2) rho sr^2 r/sqrt(...) dr  # Strigari+2007 Eq. 2
         Sigma sigma_pmT^2   = 2 int_R^inf (1 - beta)         rho sr^2 r/sqrt(r^2-R^2) dr  # Strigari+2007 Eq. 3
 
-    where ``sr^2 = sigma_r^2(r)`` (radial), ``sigma_los`` is the line-of-sight
-    (the RV channel), and ``sigma_pmR`` / ``sigma_pmT`` are the on-sky radial /
-    tangential proper-motion (PM) channels. ``rho`` cancels in the sigma ratios; in
-    ``Sigma`` it is the projected surface density in ``profile.density`` units.
-    The isotropic limit (``r_a=None`` -> ``beta=0``) collapses all three kernels to
-    1, so ``sigma_los = sigma_pm_r = sigma_pm_t``; anisotropy lives in the ratios.
+    ``sigma_los`` is the line-of-sight (RV) channel, ``sigma_pmR`` / ``sigma_pmT`` the
+    on-sky radial / tangential proper-motion channels; ``Sigma`` is the projected
+    surface density in ``profile.density`` units. The isotropic limit (``r_a=None``)
+    collapses all three kernels to 1, so ``sigma_los = sigma_pm_r = sigma_pm_t``.
 
-    Isotropic-Plummer ``sigma_los`` oracle: for the isotropic Plummer member this
-    projection has the closed form ``sigma_los^2(R) = (3 pi / 64) G M /
-    sqrt(a^2 + R^2)`` (Dejonghe 1987, MNRAS 224, 13), used as the tight absolute
-    validation anchor in ``test_dispersion_physics.py``.
+    Isotropic-Plummer ``sigma_los`` oracle: ``sigma_los^2(R) = (3 pi / 64) G M /
+    sqrt(a^2 + R^2)`` (Dejonghe 1987, MNRAS 224, 13).
 
-    Singularity removal (load-bearing, keeps it differentiable): the
-    ``1/sqrt(r^2-R^2)`` pole at ``r=R`` is removed ANALYTICALLY by the
-    substitution ``r^2 = R^2 + u^2`` (so ``r dr / sqrt(r^2-R^2) = du``)::
-
-        int_R^inf g(r) r/sqrt(r^2-R^2) dr = int_0^Umax g(sqrt(R^2+u^2)) du
-
-    so NO ``1/sqrt(r^2-R^2)`` is ever evaluated — only a smooth trapezoid quadrature
-    in ``u`` (``Umax = sqrt(r_t^2 - R^2)`` for finite ``r_t``; ``Umax = inf`` for
-    Plummer, see below). ``sigma_r^2(r)`` is read from the ONE master Jeans solve —
-    :func:`_jeans_tables` is built once (hoisted out of the per-``R`` vmap) and
-    :func:`_sigma_r2_from_tables` interpolates it per integration radius — and
-    ``beta(r)`` is the closed-form OM law; ``rho`` from ``profile.density``.
-
-    The outward ``u``-grid is branched on ``profile.r_t``:
-
-    - **Finite ``r_t`` (King / EFF):** a uniform ``u`` grid on
-      ``[0, sqrt(r_t^2 - R^2)]`` (the density has a hard cutoff, so the integral is
-      naturally finite). UNCHANGED.
-    - **No ``r_t`` (Plummer):** the ``u``-integral is SEMI-INFINITE. The grid is
-      algebraically compactified, ``u = u_c tau/(1-tau)`` with ``u_c = profile.a`` and
-      ``tau in [0, _T_MAX]`` (Jacobian ``du/dtau = u_c/(1-tau)^2`` folded into every
-      trapezoid), so the full Plummer tail is integrated. This removes the former
-      ``30a`` ``u``-truncation, which left an ``n_u``-independent tail floor of
-      ~1.6e-4 (rel.) in ``sigma_los`` at outer ``R``; the residual is now pure
-      O(h^2). (Mirrors the :func:`_jeans_tables` Task-C master-grid compactification.)
-
-    The per-``R`` ``u``-integral is vmapped over the ``R`` array. Fully reverse-mode
-    differentiable; ``jax.jit``-able.
+    Method: ``P(r)`` comes from ONE Jeans ODE solve (from the edge in to ``min R``),
+    read from its dense output inside the integrands; the substitution ``r^2 = R^2 +
+    u^2`` turns ``r dr / sqrt(r^2-R^2)`` into ``du``, so the integrands are smooth,
+    and each ``R`` is integrated by adaptive Gauss-Kronrod to relative tolerance
+    ``rtol`` on all four integrals jointly (``u in [0, sqrt(r_t^2 - R^2)]``, or
+    ``[0, inf)`` mapped to the unit interval for Plummer). Non-convergence raises.
 
     Parameters
     ----------
-    profile : spatial profile exposing ``density(r)`` (and optionally ``r_t``, ``a``).
+    profile : spatial profile exposing ``density(r)`` (and ``r_t``, or ``a`` for
+        Plummer), as for :func:`jeans_dispersion`.
     r_a : Osipkov-Merritt anisotropy radius, or ``None`` for isotropic (beta=0).
     R : projected (on-sky) radii (array-like; broadcast to at least 1-D).
-    M : total mass normalising the enclosed-mass quadrature (passed through to
-        :func:`jeans_dispersion`).
+    M : total mass (``M(<r) = M * mass_fraction(r)``).
     G : gravitational constant (sets the velocity units).
-    n_u : number of points on the uniform ``u``-quadrature grid (default 4000).
+    rtol : relative tolerance of the Jeans ODE and the projection quadrature.
+    adjoint : ``None`` (checkpointed reverse mode) or ``diffrax.ForwardMode()``.
 
     Returns
     -------
     ProjectedDispersion
     """
     R = jnp.atleast_1d(jnp.asarray(R))
+    js, infinite = _solve_jeans(profile, _om_beta(r_a), M, G, jnp.min(R), rtol, adjoint)
+    r_a2 = None if r_a is None else jnp.asarray(r_a) ** 2
 
-    # Outward extent / u-grid strategy, branched on profile.r_t:
-    #   - Finite r_t (King / EFF): the density has a hard cutoff, so the outward
-    #     u-integral is naturally finite. Use a uniform u in [0, u_max] grid to the
-    #     edge (UNCHANGED). r_edge is pulled a hair inside r_t so that the I(r)=0
-    #     endpoint (where sigma_r^2=0 -> jnp.sqrt has NaN gradient) is excluded.
-    #   - Plummer (no r_t): the tail is semi-infinite. The OLD code truncated the
-    #     u-grid at u_max = sqrt((30a)^2 - R^2), leaving an n_u-INDEPENDENT tail
-    #     floor of ~1.6e-4 (rel.) in sigma_los at outer R. We instead compactify
-    #     u in [0, inf) -> tau in [0, _T_MAX] via u = u_c tau/(1-tau) (u_c = a),
-    #     Jacobian du/dtau = u_c/(1-tau)^2, integrating in uniform tau so the full
-    #     Plummer tail is captured. (Same family as the _jeans_tables Task-C grid.)
-    r_t = getattr(profile, "r_t", None)
-    is_plummer = r_t is None
-    if is_plummer:
-        u_c = jnp.asarray(profile.a)  # compactification scale for the u-grid
-        r_max = jnp.asarray(30.0 * profile.a)  # only feeds _jeans_tables guard below
-    else:
-        r_max = jnp.asarray(r_t)
-    # Pull the outer integration radius a hair inside r_max (finite-r_t branch). At
-    # r == r_max the outward Jeans integral I(r_max) = 0 EXACTLY, so sigma_r^2 = 0
-    # there and jnp.sqrt has an infinite (NaN) gradient at that zero-measure
-    # endpoint — which would poison jax.grad of the whole reduction. The endpoint
-    # carries rho * sigma_r^2 -> 0, i.e. ~no weight, so stopping at r_edge =
-    # (1 - 1e-6) r_max removes the NaN without changing the integral (mirrors how
-    # jeans_dispersion starts its own s-grid at 1e-4 r_max, not 0).
-    r_edge = (1.0 - 1e-6) * r_max
-
-    # ONE master anisotropic-Jeans solve, hoisted out of the per-R vmap. The old
-    # code called jeans_dispersion (a full master solve) inside every vmapped
-    # _los_quantities; here the R-independent tables (s, rho_tab, I_outward) are
-    # built once and sigma_r^2 is interpolated per integration radius via
-    # _sigma_r2_from_tables. This is pure code-motion: bit-identical operations
-    # to the old per-R jeans_dispersion(...).sigma_r**2 path. The master Jeans
-    # grid uses jeans_dispersion's own default n_s (4000) — independent of the
-    # u-quadrature resolution n_u, exactly as the old per-R call did.
-    s, rho_tab, I_outward, _F_shifted = _jeans_tables(
-        profile, r_a, M, G, _JEANS_N_S_DEFAULT
-    )
-
-    if r_a is None:
-        r_a2 = None
-    else:
-        r_a2 = jnp.asarray(r_a) ** 2
-
-    def _los_quantities(R_i):
-        # r^2 = R^2 + u^2 substitution removes the 1/sqrt(r^2-R^2) pole at r=R, so
-        # we integrate a smooth g(sqrt(R^2+u^2)) du. Two u-grids:
-        if is_plummer:
-            # Plummer: compactify the SEMI-INFINITE u in [0, inf). u = u_c tau/(1-tau)
-            # maps tau in [0, _T_MAX] -> u in [0, ~u_c 1e6], du/dtau = u_c/(1-tau)^2.
-            # Integrate in UNIFORM tau (jnp.trapezoid sees a uniform grid) with the
-            # Jacobian du/dtau folded into every integrand: int f du = int f (du/dtau) dtau.
-            grid = jnp.linspace(0.0, _T_MAX, n_u)  # tau
-            u = u_c * grid / (1.0 - grid)
-            jac = u_c / (1.0 - grid) ** 2  # du/dtau
-        else:
-            # Finite r_t (King / EFF): uniform u in [0, sqrt(r_edge^2 - R^2)] to the
-            # cutoff. _safe_sqrt (NOT sqrt(maximum(.,0))) so that when r_edge moves with
-            # a differentiated profile param (e.g. King r_c/W0) and R >= r_edge, the
-            # u_max=0 endpoint carries a finite (0) gradient instead of sqrt(0)'s inf —
-            # else a jacrev over a projected grid spanning r_t poisons the OED Fisher.
-            u_max = _safe_sqrt(r_edge**2 - R_i**2)
-            grid = jnp.linspace(0.0, u_max, n_u)  # u
-            u = grid
-            jac = jnp.ones_like(u)
-        r = jnp.sqrt(R_i**2 + u**2)
-
-        # rho (kernel weight) at the integration radii from the exact density;
-        # sigma_r^2/beta straight from the master Jeans tables (interpolated),
-        # NOT a fresh per-R re-solve.
-        rho = profile.density(r)
-        sigma_r2 = jnp.maximum(
-            _sigma_r2_from_tables(r, s, rho_tab, I_outward, r_a), 0.0
+    def _one(R_i):
+        res = quad.integrate(
+            partial(_projection_integrand, infinite=infinite),
+            quad.Interval(0.0, 1.0),
+            args=(R_i, js, profile, r_a2),
+            method=quad.GaussKronrod(21),
+            epsabs=0.0,
+            epsrel=rtol,
+            max_evaluations=21 * 3 * _QUAD_MAX_REGIONS,
+            max_regions=_QUAD_MAX_REGIONS,
         )
-        if r_a is None:
-            beta = jnp.zeros_like(r)
-        else:
-            beta = r**2 / (r**2 + r_a2)
+        return res.value, res.status
 
-        ratio = R_i**2 / jnp.maximum(r**2, 1e-30)  # R^2 / r^2
-        w = rho * sigma_r2  # common rho*sigma_r^2 weight
+    vals, status = jax.vmap(_one)(R)
+    vals = eqx.error_if(
+        vals,
+        jnp.any(status != quad.QuadStatus.CONVERGED),
+        "project_dispersion: adaptive projection quadrature did not converge",
+    )
+    norm = vals[:, 0]
+    has = norm > 0.0
+    safe = jnp.where(has, norm, 1.0)
 
-        # Projection kernels (integrands in u; the 2x and 1/sqrt cancellation are
-        # folded into the substitution -> trapezoid over the integration variable
-        # `grid`, times 2). LOS kernel is B&M82 Eq. 7; the two PM kernels are
-        # Strigari+2007 Eqs. 2-3. For the Plummer (tau) grid `jac` carries du/dtau;
-        # for finite r_t (u grid) jac == 1, so this reduces to the unchanged
-        # uniform-u quadrature.
-        Sigma = 2.0 * jnp.trapezoid(rho * jac, grid)
-        S_los = 2.0 * jnp.trapezoid((1.0 - beta * ratio) * w * jac, grid)  # B&M82 Eq. 7
-        S_pmr = 2.0 * jnp.trapezoid(
-            (1.0 - beta + beta * ratio) * w * jac, grid
-        )  # Strigari+2007 Eq. 2
-        S_pmt = 2.0 * jnp.trapezoid((1.0 - beta) * w * jac, grid)  # Strigari+2007 Eq. 3
-        return Sigma, S_los, S_pmr, S_pmt
-
-    Sigma, S_los, S_pmr, S_pmt = jax.vmap(_los_quantities)(R)
-
-    Sigma_safe = jnp.maximum(Sigma, 1e-30)
-    sigma_los = _safe_sqrt(S_los / Sigma_safe)
-    sigma_pm_r = _safe_sqrt(S_pmr / Sigma_safe)
-    sigma_pm_t = _safe_sqrt(S_pmt / Sigma_safe)
+    def _channel(k):
+        return _safe_sqrt(jnp.where(has, vals[:, k] / safe, 0.0))
 
     return ProjectedDispersion(
         R=R,
-        sigma_los=sigma_los,
-        sigma_pm_r=sigma_pm_r,
-        sigma_pm_t=sigma_pm_t,
-        Sigma=Sigma,
+        sigma_los=_channel(1),
+        sigma_pm_r=_channel(2),
+        sigma_pm_t=_channel(3),
+        Sigma=2.0 * js.rho0 * norm,
     )

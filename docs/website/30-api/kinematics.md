@@ -630,20 +630,25 @@ stellar systems in general, not for this functional form.
 [∇ gradient-verified — 3 audit cases](../50-validation/differentiability-audit.md)
 
 ```python
-jeans_dispersion(profile, r_a, r, M, G, n_s: int = 4000, beta_fn=None) -> progenax.kinematics.dispersion.DispersionProfile
+jeans_dispersion(profile, r_a, r, M, G, beta_fn=None, *, rtol: float = 1e-10, adjoint=None) -> progenax.kinematics.dispersion.DispersionProfile
 ```
 
 3-D anisotropic Jeans dispersion of `profile` under OM `r_a`.
 
 Returns the equilibrium `(sigma_r, sigma_t, sigma_1d, beta)` of the
 spatial `profile` (which owns rho, M, Phi) for an Osipkov-Merritt (1985)
-anisotropy radius `r_a` (`None` -> isotropic). The radial dispersion is
-the anisotropic Jeans solution (master tables from `_jeans_tables`,
-evaluated by `_sigma_r2_from_tables`); the tangential / 1-D components
-and `beta` follow from OM (`_sigma_components`).
+anisotropy radius `r_a` (`None` -> isotropic), or for an arbitrary
+`beta(r)` given as `beta_fn`. `P = rho sigma_r^2` solves::
+
+    dP/dr = -2 beta(r) P / r - rho(r) G M(<r) / r^2,   P(edge) = 0,
+
+integrated inward as an error-controlled ODE with dense output (module
+docstring, "Numerical method"); `sigma_t^2 = (1 - beta) sigma_r^2` and
+`sigma_1d^2 = (sigma_r^2 + 2 sigma_t^2)/3`. The edge is `profile.r_t` when
+the profile has one (King / EFF / Michie / LIMEPY), else infinity (Plummer).
 
 Anisotropy model (IMPORTANT — read before using on a Michie/King profile).
-This function **imposes the Osipkov-Merritt anisotropy law**
+With `r_a` this function **imposes the Osipkov-Merritt anisotropy law**
 `beta(r) = r^2 / (r^2 + r_a^2)` on the *density* of `profile`, regardless
 of the profile's own intrinsic anisotropy. Consequences:
 
@@ -653,48 +658,24 @@ of the profile's own intrinsic anisotropy. Consequences:
   anisotropy law, which agrees with OM in the core but DIVERGES outward.
   `jeans_dispersion(MichieProfile, r_a)` is therefore "the Michie *density*
   under OM anisotropy", NOT the native Michie equilibrium — validated only in
-  the inner region (r << r_t) where OM is a good model of the Michie law.
+  the inner region (r << r_t) where OM is a good model of the Michie law. The
+  native Michie dispersion is [`df_moment_dispersion`](kinematics.md#api-kinematics-df_moment_dispersion).
 
 Units follow the caller-supplied `G` and `M`; the returned velocities are
-in whatever `sqrt(G M / length)` implies. Differentiated with **reverse-mode**
-AD (the supported/tested path); forward-mode also works for analytic-density
-profiles (Plummer/EFF) but not through the King/Michie equilibrium-solver
-profiles — see the module docstring.
-
-General-`beta(r)` anisotropy (Tier A, Phase 0.5 D1). Pass a callable
-`beta_fn(r) -> beta` to use an ARBITRARY anisotropy profile (native
-Michie/King anisotropy, custom `beta(r)`) instead of the OM law, via the
-general integrating factor `f(r) = exp(2 int beta(s)/s ds)`::
-
-    rho sigma_r^2(r) = (1/f(r)) int_r^inf f(s) rho(s) G M(<s)/s^2 ds
-    sigma_t^2 = (1 - beta) sigma_r^2 ;  sigma_1d^2 = (sigma_r^2 + 2 sigma_t^2)/3
-
-`f` is built numerically (max-subtracted log form for stability); the OM
-special case `f = r^2 + r_a^2` (`beta = r^2/(r^2 + r_a^2)`) is the analytic
-default and is BIT-PRESERVED when `beta_fn is None`. When `beta_fn` is
-given, `r_a` is unused and the Plummer-OM `r_a >= 0.75 a` validity guard
-(an OM-only domain) is skipped. Note: the `beta_fn` path carries an O(h^2)
-error from the numerically-built integrating factor (the trapezoid
-`F = 2 int beta/s ds`), whereas the analytic-OM default has none.
-
-The enclosed mass `M(<s)` is a *quadrature of `profile.density`*
-(builder-quality, no re-differentiated Psi): ``M_enc = M * cumtrap(rho s^2)
-/ cumtrap_total(rho s^2)`. A fine radial s-grid runs to `profile.r_t`` if
-present (King/EFF); for Plummer (no finite cutoff) the semi-infinite domain is
-algebraically compactified via `s = a t/(1-t)` (`_jeans_tables`), so the
-full outward tail is integrated (no truncation bias).
+in whatever `sqrt(G M / length)` implies.
 
 **Parameters**
 
 | Parameter | Description |
 |---|---|
-| `profile` | spatial profile exposing `density(r)` (and optionally `r_t`, `a`). |
-| `r_a` | Osipkov-Merritt anisotropy radius, or `None` for isotropic. |
+| `profile` | spatial profile exposing `density(r)` and either an enclosed-mass function (`cdf` or `enclosed_mass_fraction`) or a finite `r_t`. |
+| `r_a` | Osipkov-Merritt anisotropy radius, or `None` for isotropic. Ignored when `beta_fn` is given. |
 | `r` | query radii (array-like; broadcast to at least 1-D). |
-| `M` | total mass normalising the enclosed-mass quadrature. |
+| `M` | total mass (`M(<r) = M * mass_fraction(r)`). |
 | `G` | gravitational constant (sets the velocity units). |
-| `n_s` | number of points on the fine radial s-grid (default 4000). The trapezoid quadrature is O(h^2 = (r_max/n_s)^2); exposed so a convergence study can refine it. Backward-compatible (keyword, default unchanged) and traced-safe (a static Python int, not a JAX value). |
-| `beta_fn` | optional callable `beta_fn(r) -> beta` for general anisotropy. When given, the numerical integrating-factor path is used (`r_a` ignored); `None` (default) keeps the bit-preserved analytic OM/isotropic path. |
+| `beta_fn` | optional callable `beta_fn(r) -> beta` for general anisotropy. A `beta(0) != 0` makes the central `sigma_r` diverge (`P ~ r^(-2 beta(0))`), so query such a model at `r > 0`. |
+| `rtol` | relative tolerance of the ODE (default `1e-10`). |
+| `adjoint` | `None` (checkpointed reverse mode) or `diffrax.ForwardMode()`. |
 
 **Returns**
 
@@ -720,7 +701,7 @@ Michie-`W0` gradient gate is exercised in the well-truncated regime (`W0=6`);
 the high-`W0` correctness is pinned by a Richardson-FD test
 (`test_grad_jeans_michie_high_W0_ad_correct`).
 
-*Source: [`src/progenax/kinematics/dispersion.py#L421`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/dispersion.py#L421)*
+*Source: [`src/progenax/kinematics/dispersion.py#L356`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/dispersion.py#L356)*
 
 (api-kinematics-project_dispersion)=
 ## `kinematics.project_dispersion`
@@ -730,7 +711,7 @@ the high-`W0` correctness is pinned by a Richardson-FD test
 [∇ gradient-verified — 3 audit cases](../50-validation/differentiability-audit.md)
 
 ```python
-project_dispersion(profile, r_a, R, M, G, n_u: int = 4000) -> progenax.kinematics.dispersion.ProjectedDispersion
+project_dispersion(profile, r_a, R, M, G, *, rtol: float = 1e-10, adjoint=None) -> progenax.kinematics.dispersion.ProjectedDispersion
 ```
 
 Observed projected dispersions of `profile` (Binney & Mamon 1982 LOS +
@@ -744,7 +725,7 @@ paper); the two proper-motion kernels `(1 - beta + beta R^2/r^2)` (on-sky
 radial) and `(1 - beta)` (on-sky tangential) are Strigari, Bullock &
 Kaplinghat (2007), ApJ 657, L1, Eqs. 2-3 (earliest first-principles
 derivation: Leonard & Merritt 1989, ApJ 339, 195). All three share the same
-projection measure `r/sqrt(r^2-R^2)` and the weight `rho sr^2`. With
+projection measure `r/sqrt(r^2-R^2)` and the weight `P = rho sr^2`. With
 Osipkov-Merritt anisotropy `beta(r) = r^2 / (r^2 + r_a^2)`::
 
     Sigma(R)            = 2 int_R^inf rho                       r/sqrt(r^2-R^2) dr
@@ -752,63 +733,38 @@ Osipkov-Merritt anisotropy `beta(r) = r^2 / (r^2 + r_a^2)`::
     Sigma sigma_pmR^2   = 2 int_R^inf (1 - beta + beta R^2/r^2) rho sr^2 r/sqrt(...) dr  # Strigari+2007 Eq. 2
     Sigma sigma_pmT^2   = 2 int_R^inf (1 - beta)         rho sr^2 r/sqrt(r^2-R^2) dr  # Strigari+2007 Eq. 3
 
-where `sr^2 = sigma_r^2(r)` (radial), `sigma_los` is the line-of-sight
-(the RV channel), and `sigma_pmR` / `sigma_pmT` are the on-sky radial /
-tangential proper-motion (PM) channels. `rho` cancels in the sigma ratios; in
-`Sigma` it is the projected surface density in `profile.density` units.
-The isotropic limit (`r_a=None` -> `beta=0`) collapses all three kernels to
-1, so `sigma_los = sigma_pm_r = sigma_pm_t`; anisotropy lives in the ratios.
+`sigma_los` is the line-of-sight (RV) channel, `sigma_pmR` / `sigma_pmT` the
+on-sky radial / tangential proper-motion channels; `Sigma` is the projected
+surface density in `profile.density` units. The isotropic limit (`r_a=None`)
+collapses all three kernels to 1, so `sigma_los = sigma_pm_r = sigma_pm_t`.
 
-Isotropic-Plummer `sigma_los` oracle: for the isotropic Plummer member this
-projection has the closed form ``sigma_los^2(R) = (3 pi / 64) G M /
-sqrt(a^2 + R^2)`` (Dejonghe 1987, MNRAS 224, 13), used as the tight absolute
-validation anchor in `test_dispersion_physics.py`.
+Isotropic-Plummer `sigma_los` oracle: ``sigma_los^2(R) = (3 pi / 64) G M /
+sqrt(a^2 + R^2)`` (Dejonghe 1987, MNRAS 224, 13).
 
-Singularity removal (load-bearing, keeps it differentiable): the
-`1/sqrt(r^2-R^2)` pole at `r=R` is removed ANALYTICALLY by the
-substitution `r^2 = R^2 + u^2` (so `r dr / sqrt(r^2-R^2) = du`)::
-
-    int_R^inf g(r) r/sqrt(r^2-R^2) dr = int_0^Umax g(sqrt(R^2+u^2)) du
-
-so NO `1/sqrt(r^2-R^2)` is ever evaluated — only a smooth trapezoid quadrature
-in `u` (`Umax = sqrt(r_t^2 - R^2)` for finite `r_t`; `Umax = inf` for
-Plummer, see below). `sigma_r^2(r)` is read from the ONE master Jeans solve —
-`_jeans_tables` is built once (hoisted out of the per-`R` vmap) and
-`_sigma_r2_from_tables` interpolates it per integration radius — and
-`beta(r)` is the closed-form OM law; `rho` from `profile.density`.
-
-The outward `u`-grid is branched on `profile.r_t`:
-
-- **Finite `r_t` (King / EFF):** a uniform `u` grid on
-  `[0, sqrt(r_t^2 - R^2)]` (the density has a hard cutoff, so the integral is
-  naturally finite). UNCHANGED.
-- **No `r_t` (Plummer):** the `u`-integral is SEMI-INFINITE. The grid is
-  algebraically compactified, `u = u_c tau/(1-tau)` with `u_c = profile.a` and
-  `tau in [0, _T_MAX]` (Jacobian `du/dtau = u_c/(1-tau)^2` folded into every
-  trapezoid), so the full Plummer tail is integrated. This removes the former
-  `30a` `u`-truncation, which left an `n_u`-independent tail floor of
-  ~1.6e-4 (rel.) in `sigma_los` at outer `R`; the residual is now pure
-  O(h^2). (Mirrors the `_jeans_tables` Task-C master-grid compactification.)
-
-The per-`R` `u`-integral is vmapped over the `R` array. Fully reverse-mode
-differentiable; `jax.jit`-able.
+Method: `P(r)` comes from ONE Jeans ODE solve (from the edge in to `min R`),
+read from its dense output inside the integrands; the substitution ``r^2 = R^2 +
+u^2` turns `r dr / sqrt(r^2-R^2)` into `du``, so the integrands are smooth,
+and each `R` is integrated by adaptive Gauss-Kronrod to relative tolerance
+`rtol` on all four integrals jointly (`u in [0, sqrt(r_t^2 - R^2)]`, or
+`[0, inf)` mapped to the unit interval for Plummer). Non-convergence raises.
 
 **Parameters**
 
 | Parameter | Description |
 |---|---|
-| `profile` | spatial profile exposing `density(r)` (and optionally `r_t`, `a`). |
+| `profile` | spatial profile exposing `density(r)` (and `r_t`, or `a` for Plummer), as for [`jeans_dispersion`](kinematics.md#api-kinematics-jeans_dispersion). |
 | `r_a` | Osipkov-Merritt anisotropy radius, or `None` for isotropic (beta=0). |
 | `R` | projected (on-sky) radii (array-like; broadcast to at least 1-D). |
-| `M` | total mass normalising the enclosed-mass quadrature (passed through to [`jeans_dispersion`](kinematics.md#api-kinematics-jeans_dispersion)). |
+| `M` | total mass (`M(<r) = M * mass_fraction(r)`). |
 | `G` | gravitational constant (sets the velocity units). |
-| `n_u` | number of points on the uniform `u`-quadrature grid (default 4000). |
+| `rtol` | relative tolerance of the Jeans ODE and the projection quadrature. |
+| `adjoint` | `None` (checkpointed reverse mode) or `diffrax.ForwardMode()`. |
 
 **Returns**
 
 ProjectedDispersion
 
-*Source: [`src/progenax/kinematics/dispersion.py#L676`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/dispersion.py#L676)*
+*Source: [`src/progenax/kinematics/dispersion.py#L617`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/dispersion.py#L617)*
 
 (api-kinematics-df_moment_dispersion)=
 ## `kinematics.df_moment_dispersion`
@@ -877,7 +833,7 @@ Fully reverse-mode differentiable; `jnp.trapezoid` (integrate `alpha` then
 
 DispersionProfile
 
-*Source: [`src/progenax/kinematics/dispersion.py#L555`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/dispersion.py#L555)*
+*Source: [`src/progenax/kinematics/dispersion.py#L465`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/dispersion.py#L465)*
 
 (api-kinematics-velocitydf)=
 ## `kinematics.VelocityDF`

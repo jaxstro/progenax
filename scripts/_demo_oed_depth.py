@@ -24,8 +24,9 @@ Three couplings depth introduces, all differentiable in ``m_lim`` (see the desig
 
 Differentiability is load-bearing: every ``m_lim`` path here is smooth jnp (geometric grids whose
 ENDPOINTS move with ``m_lim`` -- no boolean-mask cuts), so the AD ``m_lim`` gradient that Task 4's
-AD-vs-FD gate depends on flows cleanly. Reverse-mode only (``jacrev``/``grad``); forward-mode is
-banned through ``project_dispersion``'s ``custom_vjp`` (inherited from the Stage-1 core).
+AD-vs-FD gate depends on flows cleanly. Reverse mode (``jacrev``/``grad``), as in the Stage-1 core:
+``project_dispersion``'s ODE solve defaults to diffrax's reverse adjoint, which has no forward-mode
+rule unless ``adjoint=diffrax.ForwardMode()`` is passed.
 """
 
 import math
@@ -104,8 +105,8 @@ N_FIELD_BINS = _n_field_bins()  # (K,) module constant
 # project_dispersion's diffrax ODE. They are INDEPENDENT of the design variables (z, m_lim) -- sigma_pred
 # is m_lim-independent (single-population) and theta is the fixed fiducial -- so they are computed ONCE
 # here at import, NOT inside depth_fisher. (Computing them per depth_fisher call made the optimiser, which
-# evaluates depth_fisher thousands of times, ~32 min instead of seconds; XLA cannot hoist the opaque
-# custom_vjp ODE jacrev out of the Adam scan.) The design optimisation differentiates only wrt (z, m_lim),
+# evaluates depth_fisher thousands of times, ~32 min instead of seconds; XLA cannot hoist the ODE
+# jacrev out of the Adam scan.) The design optimisation differentiates only wrt (z, m_lim),
 # never wrt theta, so caching J/SIG as constants leaves every design gradient bit-identical.
 _J, _SIG = oed.jacobian_and_sigma(
     oed.theta_truth(), oed.R_BINS, STELLAR.G

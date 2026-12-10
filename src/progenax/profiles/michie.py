@@ -10,6 +10,8 @@ See docs/website/99-bibliography/per-paper/michie-1963.md and
 an internal design note.
 """
 
+import math
+
 import equinox as eqx
 import jax
 import jax.numpy as jnp
@@ -29,6 +31,28 @@ _PANEL_NODES, _PANEL_WEIGHTS = gauss_legendre_nodes(32)
 _PANEL_T = (_PANEL_NODES + 1.0) / 2.0
 _PANEL_WEIGHTS = _PANEL_WEIGHTS / 2.0
 
+# Maclaurin series of F(x)/x in z = x^2 (F = Dawson's function): sum_n (-2 z)^n /
+# (2n+1)!!, n = 0..21, highest power first for polyval. At x < 1 the last term is
+# 4e-21, so the series is exact to double precision there.
+_DAWSON_RATIO_SERIES = jnp.array(
+    [(-2.0) ** n / math.prod(range(1, 2 * n + 2, 2)) for n in range(22)][::-1]
+)
+
+
+def _dawson_ratio(x):
+    """F(x)/x for x >= 0, accurate in value and derivative (F = Dawson's function).
+
+    The derivative of the quotient dawsn(x)/x is (1 - F/x)/x - 2F, which cancels
+    catastrophically as x -> 0 (relative error ~eps/x^2: 100% at x = 1e-8). Below
+    x = 1 the Maclaurin series is used instead, whose derivative is exact; above it
+    the quotient, whose derivative no longer cancels. Against a 40-digit evaluation:
+    value 2e-16, derivative 2e-13 relative, for x in [1e-8, 100].
+    """
+    small = x < 1.0
+    series = jnp.polyval(_DAWSON_RATIO_SERIES, jnp.where(small, x * x, 0.0))
+    x_big = jnp.where(small, 1.0, x)
+    return jnp.where(small, series, jax.scipy.special.dawsn(x_big) / x_big)
+
 
 def _michie_speed_integrand(u, W, s):
     """u^2 [exp(W - u^2/2) - 1] T(s^2 u^2 / 2), with the angle integral in closed form.
@@ -37,10 +61,7 @@ def _michie_speed_integrand(u, W, s):
     Dawson's function; F(x)/x -> 1 at x = 0 (the isotropic limit, T = 2).
     """
     x = s * u / jnp.sqrt(2.0)
-    positive = x > 0.0
-    x_safe = jnp.where(positive, x, 1.0)
-    f_over_x = jnp.where(positive, jax.scipy.special.dawsn(x_safe) / x_safe, 1.0)
-    return u**2 * jnp.expm1(W - u**2 / 2.0) * 2.0 * f_over_x
+    return u**2 * jnp.expm1(W - u**2 / 2.0) * 2.0 * _dawson_ratio(x)
 
 
 def michie_density(W, s):

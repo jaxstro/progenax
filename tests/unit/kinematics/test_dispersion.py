@@ -39,71 +39,6 @@ def _assert_ad_fd(f, theta0, *, h=None, name=""):
     return g_ad, g_fd, rel
 
 
-class TestPchipInterp:
-    def test_passes_through_nodes(self):
-        x = jnp.linspace(0.5, 4.0, 12)
-        y = jnp.sin(x)
-        from progenax.kinematics.dispersion import _pchip_interp
-
-        assert jnp.allclose(_pchip_interp(x, x, y), y, atol=1e-12)
-
-    def test_exact_on_linear(self):
-        from progenax.kinematics.dispersion import _pchip_interp
-
-        x = jnp.linspace(0.0, 10.0, 9)
-        y = 3.0 * x - 1.0
-        xq = jnp.linspace(0.3, 9.7, 50)
-        assert jnp.allclose(_pchip_interp(xq, x, y), 3.0 * xq - 1.0, atol=1e-10)
-
-    def test_c1_no_slope_jump_across_node(self):
-        # central FD of the interpolant straddling an interior node must agree
-        # left vs right (C1); linear interp would show a jump here.
-        from progenax.kinematics.dispersion import _pchip_interp
-
-        x = jnp.linspace(0.0, 6.0, 13)
-        y = jnp.exp(-x)  # smooth, monotone
-        node = x[6]
-        e = 1e-3
-        d_left = (
-            _pchip_interp(jnp.array([node - e]), x, y)
-            - _pchip_interp(jnp.array([node - 2 * e]), x, y)
-        ) / e
-        d_right = (
-            _pchip_interp(jnp.array([node + 2 * e]), x, y)
-            - _pchip_interp(jnp.array([node + e]), x, y)
-        ) / e
-        assert abs(float(d_left[0] - d_right[0])) < 1e-2 * abs(float(d_right[0]))
-
-    def test_differentiable_in_data(self):
-        from progenax.kinematics.dispersion import _pchip_interp
-
-        x = jnp.linspace(0.5, 4.0, 10)
-
-        def loss(scale):
-            return jnp.sum(_pchip_interp(jnp.array([1.3, 2.7]), x, scale * jnp.cos(x)))
-
-        g = float(jax.grad(loss)(1.0))
-        assert abs(g) > 1e-9 and jnp.isfinite(g)
-
-    def test_nan_safe_grad_on_degenerate_data(self):
-        # Non-monotone data with a local max (sign-changing secants -> the
-        # Fritsch-Carlson `same` guard hits its False branch) AND a flat run
-        # (zero secants), exercising the double-`where` NaN guard. jax.grad must
-        # stay finite (a naive 1/0 in the harmonic-mean slope would NaN here).
-        from progenax.kinematics.dispersion import _pchip_interp
-
-        x = jnp.linspace(0.0, 6.0, 13)
-        base = jnp.array(
-            [0.0, 1.0, 2.0, 3.0, 2.0, 1.0, 1.0, 1.0, 1.0, 2.0, 3.0, 4.0, 5.0]
-        )
-
-        def loss(c):
-            return jnp.sum(_pchip_interp(jnp.array([1.5, 3.0, 4.5]), x, c * base))
-
-        g = float(jax.grad(loss)(1.0))
-        assert jnp.isfinite(g)
-
-
 def test_exports_and_namedtuples():
     assert {"jeans_dispersion", "project_dispersion"} <= set(progenax.__all__)
     assert DispersionProfile._fields == ("r", "sigma_r", "sigma_t", "sigma_1d", "beta")
@@ -159,11 +94,9 @@ def test_jit_smoke():
 
 # --- Task 7: AD-vs-FD differentiability gate (the OED Fisher rides on these) ---
 #
-# Query radii r/R in [0.5, 2.0] sit well inside the Plummer grid extent
-# (r_max = 30 a ~= 23 pc for r_h=1.0) and away from the inner edge (s_min =
-# 1e-4 r_max), so the jnp.interp edge-clamp and the I(r_max)=0 endpoint zero
-# (the known silent-zero hazards) are NOT probed — we test the INTERIOR
-# gradient, which must be FD-consistent and non-zero.
+# Query radii r/R in [0.5, 2.0] are interior radii of the Plummer model; the
+# gradient there must be FD-consistent and non-zero. The edge and beyond-edge
+# hazards (sqrt at 0, zero density) are probed by the *_beyond_r_t tests below.
 
 R_QUERY = jnp.array([0.5, 1.0, 2.0])
 
@@ -251,11 +184,9 @@ def test_grad_project_sigma_pm_t_wrt_r_a():
 # solve_*_profile + _find_tidal_radius) are measured honestly here:
 #   - King W0:  rel ~9e-5 at the helper's default FD step; AD->FD CONVERGES as
 #     h shrinks (1.4e-3 @ h=1e-2 -> 2e-5 @ h=1e-4) => genuinely CLEAN, gated.
-#   - Michie W0: rel ~3.5e-4, CLEAN gate. The former ~5e-3 inconsistency was NOT an
-#     ODE-solver defect (earlier mis-attribution) but the C⁰ jnp.interp back-interp
-#     in _sigma_r2_from_tables: as r_t(W0) moved the master s-grid nodes, the
-#     piecewise-linear bracket switched and kinked ∂σ/∂W0. The C¹ PCHIP back-interp
-#     removes the slope-jump => gate now clean. (Beyond W0≈7 at r_a=5 the
+#   - Michie W0: CLEAN gate. (A former ~5e-3 inconsistency came from the grid
+#     solver's interpolation, whose nodes moved with r_t(W0); the Jeans equation is
+#     now an ODE with dense output, with no grid to move.) (Beyond W0≈7 at r_a=5 the
 #     Michie model nears its mass-divergence, r_t->∞; the gradient stays correct but
 #     a fixed-step FD is a poor truth-proxy there — see the high-W0 Richardson test.)
 # Both King and Michie share solve_*/_find_tidal_radius and are FD-consistent here.
@@ -322,10 +253,9 @@ def test_grad_jeans_king_wrt_W0():
 def test_grad_jeans_michie_wrt_W0():
     """Michie sigma_r gradient w.r.t. W0 (solved equilibrium; clean gate).
 
-    The C¹ PCHIP back-interpolation in _sigma_r2_from_tables removes
-    the bracket-crossing slope-jump that the old C⁰ jnp.interp injected into
-    ∂σ/∂W0 as r_t(W0) moved the s-grid nodes, so this AD-vs-FD gate is now clean
-    (was a deferred xfail at ~5e-3).
+    The Jeans equation is an ODE with dense output, so nothing moves discretely
+    with r_t(W0); this AD-vs-FD gate is clean (the grid solver's moving nodes once
+    made it a deferred xfail at ~5e-3).
     """
     from progenax.profiles import MichieProfile
 
@@ -439,43 +369,24 @@ def test_grad_df_moment_michie_high_W0_ad_correct():
     assert rel(1e-4) < 1e-3
 
 
-# --- Phase 0.5 Task A: tabulate-once project_dispersion equivalence regression ---
+# --- Pinned project_dispersion output (regression guard) ---
 #
-# Baseline pins the EXACT project_dispersion output for PlummerProfile(r_h=1.0),
-# r_a=2.0, R=[0.5,1.0,2.0,4.0], M=400.0, G=0.00449, to rtol 1e-9 — a mismatch means
-# a structural change silently altered the physics. NEVER loosen this tolerance.
-#
-# Task C compactification intentionally shifted Plummer values toward the analytic
-# oracle; baseline re-captured TWICE. (1) Task C compactified the master-Jeans
-# s-grid (s = a t/(1-t)). (2) Task C (cont.) ALSO compactified project_dispersion's
-# OWN outward u-quadrature (u = u_c tau/(1-tau)), which had still truncated the
-# Plummer tail at u_max = sqrt((30a)^2 - R^2) and left an n_u-INDEPENDENT
-# truncation floor of 1.634e-4 (rel.) in the projected sigma_los at the outer
-# radius R=4a. PROOF each re-capture is an improvement (isotropic Dejonghe oracle
-# (3pi/64) GM/sqrt(a^2+R^2), same R): the isotropic sigma_los's max relative error
-# to the oracle fell 8.58e-4 (pre-Task-C, the master-Jeans truncation floor) ->
-# 1.634e-4 (after the master-Jeans compactification, now limited by the projection
-# u-truncation) -> 7.10e-6 (after compactifying the projection u-grid too),
-# i.e. ~23x closer at the worst R. So each re-captured baseline is MORE accurate,
-# not a regression.
-# (3) 2026-06-17: gradient-motivated re-capture. _sigma_r2_from_tables now uses a
-# C¹ PCHIP back-interp instead of C⁰ jnp.interp, to remove the
-# bracket-crossing slope-jump in ∂σ/∂W0 (see test_grad_jeans_michie_wrt_W0). Shared
-# by project_dispersion, this shifts the pinned values ~1.6e-6 (rel) — above the
-# 1e-9 pin, so re-captured here. It ALSO improves oracle accuracy: the isotropic
-# sigma_los max relative error to the Dejonghe oracle falls 7.10e-6 -> 5.16e-6
-# (uniformly closer at every R), so this re-capture is again an improvement, not a
-# regression. Tolerance UNCHANGED at rtol=1e-9.
+# PlummerProfile(r_h=1.0), r_a=2.0, R=[0.5,1.0,2.0,4.0], M=400.0, G=0.00449, rtol 1e-9.
+# Captured 2026-12-10 from the error-controlled solver (Jeans ODE + adaptive
+# Gauss-Kronrod projection). These values agree with an independent scipy quadrature
+# of the closed-form OM-Plummer sigma_r^2 (B&M82 / Strigari+2007 kernels) to
+# <= 1.5e-11 in sigma_los and sigma_pm_t. The previous grid-solver pin differed from
+# them by 1.8e-7 to 2.7e-6 (its O(h^2) trapezoid and interpolation error).
 _BL_LOS = jnp.array(
-    [0.5526179475472416, 0.45025550482131277, 0.3009530819950546, 0.17215507175857458]
+    [0.552617850238987, 0.4502552910535636, 0.30095274556119567, 0.17215460375893513]
 )
 _BL_PMT = jnp.array(
-    [0.5368408461106755, 0.42825244807500384, 0.2671191845762194, 0.1255501505502787]
+    [0.5368407594464699, 0.4282522567188126, 0.26711890839688274, 0.12554986645134478]
 )
 
 
 def test_project_equivalence_after_tabulate():
-    """project_dispersion output is pinned (re-captured after Task C compactification)."""
+    """project_dispersion output is pinned to the values captured 2026-12-10."""
     prof = PlummerProfile(r_h=1.0)
     R = jnp.array([0.5, 1.0, 2.0, 4.0])
     pj = project_dispersion(prof, 2.0, R, 400.0, G_STELLAR)
@@ -486,21 +397,19 @@ def test_project_equivalence_after_tabulate():
 # --- Phase 0.5 Task D1: general-beta jeans_dispersion (Tier A) ---
 #
 # A beta_fn callable lets jeans_dispersion use an ARBITRARY anisotropy beta(r)
-# via the general integrating factor f(r)=exp(2 int beta(s)/s ds). The OM/
-# isotropic default (beta_fn=None) is bit-preserved. The OM-reduction test below
-# is THE correctness proof: a beta_fn reproducing the OM law must reproduce the
-# analytic OM sigma_r (the numerical integrating factor reduces to f=r^2+r_a^2).
+# in the Jeans equation dP/dr = -2 beta P/r - rho G M/r^2. The OM-reduction test
+# below checks that a beta_fn reproducing the OM law gives the r_a path exactly.
 
 
 def test_beta_fn_om_equals_default():
-    """beta_fn reproducing OM matches the analytic OM default (numerical f -> OM)."""
+    """beta_fn reproducing OM gives the r_a path (same ODE, same numbers)."""
     prof = PlummerProfile(r_h=1.0)
     r = jnp.array([0.5, 1.0, 2.0])
     r_a = 2.0
     default = jeans_dispersion(prof, r_a, r, 400.0, G_STELLAR)
     beta_om = lambda rr: rr**2 / (rr**2 + r_a**2)
     general = jeans_dispersion(prof, None, r, 400.0, G_STELLAR, beta_fn=beta_om)
-    assert jnp.allclose(default.sigma_r, general.sigma_r, rtol=1e-4)
+    assert jnp.allclose(default.sigma_r, general.sigma_r, rtol=1e-14, atol=0.0)
     assert jnp.allclose(general.beta, beta_om(r), rtol=1e-6)
 
 

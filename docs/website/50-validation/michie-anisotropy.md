@@ -192,22 +192,23 @@ max rel err $1\times10^{-7}$, $1\times10^{-8}$, $7\times10^{-7}$, for these obse
 requires its own numerical and statistical checks.
 :::
 
-:::{note} Equilibrium-dispersion $\partial\sigma/\partial W_0$ for OED/Fisher (2026-06-17)
+:::{note} Equilibrium-dispersion $\partial\sigma/\partial W_0$ for OED/Fisher (updated 2026-12-10)
 The OED/Fisher forward model differentiates the *equilibrium* dispersion
-`jeans_dispersion` / `project_dispersion`, which interpolate a master radial table back
-to the query radii. That back-interpolation was a piecewise-linear $C^0$ `jnp.interp`:
-as the truncation radius $r_t(W_0)$ moved the table's grid nodes, the interpolant's slope
-jumped at a fixed query radius and kinked $\partial\sigma/\partial W_0$, so a coarse
-finite difference reported a $\sim 5\times10^{-3}$ inconsistency. The fix is a
-monotone $C^1$ (PCHIP) back-interpolation, which removes the slope jump: the Michie-$W_0$
-dispersion gradient is now FD-consistent ($5.1\times10^{-3}\to3.5\times10^{-4}$ at the gate
-step), for the retained King/Michie/EFF/Plummer checks. **Caveat:** the retained
-$r_a=5\,r_c$ cases become more extended near $W_0\approx7$. A finite ODE endpoint
-alone does not establish mass divergence or radial-orbit instability. A fixed-step
-finite difference is a poor reference when the domain and interpolation are not
-resolved. The quoted gradient gate uses the well-truncated $W_0=6$ case; other
-configurations need their own zero-crossing, domain and finite-difference convergence
-checks.
+`jeans_dispersion` / `project_dispersion`. Until December 2026 these interpolated a radial
+table whose grid nodes moved with the truncation radius $r_t(W_0)$, which kinked
+$\partial\sigma/\partial W_0$ (first $\sim 5\times10^{-3}$, then $3.5\times10^{-4}$ after a
+$C^1$ interpolation). The Jeans equation is now integrated as an error-controlled ODE with
+a continuous (dense) solution, so nothing moves discretely with $W_0$. Two further errors
+in the Michie $W_0$ derivative were found and removed on 2026-12-10: the derivative of the
+Dawson-function ratio $F(x)/x$ in the Michie density lost all its digits as $x\to0$
+(now its Maclaurin series below $x=1$, derivative exact to $2\times10^{-13}$), and the
+reverse pass through the tidal-radius event recomputed solver steps that did not
+reproduce the forward pass (now every step is stored). For $W_0=6$, $r_a=5\,r_c$:
+$\partial\sigma_r(r_c)/\partial W_0$ agrees with a central difference to
+$1.4\times10^{-8}$ (was $4.5\times10^{-7}$), and reverse mode equals forward mode to
+$6\times10^{-16}$ in $\partial\psi/\partial W_0$. **Caveat:** the $r_a=5\,r_c$ models
+become extended near $W_0\approx7$; other configurations need their own domain and
+finite-difference checks.
 :::
 
 ## How to run

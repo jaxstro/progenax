@@ -177,11 +177,18 @@ def solve_to_tidal_radius(
     ``extra_powers`` gives, for each state after (W, W'), its leading power in xi at
     the centre (3 for a mass integral int rho xi^2 dxi); one per extra state.
 
-    Use adjoint=None for checkpointed reverse AD (default) or diffrax.ForwardMode() for
-    forward AD; keep it static under JIT. The two
-    agree to 1e-11 on anisotropic multimass models. diffrax.DirectAdjoint() (both
-    modes at once) is not recommended: its reverse pass differs from them by up to
-    2e-7 there (measured 2026-12-10).
+    Use adjoint=None for reverse AD (default) or diffrax.ForwardMode() for forward
+    AD; keep it static under JIT. The default reverse pass stores every step
+    (``RecursiveCheckpointAdjoint(checkpoints=max_steps)``) instead of recomputing
+    steps from a few checkpoints: with the tidal event, diffrax's recomputed steps do
+    not reproduce the forward pass, and the gradient picked up a relative error that
+    grew as the tolerance tightened (Michie W0 = 6, r_a = 5 r_c: d psi(1)/d W0 off by
+    1.7e-8 at rtol 1e-10 and 1.3e-6 at 1e-12, against forward mode and a central
+    difference; zero for King). Storing every step costs a few MB at the step
+    capacity and makes reverse mode equal forward mode to rounding. Event-free solves
+    are unaffected (bitwise equal either way). diffrax.DirectAdjoint() is not
+    recommended: its reverse pass differs by up to 2e-7 on anisotropic multimass
+    models (measured 2026-12-10).
     """
     if len(extra_powers) != jnp.shape(y0)[0] - 2:
         raise ValueError("extra_powers needs one leading power per extra ODE state")
@@ -202,7 +209,9 @@ def solve_to_tidal_radius(
         stepsize_controller=diffrax.PIDController(
             rtol=rtol, atol=1e-4 * rtol * W0 if atol is None else atol
         ),
-        adjoint=diffrax.RecursiveCheckpointAdjoint() if adjoint is None else adjoint,
+        adjoint=diffrax.RecursiveCheckpointAdjoint(checkpoints=max_steps)
+        if adjoint is None
+        else adjoint,
         event=event,
         max_steps=max_steps,
     )
@@ -237,7 +246,9 @@ def solve_to_tidal_radius(
         stepsize_controller=diffrax.PIDController(
             rtol=rtol, atol=1e-4 * rtol * W0 if atol is None else atol
         ),
-        adjoint=diffrax.RecursiveCheckpointAdjoint() if adjoint is None else adjoint,
+        adjoint=diffrax.RecursiveCheckpointAdjoint(checkpoints=max_steps)
+        if adjoint is None
+        else adjoint,
         max_steps=max_steps,
     )
     dtype = jnp.result_type(float)
