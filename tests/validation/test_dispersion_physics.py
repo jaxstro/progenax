@@ -44,6 +44,7 @@ from progenax.kinematics import (
 )
 from progenax.kinematics.dispersion import ftable_sigma_r_isotropic
 from progenax.profiles import EFFProfile, KingProfile, MichieProfile, PlummerProfile
+from progenax.profiles.michie import michie_velocity_moments
 
 G = 0.00449
 
@@ -983,8 +984,8 @@ def test_projection_recovers_anisotropy():
 #     including the outer radii r=4,8 where OM-Jeans diverges. 5% MC tol.
 #   Leg 2 — Tier-A / Tier-B consistency: a TRUE equilibrium satisfies the Jeans
 #     equation, so feeding the DF's OWN beta(r) (from Tier B) into the general-beta
-#     Jeans solver must reproduce Tier B's sigma_r (a pure numerical-consistency
-#     check, 2% tol — NOT a fitted tolerance).
+#     Jeans solver must reproduce Tier B's sigma_r and sigma_t (both error-controlled:
+#     agreement 1e-10, gate 1e-9).
 #   Leg 3 — beta(r) vs the established Michie beta oracle (the same 2-D moment
 #     integral used in test_michie_physics.py), atol 1e-2.
 #
@@ -1054,30 +1055,76 @@ def test_df_moment_matches_sampler_all_radii():
         )
 
 
-@pytest.mark.slow
-def test_tierA_jeans_consistent_with_tierB():
-    """Tier-A / Tier-B consistency: a true equilibrium satisfies Jeans.
+@pytest.mark.parametrize("W0,r_a", [(6.0, 5.0), (3.0, 3.0), (9.0, 20.0)])
+def test_tierA_jeans_consistent_with_tierB(W0, r_a):
+    """A true equilibrium satisfies its own Jeans equation.
 
-    Build the DF's OWN beta(r) from Tier B on a grid, feed it to the general-beta
-    Jeans solver (Tier A), and assert the resulting sigma_r matches Tier B's sigma_r
-    within rtol 0.02. This is a NUMERICAL-CONSISTENCY check (the integrating-factor
-    Jeans solve vs the direct DF moment), not a fitted tolerance: a true equilibrium
-    must satisfy its own Jeans equation with its own anisotropy. The actual max rel
-    achieved is reported in the assertion message.
+    The Michie DF's own anisotropy beta(r), from its second moments at any radius, is
+    passed to the general-beta Jeans solve; with the profile's density and mass the
+    solve must return the DF's own sigma_r and sigma_t, from the centre (0.05 r_c) to
+    0.99 r_t. Both sides are error-controlled (Jeans rtol 1e-10, moments 4e-14), so
+    the prediction is agreement at the 1e-10 level. Measured max: 1.8e-10 (W0 = 6),
+    9.2e-11 (W0 = 3), 3.9e-10 (W0 = 9, r_t = 423 r_c). The former check (beta
+    interpolated on 60 radii, double-trapezoid moments) had a 2% gate.
     """
-    W0, r_c, r_a, M = 6.0, 1.0, 5.0, 400.0
-    df = MichieVelocityDF(W0=W0, r_c=r_c, r_a=r_a)
-    prof = MichieProfile.from_W0_rc(W0=W0, r_c=r_c, r_a=r_a)
-    s = jnp.linspace(0.1, 0.9 * float(prof.r_t), 60)
-    b = df_moment_dispersion(df, s, M, G).beta
-    beta_fn = lambda rr: jnp.interp(rr, s, b)
-    A = jeans_dispersion(prof, None, s, M, G, beta_fn=beta_fn).sigma_r
-    B = df_moment_dispersion(df, s, M, G).sigma_r
-    max_rel = float(jnp.max(jnp.abs(A / B - 1.0)))
-    assert max_rel < 0.02, (
-        f"Tier-A (Jeans w/ DF's own beta) vs Tier-B sigma_r max rel {max_rel:.3e} "
-        f">= 0.02 (numerical-consistency tol — investigate, do NOT loosen blindly)"
-    )
+    M = 400.0
+    df = MichieVelocityDF(W0=W0, r_c=1.0, r_a=r_a)
+    prof = MichieProfile.from_W0_rc(W0=W0, r_c=1.0, r_a=r_a)
+
+    def beta_fn(rr):
+        return df_moment_dispersion(df, jnp.ravel(rr), M, G).beta.reshape(jnp.shape(rr))
+
+    r_t = float(prof.r_t)
+    r = jnp.array([0.05, 0.3, 1.0, 3.0, 0.3 * r_t, 0.6 * r_t, 0.9 * r_t, 0.99 * r_t])
+    A = jeans_dispersion(prof, None, r, M, G, beta_fn=beta_fn)
+    B = df_moment_dispersion(df, r, M, G)
+    rel_r = float(jnp.max(jnp.abs(A.sigma_r / B.sigma_r - 1.0)))
+    rel_t = float(jnp.max(jnp.abs(A.sigma_t / B.sigma_t - 1.0)))
+    assert max(rel_r, rel_t) < 1e-9, (rel_r, rel_t)
+
+
+def _michie_moments_reference(W, s):
+    """<u_r^2>, <u_t^2> of the Michie DF by nested scipy quadrature in (u, cos)."""
+
+    def angle(u, k):
+        b = s**2 * u**2 / 2.0
+
+        def kern(c):
+            return (c * c if k == 1 else (1.0 - c * c) if k == 2 else 1.0) * np.exp(
+                -b * (1.0 - c * c)
+            )
+
+        return integrate.quad(kern, -1.0, 1.0, epsabs=0.0, epsrel=1e-13, limit=200)[0]
+
+    u_max = np.sqrt(2.0 * W)
+    out = []
+    for k, power in ((0, 2), (1, 4), (2, 4)):
+        out.append(
+            integrate.quad(
+                lambda u: u**power * np.expm1(W - u * u / 2.0) * angle(u, k),
+                0.0,
+                u_max,
+                epsabs=0.0,
+                epsrel=1e-13,
+                limit=200,
+            )[0]
+        )
+    return out[1] / out[0], out[2] / out[0]
+
+
+@pytest.mark.parametrize(
+    "W,s", [(0.05, 1.0), (3.0, 0.0), (3.0, 2.0), (7.0, 0.2), (7.0, 5.0), (12.0, 1.0)]
+)
+def test_michie_velocity_moments_vs_quadrature(W, s):
+    """Closed-form angle moments on the density's speed panels vs nested quadrature.
+
+    Against a 30-digit mpmath evaluation (2026-12-10) the moments agree to 4e-14 for
+    s sqrt(W) <= 25; scipy's own quadrature limits this comparison to ~1e-13.
+    """
+    ur2, ut2 = michie_velocity_moments(W, s)
+    ref_r, ref_t = _michie_moments_reference(W, s)
+    assert float(ur2) == pytest.approx(ref_r, rel=1e-12)
+    assert float(ut2) == pytest.approx(ref_t, rel=1e-12)
 
 
 def test_df_moment_beta_matches_michie_oracle():

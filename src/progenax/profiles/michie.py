@@ -39,6 +39,26 @@ _DAWSON_RATIO_SERIES = jnp.array(
 )
 
 
+# Maclaurin series of T1(x) = int_{-1}^{1} (1 - c^2) exp[-x^2 (1 - c^2)] dc in z = x^2:
+# sum_n (-z)^n / n! I_{n+1}, I_m = int (1 - c^2)^m dc = 2^(2m+1) (m!)^2 / (2m+1)!; last
+# term at x < 1 is 1e-23. Asymptotic series for x >= 8: sum_j c_j x^-(2j+4), c_j =
+# (2j-1)!! (j+1) / 2^j, 20 terms (truncation < 1e-17 relative there).
+_T1_SERIES = jnp.array(
+    [
+        (-1.0) ** n
+        / math.factorial(n)
+        * 2.0 ** (2 * n + 3)
+        * math.factorial(n + 1) ** 2
+        / math.factorial(2 * n + 3)
+        for n in range(24)
+    ][::-1]
+)
+_T1_ASYMPTOTIC = jnp.array(
+    [math.prod(range(1, 2 * j, 2)) * (j + 1) / 2.0**j for j in range(20)][::-1]
+)
+_T1_ASYMPTOTIC_FROM = 8.0
+
+
 def _dawson_ratio(x):
     """F(x)/x for x >= 0, accurate in value and derivative (F = Dawson's function).
 
@@ -54,6 +74,27 @@ def _dawson_ratio(x):
     return jnp.where(small, series, jax.scipy.special.dawsn(x_big) / x_big)
 
 
+def _tangential_angle_moment(x):
+    """T1(x) = int_{-1}^{1} (1 - c^2) exp[-x^2 (1 - c^2)] dc for x >= 0.
+
+    In closed form T1 = [(1 + 2x^2) F(x) - x] / x^3 (F = Dawson's function), which
+    cancels as x -> 0 and, more mildly, as x grows ((1 + 2x^2) F -> x + 1/x). It is
+    evaluated from its Maclaurin series below x = 1, the closed form on [1, 8) (at
+    most a factor 2x^2 = 128 of cancellation) and its asymptotic series above. Against
+    a 40-digit quadrature: value 6e-15, derivative 1e-13 relative, x in [1e-8, 1e3].
+    """
+    small = x < 1.0
+    large = x >= _T1_ASYMPTOTIC_FROM
+    series = jnp.polyval(_T1_SERIES, jnp.where(small, x * x, 0.0))
+    x_mid = jnp.where(small | large, 2.0, x)
+    closed = (
+        (1.0 + 2.0 * x_mid**2) * jax.scipy.special.dawsn(x_mid) - x_mid
+    ) / x_mid**3
+    x_large = jnp.where(large, x, _T1_ASYMPTOTIC_FROM)
+    asymptotic = jnp.polyval(_T1_ASYMPTOTIC, 1.0 / x_large**2) / x_large**4
+    return jnp.where(small, series, jnp.where(large, asymptotic, closed))
+
+
 def _michie_speed_integrand(u, W, s):
     """u^2 [exp(W - u^2/2) - 1] T(s^2 u^2 / 2), with the angle integral in closed form.
 
@@ -62,6 +103,44 @@ def _michie_speed_integrand(u, W, s):
     """
     x = s * u / jnp.sqrt(2.0)
     return u**2 * jnp.expm1(W - u**2 / 2.0) * 2.0 * _dawson_ratio(x)
+
+
+def _michie_moment_integrand(u, W, s):
+    """Speed integrands of rho_hat, rho_hat <u_r^2> and rho_hat <u_t^2> (last axis).
+
+    With c the cosine between v and the radial direction, u_r = u c and u_t^2 = u^2 (1 -
+    c^2) (both tangential components). The angle integrals are T0 = 2 F(x)/x for the
+    density, T1 (:func:`_tangential_angle_moment`) for u_t^2 and T0 - T1 for u_r^2,
+    x = s u / sqrt(2).
+    """
+    x = s * u / jnp.sqrt(2.0)
+    g = u**2 * jnp.expm1(W - u**2 / 2.0)
+    T0 = 2.0 * _dawson_ratio(x)
+    T1 = _tangential_angle_moment(x)
+    return jnp.stack([g * T0, g * u**2 * (T0 - T1), g * u**2 * T1], axis=-1)
+
+
+def _speed_panels(integrand, W, s):
+    """int_0^{sqrt(2W)} integrand(u, W, s) du on the two Gauss-Legendre speed panels.
+
+    The angle factors change from their isotropic values to a power-law tail across
+    u ~ 1/s, so the range is split there: Gauss-Legendre (32 nodes) on [0, min(1/s,
+    sqrt(2W))] and in ln u above it. ``W`` must be positive. Works for scalar or
+    vector-valued integrands (vector on the last axis).
+    """
+    u_max = jnp.sqrt(2.0 * W)
+    s_pos = s > 0.0
+    split = jnp.where(s_pos, jnp.minimum(u_max, 1.0 / jnp.where(s_pos, s, 1.0)), u_max)
+    u_lin = split * _PANEL_T
+    f_lin = integrand(u_lin, W, s)
+    w = _PANEL_WEIGHTS.reshape((-1,) + (1,) * (jnp.ndim(f_lin) - 1))
+    inner = split * jnp.sum(w * f_lin, axis=0)
+    log_span = jnp.log(u_max / split)
+    u_log = split * jnp.exp(log_span * _PANEL_T)
+    f_log = integrand(u_log, W, s)
+    u_log = u_log.reshape(w.shape)
+    outer = log_span * jnp.sum(w * u_log * f_log, axis=0)
+    return inner + outer
 
 
 def michie_density(W, s):
@@ -90,17 +169,30 @@ def michie_density(W, s):
     W = jnp.asarray(W)
     s = jnp.asarray(s)
     W_pos = jnp.where(W > 0.0, W, 1.0)
-    u_max = jnp.sqrt(2.0 * W_pos)
-    s_pos = s > 0.0
-    split = jnp.where(s_pos, jnp.minimum(u_max, 1.0 / jnp.where(s_pos, s, 1.0)), u_max)
-    u_lin = split * _PANEL_T
-    inner = split * jnp.sum(_PANEL_WEIGHTS * _michie_speed_integrand(u_lin, W_pos, s))
-    log_span = jnp.log(u_max / split)
-    u_log = split * jnp.exp(log_span * _PANEL_T)
-    outer = log_span * jnp.sum(
-        _PANEL_WEIGHTS * u_log * _michie_speed_integrand(u_log, W_pos, s)
+    return jnp.where(W > 0.0, _speed_panels(_michie_speed_integrand, W_pos, s), 0.0)
+
+
+def michie_velocity_moments(W, s):
+    """Second velocity moments <u_r^2> and <u_t^2> of the Michie-King DF at (W, s).
+
+    u = v / sigma; u_t^2 is the sum of both tangential components, so sigma_t^2 =
+    sigma^2 <u_t^2> / 2. The moments are ratios of speed integrals taken on the same
+    panels as :func:`michie_density`, with the angle integrals in closed form (see
+    ``_michie_moment_integrand``). As W -> 0 the bound region shrinks to u -> 0, where
+    the anisotropy factor -> 1: the moments vanish and the DF becomes isotropic;
+    W <= 0 returns (0, 0).
+
+    Returns:
+        (<u_r^2>, <u_t^2>), dimensionless.
+    """
+    W = jnp.asarray(W)
+    s = jnp.asarray(s)
+    W_pos = jnp.where(W > 0.0, W, 1.0)
+    rho, rho_ur2, rho_ut2 = jnp.moveaxis(
+        _speed_panels(_michie_moment_integrand, W_pos, s), -1, 0
     )
-    return jnp.where(W > 0.0, inner + outer, 0.0)
+    bound = W > 0.0
+    return jnp.where(bound, rho_ur2 / rho, 0.0), jnp.where(bound, rho_ut2 / rho, 0.0)
 
 
 def _michie_poisson_rhs(xi, y, args):

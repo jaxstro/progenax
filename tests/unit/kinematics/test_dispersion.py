@@ -316,14 +316,28 @@ def test_grad_jeans_michie_high_W0_ad_correct():
     )
 
 
+def test_innermost_query_matches_single_query():
+    """The innermost radius of a query array gets the same sigma_r as on its own.
+
+    The Jeans solve once stopped at t(min r) computed separately from the query t, and
+    a 1-ulp mismatch put the innermost query outside the dense solution (sigma_r = 0
+    for Michie W0 = 9, r_a = 20, r = 0.05 queried with r = 1). The OM / isotropic solve
+    now runs to the centre.
+    """
+    from progenax.profiles import MichieProfile
+
+    prof = MichieProfile.from_W0_rc(W0=9.0, r_c=1.0, r_a=20.0)
+    both = jeans_dispersion(prof, None, jnp.array([0.05, 1.0]), 400.0, G_STELLAR)
+    alone = jeans_dispersion(prof, None, jnp.array([0.05]), 400.0, G_STELLAR)
+    assert float(both.sigma_r[0]) == pytest.approx(float(alone.sigma_r[0]), rel=1e-12)
+
+
 def test_grad_df_moment_michie_wrt_W0():
     """df_moment_dispersion sigma_r gradient w.r.t. W0 (exact Michie DF moment).
 
-    The DF-moment path interpolates the potential W on a FIXED xi_grid (static
-    linspace) — unlike the jeans path's moving r_t(W0)-endpoint s-grid —
-    so there is NO node-crossing kink and this AD-vs-FD gate is clean on merit
-    (measured rel ~1e-7 at the default valid step h=6e-4). The STATUS "same-cause C0-kink" hypothesis was falsified
-    by a pre-registered discriminating experiment.
+    The potential comes from the Poisson ODE's continuous solution and the moments
+    from fixed-node quadrature with closed-form angle integrals, so nothing moves
+    discretely with W0.
     """
     from progenax import MichieVelocityDF, df_moment_dispersion
 

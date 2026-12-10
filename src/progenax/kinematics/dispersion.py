@@ -93,6 +93,8 @@ import jax.numpy as jnp
 from jaxstro import quad
 from jaxtyping import Array, Float
 
+from progenax.profiles.michie import michie_velocity_moments
+
 #: Relative tolerance of the Jeans ODE and the projection quadrature (the
 #: package-wide ODE tolerance).
 _RTOL = 1e-10
@@ -254,26 +256,41 @@ def _t_of_r(r, L, infinite: bool):
     return jnp.minimum(r / L, 1.0)
 
 
-def _pressure(js: _JeansSolution, r, infinite: bool):
-    """``rho(r) sigma_r^2(r) / rho(0)`` from the dense Jeans solution (0 past the edge)."""
-    t = _t_of_r(r, js.L, infinite)
+def _pressure_at_t(js: _JeansSolution, t):
+    """``rho sigma_r^2 / rho(0)`` from the dense Jeans solution at map variable ``t``."""
     return js.scale * jnp.vectorize(js.sol.evaluate)(t)
 
 
-def _solve_jeans(profile, beta_of_r, M, G, r_inner, rtol, adjoint):
-    """Integrate the anisotropic Jeans equation inward from the edge to ``r_inner``.
+def _pressure(js: _JeansSolution, r, infinite: bool):
+    """``rho(r) sigma_r^2(r) / rho(0)`` from the dense Jeans solution (0 past the edge)."""
+    return _pressure_at_t(js, _t_of_r(r, js.L, infinite))
+
+
+def _jeans_length(profile):
+    """Map length ``L`` (``r_t``, or ``a`` for Plummer) and whether the model is
+    untruncated."""
+    r_t = getattr(profile, "r_t", None)
+    if r_t is None:
+        return jnp.asarray(profile.a), True
+    return jnp.asarray(r_t), False
+
+
+def _solve_jeans(profile, beta_of_r, M, G, t_end, rtol, adjoint):
+    """Integrate the anisotropic Jeans equation inward from the edge to ``t_end``.
 
     ``dp/dt = -2 beta(r) p (dr/dt)/r - (rho/rho0) c(r) L (dr/dt)/r^2`` with
     ``(dr/dt)/r = 1/t`` (edge) or ``1/(t(1-t))`` (Plummer) and ``L (dr/dt)/r^2 =
     1/t^2`` in both maps; ``c = M(<r)/M``. At ``t = 0`` and (Plummer) ``t = 1`` the
     right-hand side is evaluated by its exact limit, 0: ``c ~ t^3`` and ``beta(0) =
     0`` at the centre (OM and isotropic), and ``rho -> 0``, ``P = o(r^-4)`` at
-    infinity for any finite-mass profile. A ``beta_fn`` with ``beta(0) != 0`` has a
-    divergent central ``P`` and must be queried at ``r > 0`` only.
+    infinity for any finite-mass profile. With ``beta(0) = 0`` the solve runs to the
+    centre (``t_end = 0``), so every radius lies inside the dense solution; that
+    includes a ``beta_fn`` whose value at ``r = 0`` is exactly 0. A ``beta_fn`` with
+    ``beta(0) != 0`` has a divergent central ``P``: the solve then stops at the
+    smallest query ``t``, computed from the same array that is evaluated, so no query
+    falls outside the solution by rounding.
     """
-    r_t = getattr(profile, "r_t", None)
-    infinite = r_t is None
-    L = jnp.asarray(profile.a if infinite else r_t)
+    L, infinite = _jeans_length(profile)
     rho0 = profile.density(jnp.zeros(()))
     cfrac = _mass_fraction_fn(profile, rtol, adjoint)
 
@@ -296,7 +313,7 @@ def _solve_jeans(profile, beta_of_r, M, G, r_inner, rtol, adjoint):
         )
         return jnp.where(interior, val, 0.0)
 
-    t_inner = jax.lax.stop_gradient(_t_of_r(r_inner, L, infinite))
+    t_inner = jax.lax.stop_gradient(jnp.asarray(t_end, dtype=jnp.result_type(L, float)))
     sol = diffrax.diffeqsolve(
         diffrax.ODETerm(rhs),
         diffrax.Tsit5(),
@@ -450,62 +467,50 @@ def jeans_dispersion(
             )
 
     r = jnp.atleast_1d(jnp.asarray(r))
-    beta_of_r = beta_fn if beta_fn is not None else _om_beta(r_a)
-    js, infinite = _solve_jeans(profile, beta_of_r, M, G, jnp.min(r), rtol, adjoint)
+    L, infinite = _jeans_length(profile)
+    t = _t_of_r(r, L, infinite)
+    if beta_fn is None:
+        js, _ = _solve_jeans(profile, _om_beta(r_a), M, G, 0.0, rtol, adjoint)
+    else:
+        # beta(0) = 0 (e.g. the Michie DF's own beta): solve to the centre as for OM;
+        # otherwise the central P diverges and the solve stops at the smallest query.
+        central = beta_fn(jnp.zeros(())) == 0.0
+        t_end = jnp.where(central, 0.0, jnp.min(t))
+        js, _ = _solve_jeans(profile, beta_fn, M, G, t_end, rtol, adjoint)
     rho = profile.density(r) / js.rho0
     has = rho > 0.0
-    sigma_r2 = jnp.where(
-        has, _pressure(js, r, infinite) / jnp.where(has, rho, 1.0), 0.0
-    )
+    sigma_r2 = jnp.where(has, _pressure_at_t(js, t) / jnp.where(has, rho, 1.0), 0.0)
     beta = beta_fn(r) if beta_fn is not None else None
     sr, st, s1d, beta = _sigma_components(sigma_r2, r, r_a, beta=beta)
     return DispersionProfile(r=r, sigma_r=sr, sigma_t=st, sigma_1d=s1d, beta=beta)
 
 
-def df_moment_dispersion(
-    df, r, M, G, n_w: int = 256, n_alpha: int = 128
-) -> DispersionProfile:
+def df_moment_dispersion(df, r, M, G) -> DispersionProfile:
     """Exact second-moment dispersion of the anisotropic Michie-King DF (Tier B).
 
-    Computes ``(sigma_r, sigma_t, sigma_1d, beta)`` by directly integrating the
-    Michie (1963) velocity DF's second velocity moments at each radius — the
-    *native* Michie equilibrium, correct at ALL radii (unlike
-    :func:`jeans_dispersion` with an OM ``r_a``, which imposes the OM anisotropy
-    law and is valid only in the inner region where OM approximates the Michie
-    law). This is the DF-side truth that the Michie sampler draws from.
+    Computes ``(sigma_r, sigma_t, sigma_1d, beta)`` from the Michie (1963) velocity
+    DF's own second moments at each radius: the native Michie equilibrium, correct
+    at all radii (unlike :func:`jeans_dispersion` with an OM ``r_a``, which imposes
+    the OM anisotropy law and holds only where OM approximates the Michie law). This
+    is the distribution the Michie sampler draws from.
 
-    Physics (verified vs ``michie_df.py`` / ``_michie_beta_oracle``; Michie 1963,
-    King 1966). With dimensionless speed ``u = v/sigma``, at radius ``r``::
+    With ``u = v / sigma``, ``sigma = sqrt(G M / (9 r_c mu))`` (the self-consistent
+    Michie velocity scale), ``W = df.potential(r / r_c)`` and ``s = r / r_a``, the
+    DF is ``exp(-s^2 u_t^2/2) [exp(W - u^2/2) - 1]`` on ``u^2 <= 2W``.
+    :func:`~progenax.profiles.michie.michie_velocity_moments` gives ``<u_r^2>`` and
+    ``<u_t^2>`` (both tangential components): the angle integrals in closed form
+    (Dawson's function) and the speed integral on the same two Gauss-Legendre
+    panels as the Michie density, so numerator and normalisation are the density's
+    own quadrature. Against a 30-digit nested quadrature the moments agree to
+    ``4e-14`` for ``s sqrt(W) <= 25`` and ``1e-9`` at ``s sqrt(W) = 70``. Then::
 
-        W(r)  = df.potential(r/r_c)   (cubic Hermite of the ODE solution; 0 past r_t)
-        s     = r/r_a
-        sigma = sqrt(G M / (9 r_c mu))     (self-consistent Michie velocity scale)
-        f~(u_r, u_t) = exp(-s^2 u_t^2/2) [exp(W - (u_r^2+u_t^2)/2) - 1]
-                       on the bound region u_r^2 + u_t^2 <= 2W.
+        sigma_r^2 = sigma^2 <u_r^2>,   sigma_t^2 = sigma^2 <u_t^2> / 2,
+        beta      = 1 - <u_t^2> / (2 <u_r^2>),
+        sigma_1d  = sqrt((sigma_r^2 + 2 sigma_t^2) / 3).
 
-    The bound region is integrated by a fixed-domain POLAR quadrature that needs
-    NO boundary mask (fully differentiable): ``u_r = w cos(alpha)``,
-    ``u_t = w sin(alpha)`` with ``w in [0, sqrt(2W)]`` and ``alpha in [0, pi]``
-    (the energy bound becomes exactly the ``w`` upper limit). The velocity-space
-    measure ``d^3u = 2 pi u_t du_r du_t = 2 pi w^2 sin(alpha) dw dalpha`` — the
-    ``2 pi`` (and any constant) cancels in the moment RATIOS, so the integration
-    weight is simply ``w^2 sin(alpha)``::
-
-        <u_r^2> = int f~ (w cos a)^2 w^2 sin a / int f~ w^2 sin a
-        <u_t^2> = int f~ (w sin a)^2 w^2 sin a / int f~ w^2 sin a
-
-    Then ``sigma_r = sigma sqrt(<u_r^2>)``, ``sigma_t = sigma sqrt(<u_t^2>/2)``
-    (since ``<v_t^2> = 2 sigma_t^2``), and::
-
-        beta     = 1 - sigma_t^2/sigma_r^2 = 1 - <u_t^2>/(2 <u_r^2>)
-        sigma_1d = sqrt((sigma_r^2 + 2 sigma_t^2)/3).
-
-    The ``beta`` here matches ``_michie_beta_oracle``'s ``1 - ut2/(2 ur2)`` exactly.
-    A fixed ``w_hat in [0,1]`` grid is scaled per-``r`` by ``sqrt(2W)`` (clamped
-    so ``W <= 0`` outside the system gives ``sigma_r = sigma_t -> 0`` naturally —
-    the integrand vanishes); the per-``r`` 2-D moment is ``jax.vmap``ed over ``r``.
-    Fully reverse-mode differentiable; ``jnp.trapezoid`` (integrate ``alpha`` then
-    ``w``). Zero new deps.
+    At and beyond ``r_t`` (``W = 0``) the dispersions are 0 and ``beta`` takes its
+    limit as ``W -> 0``, which is 0: the bound region shrinks to ``u -> 0``, where
+    the anisotropy factor is 1.
 
     Parameters
     ----------
@@ -514,70 +519,25 @@ def df_moment_dispersion(
     r : query radii (array-like; broadcast to at least 1-D).
     M : total mass setting the self-consistent velocity scale ``sigma``.
     G : gravitational constant (sets the velocity units).
-    n_w, n_alpha : quadrature resolutions in ``w`` (speed) and ``alpha`` (angle).
 
     Returns
     -------
     DispersionProfile
     """
     r = jnp.atleast_1d(jnp.asarray(r))
-
-    sigma = jnp.sqrt(G * M / (9.0 * df.r_c * df.mu))
-
-    # Fixed reference grids (shared across radii). w_hat in [0,1] is scaled by
-    # sqrt(2W) per-r; alpha in [0, pi]. sin(alpha) supplies the polar measure.
-    w_hat = jnp.linspace(0.0, 1.0, n_w)
-    alpha = jnp.linspace(0.0, jnp.pi, n_alpha)
-    sin_a = jnp.sin(alpha)
-    cos_a = jnp.cos(alpha)
-
-    def _moments_at_r(r_i):
-        W = df.potential(r_i / df.r_c)
-        s = r_i / df.r_a
-        # wmax = sqrt(2W); clamp W against 0 so wmax stays finite (the integrand
-        # below -> 0 as W -> 0, so the moments tend to 0 outside the system).
-        wmax = jnp.sqrt(2.0 * jnp.maximum(W, 1e-30))
-        w = w_hat * wmax  # (n_w,) speed grid for this radius
-
-        # 2-D grids: rows = w, cols = alpha. u_r = w cos a, u_t = w sin a.
-        WW = w[:, None]
-        SA = sin_a[None, :]
-        CA = cos_a[None, :]
-        u_r = WW * CA
-        u_t = WW * SA
-        u2 = u_r**2 + u_t**2  # = w^2 (<= 2W by construction)
-
-        # f~(u_r, u_t) on the bound region (the w upper-limit IS the energy bound,
-        # so no mask). exp(W - u2/2) - 1 >= 0 there; clamp tiny negatives from
-        # round-off at the w=wmax edge.
-        f_tilde = jnp.exp(-(s**2) * u_t**2 / 2.0) * jnp.maximum(
-            jnp.exp(W - u2 / 2.0) - 1.0, 0.0
-        )
-        weight = w[:, None] ** 2 * SA  # polar measure w^2 sin(alpha)
-        base = f_tilde * weight
-
-        # Integrate alpha (axis=1) then w (axis=0).
-        norm = jnp.trapezoid(jnp.trapezoid(base, alpha, axis=1), w)
-        num_r = jnp.trapezoid(jnp.trapezoid(base * u_r**2, alpha, axis=1), w)
-        num_t = jnp.trapezoid(jnp.trapezoid(base * u_t**2, alpha, axis=1), w)
-        norm_safe = jnp.maximum(norm, 1e-300)
-        return num_r / norm_safe, num_t / norm_safe
-
-    ur2_mean, ut2_mean = jax.vmap(_moments_at_r)(r)
-
-    sigma_r2 = sigma**2 * ur2_mean
-    sigma_t2 = 0.5 * sigma**2 * ut2_mean  # <v_t^2> = 2 sigma_t^2
-
-    # NaN-safe outer sqrt: at/beyond r_t the clamped W -> 0 makes sigma_*2 == 0
-    # exactly, where sqrt has derivative 1/(2 sqrt(0)) = inf -> inf*0 = NaN on the
-    # backward pass. A single beyond-r_t point in a jacrev/grad over a radial grid
-    # would otherwise poison the entire OED Fisher to NaN. Module-level _safe_sqrt
-    # (cf. michie_df.py:50,60): forward is bit-exact 0 at 0 and the gradient there
-    # is a finite 0; a no-op at interior radii where the argument is strictly positive.
+    sigma2 = G * M / (9.0 * df.r_c * df.mu)
+    W = df.potential(r / df.r_c)
+    ur2_mean, ut2_mean = jax.vmap(michie_velocity_moments)(W, r / df.r_a)
+    sigma_r2 = sigma2 * ur2_mean
+    sigma_t2 = 0.5 * sigma2 * ut2_mean  # <v_t^2> = 2 sigma_t^2
+    # sqrt with a finite derivative at 0 (beyond r_t), where sigma_*2 == 0 exactly
     sigma_r = _safe_sqrt(sigma_r2)
     sigma_t = _safe_sqrt(sigma_t2)
     sigma_1d = _safe_sqrt((sigma_r2 + 2.0 * sigma_t2) / 3.0)
-    beta = 1.0 - ut2_mean / (2.0 * jnp.maximum(ur2_mean, 1e-300))
+    bound = ur2_mean > 0.0
+    beta = jnp.where(
+        bound, 1.0 - ut2_mean / (2.0 * jnp.where(bound, ur2_mean, 1.0)), 0.0
+    )
     return DispersionProfile(
         r=r, sigma_r=sigma_r, sigma_t=sigma_t, sigma_1d=sigma_1d, beta=beta
     )
@@ -667,7 +627,7 @@ def project_dispersion(
     ProjectedDispersion
     """
     R = jnp.atleast_1d(jnp.asarray(R))
-    js, infinite = _solve_jeans(profile, _om_beta(r_a), M, G, jnp.min(R), rtol, adjoint)
+    js, infinite = _solve_jeans(profile, _om_beta(r_a), M, G, 0.0, rtol, adjoint)
     r_a2 = None if r_a is None else jnp.asarray(r_a) ** 2
 
     def _one(R_i):

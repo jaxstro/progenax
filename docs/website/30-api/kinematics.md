@@ -701,7 +701,7 @@ Michie-`W0` gradient gate is exercised in the well-truncated regime (`W0=6`);
 the high-`W0` correctness is pinned by a Richardson-FD test
 (`test_grad_jeans_michie_high_W0_ad_correct`).
 
-*Source: [`src/progenax/kinematics/dispersion.py#L356`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/dispersion.py#L356)*
+*Source: [`src/progenax/kinematics/dispersion.py#L373`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/dispersion.py#L373)*
 
 (api-kinematics-project_dispersion)=
 ## `kinematics.project_dispersion`
@@ -764,7 +764,7 @@ and each `R` is integrated by adaptive Gauss-Kronrod to relative tolerance
 
 ProjectedDispersion
 
-*Source: [`src/progenax/kinematics/dispersion.py#L617`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/dispersion.py#L617)*
+*Source: [`src/progenax/kinematics/dispersion.py#L577`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/dispersion.py#L577)*
 
 (api-kinematics-df_moment_dispersion)=
 ## `kinematics.df_moment_dispersion`
@@ -774,50 +774,34 @@ ProjectedDispersion
 [∇ gradient-verified — 2 audit cases](../50-validation/differentiability-audit.md)
 
 ```python
-df_moment_dispersion(df, r, M, G, n_w: int = 256, n_alpha: int = 128) -> progenax.kinematics.dispersion.DispersionProfile
+df_moment_dispersion(df, r, M, G) -> progenax.kinematics.dispersion.DispersionProfile
 ```
 
 Exact second-moment dispersion of the anisotropic Michie-King DF (Tier B).
 
-Computes `(sigma_r, sigma_t, sigma_1d, beta)` by directly integrating the
-Michie (1963) velocity DF's second velocity moments at each radius — the
-*native* Michie equilibrium, correct at ALL radii (unlike
-[`jeans_dispersion`](kinematics.md#api-kinematics-jeans_dispersion) with an OM `r_a`, which imposes the OM anisotropy
-law and is valid only in the inner region where OM approximates the Michie
-law). This is the DF-side truth that the Michie sampler draws from.
+Computes `(sigma_r, sigma_t, sigma_1d, beta)` from the Michie (1963) velocity
+DF's own second moments at each radius: the native Michie equilibrium, correct
+at all radii (unlike [`jeans_dispersion`](kinematics.md#api-kinematics-jeans_dispersion) with an OM `r_a`, which imposes
+the OM anisotropy law and holds only where OM approximates the Michie law). This
+is the distribution the Michie sampler draws from.
 
-Physics (verified vs `michie_df.py` / `_michie_beta_oracle`; Michie 1963,
-King 1966). With dimensionless speed `u = v/sigma`, at radius `r`::
+With `u = v / sigma`, `sigma = sqrt(G M / (9 r_c mu))` (the self-consistent
+Michie velocity scale), `W = df.potential(r / r_c)` and `s = r / r_a`, the
+DF is `exp(-s^2 u_t^2/2) [exp(W - u^2/2) - 1]` on `u^2 <= 2W`.
+`michie_velocity_moments` gives `<u_r^2>` and
+`<u_t^2>` (both tangential components): the angle integrals in closed form
+(Dawson's function) and the speed integral on the same two Gauss-Legendre
+panels as the Michie density, so numerator and normalisation are the density's
+own quadrature. Against a 30-digit nested quadrature the moments agree to
+`4e-14` for `s sqrt(W) <= 25` and `1e-9` at `s sqrt(W) = 70`. Then::
 
-    W(r)  = df.potential(r/r_c)   (cubic Hermite of the ODE solution; 0 past r_t)
-    s     = r/r_a
-    sigma = sqrt(G M / (9 r_c mu))     (self-consistent Michie velocity scale)
-    f~(u_r, u_t) = exp(-s^2 u_t^2/2) [exp(W - (u_r^2+u_t^2)/2) - 1]
-                   on the bound region u_r^2 + u_t^2 <= 2W.
+    sigma_r^2 = sigma^2 <u_r^2>,   sigma_t^2 = sigma^2 <u_t^2> / 2,
+    beta      = 1 - <u_t^2> / (2 <u_r^2>),
+    sigma_1d  = sqrt((sigma_r^2 + 2 sigma_t^2) / 3).
 
-The bound region is integrated by a fixed-domain POLAR quadrature that needs
-NO boundary mask (fully differentiable): `u_r = w cos(alpha)`,
-`u_t = w sin(alpha)` with `w in [0, sqrt(2W)]` and `alpha in [0, pi]`
-(the energy bound becomes exactly the `w` upper limit). The velocity-space
-measure `d^3u = 2 pi u_t du_r du_t = 2 pi w^2 sin(alpha) dw dalpha` — the
-`2 pi` (and any constant) cancels in the moment RATIOS, so the integration
-weight is simply `w^2 sin(alpha)`::
-
-    <u_r^2> = int f~ (w cos a)^2 w^2 sin a / int f~ w^2 sin a
-    <u_t^2> = int f~ (w sin a)^2 w^2 sin a / int f~ w^2 sin a
-
-Then `sigma_r = sigma sqrt(<u_r^2>)`, `sigma_t = sigma sqrt(<u_t^2>/2)`
-(since `<v_t^2> = 2 sigma_t^2`), and::
-
-    beta     = 1 - sigma_t^2/sigma_r^2 = 1 - <u_t^2>/(2 <u_r^2>)
-    sigma_1d = sqrt((sigma_r^2 + 2 sigma_t^2)/3).
-
-The `beta` here matches `_michie_beta_oracle`'s `1 - ut2/(2 ur2)` exactly.
-A fixed `w_hat in [0,1]` grid is scaled per-`r` by `sqrt(2W)` (clamped
-so `W <= 0` outside the system gives `sigma_r = sigma_t -> 0` naturally —
-the integrand vanishes); the per-`r` 2-D moment is `jax.vmap`ed over `r`.
-Fully reverse-mode differentiable; `jnp.trapezoid` (integrate `alpha` then
-`w`). Zero new deps.
+At and beyond `r_t` (`W = 0`) the dispersions are 0 and `beta` takes its
+limit as `W -> 0`, which is 0: the bound region shrinks to `u -> 0`, where
+the anisotropy factor is 1.
 
 **Parameters**
 
@@ -827,13 +811,12 @@ Fully reverse-mode differentiable; `jnp.trapezoid` (integrate `alpha` then
 | `r` | query radii (array-like; broadcast to at least 1-D). |
 | `M` | total mass setting the self-consistent velocity scale `sigma`. |
 | `G` | gravitational constant (sets the velocity units). |
-| `n_w, n_alpha` | quadrature resolutions in `w` (speed) and `alpha` (angle). |
 
 **Returns**
 
 DispersionProfile
 
-*Source: [`src/progenax/kinematics/dispersion.py#L465`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/dispersion.py#L465)*
+*Source: [`src/progenax/kinematics/dispersion.py#L488`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/dispersion.py#L488)*
 
 (api-kinematics-velocitydf)=
 ## `kinematics.VelocityDF`

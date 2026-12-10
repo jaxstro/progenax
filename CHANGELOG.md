@@ -25,6 +25,22 @@ toward Release Candidate. Finding IDs (R*, J*, S*, A*, T*, D*, M*) refer to that
   moment; OM EFF within 2e-8 (the global error scales with rtol); sigma_los and both
   proper-motion channels within 4e-11 of independent quadratures. New optional
   `rtol` and `adjoint` (pass `diffrax.ForwardMode()` for jacfwd).
+- **Michie DF second moments in closed form.** `df_moment_dispersion(df, r, M, G)` (the
+  native Michie sigma_r, sigma_t and beta at any radius) took the moments by a 256 x 128
+  double trapezoid in speed and angle, with floors on W (1e-30) and on the normalisation
+  (1e-300) and a clip of the DF. The angle integrals are now closed form (Dawson's
+  function; the tangential moment from its series, closed form or asymptotic series by
+  argument, each exact to 6e-15) and the speed integral uses the Michie density's own two
+  Gauss-Legendre panels (new `michie_velocity_moments`): 4e-14 against a 30-digit nested
+  quadrature for s sqrt(W) <= 25. `n_w` and `n_alpha` are removed. Beyond r_t, beta is
+  its W -> 0 limit, 0 (was 1). A true equilibrium satisfies its own Jeans equation: with
+  the DF's own beta(r), `jeans_dispersion` reproduces sigma_r and sigma_t to 4e-10 from
+  0.05 r_c to 0.99 r_t (W0 = 3, 6, 9); the old check had a 2% gate.
+- **Jeans solve runs to the centre.** The solve stopped at t(min r), computed separately
+  from the query t; a 1-ulp mismatch left the innermost query outside the dense solution
+  (sigma_r = 0 at r = 0.05 for Michie W0 = 9, r_a = 20 when queried with r = 1). With
+  beta(0) = 0 (isotropic, OM, or a `beta_fn` that vanishes at the centre) the solve now
+  runs to r = 0; otherwise it stops at the smallest query t from the evaluated array.
 - **Michie W0 derivative.** The Dawson ratio F(x)/x in the Michie density had a
   derivative (1 - F/x)/x - 2F that cancelled as x -> 0 (100% wrong at x = 1e-8); it now
   uses its Maclaurin series below x = 1 (value 2e-16, derivative 2e-13 against 40-digit
