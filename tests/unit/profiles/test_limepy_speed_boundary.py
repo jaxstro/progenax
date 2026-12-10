@@ -34,7 +34,7 @@ def test_positive_potential_retains_beta_limit_and_scale_derivative(g):
             assert float(draw(0.0, 0.3)) == 0.0
             assert np.isfinite(float(jax.grad(lambda w: draw(w, 0.3))(0.0)))
         u = _sample_unit_speed(key, W, g, 256)
-        vr, vt = _sample_speed_angle(key, W, 0.0, g, 256, 128)
+        vr, vt = _sample_speed_angle(key, W, 0.0, g, 256)
         np.testing.assert_allclose(
             u / np.sqrt(2 * W), np.sqrt(betaincinv(1.5, g + 1, direct_q)), rtol=0.01
         )

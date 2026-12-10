@@ -147,7 +147,7 @@ class TestLimepyAnisotropicVelocity:
         ]:
             ur, ut = jax.vmap(
                 lambda k: _sample_speed_angle(
-                    k, jnp.asarray(7.0), jnp.asarray(s_val), jnp.asarray(1.0), 256, 128
+                    k, jnp.asarray(7.0), jnp.asarray(s_val), jnp.asarray(1.0), 256
                 )
             )(keys)
             beta = 1.0 - float(jnp.mean(ut**2)) / (2.0 * float(jnp.mean(ur**2)))

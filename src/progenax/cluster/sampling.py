@@ -21,7 +21,6 @@ from progenax.cluster.eddington_engine import (
     engine_b_star_velocities,
 )
 from progenax.kinematics._speed_kernels import (
-    _N_C,
     _sample_costheta_given_u,
     _sample_costheta_given_u_uniform,
 )
@@ -147,7 +146,7 @@ def _sample_cluster_arrays_given_components(
         ku_kc = jax.vmap(jax.random.split)(speed_keys)
         unif = jax.vmap(lambda kk: jax.random.uniform(kk))(ku_kc[:, 0])
         u_sp = jax.vmap(table.inverse)(W_i, p_i, unif)
-        cos_t = jax.vmap(lambda kk, uu, pp: _sample_costheta_given_u(kk, uu, pp, _N_C))(
+        cos_t = jax.vmap(lambda kk, uu, pp: _sample_costheta_given_u(kk, uu, pp))(
             ku_kc[:, 1], u_sp, p_i
         )
         u_r = u_sp * cos_t
@@ -224,7 +223,7 @@ def _sample_cluster_arrays_from_uniforms(
         p_i = (radii / model.r_c) / model.ra_hat_j[c]
         u_sp = jax.vmap(table.inverse)(W_i, p_i, u_speed)
         cos_t = jax.vmap(
-            lambda ua, uu, pp: _sample_costheta_given_u_uniform(ua, uu, pp, _N_C)
+            lambda ua, uu, pp: _sample_costheta_given_u_uniform(ua, uu, pp)
         )(u_ang, u_sp, p_i)
         v_r = s_i * u_sp * cos_t
         v_t = s_i * u_sp * jnp.sqrt((1.0 - cos_t) * (1.0 + cos_t))
@@ -292,7 +291,7 @@ def _phase_space_from_uniforms(model, comp, u6, G, speed_table):
         p = (r / model.r_c) / model.ra_hat_j[comp]
         u_sp = jax.vmap(table.inverse)(W, p, u_speed)
         cos_t = jax.vmap(
-            lambda ua, uu, pp: _sample_costheta_given_u_uniform(ua, uu, pp, _N_C)
+            lambda ua, uu, pp: _sample_costheta_given_u_uniform(ua, uu, pp)
         )(u_ang, u_sp, p)
         u_r = u_sp * cos_t
         u_t = u_sp * jnp.sqrt((1.0 - cos_t) * (1.0 + cos_t))

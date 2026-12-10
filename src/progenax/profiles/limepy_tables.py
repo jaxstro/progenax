@@ -133,8 +133,8 @@ class AnisoSpeedCDFTable(eqx.Module):
     each (sqrt W, log(1+p^2 W)) row stores the CDF of
     x^2 E_gamma(g, W(1-x^2)) T(p^2 W x^2) alone (T's argument: beta =
     p^2 u^2 / 2 = p^2 W x^2). The angular conditional cos(theta)|u is NOT
-    tabulated -- it uses quadrature (`_sample_costheta_given_u`, cheap exp
-    arithmetic). Here sqrt(W) resolves low potentials; log(1+p^2 W) resolves the coupled
+    tabulated -- it is drawn exactly from its closed-form Dawson CDF
+    (`_sample_costheta_given_u`). Here sqrt(W) resolves low potentials; log(1+p^2 W) resolves the coupled
     angular scale and preserves the even dependence on p.
     The common W**g factor is removed before row normalization. At W=0,
     the analytic limiting shape supplies the interpolation anchor.

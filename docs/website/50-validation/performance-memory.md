@@ -125,10 +125,10 @@ the retained result is $16\times$).
 ## Distribution fidelity of the table-routed draws
 
 Routing the speed marginal through CDF tables must not change the physics.
-The angular conditional $\cos\theta\,|\,u$ uses the same numerical
-sampler on both paths; only the speed marginal is routed through the table.
-Agreement of those paths does not independently qualify their shared angular
-quadrature. The standing gates (unit suite, `TableRouting`
+The angular conditional $\cos\theta\,|\,u$ is drawn on both paths by exact
+inversion of its closed-form CDF, $F(c) = \tfrac12\left[1 + c\,e^{-\beta(1-c^2)}R(\beta c^2)/R(\beta)\right]$
+with $R(y) = F_D(\sqrt y)/\sqrt y$ and $F_D$ Dawson's function (to $10^{-15}$ against
+quadrature, 2026-12-10); only the speed marginal is routed through the table. The standing gates (unit suite, `TableRouting`
 classes): KS $D < 0.02$, mean/second-moment ratios within 2%/3%, $\beta(r)$
 preserved to 0.06. Measured (2026-06-10, $N = 2\times10^4$ per draw,
 `scripts/validate_speed_routing.py`, **ALL PASS**): King KS

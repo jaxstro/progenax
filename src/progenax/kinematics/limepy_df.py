@@ -34,7 +34,6 @@ import jax.numpy as jnp
 from jaxtyping import Array, ArrayLike, Float, PRNGKeyArray
 
 from progenax.kinematics._speed_kernels import (
-    _N_C,
     _ORACLE_BATCH,
     _sample_costheta_given_u,
 )
@@ -48,8 +47,8 @@ from progenax.profiles.limepy_tables import (
     _speed_cdf,
 )
 
-# Inverse-CDF table resolutions. (_N_C, the cos(theta) grid of the shared
-# angular conditional _sample_costheta_given_u, lives in _speed_kernels.)
+# Speed inverse-CDF resolution. (The angular conditional _sample_costheta_given_u
+# is an exact closed-form inverse in _speed_kernels.)
 _N_SPEED_GRID = 256  # speed grid
 
 
@@ -70,7 +69,6 @@ def _sample_speed_angle(
     s: Float[Array, ""],
     g: Float[Array, ""],
     n_u: int,
-    n_c: int,
 ):
     """Anisotropic: sample (u_r, u_t) in units of s from the anisotropic LIMEPY DF.
 
@@ -84,7 +82,7 @@ def _sample_speed_angle(
     key_u, key_c = jax.random.split(key)
     u = jnp.sqrt(2.0 * W_safe) * jnp.interp(jax.random.uniform(key_u), cumulative, x)
 
-    c = _sample_costheta_given_u(key_c, u, s, n_c)
+    c = _sample_costheta_given_u(key_c, u, s)
 
     u_r = u * c
     one_minus_c2 = 1.0 - c**2
@@ -286,14 +284,14 @@ def _sample_velocities_core(
         if df.speed_method == "table":
             # The speed MARGINAL comes from the table CACHED at construction
             # (box covers every star: W <= W0, p <= r_t/r_a); the angular
-            # conditional cos(theta)|u is sampled numerically (_sample_costheta_given_u).
+            # conditional cos(theta)|u is drawn exactly (_sample_costheta_given_u).
             ku_kc = jax.vmap(jax.random.split)(speed_keys)
             unif = jax.vmap(lambda kk: jax.random.uniform(kk))(ku_kc[:, 0])
             # is_aniso + speed_method == "table" => __init__ built an AnisoSpeedCDFTable.
             assert isinstance(df.speed_table, AnisoSpeedCDFTable)
             u_sp = jax.vmap(df.speed_table.inverse)(W, s_local, unif)
             cos_t = jax.vmap(
-                lambda kk, uu, pp: _sample_costheta_given_u(kk, uu, pp, _N_C)
+                lambda kk, uu, pp: _sample_costheta_given_u(kk, uu, pp)
             )(ku_kc[:, 1], u_sp, s_local)
             u_r = u_sp * cos_t
             one_minus_c2 = 1.0 - cos_t**2
@@ -307,7 +305,7 @@ def _sample_velocities_core(
             # bounding the (chunk, n_u, ~91) E_gamma Poisson-sum buffers.
             u_r, u_t = jax.lax.map(
                 lambda kws: _sample_speed_angle(
-                    kws[0], kws[1], kws[2], df.g, _N_SPEED_GRID, _N_C
+                    kws[0], kws[1], kws[2], df.g, _N_SPEED_GRID
                 ),
                 (speed_keys, W, s_local),
                 batch_size=_ORACLE_BATCH,

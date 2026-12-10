@@ -12,6 +12,13 @@ toward Release Candidate. Finding IDs (R*, J*, S*, A*, T*, D*, M*) refer to that
 
 ### December 2026 submission-readiness fixes
 
+- **Anisotropic angle draw exact.** The conditional cos(theta) | u of the Michie,
+  anisotropic LIMEPY and anisotropic multimass DFs, weight exp(-beta(1-c^2)), has the
+  closed-form CDF [1 + c exp(-beta(1-c^2)) R(beta c^2)/R(beta)]/2 with R(y) =
+  F(sqrt y)/sqrt y (F Dawson's function); the draw inverts it with the certified root
+  instead of a 128-point cos(theta) table (`_N_C` removed). Against quadrature: 3e-16
+  to 7e-14 for beta = 0-700; AD vs finite differences 1e-10.
+
 - **Plummer Osipkov-Merritt speed draw exact.** The conditional speed CDF of the OM
   Plummer DF (Merritt 1985, Eq. 45) is closed form, two regularized incomplete beta
   functions in q^2; the draw now inverts it with the certified root (implicit

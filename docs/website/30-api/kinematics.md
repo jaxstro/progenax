@@ -277,7 +277,7 @@ marginal comes from the inverse-CDF table CACHED at construction
 the g=1 anisotropic LIMEPY model (E_gamma(1, x) = e^x - 1 exactly; the
 standing distributional proof is
 test_g1_aniso_matches_michie_velocity_df). The angular conditional
-cos(theta)|u is sampled numerically (_sample_costheta_given_u, weight
+cos(theta)|u is drawn exactly (_sample_costheta_given_u, closed-form CDF of the weight
 exp(-(s^2 u^2/2)(1 - cos^2 theta)) = exp(-s^2 u_t^2/2) under
 u_t = u sin(theta)) — only the speed marginal is tabulated.
 speed_method="quadrature" retains the numerical per-star 2-D
@@ -302,7 +302,7 @@ Accuracy also depends on convergence of the numerical reference.
 
 Michie (1963), MNRAS 125, 127; King (1966), AJ 71, 64.
 
-*Source: [`src/progenax/kinematics/michie_df.py#L76`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/michie_df.py#L76)*
+*Source: [`src/progenax/kinematics/michie_df.py#L75`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/michie_df.py#L75)*
 
 (api-kinematics-michievelocitydf-from_profile)=
 ### `MichieVelocityDF.from_profile`
@@ -315,7 +315,7 @@ from_profile(profile, *, speed_method: str = 'table') -> 'MichieVelocityDF'
 
 Construct a matched DF reusing an existing `MichieProfile` solution.
 
-*Source: [`src/progenax/kinematics/michie_df.py#L185`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/michie_df.py#L185)*
+*Source: [`src/progenax/kinematics/michie_df.py#L184`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/michie_df.py#L184)*
 
 (api-kinematics-michievelocitydf-potential)=
 ### `MichieVelocityDF.potential`
@@ -328,7 +328,7 @@ potential(self, xi: Float[Array, '...']) -> Float[Array, '...']
 
 Dimensionless potential W(xi) from the ODE's continuous solution.
 
-*Source: [`src/progenax/kinematics/michie_df.py#L181`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/michie_df.py#L181)*
+*Source: [`src/progenax/kinematics/michie_df.py#L180`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/michie_df.py#L180)*
 
 (api-kinematics-michievelocitydf-sample_velocities)=
 ### `MichieVelocityDF.sample_velocities`
@@ -343,7 +343,7 @@ Sample velocities from the Michie-King DF via the 2-D (u_r, u_t) sampler.
 
 G is REQUIRED (explicit-units policy; e.g. `STELLAR.G`).
 
-*Source: [`src/progenax/kinematics/michie_df.py#L200`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/michie_df.py#L200)*
+*Source: [`src/progenax/kinematics/michie_df.py#L199`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/michie_df.py#L199)*
 
 (api-kinematics-limepyvelocitydf)=
 ## `kinematics.LIMEPYVelocityDF`
@@ -386,7 +386,7 @@ Accuracy also depends on convergence of the numerical reference.
 | `is_aniso` | static flag selecting the anisotropic sampler. |
 | `speed_method` | static, "table" (default) or "quadrature" (numerical reference path). |
 
-*Source: [`src/progenax/kinematics/limepy_df.py#L97`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/limepy_df.py#L97)*
+*Source: [`src/progenax/kinematics/limepy_df.py#L95`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/limepy_df.py#L95)*
 
 (api-kinematics-limepyvelocitydf-from_profile)=
 ### `LIMEPYVelocityDF.from_profile`
@@ -399,7 +399,7 @@ from_profile(profile, *, speed_method: str = 'table') -> 'LIMEPYVelocityDF'
 
 Construct a matched DF reusing an existing `LIMEPYProfile` solution.
 
-*Source: [`src/progenax/kinematics/limepy_df.py#L214`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/limepy_df.py#L214)*
+*Source: [`src/progenax/kinematics/limepy_df.py#L212`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/limepy_df.py#L212)*
 
 (api-kinematics-limepyvelocitydf-potential)=
 ### `LIMEPYVelocityDF.potential`
@@ -412,7 +412,7 @@ potential(self, xi: Float[Array, '...']) -> Float[Array, '...']
 
 Dimensionless potential W(xi) from the ODE's continuous solution.
 
-*Source: [`src/progenax/kinematics/limepy_df.py#L210`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/limepy_df.py#L210)*
+*Source: [`src/progenax/kinematics/limepy_df.py#L208`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/limepy_df.py#L208)*
 
 (api-kinematics-limepyvelocitydf-sample_velocities)=
 ### `LIMEPYVelocityDF.sample_velocities`
@@ -433,7 +433,7 @@ every eager intermediate (measured at N=2e4 aniso: draw-chain peak
 
 G is REQUIRED (explicit-units policy; e.g. `STELLAR.G`).
 
-*Source: [`src/progenax/kinematics/limepy_df.py#L235`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/limepy_df.py#L235)*
+*Source: [`src/progenax/kinematics/limepy_df.py#L233`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/limepy_df.py#L233)*
 
 (api-kinematics-effvelocitydf)=
 ## `kinematics.EFFVelocityDF`

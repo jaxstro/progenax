@@ -4,7 +4,7 @@ The DF f ∝ exp(-J^2/2 r_a^2 sigma^2) [exp(-E/sigma^2) - 1] is not a function o
 integral, so (unlike Osipkov-Merritt) there is no stretch trick: velocities are drawn from
 a 2-D joint over (u_r, u_t), u = v/sigma. By default the speed MARGINAL comes from one
 inverse-CDF table cached at construction (AnisoSpeedCDFTable at g=1 — the exact Michie =
-LIMEPY(g=1, finite r_a) reduction) with the numerically sampled angular conditional cos(theta)|u
+LIMEPY(g=1, finite r_a) reduction) with the angular conditional cos(theta)|u drawn exactly from its closed-form (Dawson) CDF
 (weight exp(-(s^2 u^2/2)(1 - cos^2 theta)), identical to the u_t-marginal-then-u_r
 factorization under u_t = u sin(theta)); speed_method="quadrature" retains the per-star
 2-D marginal-then-conditional inverse-CDF as a reference path. The self-consistent sigma uses
@@ -20,7 +20,6 @@ from jaxstro.numerics.sampling import inverse_cdf_draw
 from jaxtyping import Array, ArrayLike, Float, PRNGKeyArray
 
 from progenax.kinematics._speed_kernels import (
-    _N_C,
     _ORACLE_BATCH,
     _sample_costheta_given_u,
 )
@@ -88,7 +87,7 @@ class MichieVelocityDF(eqx.Module):
     the g=1 anisotropic LIMEPY model (E_gamma(1, x) = e^x - 1 exactly; the
     standing distributional proof is
     test_g1_aniso_matches_michie_velocity_df). The angular conditional
-    cos(theta)|u is sampled numerically (_sample_costheta_given_u, weight
+    cos(theta)|u is drawn exactly (_sample_costheta_given_u, closed-form CDF of the weight
     exp(-(s^2 u^2/2)(1 - cos^2 theta)) = exp(-s^2 u_t^2/2) under
     u_t = u sin(theta)) — only the speed marginal is tabulated.
     speed_method="quadrature" retains the numerical per-star 2-D
@@ -243,7 +242,7 @@ def _sample_velocities_core(
     if df.speed_method == "table":
         # The g=1 aniso table CACHED at construction (the exact Michie
         # reduction): the speed MARGINAL comes from the 3-D CDF table; the
-        # angular conditional cos(theta)|u is sampled numerically
+        # angular conditional cos(theta)|u is drawn exactly from its closed-form CDF
         # (_sample_costheta_given_u — the same Michie factor
         # exp(-s^2 u_t^2/2) reparametrized via u_t = u sin(theta)).
         ku_kc = jax.vmap(jax.random.split)(speed_keys)
@@ -251,7 +250,7 @@ def _sample_velocities_core(
         # speed_method == "table" guarantees __init__ built the aniso speed_table.
         assert df.speed_table is not None
         u_sp = jax.vmap(df.speed_table.inverse)(W, s, unif)
-        cos_t = jax.vmap(lambda kk, uu, pp: _sample_costheta_given_u(kk, uu, pp, _N_C))(
+        cos_t = jax.vmap(lambda kk, uu, pp: _sample_costheta_given_u(kk, uu, pp))(
             ku_kc[:, 1], u_sp, s
         )
         ur = u_sp * cos_t

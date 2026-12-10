@@ -1,7 +1,7 @@
 # progenax/src/progenax/kinematics/_speed_kernels.py
 """Shared per-star speed-sampling kernels (single physics home).
 
-`_sample_costheta_given_u` (+ its grid resolution `_N_C`) has three consumers
+`_sample_costheta_given_u` (exact inverse of its closed-form CDF) has three consumers
 -- `kinematics/limepy_df.py`, `kinematics/michie_df.py`, and the jitted
 cluster sampler `cluster/sampling.py` -- so it lives here exactly once
 (2026-06-10 review consolidation). It is physics (the Michie/LIMEPY
@@ -20,37 +20,70 @@ exist at N > 2048.
 
 import jax
 import jax.numpy as jnp
-from jaxstro.numerics.sampling import inverse_cdf_draw
+from jaxstro.numerics.rootfinding import certified_ppf
 from jaxtyping import Array, Float, PRNGKeyArray
 
-_N_C = 128  # cos(theta) grid (anisotropic conditional)
+from progenax.profiles.michie import _DAWSON_RATIO_SERIES
+
 _ORACLE_BATCH = 2048  # lax.map chunk size for the per-star quadrature oracles
 
 
+def _dawson_ratio_sq(y):
+    """R(y) = F(sqrt y)/sqrt y for y >= 0 (F = Dawson's function), even in sqrt y.
+
+    Maclaurin series in y below y = 1 (exact value and derivative at y = 0, where
+    the quotient is 0/0), the quotient above. 4e-16 against 40 digits (limepy.T).
+    """
+    small = y < 1.0
+    series = jnp.polyval(_DAWSON_RATIO_SERIES, jnp.where(small, y, 0.0))
+    root = jnp.sqrt(jnp.where(small, 1.0, y))
+    return jnp.where(small, series, jax.scipy.special.dawsn(root) / root)
+
+
+def _costheta_cdf(c, beta):
+    """CDF of c = cos(theta) on [-1, 1] for the weight exp(-beta (1 - c^2)).
+
+    int_0^c exp(-beta (1 - t^2)) dt = c exp(-beta (1 - c^2)) R(beta c^2), and the
+    half-range normaliser is R(beta), so F(c) = [1 + c exp(-beta(1-c^2))
+    R(beta c^2)/R(beta)] / 2: exactly 0 at c = -1 and 1 at c = 1, uniform at beta = 0.
+    """
+    return 0.5 * (
+        1.0
+        + c * jnp.exp(-beta * (1.0 - c * c)) * _dawson_ratio_sq(beta * c * c)
+        / _dawson_ratio_sq(beta)
+    )
+
+
+def _costheta_pdf(c, beta):
+    return 0.5 * jnp.exp(-beta * (1.0 - c * c)) / _dawson_ratio_sq(beta)
+
+
 def _sample_costheta_given_u_uniform(
-    u_ang: Float[Array, ""], u: Float[Array, ""], s: Float[Array, ""], n_c: int
+    u_ang: Float[Array, ""], u: Float[Array, ""], s: Float[Array, ""]
 ) -> Float[Array, ""]:
-    """Anisotropic angular conditional evaluated at explicit uniform draw ``u_ang``."""
-    beta_u = s**2 * u**2 / 2.0
-    c_grid = jnp.linspace(-1.0, 1.0, n_c)
-    w_c = jnp.maximum(jnp.exp(-beta_u * (1.0 - c_grid**2)), 0.0)
-    return inverse_cdf_draw(w_c, c_grid, u_ang)
+    """Anisotropic angular conditional c = cos(theta) | u at the uniform ``u_ang``.
+
+    Weight exp(-(s^2 u^2/2)(1 - c^2)) (s = r/r_a, u the unit speed), whose CDF is
+    closed form in Dawson's function (``_costheta_cdf``); the certified root inverts
+    it to a few ulp with the implicit derivative in u and s. Replaces the former
+    128-point cos(theta) table (2026-12-10).
+    """
+    beta = s**2 * u**2 / 2.0
+    return certified_ppf(
+        _costheta_cdf, beta, u_ang, -1.0, 1.0, pdf=_costheta_pdf, x0=2.0 * u_ang - 1.0
+    )
 
 
 def _sample_costheta_given_u(
-    key: PRNGKeyArray, u: Float[Array, ""], s: Float[Array, ""], n_c: int
+    key: PRNGKeyArray, u: Float[Array, ""], s: Float[Array, ""]
 ) -> Float[Array, ""]:
     """Anisotropic angular conditional: sample c = cos(theta) | u with weight
-    exp(-(s^2 u^2/2)(1 - c^2)) via differentiable inverse-CDF (s = r/r_a, the
-    per-star anisotropy parameter). The fixed-grid conditional step of
-    `_sample_speed_angle`, shared with the table-accelerated sampler
-    (`AnisoSpeedCDFTable` draws u; the angle uses quadrature -- cheap exp
-    arithmetic, no special functions)."""
-    return _sample_costheta_given_u_uniform(jax.random.uniform(key), u, s, n_c)
+    exp(-(s^2 u^2/2)(1 - c^2)) (s = r/r_a, the per-star anisotropy parameter)
+    by exact inversion of its closed-form CDF."""
+    return _sample_costheta_given_u_uniform(jax.random.uniform(key), u, s)
 
 
 __all__ = [
-    "_N_C",
     "_ORACLE_BATCH",
     "_sample_costheta_given_u",
     "_sample_costheta_given_u_uniform",
