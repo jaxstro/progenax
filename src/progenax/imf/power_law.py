@@ -75,6 +75,20 @@ class PowerLawIMF(eqx.Module):
                 f"number of exponents - 1 ({n_segments - 1})"
             )
 
+        edges = [m_min, *breakpoints, m_max]
+        try:
+            ordered = all(float(a) <= float(b) for a, b in zip(edges[:-1], edges[1:]))
+            ordered = ordered and float(m_min) < float(m_max)
+            positive = float(m_min) > 0.0
+        except (TypeError, jax.errors.ConcretizationTypeError):
+            ordered = positive = True  # traced: callers own the domain
+        if not (ordered and positive):
+            raise ValueError(
+                "PowerLawIMF needs 0 < m_min <= breakpoints <= m_max with "
+                f"m_min < m_max; got m_min={m_min}, breakpoints={breakpoints}, "
+                f"m_max={m_max}"
+            )
+
         self.m_min = m_min
         self.m_max = m_max
         self.breakpoints = tuple(breakpoints)
@@ -232,14 +246,15 @@ class PowerLawIMF(eqx.Module):
         bounds = jnp.array([self.m_min] + list(self.breakpoints) + [self.m_max])
         alphas = jnp.array(self.exponents)
 
-        # Find segment
-        idx = jnp.searchsorted(self._segment_cumprob[1:], u)
+        # Find segment; side="right" skips zero-width segments (e.g. Kroupa's
+        # sub-0.08 piece when m_min = 0.08), so u - u0 < u1 - u0 is never 0/0.
+        idx = jnp.searchsorted(self._segment_cumprob[1:], u, side="right")
         idx = jnp.clip(idx, 0, len(self.exponents) - 1)
 
         # Rescale u within segment
         u0 = self._segment_cumprob[idx]
         u1 = self._segment_cumprob[idx + 1]
-        ur = (u - u0) / (u1 - u0 + 1e-30)
+        ur = (u - u0) / (u1 - u0)
 
         # Inverse within segment: m solves (m**e - lo**e)/e = ur*(hi**e - lo**e)/e.
         # expm1/log1p-stable pair (audit S4): smooth in alpha through alpha=1, so

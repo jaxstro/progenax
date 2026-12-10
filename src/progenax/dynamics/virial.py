@@ -217,7 +217,7 @@ def per_group_virial_ratio(
         softening: Plummer softening for the acceleration sum.
 
     Returns:
-        Q_j for each group, shape (n_groups,).
+        Q_j for each group, shape (n_groups,); NaN for a group with no members.
     """
     v_com = jnp.average(velocities, axis=0, weights=masses)
     v = velocities - v_com[None, :]
@@ -230,7 +230,9 @@ def per_group_virial_ratio(
     g = group_masks.astype(positions.dtype)  # (n_groups, N)
     T_j = g @ T_i  # (n_groups,)
     W_j = g @ W_i  # (n_groups,)
-    return T_j / (jnp.abs(W_j) + 1e-30)
+    # An empty group has no virial ratio: NaN, never a silent 0.
+    members = jnp.any(group_masks, axis=1)
+    return jnp.where(members, T_j / jnp.abs(jnp.where(members, W_j, 1.0)), jnp.nan)
 
 
 def _is_concrete(x) -> bool:

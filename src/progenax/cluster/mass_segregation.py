@@ -155,8 +155,7 @@ def energy_sorted_segregation(
 
     # --- Step 2: Cumulative-mass coordinate (Baumgardt energy ordering) ---
     M_cum_sorted = jnp.cumsum(m_sorted)
-    # Guard against degenerate total mass (e.g., all-zero masses)
-    M_total = jnp.maximum(M_cum_sorted[-1], 1e-12)
+    M_total = M_cum_sorted[-1]  # > 0: stellar masses are positive
     M_cum_norm = M_cum_sorted / M_total
     M_cum_norm_shifted = jnp.concatenate(
         [jnp.array([0.0], dtype=M_cum_norm.dtype), M_cum_norm[:-1]]

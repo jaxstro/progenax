@@ -95,6 +95,7 @@ class ChabrierIMF(eqx.Module):
         """Validate parameters."""
         # Note: m_c doesn't need to be in [m_min, m_max] - it's the lognormal peak
         # which can be below m_min (the distribution is truncated at m_min)
+        require_positive(self.m_min, "Chabrier minimum mass")
         require_positive(self.m_c, "Chabrier characteristic mass")
         require_positive(self.sigma, "Chabrier lognormal width")
         require_positive(self.alpha, "Chabrier power-law exponent")
@@ -116,8 +117,8 @@ class ChabrierIMF(eqx.Module):
     # ==========================================================================
 
     def _log10(self, m: ArrayLike) -> Float[Array, "..."]:
-        """Safe log₁₀ computation."""
-        return jnp.log10(jnp.maximum(m, 1e-30))
+        """log₁₀ m (masses are positive: m >= m_min > 0)."""
+        return jnp.log10(m)
 
     def _lognormal_pdf_unnorm(self, m: Float[Array, "..."]) -> Float[Array, "..."]:
         """Unnormalized lognormal PDF in mass space (dN/dm).
@@ -134,7 +135,7 @@ class ChabrierIMF(eqx.Module):
         quad = -((log10_m - log10_mc) ** 2) / (2.0 * self.sigma**2)
 
         # Jacobian: 1 / (m × ln 10)
-        jacobian = 1.0 / (m * jnp.log(10.0) + 1e-30)
+        jacobian = 1.0 / (m * jnp.log(10.0))
 
         return self.A_ln * jacobian * jnp.exp(quad)
 
@@ -146,7 +147,7 @@ class ChabrierIMF(eqx.Module):
         Note: Chabrier (2003) defines ξ(log m) = A_pl × m^(-x) where x = α - 1.
         Converting: ξ(m) = ξ(log m) / m = A_pl × m^(-x-1) = A_pl × m^(-α).
         """
-        return self.A_pl * (m + 1e-30) ** (-self.alpha)
+        return self.A_pl * m ** (-self.alpha)
 
     def _lognormal_integral(self, m_lo: ArrayLike, m_hi: ArrayLike) -> Float[Array, ""]:
         """Analytical integral of lognormal using log₁₀ form.
@@ -242,7 +243,7 @@ class ChabrierIMF(eqx.Module):
         pl_pdf = self._powerlaw_pdf_unnorm(m)
 
         pdf_unnorm = jnp.where(is_lognormal, ln_pdf, pl_pdf)
-        return jnp.log(pdf_unnorm + 1e-30)
+        return jnp.log(pdf_unnorm)
 
     def _cdf_unnorm(self, m: ArrayLike) -> Float[Array, "..."]:
         """Unnormalized CDF (for TruncatedIMF compatibility).
@@ -278,7 +279,7 @@ class ChabrierIMF(eqx.Module):
     def _log_norm(self) -> Float[Array, ""]:
         """Log normalization constant."""
         _, _, Z = self._compute_normalization()
-        return jnp.log(Z + 1e-30)
+        return jnp.log(Z)
 
     def logpdf(self, m: Float[Array, "..."]) -> Float[Array, "..."]:
         """Normalized log-PDF. Returns -inf outside [m_min, m_max].
@@ -306,7 +307,7 @@ class ChabrierIMF(eqx.Module):
         """
         m_arr = jnp.asarray(m)
         _, _, Z = self._compute_normalization()
-        raw = self._cdf_unnorm(jnp.clip(m_arr, self.m_min, self.m_max)) / (Z + 1e-30)
+        raw = self._cdf_unnorm(jnp.clip(m_arr, self.m_min, self.m_max)) / Z
         return jnp.where(
             m_arr <= self.m_min,
             0.0,

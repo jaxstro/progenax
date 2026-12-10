@@ -25,6 +25,15 @@ toward Release Candidate. Finding IDs (R*, J*, S*, A*, T*, D*, M*) refer to that
   moment; OM EFF within 2e-8 (the global error scales with rtol); sigma_los and both
   proper-motion channels within 4e-11 of independent quadratures. New optional
   `rtol` and `adjoint` (pass `diffrax.ForwardMode()` for jacfwd).
+- **No tiny-constant guards on positive quantities.** `+1e-30`, `max(., 1e-30)`,
+  `max(., 1e-12)` and `max(m, 1e-10)` on IMF densities, normalisations and CDFs
+  (Chabrier, smooth IMFs, `BaseIMF`, `TruncatedIMF`, power-law inverse), on the
+  segregation total mass, the Engine B component CDF and the binary-fraction law are
+  removed: each quantity is positive by construction, so values are unchanged, and an
+  invalid input now fails instead of being masked. The power-law inverse's guard did
+  real work (Kroupa's zero-width sub-0.08 segment at u = 0 gave 0/1e-30); the segment
+  search now skips zero-width segments. `PowerLawIMF` and `ChabrierIMF` validate
+  0 < m_min. `per_group_virial_ratio` returns NaN for an empty group (was 0).
 - **Multimass IMF binning exact.** `MultiComponentModel.from_imf` binned the IMF with a
   64-node trapezoid per bin: component masses m_j off by up to 4e-4 and budgets M_j by
   2e-4 (Kroupa, 4 bins on 0.1-20 Msun). Bins now use Gauss-Legendre in ln m split at

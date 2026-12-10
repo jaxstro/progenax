@@ -98,7 +98,7 @@ class BaseIMF(eqx.Module):
         """Log normalization constant over [m_min, m_max]."""
         F_min = self._cdf_unnorm(self.m_min)
         F_max = self._cdf_unnorm(self.m_max)
-        return jnp.log(F_max - F_min + 1e-30)
+        return jnp.log(F_max - F_min)
 
     def logpdf(self, m: Float[Array, "..."]) -> Float[Array, "..."]:
         """Normalized log-PDF, with negative infinity outside the mass support.
@@ -122,7 +122,7 @@ class BaseIMF(eqx.Module):
         F_min = self._cdf_unnorm(self.m_min)
         F_max = self._cdf_unnorm(self.m_max)
         bounded_m = jnp.clip(m, self.m_min, self.m_max)
-        value = (self._cdf_unnorm(bounded_m) - F_min) / (F_max - F_min + 1e-30)
+        value = (self._cdf_unnorm(bounded_m) - F_min) / (F_max - F_min)
         masked = jnp.where(m <= self.m_min, 0.0, jnp.where(m >= self.m_max, 1.0, value))
         return jnp.where(jnp.isnan(value), jnp.nan, masked)
 

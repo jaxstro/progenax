@@ -58,7 +58,7 @@ class DifferentiableBinaryFraction(eqx.Module):
         Returns:
             f_b in (0, 1)
         """
-        log_m = jnp.log10(jnp.maximum(m, 1e-10))
+        log_m = jnp.log10(m)
         log_odds = self.a + self.b * log_m + self.c * log_m**2
         return jax.nn.sigmoid(log_odds)
 

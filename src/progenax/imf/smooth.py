@@ -103,7 +103,7 @@ class Maschberger(BaseIMF):
         """
         x = m / self.mu
         # -α * log(m/μ)
-        term1 = -self.alpha * jnp.log(x + 1e-30)
+        term1 = -self.alpha * jnp.log(x)
         # -β * log(1 + x^(1-α))
         term2 = -self.beta * jnp.log1p(x ** (1 - self.alpha))
         return term1 + term2
@@ -220,7 +220,7 @@ class TaperedPowerLaw(BaseIMF):
     def _logpdf_unnorm(self, m: Float[Array, "..."]) -> Float[Array, "..."]:
         """Unnormalized log-PDF."""
         x = m / self.m_peak
-        powerlaw = -self.alpha * jnp.log(m + 1e-30)
+        powerlaw = -self.alpha * jnp.log(m)
         # expm1 retains the specified smooth law even when the taper is small.
         taper_arg = x**self.beta
         taper = jnp.log(-jnp.expm1(-taper_arg))
@@ -270,7 +270,7 @@ class Schechter(BaseIMF):
 
     def _logpdf_unnorm(self, m: Float[Array, "..."]) -> Float[Array, "..."]:
         """Unnormalized log-PDF."""
-        return -self.alpha * jnp.log(m + 1e-30) - m / self.m_star
+        return -self.alpha * jnp.log(m) - m / self.m_star
 
     def _cdf_unnorm(self, m: ArrayLike) -> Float[Array, "..."]:
         """Unnormalized CDF by composite Gauss-Legendre; see TaperedPowerLaw._cdf_unnorm."""

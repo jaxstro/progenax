@@ -88,7 +88,7 @@ class TruncatedIMF(eqx.Module):
         """Normalized log-PDF. Returns -inf outside [m_min, m_max]."""
         m_arr = jnp.asarray(m)
         in_domain = (m_arr >= self.m_min) & (m_arr <= self.m_max)
-        log_norm = jnp.log(self._cdf_max - self._cdf_min + 1e-30)
+        log_norm = jnp.log(self._cdf_max - self._cdf_min)
         lp = self.inner.logpdf(m_arr) - log_norm
         return jnp.where(in_domain, lp, -jnp.inf)
 
@@ -96,7 +96,7 @@ class TruncatedIMF(eqx.Module):
         """CDF rescaled to [0, 1]. Returns 0 below m_min, 1 above m_max."""
         m_arr = jnp.asarray(m)
         raw_cdf = self.inner.cdf(m_arr)
-        cdf_trunc = (raw_cdf - self._cdf_min) / (self._cdf_max - self._cdf_min + 1e-30)
+        cdf_trunc = (raw_cdf - self._cdf_min) / (self._cdf_max - self._cdf_min)
         return jnp.where(
             m_arr <= self.m_min,
             0.0,
