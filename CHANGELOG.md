@@ -12,6 +12,13 @@ toward Release Candidate. Finding IDs (R*, J*, S*, A*, T*, D*, M*) refer to that
 
 ### December 2026 submission-readiness fixes
 
+- **Anisotropic LIMEPY density to rounding.** The speed integral in the anisotropic
+  Poisson source (single-mass and multimass) carries E_gamma(g, W(1-t^2)) ~ (1-t)^g at
+  the escape speed, an endpoint singularity on which the fixed 128-node Gauss-Legendre
+  rule converged only algebraically: 4e-6 relative at g = 0.1 and 3.5e-7 at g = 0.5,
+  above the 1e-10 Poisson tolerance. A tanh-sinh rule (level 5, 203 nodes) reaches
+  <= 4e-15 against a 30-digit integral for g in [0, 3.4], W in [1e-4, 14],
+  r/r_a in [0.3, 20]; 1 - t is carried exactly, and the W >= 1e-12 floor is gone.
 - **Binary-orbit draws without clamps.** `ThermalEccentricity.ppf` is e_max sqrt(u)
   (u was clamped at 1e-12). `LogNormalPeriod` uses ndtr/ndtri, accurate in both tails
   (the erfinv(2u - 1) form cancelled for small u, and u was clamped to

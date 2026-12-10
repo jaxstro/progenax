@@ -46,7 +46,7 @@ import jax
 import jax.numpy as jnp
 from jax.custom_derivatives import SymbolicZero
 from jaxstro.numerics.rootfinding import certified_ppf
-from jaxstro.quad import gauss_legendre_nodes
+from jaxstro.quad import tanh_sinh_nodes
 from jaxtyping import Array, ArrayLike, Float, PRNGKeyArray
 
 from progenax.profiles._spherical_poisson import (
@@ -162,10 +162,17 @@ def limepy_density_hat(
 # Anisotropic (Michie exponential angular-momentum) density — stable 1-D speed quadrature
 # ==============================================================================
 
-# Fixed setup constants; physical inputs remain differentiable.
-_SPEED_NODES, _SPEED_WEIGHTS = gauss_legendre_nodes(128)
-_SPEED_T = (_SPEED_NODES + 1.0) / 2.0
-_SPEED_WEIGHTS = _SPEED_WEIGHTS / 2.0
+# Speed rule on t = u/sqrt(2W) in (0, 1): tanh-sinh level 5 (203 nodes). The
+# integrand carries E_gamma(g, W(1-t^2)) ~ (1-t)^g at the escape speed, an
+# algebraic endpoint singularity for non-integer g, on which Gauss-Legendre
+# converges only algebraically (the former 128-node rule: 4e-6 at g = 0.1,
+# 3.5e-7 at g = 0.5) and tanh-sinh double-exponentially. Against a 30-digit
+# integral for g in [0, 3.4], W in [1e-4, 14], p in [0.3, 20]: <= 4e-15
+# (level 4: 7e-9). 1 - t is carried separately so W(1-t)(1+t) does not cancel.
+_SPEED_X, _SPEED_W = (jnp.asarray(a) for a in tanh_sinh_nodes(5))
+_SPEED_T = (_SPEED_X + 1.0) / 2.0
+_SPEED_ONE_MINUS_T = (1.0 - _SPEED_X) / 2.0
+_SPEED_WEIGHTS = _SPEED_W / 2.0
 
 
 def _angle_integral_T(beta: Float[Array, "..."]) -> Float[Array, "..."]:
@@ -198,12 +205,12 @@ def _aniso_density_scalar(
 
     At p=0, T=2 and this is sqrt(2 pi) times the isotropic limepy_density_hat (the
     same proportionality michie_density uses); at g=1 it equals michie_density(W, p).
-    A 128-node Gauss-Legendre speed rule excludes the escape endpoint.
-    Returns 0 for W <= 0.
+    The speed rule is tanh-sinh (``_SPEED_T``), exact to 4e-15 including the
+    (1 - t)^g escape-speed singularity. Returns 0 for W <= 0.
     """
-    W_pos = jnp.maximum(W, 1e-12)
+    W_pos = jnp.where(W > 0.0, W, 1.0)
     u = jnp.sqrt(2.0 * W_pos) * _SPEED_T
-    E = lowered_exponential(g, W_pos - u**2 / 2.0)
+    E = lowered_exponential(g, W_pos * _SPEED_ONE_MINUS_T * (1.0 + _SPEED_T))
     integrand = u**2 * E * _angle_integral_T(p**2 * u**2 / 2.0)
     rho = jnp.sqrt(2.0 * W_pos) * jnp.sum(_SPEED_WEIGHTS * integrand)
     return jnp.where(W > 0.0, rho, 0.0)

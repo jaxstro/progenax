@@ -45,6 +45,7 @@ from progenax.profiles._spherical_poisson import (
     solve_to_tidal_radius,
 )
 from progenax.profiles.limepy import (
+    _SPEED_ONE_MINUS_T,
     _SPEED_T,
     _SPEED_WEIGHTS,
     _angle_integral_T,
@@ -60,12 +61,12 @@ def _aniso_density_moments(W, p, g):
     rho(W, p) = int_0^{sqrt(2W)} u^2 E_gamma(g, W - u^2/2) T(p^2 u^2/2) du and the
     same integral with u^4: the speed |v| = s_j u is angle-independent, so the
     second moment shares the speed and angle quadrature of the density. Both
-    are 0 for W <= 0. Same 128-node speed and 64-node angle rules as
-    ``progenax.profiles.limepy._aniso_density_scalar``.
+    are 0 for W <= 0. Same tanh-sinh speed rule and closed-form angle integral
+    as ``progenax.profiles.limepy._aniso_density_scalar``.
     """
     W_pos = jnp.where(W > 0.0, W, 1.0)
     u = jnp.sqrt(2.0 * W_pos) * _SPEED_T
-    E = lowered_exponential(g, W_pos - u**2 / 2.0)
+    E = lowered_exponential(g, W_pos * _SPEED_ONE_MINUS_T * (1.0 + _SPEED_T))
     weight = jnp.sqrt(2.0 * W_pos) * _SPEED_WEIGHTS * u**2 * E
     weight = weight * _angle_integral_T(p**2 * u**2 / 2.0)
     rho = jnp.sum(weight)
