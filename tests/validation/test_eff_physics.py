@@ -10,10 +10,49 @@ Each test has quantitative error bounds based on theoretical expectations.
 
 import jax
 import jax.numpy as jnp
+import numpy as np
 import pytest
 
 from progenax.kinematics.eff_df import EFFVelocityDF
 from progenax.profiles.eff import EFFProfile
+
+
+def _eff_continuum(gamma, r_t, n=400_001):
+    """Independent continuum EFF model (G = rho_0 = a = 1) on a fine radial grid."""
+    from scipy.integrate import cumulative_trapezoid
+
+    r = np.concatenate([[0.0], np.geomspace(1e-6, r_t, n)])
+    rho = (1 + r**2) ** (-gamma / 2)
+    mass = cumulative_trapezoid(4 * np.pi * r**2 * rho, r, initial=0.0)
+    g = np.divide(mass, r**2, out=np.zeros_like(r), where=r > 0)
+    psi = cumulative_trapezoid(g[::-1], -r[::-1], initial=0.0)[::-1]  # Psi(r_t) = 0
+    pressure = cumulative_trapezoid((rho * g)[::-1], -r[::-1], initial=0.0)[::-1]
+    return r, rho, mass, psi, pressure
+
+
+def _eff_mass(gamma, r_t):
+    return _eff_continuum(gamma, r_t)[2][-1]
+
+
+def _eff_edge_offset_Q(gamma, r_t):
+    """Predicted Q of positions from rho and speeds from its Eddington DF, and |W|.
+
+    rho sigma_J^2 = P = int_r^r_t rho GM/r^2 dr (P(r_t) = 0); the DF carries
+    rho - rho_t, so rho_DF sigma_DF^2 = P - rho_t Psi. |W| = 3 int P dV.
+    """
+    r, rho, mass, psi, pressure = _eff_continuum(gamma, r_t)
+    dV = 4 * np.pi * r**2
+    W = np.trapezoid(
+        rho * np.divide(mass, r, out=np.zeros_like(r), where=r > 0) * dV, r
+    )
+    rho_t = rho[-1]
+    sigma_df2 = np.divide(
+        pressure - rho_t * psi,
+        rho - rho_t,
+        out=np.zeros_like(r),
+        where=rho > rho_t,
+    )
+    return 0.5 * 3 * np.trapezoid(rho * sigma_df2 * dV, r) / W, W
 
 
 class TestEFFDensityFormula:
@@ -232,61 +271,69 @@ class TestEFFVelocityDF:
                 f"Anisotropy detected: <v{['x', 'y', 'z'][i]}^2>={float(v2i):.4f}, mean={mean_v2:.4f}"
             )
 
-    def test_eff_eddington_virial_ratio_mild_truncation(self):
-        """For mild truncation (gamma=5) the Eddington DF yields virial equilibrium
-        (Q ~ 0.5) WITHOUT external rescale.
+    @pytest.mark.parametrize(
+        "gamma,r_t", [(3.0, 10.0), (4.0, 10.0), (5.0, 10.0), (5.0, 100.0)]
+    )
+    def test_drawn_speeds_carry_the_edge_offset_virial_ratio(self, gamma, r_t):
+        """The exact second moment of the drawn speeds gives the predicted Q.
 
-        Note: the steep gamma=3 default, whose mass diverges logarithmically, is ~5-8%
-        sub-virial under sharp truncation -- an intrinsic property of truncating an
-        empirical (non-DF) profile, not an inversion error (use the King model for a
-        strict lowered-DF equilibrium).
+        No ergodic DF carries the edge density rho_t = rho(r_t) of a hard
+        truncation: the Eddington pair represents rho - rho_t, so the drawn
+        dispersion is sigma_DF^2 = (rho sigma_J^2 - rho_t Psi)/(rho - rho_t), below
+        the Jeans value. Positions follow rho, so Q = T/|W| =
+        (1/2) int rho sigma_DF^2 dV / int rho sigma_J^2 dV < 1/2 (the Jeans Q is 1/2
+        exactly with P(r_t) = 0). The draw's moments (``speed_moments``) reproduce
+        the continuum prediction to 9e-6 (measured 3e-6 at gamma = 3, 9e-6 at
+        gamma = 5, r_t = 100 a); the gate is 3e-5.
         """
-        from progenax.builders import compute_kinetic_energy, compute_potential_energy
+        from progenax.kinematics.eddington import speed_moments
 
-        a, gamma, r_t, G = 1.0, 5.0, 15.0, 1.0
-        profile = EFFProfile(a=a, gamma=gamma, r_t=r_t)
-        df = EFFVelocityDF(a=a, gamma=gamma, r_t=r_t)
-        masses = jnp.ones(6000)
+        Q_pred, W = _eff_edge_offset_Q(gamma, r_t)
+        df = EFFVelocityDF(a=1.0, gamma=gamma, r_t=r_t)
+        r = np.concatenate([[0.0], np.geomspace(1e-5, r_t * (1 - 1e-9), 20001)])
+        psi = np.interp(
+            r,
+            np.asarray(df.r_grid),
+            np.asarray(df.Psi_grid),
+            left=float(df.Psi_grid[0]),
+            right=0.0,
+        )
+        m0, m2 = map(
+            np.asarray,
+            jax.vmap(lambda p: speed_moments(p, df.E_grid, df.F_grid))(
+                jnp.asarray(psi)
+            ),
+        )
+        v2 = np.divide(m2, m0, out=np.zeros_like(m2), where=m0 > 0)
+        rho = (1 + r**2) ** (-gamma / 2)
+        Q_draw = 0.5 * np.trapezoid(rho * v2 * 4 * np.pi * r**2, r) / W
+        assert abs(Q_draw - Q_pred) < 3e-5, (gamma, r_t, Q_draw, Q_pred)
+
+    @pytest.mark.parametrize("gamma,r_t", [(3.0, 10.0), (5.0, 15.0)])
+    def test_sampled_cluster_virial_ratio_matches_edge_offset_prediction(
+        self, gamma, r_t
+    ):
+        """A sampled cluster's Q = T/|W| agrees with the edge-offset prediction.
+
+        Predicted Q: 0.45134 (gamma = 3, r_t = 10 a; 10% sub-virial) and 0.49951
+        (gamma = 5, r_t = 15 a). Sampled over 8 seeds of 1e5 stars: 0.45113 +-
+        0.00035 (gamma = 3) and 0.49965 +- 0.00037 (gamma = 5, r_t = 100 a). T is
+        from the drawn velocities, |W| is the continuum potential energy of the
+        prescribed density; the gate is 4 standard errors of T.
+        """
+        Q_pred, W = _eff_edge_offset_Q(gamma, r_t)
+        N = 40_000
+        profile = EFFProfile(a=1.0, gamma=gamma, r_t=r_t)
+        df = EFFVelocityDF(a=1.0, gamma=gamma, r_t=r_t)
+        masses = jnp.ones(N) / N
         kp, kv = jax.random.split(jax.random.PRNGKey(0))
         pos = profile.sample_positions(masses, kp)
-        vel = df.sample_velocities(pos, masses, kv, G=G)
-        Q = float(
-            compute_kinetic_energy(vel, masses)
-            / jnp.abs(compute_potential_energy(pos, masses, G=G))
-        )
-        assert abs(Q - 0.5) < 0.05, (
-            f"unscaled Q={Q:.3f} (expected ~0.5 for mild truncation)"
-        )
-
-    def test_gamma3_default_subvirial_offset_is_pinned(self):
-        """Audit S2: the gamma=3 DEFAULT + sharp truncation is KNOWN ~8% sub-virial
-        by construction (a truncated rho with rho(r_t)>0 is not representable by an
-        f(E)). Pin the band so a regression (to -15%, Q~0.425) OR a vanished offset
-        (Q~0.5) cannot pass silently. This is a DOCUMENTED LIMITATION, not a target:
-        use the King model for a strict lowered-DF equilibrium (eff_df.py docstring).
-
-        Measured (N=20000, seeds 0/1/2, G=STELLAR.G): Q = 0.458 +/- 0.0004. The band
-        0.45<Q<0.47 absorbs seed/platform noise (>>3sigma) while still excluding the
-        two regressions (Q<=0.425 and Q>=0.49)."""
-        from jaxstro.units import STELLAR
-
-        from progenax.builders import compute_kinetic_energy, compute_potential_energy
-
-        a, gamma, r_t = 1.0, 3.0, 10.0  # the EFF default config
-        profile = EFFProfile(a=a, gamma=gamma, r_t=r_t)
-        df = EFFVelocityDF(a=a, gamma=gamma, r_t=r_t)
-        masses = jnp.ones(20000)
-        kp, kv = jax.random.split(jax.random.PRNGKey(0))
-        pos = profile.sample_positions(masses, kp)
-        vel = df.sample_velocities(pos, masses, kv, G=STELLAR.G)
-        Q = float(
-            compute_kinetic_energy(vel, masses)
-            / jnp.abs(compute_potential_energy(pos, masses, G=STELLAR.G))
-        )
-        assert 0.45 < Q < 0.47, (
-            f"gamma=3 Q={Q:.4f} drifted out of the documented sub-virial band "
-            f"[0.45, 0.47] (measured 0.458 ~8% sub-virial)"
-        )
+        v2 = np.sum(np.asarray(df.sample_velocities(pos, masses, kv, G=1.0)) ** 2, 1)
+        # Velocities are in G = M = a = 1 units; W above is in G = rho_0 = a = 1.
+        W_unit_mass = W / _eff_mass(gamma, r_t) ** 2
+        Q = 0.5 * v2.mean() / W_unit_mass
+        sem = 0.5 * v2.std() / np.sqrt(N) / W_unit_mass
+        assert abs(Q - Q_pred) < 4 * sem, (gamma, r_t, Q, Q_pred, sem)
 
     def test_eff_eddington_f_is_physical(self):
         """The tabulated sqrt(E) f(E) is non-negative and increases with energy."""

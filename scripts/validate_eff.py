@@ -283,6 +283,40 @@ def fig_gamma_family(output_dir):
 # ============================================================================
 # Figure 3 -- velocity-space equilibrium (Eddington DF)
 # ============================================================================
+def _predicted_Q(gamma, r_t, n=400_001):
+    """Edge-offset virial ratio (G = rho_0 = a = 1): positions from rho, speeds from
+    its Eddington DF, which carries rho - rho_t. rho sigma_J^2 = P with P(r_t) = 0;
+    rho_DF sigma_DF^2 = P - rho_t Psi; Q = (1/2) int rho sigma_DF^2 / int P."""
+    from scipy.integrate import cumulative_trapezoid as ctrap
+
+    r = np.concatenate([[0.0], np.geomspace(1e-6, r_t, n)])
+    rho = (1 + r**2) ** (-gamma / 2)
+    mass = ctrap(4 * np.pi * r**2 * rho, r, initial=0.0)
+    g = np.divide(mass, r**2, out=np.zeros_like(r), where=r > 0)
+    psi = ctrap(g[::-1], -r[::-1], initial=0.0)[::-1]
+    P = ctrap((rho * g)[::-1], -r[::-1], initial=0.0)[::-1]
+    sig2 = np.divide(
+        P - rho[-1] * psi, rho - rho[-1], out=np.zeros_like(r), where=rho > rho[-1]
+    )
+    return 0.5 * np.trapezoid(rho * sig2 * r**2, r) / np.trapezoid(P * r**2, r)
+
+
+def _predicted_sigma_df2(gamma, r_t, r_eval, n=400_001):
+    """Edge-offset dispersion sigma_DF^2(r) = (P - rho_t Psi)/(rho - rho_t), G = rho_0 = 1."""
+    from scipy.integrate import cumulative_trapezoid as ctrap
+
+    r = np.concatenate([[0.0], np.geomspace(1e-6, r_t, n)])
+    rho = (1 + r**2) ** (-gamma / 2)
+    mass = ctrap(4 * np.pi * r**2 * rho, r, initial=0.0)
+    g = np.divide(mass, r**2, out=np.zeros_like(r), where=r > 0)
+    psi = ctrap(g[::-1], -r[::-1], initial=0.0)[::-1]
+    P = ctrap((rho * g)[::-1], -r[::-1], initial=0.0)[::-1]
+    sig2 = np.divide(
+        P - rho[-1] * psi, rho - rho[-1], out=np.zeros_like(r), where=rho > rho[-1]
+    )
+    return np.interp(r_eval, r, sig2)
+
+
 def _virial_Q(gamma, r_t, n=N_VIRIAL, seed=0):
     a, G = 1.0, 1.0
     prof = EFFProfile(a=a, gamma=gamma, r_t=r_t)
@@ -291,10 +325,11 @@ def _virial_Q(gamma, r_t, n=N_VIRIAL, seed=0):
     kp, kv = jax.random.split(jax.random.PRNGKey(seed))
     pos = prof.sample_positions(m, kp)
     vel = df.sample_velocities(pos, m, kv, G=G)
-    Q = float(
-        compute_kinetic_energy(vel, m) / jnp.abs(compute_potential_energy(pos, m, G=G))
-    )
-    return prof, df, pos, vel, Q
+    W = float(jnp.abs(compute_potential_energy(pos, m, G=G)))
+    Q = float(compute_kinetic_energy(vel, m)) / W
+    v2 = np.sum(np.asarray(vel) ** 2, axis=1)
+    sem = 0.5 * float(np.std(v2)) * np.sqrt(n) / W  # T = sum v^2/2 with unit masses
+    return prof, df, pos, vel, Q, sem
 
 
 def fig_velocity_equilibrium(output_dir):
@@ -303,10 +338,11 @@ def fig_velocity_equilibrium(output_dir):
     print("=" * 60)
     G = 1.0
 
-    # mild truncation gamma=5 -> near-virial; sharp gamma=3 -> sub-virial caveat
-    prof5, df5, pos5, vel5, Q5 = _virial_Q(5.0, 15.0)
-    _, _, _, _, Q3 = _virial_Q(3.0, 10.0)
-    q5_pass = abs(Q5 - 0.5) < 0.05
+    # Hard truncation: sampled Q against the edge-offset prediction (both cases).
+    prof5, df5, pos5, vel5, Q5, e5 = _virial_Q(5.0, 15.0)
+    _, _, _, _, Q3, e3 = _virial_Q(3.0, 10.0)
+    P5, P3 = _predicted_Q(5.0, 15.0), _predicted_Q(3.0, 10.0)
+    q5_pass = abs(Q5 - P5) < 4 * e5 and abs(Q3 - P3) < 4 * e3
 
     # dispersion + isotropy from the gamma=5 mild-truncation IC
     m_d = jnp.ones(N_DISPERSION)
@@ -345,11 +381,9 @@ def fig_velocity_equilibrium(output_dir):
         f"-> {'PASS' if bound_pass else 'FAIL'}"
     )
     print(
-        f"  virial Q (gamma=5, mild trunc): {Q5:.3f} (expect 0.5+-0.05)  "
-        f"-> {'PASS' if q5_pass else 'FAIL'}"
-    )
-    print(
-        f"  virial Q (gamma=3, sharp trunc): {Q3:.3f}  (caveat: sub-virial, see test)"
+        f"  virial Q (gamma=5, r_t=15a): {Q5:.4f} +- {e5:.4f}, predicted {P5:.4f}; "
+        f"(gamma=3, r_t=10a): {Q3:.4f} +- {e3:.4f}, predicted {P3:.4f}  "
+        f"-> {'PASS' if q5_pass else 'FAIL'} (4 standard errors)"
     )
 
     fig, (axA, axB, axC) = plt.subplots(1, 3, figsize=(7.2, 2.7))
@@ -365,6 +399,14 @@ def fig_velocity_equilibrium(output_dir):
         lw=1.0,
         label=rf"sampled ($N={N_DISPERSION:,}$)",
     )
+    r_curve = np.linspace(0.02, 9.0, 300)
+    axA.plot(
+        r_curve,
+        np.sqrt(kappa * _predicted_sigma_df2(5.0, 15.0, r_curve)),
+        color=OI["black"],
+        lw=1.0,
+        label=r"$\sigma_{\rm DF}(r)$ predicted",
+    )
     axA.set_xlabel(r"$r$ [$a$]")
     axA.set_ylabel(r"$\sigma_{1d}(r)$ [code units, $G{=}1$]")
     axA.set_ylim(0, None)
@@ -377,8 +419,8 @@ def fig_velocity_equilibrium(output_dir):
         va="top",
         fontsize=8,
     )
-    axA.legend(loc="upper right")
-    panel_label(axA, "(a)", loc="lower left")
+    axA.legend(loc="lower left", fontsize=7)
+    panel_label(axA, "(a)", loc="upper right")
 
     axB.hist(ratio, bins=40, color=OI["sky"], edgecolor="white", linewidth=0.3)
     axB.axvline(1.0, color=OI["vermilion"], ls="--", lw=1.4)
@@ -407,33 +449,26 @@ def fig_velocity_equilibrium(output_dir):
     axB.set_xlim(0, 1.05)
     panel_label(axB, "(b)", loc="upper left")
 
-    axC.axhspan(0.45, 0.55, color=OI["green"], alpha=0.18, label=r"equilib. $\pm0.05$")
-    axC.axhline(0.5, color=OI["black"], ls="--", label=r"$Q=0.5$")
-    axC.plot(
-        [0],
-        [Q5],
-        "o",
-        color=OI["vermilion"],
-        ms=8,
-        zorder=5,
-        label=r"$\gamma=5$ (mild)",
-    )
-    axC.plot(
-        [0], [Q3], "D", color=OI["orange"], ms=7, zorder=5, label=r"$\gamma=3$ (sharp)"
-    )
-    axC.text(
-        0.5,
-        0.9,
-        rf"$Q_{{\gamma5}}={Q5:.3f}$",
-        transform=axC.transAxes,
-        ha="center",
-        va="top",
-        fontsize=9,
-        fontweight="bold",
-    )
-    axC.set_xticks([])
-    axC.set_xlim(-0.6, 0.6)
-    axC.set_ylim(0.40, 0.58)
+    axC.axhline(0.5, color=OI["black"], ls="--", lw=0.8, label=r"$Q=1/2$")
+    for x, Qs, es, Qp, col, lab in (
+        (0, Q5, e5, P5, OI["vermilion"], r"$\gamma=5,\ r_t=15a$"),
+        (1, Q3, e3, P3, OI["orange"], r"$\gamma=3,\ r_t=10a$"),
+    ):
+        axC.errorbar(
+            [x],
+            [Qs],
+            yerr=[es],
+            fmt="o",
+            color=col,
+            ms=6,
+            capsize=3,
+            label=lab + " sampled",
+        )
+        axC.plot([x - 0.25, x + 0.25], [Qp, Qp], color=col, lw=1.5)
+    axC.plot([], [], color="0.3", lw=1.5, label="edge-offset prediction")
+    axC.set_xticks([0, 1], [r"$\gamma=5$", r"$\gamma=3$"])
+    axC.set_xlim(-0.6, 1.6)
+    axC.set_ylim(0.42, 0.53)
     axC.set_xlabel("unscaled IC")
     axC.set_ylabel(r"virial ratio $Q = T/|V|$")
     axC.legend(loc="lower center", fontsize=7)
@@ -579,7 +614,7 @@ def fig_eddington_f(output_dir):
     ax.set_xlabel(r"relative energy $\mathcal{E}$")
     ax.set_ylabel(r"Eddington $f(\mathcal{E})$")
     ax.legend(
-        loc="upper left", title=r"$f(\mathcal{E})\geq 0$, increasing", title_fontsize=8
+        loc="upper left", title=r"$f(\mathcal{E})\geq 0$", title_fontsize=8
     )
     fig.tight_layout(pad=0.4)
     save_fig(fig, output_dir, "eff_eddington_f")

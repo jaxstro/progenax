@@ -100,11 +100,9 @@ The inverter (`eddington_invert`, in `kinematics/eddington.py`) was
 extracted **bit-identically** from the validated EFF Eddington table,
 so the existing EFF physics suite pins its behavior. Its strongest
 truth test bypasses all of progenax's own potential numerics: fed the
-analytic Plummer $(\rho, \Psi)$ pair it reproduces the closed-form
-$f(E) \propto E^{7/2}$ law to $1.06\times 10^{-4}$ — *with the
-untruncated zero point*; the truncated case is covered by an exact
-closed form including the boundary term, matched to
-$8.86\times 10^{-6}$.
+analytic truncated-Plummer $(\rho, \Psi)$ pair it reproduces the exact
+closed-form DF, boundary term included, to $1.88\times 10^{-6}$
+($r_t=100a$, $0.1\Psi_0<E<0.8\Psi_0$).
 
 ### Osipkov–Merritt anisotropy
 
@@ -222,7 +220,7 @@ Because of the edge-offset physics above, a hard-truncated component's
 sampled $Q_j$ plateaus slightly below 0.5 — and Engine B *predicts*
 the plateau with an exact-quadrature hybrid expectation (prescribed-ρ
 weights × DF speed moments × prescribed-total Clausius field):
-predicted $Q_{\rm halo} = 0.4953$, sampled $0.4947 \pm 0.0014$ over 18
+predicted $Q_{\rm halo} = 0.4946$, sampled $0.4935 \pm 0.0013$ over 18
 seeds — verified truncation-edge physics, gated against the
 prediction. The pure-DF theory oracle (`component_virial_ratios`,
 which weights by $\rho_{\rm DF}$ — the density the DF actually
@@ -275,41 +273,38 @@ All anchors from `scripts/validate_multicomponent_eddington.py`
 (11/11 PASS); the full evidence page is at
 [](../../50-validation/engine-b-eddington.md).
 
-```{list-table} Engine B measured anchors (2026-06-10 close-out).
+```{list-table} Engine B measured anchors (2026-12-09 rerun).
 :header-rows: 1
 
 * - Check
   - Measured
   - Gate
 * - King A-vs-B radial KS distance (two independent engines, $N=2\times 10^4$)
-  - $2\times 10^{-4}$
+  - $1\times 10^{-4}$
   - $< 0.02$
 * - King A-vs-B max $|\sigma_B/\sigma_A - 1|$ (interior bins)
-  - $3\times 10^{-4}$
+  - $1\times 10^{-4}$
   - $< 0.02$
-* - Plummer $f(E) \propto E^{7/2}$ (untruncated zero point)
-  - $1.06\times 10^{-4}$
-  - $< 10^{-3}$
 * - Plummer $f(E)$ vs exact truncated closed form
-  - $8.86\times 10^{-6}$
-  - $< 10^{-4}$
+  - $1.88\times 10^{-6}$
+  - $< 10^{-5}$
 * - Halo+core theory $Q_j$ (DF-weighted oracle)
-  - $[0.50038,\ 0.50012]$
-  - $0.5 \pm 3\times 10^{-3}$
+  - $[0.500002,\ 0.500007]$
+  - $0.5 \pm 3\times 10^{-5}$
 * - Halo+core sampled global $Q$ ($N=3\times 10^4$, unscaled)
-  - $0.4976$
+  - $0.4967$
   - $0.5 \pm 0.02$
 * - Hard-truncated halo $Q_j$ vs hybrid prediction
-  - sampled $0.4947 \pm 0.0014$ vs predicted $0.4953$
-  - $|\Delta| < 0.012$
+  - sampled $0.4935 \pm 0.0013$ vs predicted $0.4946$
+  - $|\Delta| < 4\,{\rm sem}$
 * - OM $\beta(r)$ realization (max deviation)
-  - $0.028$
+  - $0.0212$
   - $< 0.05$
 * - DF-density fidelity, interior (OM / isotropic)
   - $1.06\times 10^{-3}$ / $2.4\times 10^{-4}$
   - $< 5\times 10^{-3}$
 * - AD-vs-FD gradients ($r_h$, mass-fraction $t$, $r_{a}$)
-  - $5.6\times 10^{-9}$ / $7.8\times 10^{-7}$ / $2.0\times 10^{-8}$
+  - $1.2\times 10^{-8}$ / $2.3\times 10^{-8}$ / $2.0\times 10^{-8}$
   - $< 10^{-3}$
 ```
 
@@ -360,7 +355,7 @@ include the full King concentration-to-moment chain at $W_0=5$.
   in `src/progenax/cluster/multicomponent.py`. See the
   [cluster API](../../30-api/cluster.md).
 - **Validated in:** [Engine B (Eddington)](../../50-validation/engine-b-eddington.md)
-  — the 11-anchor close-out (A-vs-B trust anchor, $f(E) \propto E^{7/2}$,
+  — the 10-anchor close-out (A-vs-B trust anchor, exact truncated-Plummer $f(E)$,
   realizability, OM $\beta(r)$, AD-vs-FD gradients) summarised above.
 - **Primary sources:** Eddington inversion is standard ergodic-DF
   machinery; the augmented-density Osipkov–Merritt construction is

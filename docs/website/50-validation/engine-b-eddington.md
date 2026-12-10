@@ -21,8 +21,8 @@ gate: `scripts/validate_multicomponent_eddington.py`.
 ## What is verified
 
 Each row maps to assertions in `test_engine_b_physics.py`; the **Measured**
-column is the refreshed standalone validation run (2026-09-29, **ALL PASS**,
-11/11 gates, float64, 4096-node catalogue speeds). The interior-density row is
+column is the refreshed standalone validation run (2026-12-09, **ALL PASS**,
+10/10 gates, float64, 4096-node catalogue speeds). The interior-density row is
 a separate retained diagnostic; its test was rerun and passes. The headline mix is a
 Plummer halo ($r_h=2$ pc, 60% of the mass) + EFF $\gamma=5$ core ($a=0.8$ pc,
 $r_t=9$ pc, 40%).
@@ -34,29 +34,26 @@ $r_t=9$ pc, 40%).
   - Measured
   - Gate
 * - King A-vs-B radial KS distance ($N=2\times10^4$, same seed)
-  - $0.0009$
+  - $1\times10^{-4}$
   - $< 0.02$
 * - King A-vs-B max $|\sigma_B/\sigma_A - 1|$ (interior bins)
-  - $0.0004$
+  - $1\times10^{-4}$
   - $< 0.02$
-* - Plummer $f(E)$ vs $E^{7/2}$ law (untruncated zero point)
-  - $1.06\times10^{-4}$
-  - $< 10^{-3}$
-* - Plummer $f(E)$ vs exact truncated closed form
-  - $8.86\times10^{-6}$
-  - $< 10^{-4}$
+* - Plummer $f(E)$ vs exact truncated closed form ($r_t=100a$)
+  - $1.88\times10^{-6}$
+  - $< 10^{-5}$
 * - Headline theory $Q_j$ (DF-weighted oracle)
-  - $[0.50038,\,0.50012]$
-  - $0.5 \pm 3\times10^{-3}$
+  - $[0.500002,\,0.500007]$
+  - $0.5 \pm 3\times10^{-5}$
 * - Headline sampled global $Q$ ($N=30$k, unscaled)
-  - $0.4969$
+  - $0.4967$
   - $0.5 \pm 0.02$
 * - Headline predicted hybrid $Q_j$
-  - $[0.4953,\,0.4985]$
+  - $[0.4946,\,0.4983]$
   - (the prediction)
-* - Headline sampled $Q_j$ (3 seeds $\times$ 16k)
-  - $[0.4909 \pm 0.0076,\,0.5048 \pm 0.0016]$; max $|\Delta$ vs pred$| = 0.0063$
-  - $< 0.012$
+* - Headline sampled $Q_j$ (18 seeds $\times$ 16k)
+  - $[0.4935 \pm 0.0013,\,0.5002 \pm 0.0019]$; max $|\Delta|/{\rm sem} = 1.0$
+  - $< 4$
 * - OM max $|\beta_{\rm sampled} - r^2/(r^2+r_a^2)|$ (4 seeds $\times$ 20k, 8 bins)
   - $0.0212$
   - $< 0.05$
@@ -64,7 +61,7 @@ $r_t=9$ pc, 40%).
   - $1.06\times10^{-3}$ (OM build) / $2.4\times10^{-4}$ (isotropic)
   - $< 5\times10^{-3}$ (test gate)
 * - Gradients AD-vs-FD: halo $r_h$ / mass-fraction $t$ / $r_{a,j}[0]$
-  - $8.51\times10^{-9}$ / $6.54\times10^{-7}$ / $2.01\times10^{-8}$
+  - $1.21\times10^{-8}$ / $2.27\times10^{-8}$ / $1.99\times10^{-8}$
   - $< 10^{-3}$ each
 ```
 
@@ -85,29 +82,30 @@ closed-form-DF anchors carry the inversion-correctness burden.
 
 **Engine B validation summary** (`scripts/validate_multicomponent_eddington.py`,
 ALL PASS). **(a)** King A-vs-B $\sigma_{1d}(r)$ overlay: the two independent
-engines coincide bin by bin (max dev $0.0004$). **(b)** Plummer ergodic DF:
-the inverter's $f(E)$ on the BT2008 $f \propto E^{7/2}$ law (log–log), with a
-residual inset showing $\le 1.06\times10^{-4}$ against the power law and
-$\le 8.86\times10^{-6}$ against the exact truncated closed form. **(c)** DF
+engines coincide bin by bin (max dev $1\times10^{-4}$). **(b)** Plummer
+ergodic DF at $r_t=100a$: the inverter's $f(E)$ on the exact truncated closed
+form (log–log; the untruncated $E^{7/2}$ law shown for reference), with a
+residual inset showing $\le 1.88\times10^{-6}$ against the closed form. **(c)** DF
 fidelity: $\rho_{{\rm DF},j}$ reconstructed from each component's $f_j$ table
 integrates back to the prescribed $\rho_{{\rm presc},j} - \rho_j(r_t)$
 (truncation-consistent form), halo and core. **(d)** Osipkov-Merritt: sampled
 $\beta_{\rm halo}(r)$ tracks $r^2/(r^2+r_a^2)$ for $r_a = 3$ pc (max dev
 $0.0212$). **(e)** Per-component virial summary — theory oracle, predicted
-hybrid expectation, and sampled $Q_j$ (3 seeds $\pm$ sem): the sampled values
+hybrid expectation, and sampled $Q_j$ (18 seeds $\pm$ sem): the sampled values
 sit on the *prediction*, not on idealized 0.5 (see below).
 :::
 
 ## Physical interpretation
 
-1. **The $E^{7/2}$ oracle needs the untruncated zero point.** With the
-   truncated zero point $\Psi = \Phi(r_t) - \Phi$ the energies shift by
-   $c = M/\sqrt{r_t^2+a^2}$ in the reference convention $G=1$, and the power law picks up an $O(3.5c/E) \approx
-   30\%$ deviation at $E = 0.1\Psi_0$ even at $r_t = 100a$. The law is tested
-   with $\Psi = -\Phi$ (untruncated), and the truncated case is covered by the
-   **exact closed form including the boundary term**
-   for the reference density $\rho=k(\Psi+c)^5$, where $k$ fixes its normalization
-   and $b=E+c$:
+1. **The oracle is the exact DF of the truncated model.** A finite table
+   cannot test the untruncated $E^{7/2}$ law: with the truncated zero point
+   $\Psi = \Phi(r_t) - \Phi$ the energies shift by $c = M/\sqrt{r_t^2+a^2}$
+   ($G=1$), and even with $\Psi=-\Phi$ the potentials below $c$ are missing
+   from the table (measured: $1.1\times10^{-4}$ off the law at
+   $E = 0.1\Psi_0$ for $r_t = 100a$, $1.2\times10^{-5}$ for $r_t=1000a$). The
+   inverter is therefore tested on the **exact closed form including the
+   boundary term** for the truncated reference density $\rho=k(\Psi+c)^5$,
+   where $k$ fixes its normalization and $b=E+c$:
 
    ```{math}
    f(E) = \frac{20k\left(2b^3\sqrt{E}-2b^2E^{3/2}
@@ -115,8 +113,9 @@ sit on the *prediction*, not on idealized 0.5 (see below).
    {\sqrt8\,\pi^2}.
    ```
 
-   This checks amplitude and shape ($8.86\times10^{-6}$). The potential zero
-   point is part of the oracle definition.
+   This checks amplitude and shape ($1.88\times10^{-6}$ for
+   $0.1\Psi_0<E<0.8\Psi_0$). The potential zero point is part of the oracle
+   definition.
 2. **The chosen ergodic/OM family need not realize a prescribed density mix.** The
    plan's drafted EFF core $a=0.4$ in the Plummer-halo shared potential has a
    *genuinely negative* Eddington DF ($\min f/\max|f| = -0.20$,
@@ -131,14 +130,12 @@ sit on the *prediction*, not on idealized 0.5 (see below).
    from $f_j$. A hard-truncated component has $\rho(r_t) > 0$ — an edge offset
    no ergodic $f(E)$ can carry (the Eddington pair represents
    $\rho(\Psi) - \rho(0)$) — so the truncated halo's sampled $Q_j$ plateaus
-   *below* 0.5. The exact-quadrature hybrid expectation predicts $0.4953$; an
-   18-seed $\times$ 16k campaign measured $0.4947 \pm 0.0014$ ($0.4\sigma$ from
-   the prediction — this is the headline figure the theory pages cite). The
-   in-script PASS/FAIL table above runs a faster 3-seed $\times$ 16k check
-   ($0.4909 \pm 0.0076$ for the halo, consistent with the 18-seed campaign
-   within its larger SEM); both are consistent with the hybrid prediction.
-   The refreshed figure uses sample standard deviation divided by the square
-   root of the number of seeds for its SEM.
+   *below* 0.5. The exact-quadrature hybrid expectation predicts $0.4946$; the
+   18-seed $\times$ 16k run in the script measured $0.4935 \pm 0.0013$
+   ($0.8\sigma$ from the prediction), and the core $0.5002 \pm 0.0019$
+   against $0.4983$ ($1.0\sigma$). The SEM is the sample standard deviation
+   over seeds divided by $\sqrt{18}$. The physics test runs a faster 3-seed
+   check gated at $0.012$ ($3\sigma$ of its mean).
    The gate is against the **prediction**, never a tuned offset.
 
 ### King density derivatives
@@ -206,7 +203,7 @@ derivative diagnostic with `scripts/check_engine_b_deterministic_candidate.py
 JAX_ENABLE_X64=true PYTHONPATH=src .venv/bin/pytest tests/validation/test_engine_b_physics.py -q
 pytest tests/unit/cluster/test_multicomponent.py -q
 
-# regenerate the 5-panel figure with the 11-row PASS/FAIL table
+# regenerate the 5-panel figure with the 10-row PASS/FAIL table
 env -u VIRTUAL_ENV uv run --no-sync python scripts/validate_multicomponent_eddington.py
 ```
 

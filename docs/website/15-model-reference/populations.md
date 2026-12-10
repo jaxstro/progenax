@@ -197,6 +197,6 @@ f(E) = \frac{\sqrt{2} \left(\int\limits_{0}^{E} \frac{\frac{d^{2}}{d \Psi^{2}} \
 
 :::{admonition} Deviations from the source
 :class: caution
-- Hard-truncated prescribed components carry a constant edge offset no ergodic f(E) can represent; the sampled Q_j therefore plateaus slightly below 0.5 (predicted 0.4953, sampled 0.4947 +/- 0.0014) — verified truncation-edge physics. Do NOT virial-rescale Engine B output.
+- Hard-truncated prescribed components carry a constant edge offset no ergodic f(E) can represent; the sampled Q_j therefore plateaus slightly below 0.5 (predicted $0.4946$, sampled $0.4935 \pm 0.0013$) — verified truncation-edge physics. Do NOT virial-rescale Engine B output.
 :::
 

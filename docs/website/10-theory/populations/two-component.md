@@ -117,8 +117,8 @@ $\rho(r_t) > 0$, a constant edge offset that *no* ergodic $f(E)$ can
 carry (the Eddington pair represents $\rho(\Psi) - \rho(0)$). Engine B
 samples a *hybrid* — positions from the prescribed $\rho_j$, speeds
 from $f_j$ — so the exact-quadrature hybrid expectation predicts the
-offset: **predicted $Q_{\rm halo} = 0.4953$, sampled
-$0.4947 \pm 0.0014$** (18 seeds × 16k stars, a $0.4\sigma$ agreement).
+offset: **predicted $Q_{\rm halo} = 0.4946$, sampled
+$0.4935 \pm 0.0013$** (18 seeds × 16k stars, a $0.8\sigma$ agreement).
 The validation gate is against the *prediction*, never a tuned offset
 — and emphatically **not** a rescale to 0.5, which would destroy the
 core's equilibrium to cosmetically fix the halo's edge.

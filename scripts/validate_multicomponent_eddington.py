@@ -12,8 +12,8 @@ a standalone PASS/FAIL gate + one 5-panel figure:
       lowered-isothermal DF + coupled ODE; B: prescribed King density +
       Poisson quadrature + Eddington inversion) -- sampled sigma_1d(r) and
       radial CDF must agree. THE cross-engine trust anchor.
-  (b) Plummer analytic DF: the inverter against BT2008 f(E) propto E^{7/2}
-      (untruncated zero point) AND the exact truncated closed-form oracle.
+  (b) Plummer analytic DF: the inverter against the exact DF of the truncated
+      Plummer model (closed form, including the edge term), r_t = 100 a.
   (c) Plummer halo + EFF core headline: theory Q_j = 0.5 (exact-quadrature
       oracle), sampled global Q = 0.5 unscaled, and the sampled per-component
       Q_j against the hybrid predict-the-offset quadrature expectation (the
@@ -235,21 +235,15 @@ def section_plummer(ax):
     print("\n[b] Plummer analytic DF oracles (eddington_invert, G=1 model units)")
     rt = 100.0
 
-    # Untruncated zero point: f(E) propto E^{7/2} exactly (BT2008 Eq. 4.83).
-    args_u, M_tot = _plummer_grids(rt, truncated=False)
-    E_u, F_u = eddington_invert(*args_u)
-    Psi0_u = float(args_u[4][0])
-    sel_u = (np.asarray(E_u) > 0.1 * Psi0_u) & (np.asarray(E_u) < 0.8 * Psi0_u)
-    E_i = np.asarray(E_u)[sel_u]
-    f_i = np.asarray(F_u)[sel_u] / np.sqrt(E_i)  # the table stores sqrt(E) f
-    i_ref = len(E_i) // 2
-    err_law = np.abs(f_i / f_i[i_ref] / (E_i / E_i[i_ref]) ** 3.5 - 1.0)
-    max_law = float(np.max(err_law))
-
+    # The exact DF of the model the inverter is given. A finite table cannot test
+    # the untruncated E^{7/2} law: the potentials below Psi(r_t) = c are missing, an
+    # error that falls with c/E (measured at E = 0.1 Psi_0: 1.1e-4 at r_t = 100 a,
+    # 1.2e-5 at 1000 a, there limited by the grid). Shifting Psi by c gives exactly
+    # the truncated model, whose DF is known in closed form.
     # Truncated zero point: rho = k (Psi + c)^5, exact DF including the boundary term
     # (b = E + c): sqrt(E) f = [20k (2b^3 E - 2b^2 E^2 + (6/5) b E^3 - (2/7) E^4)
     #                          + 5 k c^4] / (sqrt(8) pi^2).
-    args_t, _ = _plummer_grids(rt)
+    args_t, M_tot = _plummer_grids(rt)
     E_t, F_t = eddington_invert(*args_t)
     c = M_tot / np.sqrt(1.0 + rt**2)
     k = M_tot**-5
@@ -264,38 +258,34 @@ def section_plummer(ax):
     err_cf = np.abs(np.asarray(F_t)[sel_t] / F_exact[sel_t] - 1.0)
     max_cf = float(np.max(err_cf))
     print(
-        f"    max rel err vs E^3.5 law (untruncated zero pt) = {max_law:.2e}  (gate < 1e-5)"
-    )
-    print(
         f"    max rel err vs truncated closed form           = {max_cf:.2e}  (gate < 1e-5)"
     )
 
-    ax.loglog(E_i, f_i, color=OI["blue"], lw=1.7, label=r"$f(E)$ (inverter)")
+    pos = E_n > 0
+    f_inv = np.asarray(F_t)[pos] / np.sqrt(E_n[pos])  # the table stores sqrt(E) f
+    f_ex = F_exact[pos] / np.sqrt(E_n[pos])
+    ax.loglog(E_n[pos], f_inv, color=OI["blue"], lw=1.7, label=r"$f(E)$ (inverter)")
     ax.loglog(
-        E_i,
-        f_i[i_ref] * (E_i / E_i[i_ref]) ** 3.5,
+        E_n[pos], f_ex, color=OI["green"], lw=1.2, ls=":", label="exact (truncated)"
+    )
+    ax.loglog(
+        E_n[pos],
+        k * 32.0 * np.sqrt(2.0) / (7.0 * np.pi**2) * E_n[pos] ** 3.5,
         color=OI["orange"],
-        lw=1.4,
+        lw=1.0,
         ls="--",
-        label=r"$\propto E^{7/2}$ (BT2008)",
+        label=r"untruncated $\propto E^{7/2}$",
     )
     ax.set_xlabel(r"$E$ (model units, $G=1$)")
     ax.set_ylabel(r"$f(E)$ (model units)")
     ax.legend(frameon=False, fontsize=7, loc="upper left")
-    ax.set_title(r"Plummer ergodic DF: $f \propto E^{7/2}$", fontsize=9)
+    ax.set_title(r"Plummer DF, $r_t = 100a$", fontsize=9)
     ins = ax.inset_axes([0.56, 0.12, 0.40, 0.32])
-    ins.semilogy(E_i / Psi0_u, err_law, color=OI["blue"], lw=1.0)
     ins.semilogy(E_n[sel_t] / Psi0_t, err_cf, color=OI["green"], lw=1.0)
     ins.set_xlabel(r"$E/\Psi_0$", fontsize=6)
     ins.set_ylabel(r"|rel err|", fontsize=6)
     ins.tick_params(labelsize=5)
     return [
-        (
-            "Plummer f vs E^3.5 law (untrunc)",
-            f"{max_law:.2e}",
-            "< 1e-5",
-            max_law < 1e-5,
-        ),
         ("Plummer f vs trunc closed form", f"{max_cf:.2e}", "< 1e-5", max_cf < 1e-5),
     ]
 
@@ -309,7 +299,7 @@ def section_headline(ax_rho, ax_q):
     dev_th = float(np.max(np.abs(Qj - 0.5)))
     print(
         f"    theory Q_j (DF-weighted oracle)  = [{Qj[0]:.5f}, {Qj[1]:.5f}]"
-        f"  (gate 0.5 +- 3e-3)"
+        f"  (gate 0.5 +- 3e-5)"
     )
 
     ic = m.sample_cluster(jax.random.PRNGKey(0), n_stars=30000, G=G)
@@ -322,11 +312,11 @@ def section_headline(ax_rho, ax_q):
     del ic, p, v, mass  # free the 30k sample before the per-seed Q_j passes
 
     Q_pred = _predicted_component_Q(m)
-    seeds = (1, 2, 3)
+    seeds = tuple(range(1, 19))  # 18 seeds: the per-seed scatter is ~0.006-0.008
     Q_seeds = np.stack([_sampled_component_Q(m, sd, 16000) for sd in seeds])
     Q_meas = Q_seeds.mean(axis=0)
     Q_sem = Q_seeds.std(axis=0, ddof=1) / np.sqrt(len(seeds))
-    dev_pred = float(np.max(np.abs(Q_meas - Q_pred)))
+    dev_pred = float(np.max(np.abs(Q_meas - Q_pred) / Q_sem))
     print(
         f"    predicted hybrid Q_j  = [{Q_pred[0]:.4f}, {Q_pred[1]:.4f}]"
         f"  (halo plateaus BELOW 0.5: truncation-edge physics)"
@@ -334,7 +324,7 @@ def section_headline(ax_rho, ax_q):
     print(
         f"    sampled Q_j ({len(seeds)} seeds x 16k) = "
         f"[{Q_meas[0]:.4f} +- {Q_sem[0]:.4f}, {Q_meas[1]:.4f} +- {Q_sem[1]:.4f}]"
-        f"  (gate |sampled - predicted| < 0.012)"
+        f"  (gate |sampled - predicted| < 4 sem)"
     )
 
     # Panel 3: rho_DF,j vs rho_presc,j (truncation-consistent form, both comps).
@@ -416,14 +406,14 @@ def section_headline(ax_rho, ax_q):
     ax_q.legend(frameon=False, fontsize=6.5, loc="upper left")
     ax_q.set_title("per-component virial: predict-the-offset", fontsize=9)
     return [
-        ("Headline theory max|Q_j - 0.5|", f"{dev_th:.1e}", "< 3e-3", dev_th < 3e-3),
+        ("Headline theory max|Q_j - 0.5|", f"{dev_th:.1e}", "< 3e-5", dev_th < 3e-5),
         (
             "Headline global Q (N=30k)",
             f"{Q_glob:.4f}",
             "0.5 +- 0.02",
             abs(Q_glob - 0.5) < 0.02,
         ),
-        ("Headline max|Q_j - Q_pred|", f"{dev_pred:.4f}", "< 0.012", dev_pred < 0.012),
+        ("Headline max|Q_j - Q_pred|/sem", f"{dev_pred:.2f}", "< 4", dev_pred < 4.0),
     ]
 
 

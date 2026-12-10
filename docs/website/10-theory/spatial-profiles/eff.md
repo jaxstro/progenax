@@ -190,10 +190,17 @@ evaluated numerically on a tabulated grid at initialisation; speeds are then
 drawn per particle from $g(v)\propto v^2 f(\Psi(r) - v^2/2)$ by inverse-CDF.
 The construction is differentiable in $\gamma$, $a$, and $r_t$ through the
 tabulated inversion. Because the EFF density is *empirical* (not derived from a
-DF), a sharply truncated EFF is only **approximately** stationary: mild
-truncation at $\gamma=5$ approaches the untruncated Plummer case in retained
-checks, whereas the shallower $\gamma=3$ default left strongly truncated is a few percent
-sub-virial — intrinsic to truncating an empirical profile, not a DF error.
+DF), a sharply truncated EFF is only **approximately** stationary. The edge
+density $\rho_t=\rho(r_t)$ has no ergodic DF: the Eddington pair represents
+$\rho-\rho_t$, so the drawn dispersion is
+$\sigma_{\rm DF}^2=(\rho\sigma_J^2-\rho_t\Psi)/(\rho-\rho_t)$, below the Jeans
+value $\sigma_J$, while positions follow $\rho$. The virial ratio is then
+$Q=\tfrac12\int\rho\,\sigma_{\rm DF}^2\,dV\big/\!\int\rho\,\sigma_J^2\,dV$:
+$Q=0.4513$ for the $\gamma=3$, $r_t=10a$ default ($10\%$ sub-virial),
+$0.4984$ for $\gamma=5$ (truncated Plummer) at $r_t=10a$, and $0.49999$ at
+$r_t=100a$. The drawn speeds reproduce these to $10^{-5}$, and sampled clusters
+agree within their sampling error ($0.4511\pm0.0004$ for the default over
+$8\times10^5$ stars).
 A finite interior density at $r_t$ cannot be represented exactly by a regular
 ergodic DF with zero escape energy: the accessible velocity volume vanishes
 as $\Psi\to0$. The sharp-edge construction therefore approximates the

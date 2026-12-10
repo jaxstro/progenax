@@ -80,16 +80,17 @@ execution or broad domain qualification of the current source.
   - selected analytic observables; separate from full sampler gradients
 ```
 
-:::{warning} Sharp truncation is mildly sub-virial
-A retained sharp-edge $\gamma=3$ example has unscaled $Q\approx0.46$.
-For a density with a nonzero edge value, the regular Eddington DF cannot
-represent that constant edge offset. Positions from the prescribed finite
-density and speeds from its numerically inverted DF therefore form a hybrid
-approximation; numerical quadrature and clipping add separate errors. This
-is not a statement that inversion is exact or that global virial balance
-proves stationarity. A finite lowered DF such as King has a consistent
-continuum cutoff. The mild-edge $\gamma=5$ example below has retained
-$Q=0.502$; that measurement does not qualify arbitrary truncations.
+:::{warning} Sharp truncation is sub-virial by a predictable amount
+For a density with a nonzero edge value $\rho_t$, the regular Eddington DF
+represents $\rho-\rho_t$, not $\rho$. Positions from the prescribed density and
+speeds from its DF give
+$Q=\tfrac12\int\rho\,\sigma_{\rm DF}^2\,dV\big/\!\int\rho\,\sigma_J^2\,dV$ with
+$\sigma_{\rm DF}^2=(\rho\sigma_J^2-\rho_t\Psi)/(\rho-\rho_t)$: $Q=0.4513$ for the
+$\gamma=3$, $r_t=10a$ default and $0.4995$ for $\gamma=5$, $r_t=15a$. The exact
+moments of the drawn speeds match these to $10^{-5}$; sampled clusters match
+within sampling error ($0.4511\pm0.0004$ for the default, $8\times10^5$ stars).
+Global virial balance is necessary, not proof of stationarity; a finite lowered
+DF such as King has a consistent continuum cutoff.
 :::
 
 ## Functional potential outside the density cutoff
@@ -137,11 +138,13 @@ different finite-cut mass normalization or support.
 :width: 95%
 :align: center
 
-**Eddington velocity equilibrium.** (a) Sampled $\sigma_{1d}(r)$ with measured
-isotropy $0.3\%$. (b) Every velocity satisfies $v\le v_{\rm esc}(r)$ — **100%
-bound**. (c) The mild-truncation ($\gamma=5$) IC sits at virial **$Q=0.502$**;
-the sharp-truncation ($\gamma=3$) point at $Q=0.46$ shows the sub-virial caveat
-honestly.
+**Eddington velocity equilibrium.** (a) Sampled $\sigma_{1d}(r)$ ($\gamma=5$,
+$r_t=15a$, $N=40{,}000$) against the predicted
+$\sigma_{\rm DF}^2=(\rho\sigma_J^2-\rho_t\Psi)/(\rho-\rho_t)$; isotropy $0.3\%$.
+(b) Every velocity satisfies $v\le v_{\rm esc}(r)$: $100\%$ bound. (c) Unscaled
+virial ratio $Q=T/|V|$ of $N=6000$ clusters against the edge-offset prediction:
+$\gamma=5$, $r_t=15a$ gives $0.502\pm0.005$ (predicted $0.4995$); $\gamma=3$,
+$r_t=10a$ gives $0.454\pm0.005$ (predicted $0.4513$).
 :::
 
 :::{figure} figures/eff_eddington_f.png
@@ -149,10 +152,12 @@ honestly.
 :width: 70%
 :align: center
 
-**Tabulated DF shape.** The retained Eddington tables are nonnegative
-and increasing for the displayed $\gamma=3,4,5$ cases. Nonnegativity is
-necessary, but density reconstruction and the edge qualification remain
-separate; monotonicity alone does not establish the prescribed equilibrium.
+**Tabulated DF shape** ($r_t=10a$). The Eddington tables are nonnegative for
+$\gamma=3,4,5$ (minimum $f$: $1.3\times10^{-4}$, $9.4\times10^{-5}$,
+$4.0\times10^{-5}$). They rise with $\mathcal E$ except next to $\mathcal E=0$,
+where the edge term of the hard truncation makes $f\propto\mathcal E^{-1/2}$
+(visible for $\gamma=3$). Nonnegativity is necessary, not sufficient: density
+reconstruction is checked separately.
 :::
 
 ## Differentiability

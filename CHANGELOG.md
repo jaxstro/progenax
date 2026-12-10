@@ -160,6 +160,19 @@ toward Release Candidate. Finding IDs (R*, J*, S*, A*, T*, D*, M*) refer to that
   derivative; the `u` clip in Chabrier is gone. Tapered and Schechter CDFs use
   composite Gauss-Legendre in `ln m` (exact to `1e-14`), replacing a 4000-node
   trapezoid table that biased `dm/dalpha` by 0.15%.
+- **Virial ratio of hard-truncated Eddington models is now predicted, not tolerated.**
+  An ergodic DF represents rho(Psi) - rho(r_t), so drawn speeds carry the dispersion
+  sigma_DF^2 = (P - rho_t Psi)/(rho - rho_t) and the unscaled ratio is
+  Q = (1/2) int rho sigma_DF^2 dV / int rho sigma_J^2 dV. Predicted: EFF gamma = 3, r_t = 10a,
+  0.4513; gamma = 4, 0.4897; gamma = 5, 0.4984; gamma = 5, r_t = 100a, 0.49999. EFF tests
+  gate the drawn-speed Q to 3e-5 of this and the sampled Q (N = 40,000) to 4 standard
+  errors; `validate_eff.py` Fig 3 shows the prediction. King (rho(r_t) = 0) gets a
+  continuum test of Q = 1/2 to 1e-5 and a 4-standard-error sampled gate. Engine B headline
+  remeasured with the new inversion: theory Q_j - 1/2 = 2e-6 / 7e-6 (gate 3e-3 -> 3e-5);
+  halo predicted 0.4946, sampled 0.4935 +- 0.0013 over 18 seeds. The untruncated
+  E^{7/2} row of `validate_multicomponent_eddington.py` is removed: a finite table misses
+  the potentials below Psi(r_t) (1.1e-4 at r_t = 100a); the exact truncated closed form
+  (1.9e-6) is the oracle.
 
 ### November 2026 numerical and release review
 

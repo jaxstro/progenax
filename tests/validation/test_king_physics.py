@@ -10,6 +10,7 @@ Each test has quantitative error bounds based on theoretical expectations.
 
 import jax
 import jax.numpy as jnp
+import numpy as np
 import pytest
 
 from progenax.kinematics import KingVelocityDF
@@ -315,15 +316,50 @@ class TestKingEquilibriumVelocityDF:
         return prof, df, masses, pos, vel, STELLAR.G
 
     def test_virial_ratio_is_half_unscaled(self):
+        """Sampled Q within 4 standard errors of 1/2 (sampled over 8 seeds of 1e5
+        stars: 0.49974 +- 0.00039 at W0 = 7, 0.49965 +- 0.00034 at W0 = 3)."""
         from progenax.builders import compute_kinetic_energy, compute_potential_energy
 
-        _, _, m, pos, vel, G = self._build_ic(W0=7.0, N=5000)
+        N = 5000
+        _, _, m, pos, vel, G = self._build_ic(W0=7.0, N=N)
         T = compute_kinetic_energy(vel, m)
-        V = compute_potential_energy(pos, m, G=G)
-        Q = float(T / jnp.abs(V))
-        assert abs(Q - 0.5) < 0.05, (
-            f"unscaled Q={Q:.3f} (expected 0.5 for King equilibrium)"
+        V = float(jnp.abs(compute_potential_energy(pos, m, G=G)))
+        Q = float(T) / V
+        sem = 0.5 * float(jnp.std(jnp.sum(vel**2, axis=1))) * np.sqrt(N) / V
+        assert abs(Q - 0.5) < 4 * sem, f"unscaled Q={Q:.4f} +- {sem:.4f}"
+
+    @pytest.mark.parametrize("W0", [3.0, 7.0])
+    def test_drawn_distribution_virial_ratio_is_half(self, W0):
+        """Continuum Q of the drawn lowered Maxwellian on the model density is 1/2.
+
+        rho(r_t) = 0, so the King DF is self-consistent and 2T + W = 0 exactly.
+        With sigma^2 = 4 pi G rho_0 r_c^2 / 9: Q = (1/2) int rho <u^2> xi^2 dxi /
+        (9 int rho M xi dxi), M(xi) = int_0^xi rho xi'^2 dxi'. This ties the
+        Hermite potential, the density, the exterior mass and the speed law
+        together; measured |Q - 1/2| <= 1e-6, gated at 1e-5.
+        """
+        from scipy.integrate import cumulative_trapezoid
+
+        prof = KingProfile.from_W0_rc(W0, 1.0)
+        xi = np.linspace(0.0, float(prof.r_t), 400_001)
+        rho = np.asarray(prof.density(jnp.asarray(xi)))
+        mass = cumulative_trapezoid(rho * xi**2, xi, initial=0.0)
+        W = np.asarray(prof.potential(jnp.asarray(xi[::100])))
+
+        def u2(w):
+            if w <= 1e-6:  # <u^2> -> 0 with W; its weight rho ~ W^(5/2) vanishes too
+                return 0.0
+            u = np.linspace(0.0, np.sqrt(2.0 * w), 4001)
+            g = u**2 * np.expm1(w - u**2 / 2.0)
+            return np.trapezoid(u**2 * g, u) / np.trapezoid(g, u)
+
+        v2 = np.interp(xi, xi[::100], [u2(w) for w in W])
+        Q = (
+            0.5
+            * np.trapezoid(rho * v2 * xi**2, xi)
+            / (9.0 * np.trapezoid(rho * mass * xi, xi))
         )
+        assert abs(Q - 0.5) < 1e-5, Q
 
     def test_all_particles_bound(self):
         prof, df, m, pos, vel, G = self._build_ic(W0=7.0, N=3000)

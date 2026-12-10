@@ -332,8 +332,9 @@ def test_plummer_halo_eff_core_equilibrium():
     """The headline: a two-family prescribed mix is a TRUE equilibrium.
 
     Gates:
-      - theory Q_j = 0.5 +- 3e-3 for both components (DF-weighted
-        exact-quadrature oracle: the DF is consistent with the potential);
+      - theory Q_j = 0.5 +- 3e-5 for both components (DF-weighted
+        exact-quadrature oracle: the DF is consistent with the potential;
+        measured 2.0e-6 / 6.7e-6);
       - sampled global Q within 0.02 of 0.5 UNSCALED at N=30k;
       - PREDICT-THE-OFFSET gate (amended 2026-06-10, Anna-approved): the
         sampled per-component Q_j does NOT converge to 0.5. Engine B samples
@@ -345,17 +346,18 @@ def test_plummer_halo_eff_core_equilibrium():
         plateau is a VERIFIED PREDICTION: _predicted_component_Q computes the
         exact-quadrature expectation of the sampled estimator (rho_presc
         weights x DF speed moments x prescribed-total Clausius field) and the
-        sampled values must match IT, not 0.5. Evidence (18 seeds, N=16k):
-        halo predicted 0.4953 vs sampled 0.4947 +- 0.0014 (sem, 0.4 sigma);
-        core predicted 0.4985 vs sampled 0.5007 +- 0.0018 (1.2 sigma);
-        per-seed scatter sigma ~ 0.006 (halo) / 0.008 (core). The historical
-        "plateau ~ 0.484" was a 2-seed downward fluctuation, not physics.
+        sampled values must match IT, not 0.5. Evidence (18 seeds, N=16k, with
+        the December 2026 inversion): halo predicted 0.4946 vs sampled 0.4935
+        +- 0.0013 (sem, 0.8 sigma); core predicted 0.4983 vs sampled 0.5002 +-
+        0.0019 (1.0 sigma); per-seed scatter sigma ~ 0.006 (halo) / 0.008
+        (core). The historical "plateau ~ 0.484" was a 2-seed downward
+        fluctuation, not physics.
     """
     m = _headline_model()
 
     Qj = np.asarray(m.component_virial_ratios())
     np.testing.assert_allclose(
-        Qj, 0.5, atol=3e-3, err_msg=f"headline theory Q_j = {Qj}"
+        Qj, 0.5, atol=3e-5, err_msg=f"headline theory Q_j = {Qj}"
     )
 
     ic = m.sample_cluster(jax.random.PRNGKey(0), n_stars=30000, G=G)
@@ -367,8 +369,8 @@ def test_plummer_halo_eff_core_equilibrium():
 
     # The physics statement, gated on the PREDICTION itself: the nearly
     # untruncated core (rho_EFF(r_t)/rho_EFF(0) ~ 5e-6) is at 0.5; the
-    # hard-truncated halo is visibly below (offset >= 1e-3, well above the
-    # ~4e-4 quadrature accuracy the DF-weighted oracle demonstrates).
+    # hard-truncated halo is visibly below (offset 5e-3, far above the 7e-6
+    # quadrature accuracy the DF-weighted oracle demonstrates).
     Q_pred = _predicted_component_Q(m)
     assert abs(Q_pred[1] - 0.5) < 5e-3, (
         f"core predicted Q = {Q_pred[1]:.4f}, expected ~0.5"

@@ -157,15 +157,15 @@ potential — optionally with per-component OM anisotropy.
   ($f_{\min} = -0.20$, resolution-independent), with the realizability
   boundary measured between $a = 0.65$ and $0.68$
   ([worked example](../10-theory/populations/two-component.md)).
-- **Retained equilibrium checks:** theory $Q_j = [0.50038, 0.50012]$; sampled
-  global $Q = 0.4976$ at $N = 3\times 10^4$, unscaled; Plummer
-  $f(E) \propto E^{7/2}$ analytic oracle to $1.06\times 10^{-4}$
+- **Retained equilibrium checks:** theory $Q_j = [0.500002, 0.500007]$; sampled
+  global $Q = 0.4967$ at $N = 3\times 10^4$, unscaled; exact truncated-Plummer
+  $f(E)$ oracle to $1.88\times 10^{-6}$
   ([evidence](../50-validation/engine-b-eddington.md)).
 - **Hard-truncation caveat, quantified:** a sharply truncated prescribed
   density carries an edge offset no ergodic $f(E)$ can represent, so
   the truncated component's sampled $Q_j$ plateaus slightly below 0.5 —
-  and Engine B *predicts* the plateau (predicted $0.4953$, sampled
-  $0.4947 \pm 0.0014$ over 18 seeds). The deviation is gated against
+  and Engine B *predicts* the plateau (predicted $0.4946$, sampled
+  $0.4935 \pm 0.0013$ over 18 seeds). The deviation is gated against
   the prediction, never rescaled away.
 
 A retained cross-engine check uses a single King component. The numerical
@@ -350,7 +350,7 @@ component checks.
 - **Hard truncation edges are approximate (Engine B), quantified.**
   A hard-truncated prescribed density is only approximately stationary
   at its edge; the $Q_j$ deviation is predicted and gated
-  ($0.4947 \pm 0.0014$ vs predicted $0.4953$), not hidden — and not
+  ($0.4935 \pm 0.0013$ vs predicted $0.4946$), not hidden — and not
   rescaled away.
 - **Not every density decomposition is realizable.** Engine B will
   refuse decompositions whose Eddington DF is negative. This is a
