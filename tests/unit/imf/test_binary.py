@@ -481,7 +481,6 @@ class TestBinaryGradients:
                 binary_fraction=DifferentiableBinaryFraction.from_moe2017(),
                 gamma_intercept=gi,
                 gamma_slope=-0.7521,
-                temperature=0.01,
             )
             m2, _ = mdl.sample_systems(m1, ub, uq)
             return jnp.sum(m2)

@@ -1,23 +1,25 @@
 """Differentiable binary population models for gradient-based inference.
 
-Provides smooth-threshold relaxations of binary assignment, enabling
-jax.grad to flow through binary fraction and mass-ratio parameters.
-
-The key technique is the reparameterization trick: pre-draw fixed uniform
-random numbers, then replace the hard threshold comparison with a steep
-sigmoid. At low temperature, each star is essentially binary or single,
-but the gradient is nonzero — concentrated on marginal stars near the
-threshold.
+Each primary is binary with probability f_b(m1; a, b, c), drawn as a hard label
+(``u_binary < f_b``). The mass ratio is a reparameterized draw from a power law, so
+its parameters have pathwise derivatives. The binary-fraction parameters reach an
+observable only through the labels; their exact, unbiased derivative is the
+single-label replacement (measure-valued) term of
+:func:`jaxstro.numerics.gradient_estimators.bernoulli_label_surrogate`, used by
+:meth:`DifferentiableBinaryModel.expectation_surrogate`. It holds for any
+observable, including non-additive ones (blending, mass segregation, ranks).
 
 References:
     Moe & Di Stefano (2017) ApJS 230, 15 — mass-dependent binary statistics
-    Kingma & Welling (2014) ICLR — reparameterization trick
+    Mohamed et al. (2020) JMLR 21, 132, Sec. 6 — measure-valued derivatives
 """
 
 import equinox as eqx
 import jax
 import jax.numpy as jnp
 from jaxtyping import Array, Float
+
+from jaxstro.numerics.gradient_estimators import bernoulli_label_surrogate
 
 from progenax.numerics import power_integral_stable, power_ppf_stable
 
@@ -74,35 +76,55 @@ class DifferentiableBinaryFraction(eqx.Module):
 
 
 class DifferentiableBinaryModel(eqx.Module):
-    """Full differentiable binary population model.
+    """Binary population with hard labels and exact parameter derivatives.
 
-    Uses smooth-threshold relaxation for binary assignment and
-    reparameterized power-law sampling for mass ratios. All parameters
-    are differentiable via jax.grad.
+    Two components:
 
-    The model has two components:
-    1. Binary fraction: f_b(m; a, b) via DifferentiableBinaryFraction
-    2. Mass-ratio distribution: q ~ power-law with mass-dependent slope
-       gamma(m) = c + d * log10(m)
+    1. Binary fraction f_b(m; a, b, c) via :class:`DifferentiableBinaryFraction`.
+    2. Mass ratio q ~ q^gamma on [q_min, 1] with gamma(m) = c + d log10(m).
 
-    Pre-drawn uniform samples (u_binary, u_q) are held fixed — they
-    represent the stochastic realization of a particular cluster.
-    Changing the parameters changes which stars are binary and what
-    companions they have, while holding the realization fixed.
+    The uniform draws ``(u_binary, u_q)`` are the realization. q is a smooth function
+    of (c, d) at fixed ``u_q``; the labels ``u_binary < f_b`` are hard, and the
+    derivative of an expectation with respect to (a, b, c) comes from
+    :meth:`expectation_surrogate`.
+
+    **q_min = 0.1 (provenance).** Moe & Di Stefano (2017, ApJS 230, 15; held PDF
+    ``moe2017.pdf``, SHA-256 ``4328746e...89c94a9``) fit p_q ∝ q^gamma with
+    gamma_smallq on 0.1 < q < 0.3 and gamma_largeq on 0.3 < q < 1.0 (Sec. 2, p. 4);
+    their multiplicity frequencies are defined for q > 0.1 (Table 1, p. 3); and the
+    distribution holds "down to some threshold q≈0.1, below which the observations
+    are insensitive and/or incomplete" (p. 22). A user q_min < 0.1 extrapolates
+    below the measured range.
+
+    The single linear gamma(log10 m) is a reduction of Moe & Di Stefano's broken
+    power law in q (one slope per primary mass, no break at q = 0.3). Its Moe+2017
+    fit crosses gamma = -1 at m1 ≈ 38 Msun; the q law stays proper there (finite
+    support [q_min, 1]) and the sampler is smooth through it.
 
     Args:
         binary_fraction: DifferentiableBinaryFraction instance
         gamma_intercept: power-law q slope intercept (c)
         gamma_slope: power-law q slope mass dependence (d)
-        temperature: sigmoid sharpness (lower = closer to hard threshold)
-        q_min: lower mass-ratio support bound (default 0.01; supports gamma <= -1)
+        q_min: lower mass-ratio bound (default 0.1, the Moe+2017 measured limit)
     """
 
     binary_fraction: DifferentiableBinaryFraction
     gamma_intercept: float
     gamma_slope: float
-    temperature: float
-    q_min: float = 0.01
+    q_min: float = 0.1
+
+    def binary_probability(self, m1: Float[Array, "N"]) -> Float[Array, "N"]:
+        """Probability f_b(m1) that each primary has a companion."""
+        return self.binary_fraction(m1)
+
+    def mass_ratio(self, m1: Float[Array, "N"], u_q: Float[Array, "N"]) -> Float[Array, "N"]:
+        """Mass ratio q = F^{-1}(u_q) of q^gamma(m1) on [q_min, 1], smooth in (c, d)."""
+        gamma = self.gamma_intercept + self.gamma_slope * jnp.log10(m1)
+        # Normalized power-law PPF over [q_min, 1.0], smooth through gamma = -1
+        # (exponent e = gamma + 1 = 0 uses expm1/log1p limits in power_*_stable).
+        e = gamma + 1.0
+        norm = power_integral_stable(self.q_min, 1.0, e)
+        return power_ppf_stable(self.q_min, u_q * norm, e)
 
     def sample_systems(
         self,
@@ -110,53 +132,57 @@ class DifferentiableBinaryModel(eqx.Module):
         u_binary: Float[Array, "N"],
         u_q: Float[Array, "N"],
     ) -> tuple:
-        """Compute secondary masses and soft binary weights.
-
-        Uses the reparameterization trick: fixed uniform draws are
-        transformed through differentiable functions of the parameters.
+        """Secondary masses and hard binary labels for a fixed realization.
 
         Args:
-            m1: primary masses (N,)
-            u_binary: fixed uniform draws for binary decision (N,)
-            u_q: fixed uniform draws for mass ratio (N,)
+            m1: primary masses (N,) [Msun], positive
+            u_binary: fixed uniform draws for the binary label (N,)
+            u_q: fixed uniform draws for the mass ratio (N,)
 
         Returns:
-            m2: secondary masses (N,) — always positive (even for "singles")
-            soft_weights: smooth binary indicators (N,) in [0, 1]
+            m2: companion masses q m1 (N,), defined for every primary; use the labels
+                to decide which are present
+            is_binary: integer labels (N,), 1 where ``u_binary < f_b(m1)``
         """
-        # Mass-dependent binary fraction
-        f_b = self.binary_fraction(m1)
+        f_b = self.binary_probability(m1)
+        is_binary = jax.lax.stop_gradient(jnp.where(u_binary < f_b, 1, 0))
+        return self.mass_ratio(m1, u_q) * m1, is_binary
 
-        # Smooth threshold (reparameterized Bernoulli)
-        soft_weights = jax.nn.sigmoid((f_b - u_binary) / self.temperature)
+    def expectation_surrogate(
+        self,
+        observable,
+        m1: Float[Array, "N"],
+        u_binary: Float[Array, "N"],
+        u_q: Float[Array, "N"],
+        *,
+        probes=None,
+    ) -> Float[Array, ""]:
+        """Scalar whose value is ``observable(m2, is_binary)`` for this realization and
+        whose gradient is an unbiased estimate of ``d E[observable] / d theta``.
 
-        # Mass-dependent q distribution (reparameterized power law on [q_min, 1.0])
-        # gamma(m) = c + d * log10(m)
-        gamma = self.gamma_intercept + self.gamma_slope * jnp.log10(
-            jnp.maximum(m1, 1e-10)
+        The gradient is the pathwise derivative at fixed labels (mass-ratio
+        parameters, primary masses) plus, for the binary-fraction parameters,
+        ``sum_i (df_b,i/dtheta) [g(i binary) - g(i single)]``. Average it over
+        independent realizations for the expectation. ``probes`` (indices drawn
+        uniformly with replacement) estimates the sum over primaries without bias.
+        First derivatives only.
+        """
+        m2, is_binary = self.sample_systems(m1, u_binary, u_q)
+        return bernoulli_label_surrogate(
+            lambda labels: observable(m2, labels),
+            self.binary_probability(m1),
+            is_binary,
+            probes=probes,
         )
-        # Normalized power-law PPF over [q_min, 1.0], smooth through gamma = -1
-        # (exponent e = gamma + 1 = 0 uses expm1/log1p limits in power_*_stable).
-        e = gamma + 1.0
-        norm = power_integral_stable(self.q_min, 1.0, e)
-        u_clamped = jnp.clip(u_q, 0.0, 1.0)
-        q = jnp.clip(power_ppf_stable(self.q_min, u_clamped * norm, e), self.q_min, 1.0)
-        m2 = q * m1
-
-        return m2, soft_weights
 
     @classmethod
-    def moe2017(cls, temperature: float = 0.01) -> "DifferentiableBinaryModel":
+    def moe2017(cls) -> "DifferentiableBinaryModel":
         """Factory with parameters fit to Moe+2017.
 
         Binary fraction: quadratic-logit fit to Table 13 via
             DifferentiableBinaryFraction.from_moe2017()
             (a=-0.2799, b=1.4170, c=0.4755).
-        Mass-ratio slope: linear fit to gamma(m) (c=0.1907, d=-0.7521)
-
-        Args:
-            temperature: sigmoid sharpness. Lower = closer to hard
-                threshold. Default 0.01 gives <1% marginal stars.
+        Mass-ratio slope: linear fit to gamma(m) (c=0.1907, d=-0.7521), q_min = 0.1.
 
         Returns:
             DifferentiableBinaryModel with Moe+2017-calibrated parameters
@@ -165,5 +191,4 @@ class DifferentiableBinaryModel(eqx.Module):
             binary_fraction=DifferentiableBinaryFraction.from_moe2017(),
             gamma_intercept=0.1907,
             gamma_slope=-0.7521,
-            temperature=temperature,
         )

@@ -110,7 +110,7 @@ def test_component_virial_ratios_scale_invariant_for_compact_clusters():
 
 
 def test_differentiable_binary_exact_powerlaw_and_smooth_through_minus_one():
-    """Catches zero high-mass gamma_slope gradients and point-mass pileup at q=0.01."""
+    """Catches zero high-mass gamma_slope gradients and point-mass pileup at q_min."""
     model = DifferentiableBinaryModel.moe2017()
     u_bin = jax.random.uniform(jax.random.PRNGKey(3), (256,))
     u_q = jnp.linspace(0.01, 0.99, 256)
@@ -132,7 +132,6 @@ def test_differentiable_binary_exact_powerlaw_and_smooth_through_minus_one():
             binary_fraction=model.binary_fraction,
             gamma_intercept=model.gamma_intercept,
             gamma_slope=slope,
-            temperature=model.temperature,
             q_min=model.q_min,
         )
         m2_out, _ = m.sample_systems(m1, u_bin, u_q)

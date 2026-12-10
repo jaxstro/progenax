@@ -117,9 +117,10 @@ class IndependentCompanions(eqx.Module):
 
         Differentiability: the smooth channels (q, P, e) carry pathwise gradients
         at a fixed key, but multiplicity is a DISCRETE draw
-        (``is_binary = u < f_b``) — its gradient w.r.t. the binary fraction is
-        exactly zero. Infer ``f_b`` via a likelihood, not a gradient through this
-        sampler (see ``DifferentiableBinaryModel`` for a smooth relaxation).
+        (``is_binary = u < f_b``) with no pathwise derivative w.r.t. the binary
+        fraction. For d/d f_b of an expectation use the single-label replacement
+        term (``jaxstro.numerics.gradient_estimators.bernoulli_label_surrogate``;
+        ``DifferentiableBinaryModel.expectation_surrogate`` wires it up).
         """
         n = m1.shape[0]
         kb, kq, kP, ke, ko = jax.random.split(key, 5)

@@ -12,6 +12,13 @@ toward Release Candidate. Finding IDs (R*, J*, S*, A*, T*, D*, M*) refer to that
 
 ### December 2026 submission-readiness fixes
 
+- **Binary model: hard labels, exact f_b gradient (breaking, pre-release).**
+  `DifferentiableBinaryModel` drops the temperature-relaxed Bernoulli. `sample_systems`
+  returns hard labels; `expectation_surrogate(observable, m1, u_binary, u_q)` gives the
+  unbiased derivative in the binary-fraction parameters by single-label replacement
+  (exact for any observable, zero variance for additive ones). Default `q_min` is 0.1,
+  the Moe & Di Stefano (2017) measured limit (Sec. 2 p. 4, Table 1 p. 3, p. 22).
+
 - **Differentiable tidal radius (breaking, pre-release).** `build_cluster(...,
   tidal_radius=r_t)` now draws radii from the Plummer profile truncated at `r_t`,
   `r_i = F^{-1}(u_i F(r_t))`, so every star is drawn inside `r_t` and `d/dr_t` is the

@@ -3,7 +3,10 @@
 TDD: These tests are written BEFORE the implementation.
 """
 
+import equinox as eqx
 import jax
+import numpy as np
+import pytest
 import jax.numpy as jnp
 
 jax.config.update("jax_enable_x64", True)
@@ -93,145 +96,146 @@ class TestDifferentiableBinaryFraction:
 
 
 class TestDifferentiableBinaryModel:
-    """Test the full differentiable binary population model."""
+    """Hard labels, reparameterized q, exact label-replacement gradients."""
 
-    def test_import(self):
-        from progenax.imf.differentiable_binary import DifferentiableBinaryModel
+    def _draws(self, n, seed=42):
+        k1, k2 = jax.random.split(jax.random.PRNGKey(seed))
+        return jax.random.uniform(k1, (n,)), jax.random.uniform(k2, (n,))
 
-        assert DifferentiableBinaryModel is not None
-
-    def test_moe2017_factory(self):
-        from progenax.imf.differentiable_binary import DifferentiableBinaryModel
-
-        model = DifferentiableBinaryModel.moe2017()
-        assert hasattr(model, "binary_fraction")
-        assert hasattr(model, "temperature")
-
-    def test_sample_systems_returns_correct_shapes(self):
+    def test_moe2017_factory_q_min(self):
         from progenax.imf.differentiable_binary import DifferentiableBinaryModel
 
         model = DifferentiableBinaryModel.moe2017()
-        key = jax.random.PRNGKey(42)
-        k1, k2 = jax.random.split(key)
-        N = 100
-        m1 = jnp.ones(N) * 1.0  # 1 Msun primaries
-        u_binary = jax.random.uniform(k1, (N,))
-        u_q = jax.random.uniform(k2, (N,))
+        assert model.q_min == 0.1
+        assert not hasattr(model, "temperature")
 
-        m2, soft_weights = model.sample_systems(m1, u_binary, u_q)
-        assert m2.shape == (N,)
-        assert soft_weights.shape == (N,)
-
-    def test_soft_weights_near_binary(self):
-        """At low temperature, most weights should be near 0 or 1."""
-        from progenax.imf.differentiable_binary import DifferentiableBinaryModel
-
-        model = DifferentiableBinaryModel.moe2017(temperature=0.001)
-        key = jax.random.PRNGKey(42)
-        k1, k2 = jax.random.split(key)
-        N = 1000
-        m1 = jnp.ones(N)
-        u_binary = jax.random.uniform(k1, (N,))
-        u_q = jax.random.uniform(k2, (N,))
-
-        _, soft_weights = model.sample_systems(m1, u_binary, u_q)
-
-        # At T=0.001, <1% of stars should have weights between 0.1 and 0.9
-        marginal = jnp.sum((soft_weights > 0.1) & (soft_weights < 0.9))
-        assert int(marginal) < N * 0.02, (
-            f"{int(marginal)} stars are marginal (expected < {N * 0.02})"
-        )
-
-    def test_m2_positive(self):
-        """Secondary masses should be positive."""
+    def test_sample_systems_hard_labels(self):
         from progenax.imf.differentiable_binary import DifferentiableBinaryModel
 
         model = DifferentiableBinaryModel.moe2017()
-        key = jax.random.PRNGKey(42)
-        k1, k2 = jax.random.split(key)
-        m1 = jnp.array([0.5, 1.0, 5.0, 20.0])
-        u_binary = jax.random.uniform(k1, (4,))
-        u_q = jax.random.uniform(k2, (4,))
+        m1 = jnp.array([0.5, 1.0, 5.0, 20.0, 50.0])
+        u_b, u_q = self._draws(5)
+        m2, is_binary = model.sample_systems(m1, u_b, u_q)
+        assert m2.shape == (5,) and is_binary.shape == (5,)
+        assert bool(jnp.all(is_binary == (u_b < model.binary_probability(m1))))
+        q = m2 / m1
+        assert bool(jnp.all((q >= 0.1 * (1 - 1e-14)) & (q <= 1.0 + 1e-14)))
 
-        m2, _ = model.sample_systems(m1, u_binary, u_q)
-        assert jnp.all(m2 > 0), f"m2 has non-positive values: {m2}"
+    @pytest.mark.parametrize("gamma", [-1.5, -1.0, -0.5, 0.0, 1.0])
+    def test_q_law_matches_analytic_cdf(self, gamma):
+        """q follows q^gamma normalized on [0.1, 1], including the gamma = -1 limit."""
+        from scipy import stats
 
-    def test_m2_less_than_m1(self):
-        """Secondary mass should be <= primary mass (q <= 1)."""
-        from progenax.imf.differentiable_binary import DifferentiableBinaryModel
-
-        model = DifferentiableBinaryModel.moe2017()
-        key = jax.random.PRNGKey(42)
-        k1, k2 = jax.random.split(key)
-        m1 = jnp.array([0.5, 1.0, 5.0, 20.0])
-        u_binary = jax.random.uniform(k1, (4,))
-        u_q = jax.random.uniform(k2, (4,))
-
-        m2, _ = model.sample_systems(m1, u_binary, u_q)
-        assert jnp.all(m2 <= m1 * 1.001), f"m2 > m1: {m2} vs {m1}"
-
-    def test_gradient_wrt_temperature(self):
-        """Gradient flows through temperature parameter."""
-        from progenax.imf.differentiable_binary import DifferentiableBinaryModel
-
-        key = jax.random.PRNGKey(42)
-        k1, k2 = jax.random.split(key)
-        m1 = jnp.ones(100)
-        u_b = jax.random.uniform(k1, (100,))
-        u_q = jax.random.uniform(k2, (100,))
-
-        def total_flux(temp):
-            model = DifferentiableBinaryModel.moe2017(temperature=temp)
-            m2, w = model.sample_systems(m1, u_b, u_q)
-            return jnp.sum(w * m2)
-
-        grad = jax.grad(total_flux)(0.01)
-        assert jnp.isfinite(grad)
-
-    def test_gradient_wrt_binary_fraction_params(self):
-        """Gradient flows through f_b parameters (a, b)."""
         from progenax.imf.differentiable_binary import (
             DifferentiableBinaryFraction,
             DifferentiableBinaryModel,
         )
 
-        key = jax.random.PRNGKey(42)
-        k1, k2 = jax.random.split(key)
-        m1 = jnp.ones(100)
-        u_b = jax.random.uniform(k1, (100,))
-        u_q = jax.random.uniform(k2, (100,))
+        model = DifferentiableBinaryModel(
+            binary_fraction=DifferentiableBinaryFraction(a=0.0, b=0.0),
+            gamma_intercept=gamma,
+            gamma_slope=0.0,
+        )
+        n = 50_000
+        _, u_q = self._draws(n, seed=3)
+        q = np.asarray(model.mass_ratio(jnp.ones(n), u_q))
+        if gamma == -1.0:
+            cdf = lambda x: np.log(x / 0.1) / np.log(10.0)
+        else:
+            e = gamma + 1.0
+            cdf = lambda x: (x**e - 0.1**e) / (1.0 - 0.1**e)
+        assert stats.kstest(q, cdf).pvalue > 1e-3
 
-        def total_weighted_m2(a_fb):
-            bf = DifferentiableBinaryFraction(a=a_fb, b=1.4170, c=0.4755)
-            model = DifferentiableBinaryModel(
-                binary_fraction=bf,
+    def test_label_gradient_additive_exact_zero_variance(self):
+        """g = sum_i c_i m2_i: d/da of the surrogate equals sum_i (df_i/da) m2_i exactly,
+        for every realization of the labels (zero variance across seeds)."""
+        from progenax.imf.differentiable_binary import (
+            DifferentiableBinaryFraction,
+            DifferentiableBinaryModel,
+        )
+
+        m1 = jnp.geomspace(0.2, 40.0, 64)
+        _, u_q = self._draws(64, seed=1)
+
+        def model_of(a):
+            return DifferentiableBinaryModel(
+                binary_fraction=DifferentiableBinaryFraction(a=a, b=1.4170, c=0.4755),
                 gamma_intercept=0.1907,
                 gamma_slope=-0.7521,
-                temperature=0.01,
             )
-            m2, w = model.sample_systems(m1, u_b, u_q)
-            return jnp.sum(w * m2)
 
-        grad = jax.grad(total_weighted_m2)(0.0416)
-        assert jnp.isfinite(grad)
-        assert float(grad) != 0.0
+        m2 = model_of(-0.2799).mass_ratio(m1, u_q) * m1
+        exact = float(
+            jax.grad(lambda a: jnp.sum(model_of(a).binary_probability(m1) * m2))(-0.2799)
+        )
+        for seed in range(4):
+            u_b, _ = self._draws(64, seed=10 + seed)
+            g = jax.grad(
+                lambda a: model_of(a).expectation_surrogate(
+                    lambda mm2, lab: jnp.sum(lab * mm2), m1, u_b, u_q
+                )
+            )(-0.2799)
+            assert float(g) == pytest.approx(exact, rel=1e-12)
 
-    def test_binary_fraction_statistics(self):
-        """At low T, the realized binary fraction should match f_b(m)."""
+    def test_label_gradient_matches_central_difference_of_exact_mixture(self):
+        """For the additive oracle the estimator equals a central difference of the
+        analytic mixture E[g] = sum_i f_b,i m2_i in (a, b, c), to 1e-8."""
+        from progenax.imf.differentiable_binary import (
+            DifferentiableBinaryFraction,
+            DifferentiableBinaryModel,
+        )
+
+        m1 = jnp.geomspace(0.2, 40.0, 32)
+        u_b, u_q = self._draws(32, seed=5)
+        theta0 = jnp.array([-0.2799, 1.4170, 0.4755])
+
+        def model_of(th):
+            return DifferentiableBinaryModel(
+                binary_fraction=DifferentiableBinaryFraction(a=th[0], b=th[1], c=th[2]),
+                gamma_intercept=0.1907,
+                gamma_slope=-0.7521,
+            )
+
+        m2 = model_of(theta0).mass_ratio(m1, u_q) * m1
+        mixture = lambda th: jnp.sum(model_of(th).binary_probability(m1) * m2)
+        est = jax.grad(
+            lambda th: model_of(th).expectation_surrogate(
+                lambda mm2, lab: jnp.sum(lab * mm2), m1, u_b, u_q
+            )
+        )(theta0)
+        h = 1e-5
+        for j in range(3):
+            e = jnp.zeros(3).at[j].set(h)
+            fd = (mixture(theta0 + e) - mixture(theta0 - e)) / (2 * h)
+            assert abs(float(est[j] / fd) - 1.0) < 1e-8, (j, est[j], fd)
+
+    def test_q_slope_gradient_is_pathwise(self):
+        """Mass-ratio slope reaches the observable through m2 (FD-consistent)."""
         from progenax.imf.differentiable_binary import DifferentiableBinaryModel
 
-        model = DifferentiableBinaryModel.moe2017(temperature=0.001)
-        key = jax.random.PRNGKey(42)
-        k1, k2 = jax.random.split(key)
-        N = 5000
-        m1 = jnp.ones(N)  # 1 Msun: f_b should be ~0.45-0.55
-        u_b = jax.random.uniform(k1, (N,))
-        u_q = jax.random.uniform(k2, (N,))
+        base = DifferentiableBinaryModel.moe2017()
+        m1 = jnp.geomspace(0.5, 60.0, 64)
+        u_b, u_q = self._draws(64, seed=9)
 
-        _, soft_weights = model.sample_systems(m1, u_b, u_q)
-        realized_fb = float(jnp.mean(soft_weights))
+        def loss(d):
+            mdl = eqx.tree_at(lambda x: x.gamma_slope, base, d)
+            return mdl.expectation_surrogate(
+                lambda mm2, lab: jnp.sum(lab * mm2**2), m1, u_b, u_q
+            )
 
-        # Should be near the Moe+2017 value for 1 Msun (~0.44-0.55)
-        assert 0.35 < realized_fb < 0.65, (
-            f"Realized f_b = {realized_fb}, expected ~0.5 for 1 Msun"
-        )
+        ad = float(jax.grad(loss)(-0.7521))
+        h = 1e-6
+        fd = float((loss(-0.7521 + h) - loss(-0.7521 - h)) / (2 * h))
+        assert abs(ad / fd - 1.0) < 1e-6
+
+    def test_binary_fraction_statistics(self):
+        """The realized binary fraction matches f_b(m) within binomial error."""
+        from progenax.imf.differentiable_binary import DifferentiableBinaryModel
+
+        model = DifferentiableBinaryModel.moe2017()
+        n = 20_000
+        u_b, u_q = self._draws(n)
+        m1 = jnp.ones(n)
+        _, is_binary = model.sample_systems(m1, u_b, u_q)
+        f = float(model.binary_probability(jnp.array(1.0)))
+        assert abs(float(jnp.mean(is_binary)) - f) < 4 * np.sqrt(f * (1 - f) / n)
