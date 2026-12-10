@@ -14,7 +14,6 @@ from jaxtyping import Array, ArrayLike, Float, PRNGKeyArray
 from progenax.kinematics.eddington import assign_om_directions
 from progenax.numerics import require_positive
 
-
 # Beta-function normalisations B(3/2, 9/2) = 7 pi/256 and B(3/2, 5/2) = pi/16.
 _BETA_92 = 7.0 * jnp.pi / 256.0
 _BETA_52 = jnp.pi / 16.0
