@@ -24,6 +24,10 @@ toward Release Candidate. Finding IDs (R*, J*, S*, A*, T*, D*, M*) refer to that
   M > 0. `inverse_zams_luminosity` is a certified bracketed root in ln M on [m_lo, m_hi]
   (default 0.08-100 Msun) with the exact implicit derivative, replacing 20 clamped Newton
   steps; NaN outside the bracket.
+- **`estimate_expectation_rqmc` subtracts control variates only on request
+  (`control_variates=False` by default; Anna, 2026-12-10).** Measured under RQMC: the
+  controls explain R^2 = 0.01-0.15 of the residual scatter of W, 2T, Q and mass-weighted
+  r^2, so the standard error ratio is 0.95-1.04 at 64 replicates and up to ~1.2 at 16.
 - **Breaking: the single-slope `MoeDiStefano2017` mass-ratio law is removed.** Its hand-set
   slopes and twin fractions are replaced by `StellarCompanionMassRatio`, the period-integrated
   q | M1 of `StellarCompanionJoint`, now the `BinaryIMF` default. `BinaryIMF.mean_system_mass`

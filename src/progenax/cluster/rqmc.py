@@ -115,7 +115,7 @@ def rqmc_expectation_and_gradient(
     level: int = 6,
     replicates: int = 16,
     n_probes: int = 32,
-    control_variates: bool = True,
+    control_variates: bool = False,
 ):
     """Estimate ``E_theta[observable]`` and its gradient in ``theta`` with errors.
 
@@ -129,7 +129,12 @@ def rqmc_expectation_and_gradient(
         level: ``2^level`` catalogues per replicate.
         replicates: Independent scramblings (at least 5 with control variates).
         n_probes: Replacement probes per catalogue.
-        control_variates: Subtract the exact-mean controls (default True).
+        control_variates: Subtract the exact-mean controls (mean mass, mean r^2) with a
+            cross-fitted coefficient (default False). Under RQMC these controls explain
+            R^2 = 0.01-0.15 of the residual scatter of W, 2T, Q and mass-weighted r^2,
+            so the standard error changes by 0.95-1.04x at 64 replicates and rises up
+            to ~1.2x at 16 (paper repo scripts/diagnose_control_variates.py). They make
+            observables built from mass or r^2 alone exact.
 
     Returns:
         ``(value, gradient)``, each an ``ExpectationEstimate``; ``gradient.mean`` has
