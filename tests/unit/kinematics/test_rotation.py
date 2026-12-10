@@ -149,3 +149,26 @@ class TestZeroAxisRefused:
             apply_differential_rotation(
                 v, pos, v_peak=1.0, R_peak=1.0, axis=jnp.zeros(3)
             )
+
+
+def test_differential_rotation_exact_on_and_off_axis():
+    """v_rot = v_phi(R) phi_hat with v_phi = v_peak (R/R_peak) exp(1 - R/R_peak): checked
+    against the cylindrical formula off the axis, exactly zero on it, and with finite
+    position derivatives there (no floor on R)."""
+    import jax
+
+    from progenax.kinematics.rotation import apply_differential_rotation
+
+    pos = jnp.array([[0.0, 0.0, 2.0], [1.5, 0.0, -0.3], [0.3, -0.4, 1.0]])
+    vel = jnp.zeros_like(pos)
+    axis = jnp.array([0.0, 0.0, 1.0])
+    out = apply_differential_rotation(vel, pos, 2.0, 0.8, axis)
+    assert bool(jnp.all(out[0] == 0.0))
+    R = jnp.hypot(pos[1:, 0], pos[1:, 1])
+    v_phi = 2.0 * (R / 0.8) * jnp.exp(1.0 - R / 0.8)
+    phi_hat = jnp.stack([-pos[1:, 1], pos[1:, 0], jnp.zeros(2)], axis=1) / R[:, None]
+    assert float(jnp.max(jnp.abs(out[1:] - v_phi[:, None] * phi_hat))) < 1e-15
+    g = jax.grad(
+        lambda p: jnp.sum(apply_differential_rotation(vel, p, 2.0, 0.8, axis))
+    )(pos)
+    assert bool(jnp.all(jnp.isfinite(g)))

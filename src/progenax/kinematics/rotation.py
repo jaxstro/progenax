@@ -24,7 +24,7 @@ def _normalized_rotation_axis(axis: Float[Array, "3"]) -> Float[Array, "3"]:
     """Unit rotation axis. A CONCRETE zero axis raises (it has no rotation
     direction — the old `/max(mag,1e-30)` silently returned a 0 axis, a no-op,
     which the stale 'result will be NaN' comment mis-described — audit S15). A
-    TRACED zero axis cannot be checked and falls through to the 0-axis no-op."""
+    TRACED zero axis cannot be checked; it gives NaN velocities, never a silent no-op."""
     axis_mag = jnp.linalg.norm(axis)
     try:
         if float(axis_mag) == 0.0:
@@ -33,8 +33,8 @@ def _normalized_rotation_axis(axis: Float[Array, "3"]) -> Float[Array, "3"]:
                 "direction. Pass a nonzero axis (e.g. jnp.array([0., 0., 1.]))."
             )
     except (jax.errors.ConcretizationTypeError, jax.errors.TracerArrayConversionError):
-        pass  # traced axis: cannot check; falls through to the no-op below
-    return axis / jnp.maximum(axis_mag, 1e-30)
+        pass  # traced axis: cannot check; a zero axis yields NaN below
+    return axis / axis_mag
 
 
 def apply_solid_body_rotation(
@@ -126,23 +126,16 @@ def apply_differential_rotation(
     """
     axis_norm = _normalized_rotation_axis(axis)  # raises on a concrete zero axis
 
-    # Compute cylindrical radius R (distance from rotation axis)
-    # R^2 = |r|^2 - (r . axis)^2
-    r_dot_axis = jnp.sum(positions * axis_norm, axis=1, keepdims=True)  # (N, 1)
-    R_squared = jnp.sum(positions**2, axis=1, keepdims=True) - r_dot_axis**2
-    R = jnp.sqrt(jnp.maximum(R_squared, 1e-20))  # (N, 1)
-
-    # Rotation curve
-    x = R / R_peak
-    v_phi = v_peak * x * jnp.exp(1.0 - x)  # (N, 1)
-
-    # Azimuthal direction: phi_hat = (axis x r) / |axis x r|
+    # With c = axis x r, |c| = R (cylindrical radius) and c / R = phi_hat, so
+    #   v_phi phi_hat = (v_peak / R_peak) exp(1 - R / R_peak) c,
+    # exact on the axis too (c = 0 there) with no division by R. R^2 = |c|^2 is
+    # nonnegative without cancellation; its square root takes the safe-sqrt pattern so
+    # the derivative on the axis itself (a set of measure zero) is 0, not NaN.
     axis_cross_r = jnp.cross(axis_norm, positions)  # (N, 3)
-    axis_cross_r_mag = jnp.linalg.norm(axis_cross_r, axis=1, keepdims=True)
-    phi_hat = axis_cross_r / jnp.maximum(axis_cross_r_mag, 1e-10)
-
-    # Add rotation velocity
-    v_rotation = v_phi * phi_hat
+    R_squared = jnp.sum(axis_cross_r**2, axis=1, keepdims=True)  # (N, 1)
+    off_axis = R_squared > 0.0
+    R = jnp.where(off_axis, jnp.sqrt(jnp.where(off_axis, R_squared, 1.0)), 0.0)
+    v_rotation = (v_peak / R_peak) * jnp.exp(1.0 - R / R_peak) * axis_cross_r
 
     return velocities + v_rotation
 
