@@ -12,6 +12,14 @@ toward Release Candidate. Finding IDs (R*, J*, S*, A*, T*, D*, M*) refer to that
 
 ### December 2026 submission-readiness fixes
 
+- **Binary-orbit draws without clamps.** `ThermalEccentricity.ppf` is e_max sqrt(u)
+  (u was clamped at 1e-12). `LogNormalPeriod` uses ndtr/ndtri, accurate in both tails
+  (the erfinv(2u - 1) form cancelled for small u, and u was clamped to
+  [1e-12, 1 - 1e-12]); CDF round trip 1e-12 from u = 1e-300 to 1 - 2^-53.
+  `relative_energy` drops its 1e-30 separation floor, and the Kepler inversion a dead
+  1e-30 floor on 1 + e. Tests now check parameter derivatives, not d/du at u = 0,
+  which is infinite for both distributions.
+
 - **Plummer and uniform radius draws without clamps.** The Plummer inverse CDF clamped
   u to [1e-12, 1 - 1e-12] (draws below 1e-12 sat at r = 1e-4 a; the halo was capped at
   1.2e6 a) and cancelled as u -> 1; it is now evaluated as a u^(1/3)/sqrt(1 - u^(2/3))

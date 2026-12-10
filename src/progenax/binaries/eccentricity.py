@@ -53,13 +53,13 @@ class ThermalEccentricity(eqx.Module):
         return (bounded / self.e_max) ** 2
 
     def ppf(self, u: Float[Array, "..."]) -> Float[Array, "..."]:
-        """Inverse CDF: e = e_max × √u (differentiable on (0,1)).
+        """Inverse CDF: e = e_max × √u, exact on [0, 1].
 
-        u is clamped to (1e-12, 1) so the gradient stays finite at u=0, where
-        d/du √u = 1/(2√u) -> ∞.
+        Derivatives in e_max are exact everywhere; d e/d u = e_max/(2√u) is
+        infinite at u = 0, as it is for the distribution. (The former clamp of u
+        at 1e-12 moved those draws to e = 1e-6 e_max.)
         """
-        u_safe = jnp.clip(u, 1e-12, 1.0)
-        return self.e_max * jnp.sqrt(u_safe)
+        return self.e_max * jnp.sqrt(u)
 
 
 class UniformEccentricity(eqx.Module):

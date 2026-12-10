@@ -5,6 +5,7 @@ Physics tests only - distribution properties and scaling relations.
 
 import jax
 import jax.numpy as jnp
+import numpy as np
 import pytest
 
 from progenax.binaries import (
@@ -604,23 +605,34 @@ class TestBinarySamplingDifferentiability:
         assert jnp.abs(g - expected) < 1e-6, f"d<e>/d(e_max)={float(g):.6f} != <sqrt u>"
         assert jnp.abs(g - 2.0 / 3.0) < 0.02  # converges to <sqrt u> = 2/3
 
-    def test_lognormal_ppf_grad_finite_at_boundary(self):
-        """LogNormalPeriod.ppf has finite grad at u=0,1 (protocol: ppf differentiable)."""
+    def test_lognormal_ppf_exact_quantile_and_parameter_grad(self):
+        """LogNormalPeriod.ppf inverts the CDF in both tails; parameter derivatives
+        are exact on every float64 uniform in [0, 1). d P/d u = 1/pdf is
+        infinite at u = 0, as it is for the distribution, so it is not tested."""
         from progenax.binaries import LogNormalPeriod
 
-        ppf = LogNormalPeriod().ppf
-        for u in (0.0, 1.0, 0.5):
-            g = jax.grad(ppf)(u)
-            assert jnp.isfinite(g), f"LogNormal ppf grad at u={u} = {g}"
+        u = jnp.array([0.0, 1e-300, 1e-12, 0.5, 1 - 1e-12, 1 - 2.0**-53])
+        dist = LogNormalPeriod()
+        P = dist.ppf(u)
+        assert P[0] == 0.0
+        np.testing.assert_allclose(dist.cdf(P[1:]), u[1:], rtol=1e-12)
 
-    def test_thermal_ppf_grad_finite_at_boundary(self):
-        """ThermalEccentricity.ppf has finite grad at u=0 (sqrt singularity guarded)."""
+        def ppf_mu(mu):
+            return LogNormalPeriod(mu_log_P=mu, sigma_log_P=2.3).ppf(u)
+
+        d_mu = jax.jacfwd(ppf_mu)(4.8)
+        np.testing.assert_allclose(d_mu, P * jnp.log(10.0), rtol=1e-14)
+
+    def test_thermal_ppf_exact_and_parameter_grad(self):
+        """ThermalEccentricity.ppf = e_max sqrt(u) exactly; d e/d e_max = sqrt(u)
+        everywhere, including u = 0."""
         from progenax.binaries import ThermalEccentricity
 
-        ppf = ThermalEccentricity().ppf
-        for u in (0.0, 1.0, 0.5):
-            g = jax.grad(ppf)(u)
-            assert jnp.isfinite(g), f"Thermal ppf grad at u={u} = {g}"
+        u = jnp.array([0.0, 1e-300, 0.25, 1 - 2.0**-53])
+        e_max = ThermalEccentricity().e_max
+        np.testing.assert_array_equal(ThermalEccentricity().ppf(u), e_max * jnp.sqrt(u))
+        d = jax.jacfwd(lambda em: ThermalEccentricity(e_max=em).ppf(u))(e_max)
+        np.testing.assert_array_equal(d, jnp.sqrt(u))
 
 
 class TestSanaOBPeriodAlphaMinusOne:

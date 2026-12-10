@@ -94,19 +94,20 @@ class LogNormalPeriod(eqx.Module):
         return p_log / (P * jnp.log(10.0))
 
     def cdf(self, P: Float[Array, "..."]) -> Float[Array, "..."]:
-        """Log-normal CDF."""
+        """Log-normal CDF, Phi(z) by ndtr (no cancellation in the lower tail)."""
         log_P = jnp.log10(P)
         z = (log_P - self.mu_log_P) / self.sigma_log_P
-        return 0.5 * (1.0 + jax.scipy.special.erf(z / jnp.sqrt(2.0)))
+        return jax.scipy.special.ndtr(z)
 
     def ppf(self, u: Float[Array, "..."]) -> Float[Array, "..."]:
-        """Inverse CDF via inverse error function (differentiable on (0,1)).
+        """Inverse CDF z = Phi^{-1}(u) by ndtri, accurate in both tails.
 
-        u is clamped to (1e-12, 1-1e-12) so the gradient stays finite at the open
-        boundary, where erfinv(±1) -> ±inf (a log-normal has unbounded support).
+        Exact on (0, 1); the support is unbounded, so u = 0 and u = 1 map to
+        P = 0 and P = inf (the quantile limits). (The former clamp of u to
+        [1e-12, 1 - 1e-12] and the erfinv(2u - 1) form, which cancels for small
+        u, are removed.)
         """
-        u_safe = jnp.clip(u, 1e-12, 1.0 - 1e-12)
-        z = jnp.sqrt(2.0) * jax.scipy.special.erfinv(2.0 * u_safe - 1.0)
+        z = jax.scipy.special.ndtri(u)
         log_P = self.mu_log_P + self.sigma_log_P * z
         return 10.0**log_P
 

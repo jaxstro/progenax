@@ -130,7 +130,7 @@ def _true_to_mean(nu: Float[Array, ""], e: Float[Array, ""]) -> Float[Array, ""]
     """
     E = 2.0 * jnp.arctan2(
         jnp.sqrt(jnp.maximum(1.0 - e, 0.0)) * jnp.sin(nu / 2.0),
-        jnp.sqrt(jnp.maximum(1.0 + e, 1e-30)) * jnp.cos(nu / 2.0),
+        jnp.sqrt(1.0 + e) * jnp.cos(nu / 2.0),
     )
     E = jnp.mod(E, _TWO_PI)
     M = E - e * jnp.sin(E)

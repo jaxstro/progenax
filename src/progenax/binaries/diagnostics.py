@@ -46,14 +46,14 @@ def relative_energy(
 
     E_rel = ½ μ |v_j - v_i|² − G m_i m_j / |r_j - r_i|,  μ = m_i m_j / (m_i + m_j).
     E_rel < 0 ⇒ the pair is gravitationally bound. For a bound orbit of semi-major
-    axis a, E_rel = −G m_i m_j / (2a). Differentiable (separation guarded).
+    axis a, E_rel = −G m_i m_j / (2a). Differentiable for distinct positions;
+    coincident stars (zero separation) have E_rel = −inf, as they physically do.
     """
     dr = r_j - r_i
     dv = v_j - v_i
     mu = m_i * m_j / (m_i + m_j)
     sep = jnp.sqrt(jnp.sum(dr**2))
-    sep_safe = jnp.maximum(sep, 1e-30)
-    return 0.5 * mu * jnp.sum(dv**2) - G * m_i * m_j / sep_safe
+    return 0.5 * mu * jnp.sum(dv**2) - G * m_i * m_j / sep
 
 
 def find_bound_pairs(
