@@ -14,6 +14,7 @@ References:
 import equinox as eqx
 import jax
 import jax.numpy as jnp
+from jaxstro.numerics.sampling import inverse_cdf_draw
 from jaxtyping import Array, Float, PRNGKeyArray
 
 
@@ -169,13 +170,13 @@ class EFFProfile(eqx.Module):
         # Generate uniform random numbers
         u = jax.random.uniform(key, shape=(N,))
 
-        # Inverse CDF: interpolate to find r where CDF = u
-        r_sampled = jnp.interp(u, self._cdf_grid, self._r_grid)
-
-        # Ensure r <= r_t (strict truncation)
-        r_sampled = jnp.clip(r_sampled, 0.0, self.r_t)
-
-        return r_sampled
+        # Exact inversion of the tabulated mass CDF: the weight 4 pi r^2 rho is
+        # piecewise linear on _r_grid, its CDF (the same trapezoid as _cdf_grid) is
+        # piecewise quadratic and inverted exactly. Radii lie in [0, r_t] and are
+        # C1 in (a, gamma, r_t); linear interpolation of the CDF table had derivative
+        # jumps whenever a CDF node crossed a star's uniform.
+        weight = 4.0 * jnp.pi * self._r_grid**2 * self.density(self._r_grid)
+        return jax.vmap(lambda uu: inverse_cdf_draw(weight, self._r_grid, uu))(u)
 
     def density(self, r: Float[Array, "..."]) -> Float[Array, "..."]:
         """

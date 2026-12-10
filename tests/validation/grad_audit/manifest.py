@@ -215,8 +215,8 @@ MUST_AUDIT: dict[tuple[str, str], str] = {
         "build_spatial_ic[Plummer].velocities",
         "r_h",
     ): "end-to-end IC velocities (virial-scaled) in r_h",
-    ("lambda_msr_approx", "core_scale"): "soft Lambda_MSR segregation surrogate",
-    ("q_approx[EFF]", "gamma"): "CW04 substructure-Q surrogate in EFF slope",
+    ("lambda_msr", "core_scale"): "exact MST Lambda_MSR (Allison+2009)",
+    ("q_parameter[EFF]", "gamma"): "exact MST CW04 Q in EFF slope",
     ("resolve_binary_components", "a"): "binary->spatial connector, all-binary",
     (
         "resolve_binary_components[mixed]",
