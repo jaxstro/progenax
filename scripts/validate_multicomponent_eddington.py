@@ -2,17 +2,17 @@
 """Validation + figure for Engine B: prescribed-density shared-Psi Eddington equilibria.
 
 Engine B (`MultiComponentCluster.from_density_profiles`) builds Plummer/EFF/King
-density components into ONE shared self-consistent potential (single quadrature
-pass, no ODE), Eddington-inverts each component's DF in that shared Psi
-(optionally Osipkov-Merritt per component), and samples a true equilibrium with
-NO external virial rescale. This script re-runs the Task 5/6 physics anchors as
+density components into ONE shared self-consistent potential (one error-controlled
+Poisson solve with dense output), Eddington-inverts each component's DF in that
+shared Psi (optionally Osipkov-Merritt per component) into a certified smooth
+representation, and samples a true equilibrium with NO external virial rescale. This script re-runs the Task 5/6 physics anchors as
 a standalone PASS/FAIL gate + one 5-panel figure:
 
   (a) King A-vs-B: the SAME physical model by two INDEPENDENT engines (A:
       lowered-isothermal DF + coupled ODE; B: prescribed King density +
-      Poisson quadrature + Eddington inversion) -- sampled sigma_1d(r) and
+      shared Poisson solve + Eddington inversion) -- sampled sigma_1d(r) and
       radial CDF must agree. THE cross-engine trust anchor.
-  (b) Plummer analytic DF: the inverter against the exact DF of the truncated
+  (b) Plummer analytic DF: the inverted DF against the exact DF of the truncated
       Plummer model (closed form, including the edge term), r_t = 100 a.
   (c) Plummer halo + EFF core headline: theory Q_j = 0.5 (exact-quadrature
       oracle), sampled global Q = 0.5 unscaled, and the sampled per-component
@@ -39,7 +39,8 @@ from jaxstro.units import STELLAR
 from progenax import EFFProfile, KingProfile, PlummerProfile, compute_potential_energy
 from progenax.cluster.multicomponent import MultiComponentCluster
 from progenax.dynamics.virial import _accelerations
-from progenax.kinematics.eddington import eddington_invert, speed_moments
+from progenax.kinematics.eddington_df import DF_RTOL, EddingtonDF, component_edge
+from progenax.profiles.shared_poisson import SharedPoissonSolution
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _plotstyle import OI, apply_pub_style, panel_label, save_fig
@@ -99,50 +100,61 @@ def _predicted_component_Q(model):
     """Exact-quadrature HYBRID expectation of the sampled estimator: rho_presc
     weights x DF speed moments x prescribed-total Clausius field (the
     continuum limit of what Engine B's hybrid sampler realizes). The speed
-    moments are the closed-form moments of the drawn distribution."""
-    st = model.engine_b
-    r, Psi = st.r_poisson, st.Psi_poisson
-    dphi_dr = -st.dPsi_dr_poisson
+    moments are the DF's exact moments of the drawn distribution, integrated
+    over each component's extent by adaptive Gauss-Kronrod to 1e-10."""
+    from jaxstro import quad
 
+    st = model.engine_b
+    pot = st.potential
     out = []
-    for j in range(st.F_j_grid.shape[0]):
-        m0, m2 = jax.vmap(lambda P: speed_moments(P, st.E_grid, st.F_j_grid[j]))(Psi)
+    for j in range(st.n_comp):
         finite = jnp.isfinite(st.r_a_j[j])
         ra_safe = jnp.where(finite, st.r_a_j[j], 1.0)
-        inv_st2 = jnp.where(finite, 1.0 / (1.0 + (r / ra_safe) ** 2), 1.0)
-        has = m0 > 0.0
-        v2 = jnp.where(has, m2 / jnp.where(has, m0, 1.0), 0.0) * (
-            1.0 / 3.0 + (2.0 / 3.0) * inv_st2
+
+        def integrand(r, df_j, j=j, finite=finite, ra_safe=ra_safe):
+            Psi, M = pot.potential_and_mass(r)
+            v2 = df_j.speed_second_moment(Psi) * (
+                1.0 / 3.0
+                + (2.0 / 3.0) * jnp.where(finite, 1.0 / (1.0 + (r / ra_safe) ** 2), 1.0)
+            )
+            rho_p = pot.component_density(r)[..., j]
+            shell = 4.0 * jnp.pi * r**2
+            return jnp.stack([0.5 * rho_p * v2 * shell, -rho_p * M / r * shell], -1)
+
+        res = quad.integrate(
+            integrand,
+            quad.Interval(jnp.zeros(()), component_edge(pot, j)),
+            args=st.component_df(j),
+            method=quad.GaussKronrod(21),
+            epsabs=0.0,
+            epsrel=1e-10,
+            max_evaluations=21 * 3 * 256,
+            max_regions=256,
         )
-        rho_p = st.rho_j_poisson[j]
-        T = jnp.trapezoid(0.5 * rho_p * v2 * 4.0 * jnp.pi * r**2, r)
-        W = jnp.trapezoid(-rho_p * r * dphi_dr * 4.0 * jnp.pi * r**2, r)
-        out.append(float(T / jnp.abs(W)))
+        if res.status != quad.QuadStatus.CONVERGED:
+            raise RuntimeError(f"hybrid Q quadrature unconverged for component {j}")
+        T, W = np.asarray(res.value)
+        out.append(float(T / abs(W)))
     return np.array(out)
 
 
-def _plummer_grids(rt=100.0, n=6000, truncated=True):
-    """Analytic Plummer (a = 1, rho_0 = 1, G = 1) inverter inputs in x = r^2.
+def _plummer_exact_F(E, rt):
+    """sqrt(E) f(E) of the unit-mass Plummer (scale radius 1) truncated at r_t:
+    rho = (Psi/A + c)^5/M_t, c = (1 + r_t^2)^{-1/2}, A = (4 pi/3)/M_t, so the
+    Eddington integral is a finite beta-function sum (edge term included)."""
+    from scipy.special import beta, binom
 
-    Psi = M_inf (1+x)^{-1/2} (minus its value at r_t when truncated); every x-derivative
-    is closed form, so nothing is differentiated numerically.
-    """
-    r = 1e-5 + (rt - 1e-5) * jnp.linspace(0.0, 1.0, n) ** 2
-    base = 1.0 + r**2
-    M_inf = 4.0 * jnp.pi / 3.0
-    Psi = M_inf / jnp.sqrt(base)
-    if truncated:
-        Psi = Psi - M_inf / jnp.sqrt(1.0 + rt**2)
-    args = (
-        r,
-        base**-2.5,
-        -2.5 * base**-3.5,
-        8.75 * base**-4.5,
-        Psi,
-        -0.5 * M_inf * base**-1.5,
-        0.75 * M_inf * base**-2.5,
+    E = np.asarray(E, dtype=float)
+    Mt = 4.0 * np.pi / 3.0 * rt**3 / (1.0 + rt**2) ** 1.5
+    c = 1.0 / np.sqrt(1.0 + rt**2)
+    A = (4.0 * np.pi / 3.0) / Mt
+    integral = sum(
+        binom(3, j) * c ** (3 - j) * A**-j * E ** (j + 0.5) * beta(j + 1, 0.5)
+        for j in range(4)
     )
-    return args, float(M_inf)
+    second = 20.0 / (A**2 * Mt) * integral
+    edge = 5.0 * c**4 / (A * Mt)
+    return (np.sqrt(E) * second + edge) / (np.sqrt(8.0) * np.pi**2), A, Mt
 
 
 # ---------------------------------------------------------------------------
@@ -231,40 +243,28 @@ def section_king(ax):
 
 
 def section_plummer(ax):
-    """(b) Plummer analytic-DF oracles: E^{7/2} law + truncated closed form."""
-    print("\n[b] Plummer analytic DF oracles (eddington_invert, G=1 model units)")
+    """(b) Plummer analytic DF: truncated closed form and the untruncated E^{7/2} law."""
+    print("\n[b] Plummer analytic DF (EddingtonDF, G = 1, unit mass)")
     rt = 100.0
-
-    # The exact DF of the model the inverter is given. A finite table cannot test
-    # the untruncated E^{7/2} law: the potentials below Psi(r_t) = c are missing, an
-    # error that falls with c/E (measured at E = 0.1 Psi_0: 1.1e-4 at r_t = 100 a,
-    # 1.2e-5 at 1000 a, there limited by the grid). Shifting Psi by c gives exactly
-    # the truncated model, whose DF is known in closed form.
-    # Truncated zero point: rho = k (Psi + c)^5, exact DF including the boundary term
-    # (b = E + c): sqrt(E) f = [20k (2b^3 E - 2b^2 E^2 + (6/5) b E^3 - (2/7) E^4)
-    #                          + 5 k c^4] / (sqrt(8) pi^2).
-    args_t, M_tot = _plummer_grids(rt)
-    E_t, F_t = eddington_invert(*args_t)
-    c = M_tot / np.sqrt(1.0 + rt**2)
-    k = M_tot**-5
-    E_n = np.asarray(E_t)
-    b = E_n + c
-    integral = (
-        2.0 * b**3 * E_n - 2.0 * b**2 * E_n**2 + 1.2 * b * E_n**3 - (2.0 / 7.0) * E_n**4
-    )
-    F_exact = (20.0 * k * integral + 5.0 * k * c**4) / (np.sqrt(8.0) * np.pi**2)
-    Psi0_t = float(args_t[4][0])
-    sel_t = (E_n > 0.1 * Psi0_t) & (E_n < 0.8 * Psi0_t)
-    err_cf = np.abs(np.asarray(F_t)[sel_t] / F_exact[sel_t] - 1.0)
+    a_pl = 1.0 / np.sqrt(2.0 ** (2.0 / 3.0) - 1.0)  # r_h giving scale radius 1
+    pot = SharedPoissonSolution([PlummerProfile(r_h=a_pl)], [1.0], rt)
+    df = EddingtonDF(pot, 0)
+    Psi0 = float(pot.Psi0)
+    E_n = np.linspace(0.0, Psi0, 401)
+    F_inv = np.asarray(df.F(jnp.asarray(E_n)))
+    F_exact, A, Mt = _plummer_exact_F(E_n, rt)
+    err_cf = np.abs(F_inv / F_exact - 1.0)
     max_cf = float(np.max(err_cf))
     print(
-        f"    max rel err vs truncated closed form           = {max_cf:.2e}  (gate < 1e-5)"
+        f"    max rel err vs truncated closed form (all E)   = {max_cf:.2e}"
+        f"  (gate < {DF_RTOL:.0e})"
     )
 
     pos = E_n > 0
-    f_inv = np.asarray(F_t)[pos] / np.sqrt(E_n[pos])  # the table stores sqrt(E) f
+    f_inv = F_inv[pos] / np.sqrt(E_n[pos])
     f_ex = F_exact[pos] / np.sqrt(E_n[pos])
-    ax.loglog(E_n[pos], f_inv, color=OI["blue"], lw=1.7, label=r"$f(E)$ (inverter)")
+    k = 1.0 / (A**5 * Mt)  # rho = k Psi^5 without the truncation shift
+    ax.loglog(E_n[pos], f_inv, color=OI["blue"], lw=1.7, label=r"$f(E)$ (inverted)")
     ax.loglog(
         E_n[pos], f_ex, color=OI["green"], lw=1.2, ls=":", label="exact (truncated)"
     )
@@ -281,12 +281,18 @@ def section_plummer(ax):
     ax.legend(frameon=False, fontsize=7, loc="upper left")
     ax.set_title(r"Plummer DF, $r_t = 100a$", fontsize=9)
     ins = ax.inset_axes([0.56, 0.12, 0.40, 0.32])
-    ins.semilogy(E_n[sel_t] / Psi0_t, err_cf, color=OI["green"], lw=1.0)
+    nz = err_cf > 0.0  # an exact match cannot sit on a log axis
+    ins.semilogy(E_n[nz] / Psi0, err_cf[nz], color=OI["green"], lw=1.0)
     ins.set_xlabel(r"$E/\Psi_0$", fontsize=6)
     ins.set_ylabel(r"|rel err|", fontsize=6)
     ins.tick_params(labelsize=5)
     return [
-        ("Plummer f vs trunc closed form", f"{max_cf:.2e}", "< 1e-5", max_cf < 1e-5),
+        (
+            "Plummer f vs trunc closed form",
+            f"{max_cf:.2e}",
+            f"< {DF_RTOL:.0e}",
+            max_cf < DF_RTOL,
+        ),
     ]
 
 
@@ -299,7 +305,7 @@ def section_headline(ax_rho, ax_q):
     dev_th = float(np.max(np.abs(Qj - 0.5)))
     print(
         f"    theory Q_j (DF-weighted oracle)  = [{Qj[0]:.5f}, {Qj[1]:.5f}]"
-        f"  (gate 0.5 +- 3e-5)"
+        f"  (gate 0.5 +- 1e-8)"
     )
 
     ic = m.sample_cluster(jax.random.PRNGKey(0), n_stars=30000, G=G)
@@ -329,28 +335,25 @@ def section_headline(ax_rho, ax_q):
 
     # Panel 3: rho_DF,j vs rho_presc,j (truncation-consistent form, both comps).
     st = m.engine_b
-    r = np.asarray(st.r_poisson)
-    Psi = st.Psi_poisson
-
-    def rho_df_row(F_row):
-        m0 = jax.vmap(lambda P: speed_moments(P, st.E_grid, F_row)[0])(Psi)
-        return 4.0 * np.pi * np.asarray(m0)
-
+    pot = st.potential
     for j, (col, lab) in enumerate([(OI["blue"], "halo"), (OI["vermilion"], "core")]):
-        rho_df = rho_df_row(st.F_j_grid[j])
-        rho_presc = np.asarray(st.rho_j_poisson[j])
-        target = rho_presc - rho_presc[-1]  # the DF represents rho(Psi)-rho(0)
-        sel = (r > 0.02) & (target > 0)
+        edge = float(component_edge(pot, j))
+        r = np.geomspace(0.02, 0.999 * edge, 300)
+        m0, _ = st.component_df(j).speed_moments(pot.potential(jnp.asarray(r)))
+        rho_df = 4.0 * np.pi * np.asarray(m0)
+        rho_presc = np.asarray(pot.component_density(jnp.asarray(r))[:, j])
+        # the DF represents rho(Psi) - rho(Psi_e), Psi_e at the component's edge
+        target = rho_presc - float(pot.component_density(jnp.asarray(edge))[j])
         ax_rho.loglog(
-            r[sel],
-            target[sel],
+            r,
+            target,
             color=col,
             lw=1.7,
-            label=rf"{lab} $\rho_{{\rm presc}} - \rho(r_t)$",
+            label=rf"{lab} $\rho_{{\rm presc}} - \rho({{\rm edge}})$",
         )
         ax_rho.loglog(
-            r[sel][::40],
-            rho_df[sel][::40],
+            r[::20],
+            rho_df[::20],
             color=col,
             ls="none",
             marker="o",
@@ -406,7 +409,7 @@ def section_headline(ax_rho, ax_q):
     ax_q.legend(frameon=False, fontsize=6.5, loc="upper left")
     ax_q.set_title("per-component virial: predict-the-offset", fontsize=9)
     return [
-        ("Headline theory max|Q_j - 0.5|", f"{dev_th:.1e}", "< 3e-5", dev_th < 3e-5),
+        ("Headline theory max|Q_j - 0.5|", f"{dev_th:.1e}", "< 1e-8", dev_th < 1e-8),
         (
             "Headline global Q (N=30k)",
             f"{Q_glob:.4f}",
@@ -428,7 +431,7 @@ def section_om(ax):
         ic = m.sample_cluster(jax.random.PRNGKey(sd), n_stars=20000, G=G)
         pos, vel = np.asarray(ic.positions), np.asarray(ic.velocities)
         r = np.linalg.norm(pos, axis=1)
-        v_r = np.sum(pos * vel, axis=1) / np.maximum(r, 1e-30)
+        v_r = np.sum(pos * vel, axis=1) / r  # r > 0 with probability one
         r_l.append(r)
         vr2_l.append(v_r**2)
         vt2_l.append(np.sum(vel**2, axis=1) - v_r**2)
@@ -483,45 +486,40 @@ def section_gradients():
     print("\n[e] Gradients: AD vs central FD through the full build")
     from progenax.cluster.eddington_engine import build_engine_b_state
 
-    n_r, n_e = 3000, 500
     king = KingProfile.from_W0_rc(W0=5.0, r_c=1.0)
+    radii = jnp.array([0.3, 1.0, 3.0])
 
     def scalar(state):
-        return jnp.mean(state.Psi_poisson) + jnp.mean(state.F_j_grid[0])
+        pot = state.potential
+        return jnp.mean(pot.potential(radii)) + state.component_df(0).F(0.5 * pot.Psi0)
 
     def loss_rh(x):
-        state, _ = build_engine_b_state(
+        state = build_engine_b_state(
             [PlummerProfile(r_h=x), EFFProfile(a=0.8, gamma=5.0, r_t=9.0)],
             jnp.array([0.6, 0.4]),
             jnp.array([jnp.inf, jnp.inf]),
             None,
             0.995,
-            n_r,
-            n_e,
         )
         return scalar(state)
 
     def loss_t(t):
-        state, _ = build_engine_b_state(
+        state = build_engine_b_state(
             [king, PlummerProfile(r_h=2.0)],
             jnp.stack([t, 1.0 - t]),
             jnp.array([3.0, jnp.inf]),
             None,
             0.995,
-            n_r,
-            n_e,
         )
         return scalar(state)
 
     def loss_ra(ra):
-        state, _ = build_engine_b_state(
+        state = build_engine_b_state(
             [king, PlummerProfile(r_h=2.0)],
             jnp.array([0.5, 0.5]),
             jnp.stack([ra, jnp.inf]),
             None,
             0.995,
-            n_r,
-            n_e,
         )
         return scalar(state)
 
@@ -538,7 +536,7 @@ def section_gradients():
         )
         rel = abs(ad - fd) / abs(fd)
         print(f"    {name:<16s} AD = {ad:+.8e}  FD = {fd:+.8e}  rel = {rel:.2e}")
-        rows.append((f"grad {name} AD-vs-FD", f"{rel:.2e}", "< 1e-3", rel < 1e-3))
+        rows.append((f"grad {name} AD-vs-FD", f"{rel:.2e}", "< 1e-5", rel < 1e-5))
     return rows
 
 

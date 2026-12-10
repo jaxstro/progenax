@@ -542,7 +542,7 @@ cdf(self, m: "Float[Array, '...']") -> "Float[Array, '...']"
 
 Normalized CDF. Returns 0 below m_min, 1 above m_max.
 
-*Source: [`src/progenax/imf/power_law.py#L217`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/power_law.py#L217)*
+*Source: [`src/progenax/imf/power_law.py#L231`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/power_law.py#L231)*
 
 (api-imf-powerlawimf-custom)=
 ### `PowerLawIMF.custom`
@@ -555,7 +555,7 @@ custom(exponents: 'List[float]', breakpoints: 'List[float]', m_min: 'float' = 0.
 
 Create custom power-law IMF.
 
-*Source: [`src/progenax/imf/power_law.py#L153`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/power_law.py#L153)*
+*Source: [`src/progenax/imf/power_law.py#L167`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/power_law.py#L167)*
 
 (api-imf-powerlawimf-inverse_cdf)=
 ### `PowerLawIMF.inverse_cdf`
@@ -568,7 +568,7 @@ inverse_cdf(self, u: "Float[Array, '...']") -> "Float[Array, '...']"
 
 Alias for ppf (legacy compatibility).
 
-*Source: [`src/progenax/imf/power_law.py#L284`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/power_law.py#L284)*
+*Source: [`src/progenax/imf/power_law.py#L299`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/power_law.py#L299)*
 
 (api-imf-powerlawimf-kroupa)=
 ### `PowerLawIMF.kroupa`
@@ -594,7 +594,7 @@ IMFParams.kroupa() keeps the explicit 4-segment form for inference.
 
 Kroupa (2001), MNRAS, 322, 231 — Eq. 2 (α₀=0.3, α₁=1.3, α₂=α₃=2.3)
 
-*Source: [`src/progenax/imf/power_law.py#L112`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/power_law.py#L112)*
+*Source: [`src/progenax/imf/power_law.py#L126`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/power_law.py#L126)*
 
 (api-imf-powerlawimf-logpdf)=
 ### `PowerLawIMF.logpdf`
@@ -607,7 +607,7 @@ logpdf(self, m: "Float[Array, '...']") -> "Float[Array, '...']"
 
 Normalized log-PDF. Returns -inf outside [m_min, m_max].
 
-*Source: [`src/progenax/imf/power_law.py#L209`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/power_law.py#L209)*
+*Source: [`src/progenax/imf/power_law.py#L223`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/power_law.py#L223)*
 
 (api-imf-powerlawimf-mean_mass)=
 ### `PowerLawIMF.mean_mass`
@@ -625,7 +625,7 @@ segment i. The denominator is the stored segment integrals (with exponent
 1-α_i); the numerator carries one extra power of m (exponent 2-α_i). This
 replaces a linear-grid trapezoid that under-resolved the steep low-mass spike.
 
-*Source: [`src/progenax/imf/power_law.py#L259`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/power_law.py#L259)*
+*Source: [`src/progenax/imf/power_law.py#L274`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/power_law.py#L274)*
 
 (api-imf-powerlawimf-ppf)=
 ### `PowerLawIMF.ppf`
@@ -638,7 +638,7 @@ ppf(self, u: "Float[Array, '...']") -> "Float[Array, '...']"
 
 Inverse CDF (exact analytical).
 
-*Source: [`src/progenax/imf/power_law.py#L230`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/power_law.py#L230)*
+*Source: [`src/progenax/imf/power_law.py#L244`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/power_law.py#L244)*
 
 (api-imf-powerlawimf-salpeter)=
 ### `PowerLawIMF.salpeter`
@@ -657,7 +657,7 @@ Single power law: α = 2.35
 
 Salpeter (1955), ApJ, 121, 161
 
-*Source: [`src/progenax/imf/power_law.py#L136`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/power_law.py#L136)*
+*Source: [`src/progenax/imf/power_law.py#L150`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/power_law.py#L150)*
 
 (api-imf-powerlawimf-sample)=
 ### `PowerLawIMF.sample`
@@ -670,7 +670,7 @@ sample(self, key: 'PRNGKeyArray', n: 'int') -> "Float[Array, 'n']"
 
 Sample n masses.
 
-*Source: [`src/progenax/imf/power_law.py#L254`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/power_law.py#L254)*
+*Source: [`src/progenax/imf/power_law.py#L269`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/power_law.py#L269)*
 
 (api-imf-prepare_imf_samples)=
 ## `imf.prepare_imf_samples`
@@ -694,7 +694,7 @@ Prepare uniform samples for reparameterized IMF sampling.
 
 Uniform samples in [0, 1]
 
-*Source: [`src/progenax/imf/power_law.py#L290`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/power_law.py#L290)*
+*Source: [`src/progenax/imf/power_law.py#L305`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/power_law.py#L305)*
 
 (api-imf-estimate_n_max_for_m_total)=
 ## `imf.estimate_N_max_for_M_total`
@@ -707,7 +707,7 @@ estimate_N_max_for_M_total(m_total: 'float', imf: 'PowerLawIMF', safety_factor: 
 
 Estimate N_max for M_total mode sampling.
 
-*Source: [`src/progenax/imf/power_law.py#L305`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/power_law.py#L305)*
+*Source: [`src/progenax/imf/power_law.py#L320`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/power_law.py#L320)*
 
 (api-imf-estimate_pool_size)=
 ## `imf.estimate_pool_size`
@@ -720,7 +720,7 @@ estimate_pool_size(m_total: 'float', imf: 'PowerLawIMF') -> 'int'
 
 Alias for estimate_N_max_for_M_total.
 
-*Source: [`src/progenax/imf/power_law.py#L315`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/power_law.py#L315)*
+*Source: [`src/progenax/imf/power_law.py#L330`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/power_law.py#L330)*
 
 (api-imf-maschberger)=
 ## `imf.Maschberger`
@@ -800,7 +800,7 @@ Inverse CDF using analytical formula.
 
 Masses sampled from Maschberger IMF
 
-*Source: [`src/progenax/imf/smooth.py#L183`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/smooth.py#L183)*
+*Source: [`src/progenax/imf/smooth.py#L168`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/smooth.py#L168)*
 
 (api-imf-maschberger-sample)=
 ### `Maschberger.sample`
@@ -868,7 +868,7 @@ Maschberger, which has an analytic quantile). Differentiable and JIT-safe.
 | `m_peak` | Turnover/peak mass [M_sun] |
 | `beta` | Taper sharpness (higher = sharper cutoff) |
 
-*Source: [`src/progenax/imf/smooth.py#L195`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/smooth.py#L195)*
+*Source: [`src/progenax/imf/smooth.py#L180`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/smooth.py#L180)*
 
 (api-imf-taperedpowerlaw-cdf)=
 ### `TaperedPowerLaw.cdf`
@@ -977,7 +977,7 @@ For stellar IMFs with meaningful high-mass cutoff, consider:
 | `alpha` | Power-law slope (default: 2.3, Salpeter-like) |
 | `m_star` | Exponential cutoff mass [M_sun] (default: 100) |
 
-*Source: [`src/progenax/imf/smooth.py#L238`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/smooth.py#L238)*
+*Source: [`src/progenax/imf/smooth.py#L223`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/smooth.py#L223)*
 
 (api-imf-schechter-cdf)=
 ### `Schechter.cdf`
@@ -1129,7 +1129,7 @@ Normalized CDF. Returns 0 below m_min, 1 above m_max.
 
 CDF values in [0, 1]
 
-*Source: [`src/progenax/imf/chabrier.py#L298`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/chabrier.py#L298)*
+*Source: [`src/progenax/imf/chabrier.py#L299`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/chabrier.py#L299)*
 
 (api-imf-chabrierimf-logpdf)=
 ### `ChabrierIMF.logpdf`
@@ -1152,7 +1152,7 @@ Normalized log-PDF. Returns -inf outside [m_min, m_max].
 
 Normalized log-PDF values
 
-*Source: [`src/progenax/imf/chabrier.py#L283`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/chabrier.py#L283)*
+*Source: [`src/progenax/imf/chabrier.py#L284`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/chabrier.py#L284)*
 
 (api-imf-chabrierimf-mass_breaks)=
 ### `ChabrierIMF.mass_breaks`
@@ -1161,7 +1161,7 @@ Normalized log-PDF values
 
 The lognormal joins the power law at m_trans [Msun] (a slope break).
 
-*Source: [`src/progenax/imf/chabrier.py#L403`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/chabrier.py#L403)*
+*Source: [`src/progenax/imf/chabrier.py#L404`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/chabrier.py#L404)*
 
 (api-imf-chabrierimf-mean_mass)=
 ### `ChabrierIMF.mean_mass`
@@ -1175,7 +1175,7 @@ mean_mass(self) -> Float[Array, '']
 Expected mass E[m] [Msun], Gauss-Legendre in ln m on panels split at
 m_trans (exact to rounding).
 
-*Source: [`src/progenax/imf/chabrier.py#L408`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/chabrier.py#L408)*
+*Source: [`src/progenax/imf/chabrier.py#L409`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/chabrier.py#L409)*
 
 (api-imf-chabrierimf-ppf)=
 ### `ChabrierIMF.ppf`
@@ -1200,7 +1200,7 @@ Uses custom initial guess optimized for lognormal+power-law shape.
 
 Mass values [M☉]
 
-*Source: [`src/progenax/imf/chabrier.py#L316`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/chabrier.py#L316)*
+*Source: [`src/progenax/imf/chabrier.py#L317`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/chabrier.py#L317)*
 
 (api-imf-chabrierimf-sample)=
 ### `ChabrierIMF.sample`
@@ -1224,7 +1224,7 @@ Sample n masses via reparameterization trick.
 
 n mass samples [M☉]
 
-*Source: [`src/progenax/imf/chabrier.py#L390`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/chabrier.py#L390)*
+*Source: [`src/progenax/imf/chabrier.py#L391`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/chabrier.py#L391)*
 
 (api-imf-massratioprotocol)=
 ## `imf.MassRatioProtocol`

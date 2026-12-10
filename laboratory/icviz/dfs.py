@@ -300,7 +300,9 @@ def build_beta_anisotropy() -> plt.Figure:
 
 
 def build_eddington_triptych() -> plt.Figure:
-    from progenax.kinematics.eddington import eddington_invert
+    from progenax import PlummerProfile
+    from progenax.kinematics.eddington_df import EddingtonDF
+    from progenax.profiles.shared_poisson import SharedPoissonSolution
 
     setup_style()
     fig, (ax1, ax2, ax3) = plt.subplots(
@@ -323,22 +325,36 @@ def build_eddington_triptych() -> plt.Figure:
     ax2.set_ylabel(r"$\mathrm{d}^2\rho/\mathrm{d}\Psi^2 = \frac{15}{\pi}\Psi^3$")
     ax2.set_title("the Abel-kernel ingredient", fontsize=8.2)
 
-    # Numerical inverter on the ANALYTIC (rho, Psi) pair -> dots on the law.
-    r_j = jnp.asarray(r)
-    psi_j = jnp.asarray(psi)
-    rho_j = jnp.asarray(rho)
-    drho_dr = jnp.gradient(rho_j, r_j)
-    dpsi_dr = -r_j * (1.0 + r_j**2) ** (-1.5)
-    E_grid, f_grid = eddington_invert(r_j, rho_j, drho_dr, psi_j, dpsi_dr)
-    E = np.array(E_grid)
-    f_num = np.array(f_grid)
-    f_true = (24.0 * np.sqrt(2.0) / (7.0 * np.pi**3)) * E**3.5
+    # The numerical DF (EddingtonDF on the solved potential of the Plummer model
+    # truncated at r_t = 300 a, G = M_t = a = 1) as dots on its exact closed form;
+    # the untruncated E^{7/2} law it approaches for E >> c is shown dashed.
+    from scipy.special import beta, binom
 
+    rt = 300.0
+    a_pl = 1.0 / np.sqrt(2.0 ** (2.0 / 3.0) - 1.0)  # r_h of scale radius 1
+    pot = SharedPoissonSolution([PlummerProfile(r_h=a_pl)], [1.0], rt)
+    E = np.linspace(0.0, float(pot.Psi0), 401)[1:]
+    f_num = np.asarray(EddingtonDF(pot, 0).F(jnp.asarray(E))) / np.sqrt(E)
+    Mt = 4.0 * np.pi / 3.0 * rt**3 / (1.0 + rt**2) ** 1.5
+    c = 1.0 / np.sqrt(1.0 + rt**2)
+    A = (4.0 * np.pi / 3.0) / Mt  # Psi = A (1 + r^2)^{-1/2} - c A in these units
+    second = sum(
+        binom(3, j) * c ** (3 - j) * A**-j * E ** (j + 0.5) * beta(j + 1, 0.5)
+        for j in range(4)
+    )
+    f_true = (
+        (20.0 / (A**2 * Mt)) * second + 5.0 * c**4 / (A * Mt) / np.sqrt(E)
+    ) / (np.sqrt(8.0) * np.pi**2)
+    f_untr = (24.0 * np.sqrt(2.0) / (7.0 * np.pi**3)) * E**3.5
+
+    ax3.plot(E, f_true, color="#2A9D8F", label=r"exact, truncated at $300a$")
     ax3.plot(
         E,
-        f_true,
-        color="#2A9D8F",
-        label=r"$\frac{24\sqrt{2}}{7\pi^3}\,\mathcal{E}^{7/2}$",
+        f_untr,
+        color="0.55",
+        lw=0.9,
+        ls="--",
+        label=r"$\frac{24\sqrt{2}}{7\pi^3}\,\mathcal{E}^{7/2}$ (untruncated)",
     )
     step = max(1, len(E) // 28)
     ax3.plot(
@@ -348,7 +364,7 @@ def build_eddington_triptych() -> plt.Figure:
         ms=2.8,
         color="#2A9D8F",
         alpha=0.6,
-        label="`eddington_invert`",
+        label="`EddingtonDF`",
     )
     ax3.set_xlabel(r"$\mathcal{E}$")
     ax3.set_ylabel(r"$f(\mathcal{E})$")

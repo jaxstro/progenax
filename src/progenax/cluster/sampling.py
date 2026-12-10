@@ -9,24 +9,24 @@ population expectation gradients.
 import equinox as eqx
 import jax
 import jax.numpy as jnp
+from jaxstro import quad
 from jaxstro.numerics.rootfinding import certified_ppf
-from jaxstro.quad import gauss_legendre_nodes
 from jaxtyping import PRNGKeyArray
 
 from progenax.builders import ICResult
 from progenax.cluster._qmc import scrambled_sobol_6d
-from progenax.cluster._radial_cdf import inverse_cdf_second_moments
-from progenax.cluster.eddington_engine import engine_b_star_velocities
+from progenax.cluster.eddington_engine import (
+    engine_b_radii,
+    engine_b_speeds,
+    engine_b_star_velocities,
+)
 from progenax.kinematics._speed_kernels import (
     _N_C,
     _sample_costheta_given_u,
     _sample_costheta_given_u_uniform,
 )
-from progenax.kinematics.eddington import (
-    _df_speed_second_moment,
-    _sample_speed_from_f_table_uniform,
-    assign_om_directions,
-)
+from progenax.kinematics.eddington import assign_om_directions
+from progenax.kinematics.eddington_df import component_edge
 from progenax.profiles.limepy_multimass import _isotropic_dirs
 from progenax.profiles.limepy_tables import AnisoSpeedCDFTable, SpeedCDFTable
 from progenax.stellar import zams_radius
@@ -115,9 +115,7 @@ def _sample_cluster_arrays_given_components(
     if model.engine == "A":
         radii = _engine_a_radii(model, u, c)
     else:
-        radii = jax.vmap(
-            lambda uu, cc: jnp.interp(uu, model._cdf_j[cc], model._r_grid)
-        )(u, c)
+        radii = engine_b_radii(model.engine_b, u, c)
     p_dirs = _isotropic_dirs(k_pdir, n_stars)
     pos = radii[:, None] * p_dirs
     speed_keys = jax.random.split(k_speed, n_stars)
@@ -129,7 +127,7 @@ def _sample_cluster_arrays_given_components(
         # sqrt(G M_sampled / (4 pi mu)) from the ACTUAL sampled mass, OM
         # stretched directions with per-star r_a_j[c] (inf -> isotropic).
         vel = engine_b_star_velocities(
-            model.engine_b, speed_keys, k_vdir, pos, radii, model._r_grid, c, G, M_total
+            model.engine_b, speed_keys, k_vdir, pos, radii, c, G, M_total
         )
         return pos, vel, m_i, zams_radius(m_i), c
 
@@ -203,9 +201,7 @@ def _sample_cluster_arrays_from_uniforms(
     if model.engine == "A":
         radii = _engine_a_radii(model, u_rad, c)
     else:
-        radii = jax.vmap(
-            lambda uu, cc: jnp.interp(uu, model._cdf_j[cc], model._r_grid)
-        )(u_rad, c)
+        radii = engine_b_radii(model.engine_b, u_rad, c)
 
     p_dirs = _isotropic_dirs(k_pdir, n_stars)
     if flip_dirs:
@@ -214,19 +210,8 @@ def _sample_cluster_arrays_from_uniforms(
 
     if model.engine == "B":
         state = model.engine_b
-        psi_i = jnp.interp(radii, model._r_grid, state.Psi_grid)
-
-        @jax.checkpoint
-        def sample_one(args):
-            u_s, psi, comp = args
-            return _sample_speed_from_f_table_uniform(
-                u_s,
-                psi,
-                state.E_grid,
-                state.F_j_grid[comp],
-            )
-
-        s = jax.lax.map(sample_one, (u_speed, psi_i, c), batch_size=32)
+        psi_i = state.potential.potential(radii)
+        s = engine_b_speeds(state, u_speed, psi_i, c)
         speeds = jnp.sqrt(G * M_total / (4.0 * jnp.pi * state.mu)) * s
         vel = assign_om_directions(k_vdir, pos, speeds, state.r_a_j[c])
         return pos, vel, m_i, zams_radius(m_i), c
@@ -286,22 +271,9 @@ def _phase_space_from_uniforms(model, comp, u6, G, speed_table):
 
     if model.engine == "B":
         state = model.engine_b
-        r = jax.vmap(lambda uu, cc: jnp.interp(uu, model._cdf_j[cc], model._r_grid))(
-            u_rad, comp
-        )
-        psi = jnp.interp(r, model._r_grid, state.Psi_grid)
-
-        @jax.checkpoint
-        def sample_b_speed(args):
-            u_s, psi_i, cc = args
-            return _sample_speed_from_f_table_uniform(
-                u_s,
-                psi_i,
-                state.E_grid,
-                state.F_j_grid[cc],
-            )
-
-        s = jax.lax.map(sample_b_speed, (u_speed, psi, comp), batch_size=32)
+        r = engine_b_radii(state, u_rad, comp)
+        psi = state.potential.potential(r)
+        s = engine_b_speeds(state, u_speed, psi, comp)
         s_unit = jnp.sqrt(G / (4.0 * jnp.pi * state.mu)) * s
         ra = state.r_a_j[comp]
         finite = jnp.isfinite(ra)
@@ -642,39 +614,49 @@ def _estimate_expectation(
     return mean_val + jnp.sum((pi - jax.lax.stop_gradient(pi)) * mean_discrete_grad)
 
 
-_RADIAL_MOMENT_NODES, _RADIAL_MOMENT_WEIGHTS = gauss_legendre_nodes(4)
+_SPEED_MOMENT_RTOL = 1e-9
+_SPEED_MOMENT_MAX_REGIONS = 256
 
 
 def _engine_b_component_speed_moments(model):
-    """Return dimensionless conditional ``E[s^2 | j]`` per component (Engine B)."""
+    """Return dimensionless conditional ``E[s^2 | j]`` per component (Engine B).
+
+    ``int_0^{e_j} (4 pi r^2 rho_j / f_j) <s^2>(r) dr`` by adaptive Gauss-Kronrod on
+    the continuous potential, with ``<s^2>(r)`` the second moment of the drawn
+    speed distribution times the Osipkov-Merritt angular factor.
+    """
     state = model.engine_b
-    r = model._r_grid
-    quadrature_radii = (
-        (r[1:] + r[:-1])[:, None] / 2
-        + (r[1:] - r[:-1])[:, None] / 2 * _RADIAL_MOMENT_NODES
-    ).ravel()
-    radii = jnp.concatenate((quadrature_radii, r[:1], r[-1:]))
-    potential = jnp.interp(radii, r, state.Psi_grid)
+    pot = state.potential
     components = []
     for j in range(model.m_j.size):
-
-        @jax.checkpoint
-        def local(psi):
-            return _df_speed_second_moment(psi, state.E_grid, state.F_j_grid[j])
-
-        second = jax.lax.map(local, potential, batch_size=32)
         finite = jnp.isfinite(state.r_a_j[j])
         radius = jnp.where(finite, state.r_a_j[j], 1.0)
-        angular = 1 / 3 + 2 / 3 * jnp.where(
-            finite, 1 / (1 + (radii / radius) ** 2), 1.0
+
+        def integrand(r, args):
+            df_j = args
+            second = df_j.speed_second_moment(pot.potential(r))
+            angular = 1 / 3 + 2 / 3 * jnp.where(
+                finite, 1 / (1 + (r / radius) ** 2), 1.0
+            )
+            weight = 4.0 * jnp.pi * r**2 * pot.component_density(r)[..., j]
+            return weight * second * angular / pot.mass_fractions[j]
+
+        res = quad.integrate(
+            integrand,
+            quad.Interval(jnp.zeros(()), component_edge(pot, j)),
+            args=state.component_df(j),
+            method=quad.GaussKronrod(21),
+            epsabs=0.0,
+            epsrel=_SPEED_MOMENT_RTOL,
+            max_evaluations=21 * 3 * _SPEED_MOMENT_MAX_REGIONS,
+            max_regions=_SPEED_MOMENT_MAX_REGIONS,
         )
-        moment = second * angular
-        interval_mean = moment[:-2].reshape((-1, 4)) @ _RADIAL_MOMENT_WEIGHTS / 2
-        cdf = model._cdf_j[j]
         components.append(
-            jnp.sum(jnp.diff(cdf) * interval_mean)
-            + cdf[0] * moment[-2]
-            + (1 - cdf[-1]) * moment[-1]
+            eqx.error_if(
+                res.value,
+                res.status != quad.QuadStatus.CONVERGED,
+                "Engine B speed moment: the radial integral did not converge",
+            )
         )
     return jnp.stack(components)
 
@@ -701,7 +683,7 @@ def _estimate_population_moments(
     component_radius_squared = (
         model.r_c**2 * model.solution.kappa_j / model.solution.nu_j
         if model.engine == "A"
-        else inverse_cdf_second_moments(model._r_grid, model._cdf_j)
+        else model.engine_b.potential.component_r2()
     )
     mean_radius_squared = pi @ component_radius_squared
     if model.engine == "B":

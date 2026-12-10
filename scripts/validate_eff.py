@@ -364,10 +364,10 @@ def fig_velocity_equilibrium(output_dir):
 
     # boundedness (gamma=5 IC)
     kappa = G * float(jnp.sum(m_d)) / (4.0 * np.pi * float(df5.mu))
-    Psi_r = jnp.interp(r_d, df5.r_grid, df5.Psi_grid, left=df5.Psi_grid[0], right=0.0)
-    v_esc = jnp.sqrt(2.0 * kappa * jnp.maximum(Psi_r, 0.0))
-    ratio = np.asarray(jnp.linalg.norm(vel_d, axis=1) / (v_esc + 1e-30))
-    bound_frac = float(jnp.mean(jnp.linalg.norm(vel_d, axis=1) <= v_esc + 1e-9))
+    Psi_r = df5.potential.potential(r_d)  # > 0 inside r_t, where every star lies
+    v_esc = jnp.sqrt(2.0 * kappa * Psi_r)
+    ratio = np.asarray(jnp.linalg.norm(vel_d, axis=1) / v_esc)
+    bound_frac = float(jnp.mean(jnp.linalg.norm(vel_d, axis=1) <= v_esc))
     bound_pass = bound_frac == 1.0
     passed = q5_pass and iso_pass and bound_pass
 
@@ -597,8 +597,8 @@ def fig_eddington_f(output_dir):
     all_pass = True
     for gamma, col in [(3.0, OI["green"]), (4.0, OI["orange"]), (5.0, OI["vermilion"])]:
         df = EFFVelocityDF(a=1.0, gamma=gamma, r_t=10.0)
-        E = np.asarray(df.E_grid)[1:]
-        f = np.asarray(df.F_grid)[1:] / np.sqrt(E)  # the table stores sqrt(E) f
+        E = np.linspace(0.0, float(df.potential.Psi0), 401)[1:]
+        f = np.asarray(df.df.F(jnp.asarray(E))) / np.sqrt(E)  # F = sqrt(E) f
         nonneg = bool(np.all(f >= 0.0))
         incr = bool(f[-1] > f[len(f) // 2] > 0.0)
         ok = nonneg and incr

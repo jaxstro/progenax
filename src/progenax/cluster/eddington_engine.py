@@ -1,17 +1,23 @@
 # progenax/src/progenax/cluster/eddington_engine.py
 """Engine B state builder: prescribed densities -> shared-Psi Eddington DFs.
 
-The Engine B construction pipeline (design doc 2026-06-10, decisions 1-3):
-derive the domain (`derive_r_t`), integrate the prescribed total density to the
-shared relative potential (`shared_potential`), then Eddington-invert EACH
-component's density in that shared Psi (`eddington_invert`, optionally
-Osipkov-Merritt via per-component r_a_j). The result is one `_EngineBState`
-field group stored on `MultiComponentCluster`.
+The Engine B construction pipeline (design doc 2026-06-10, decisions 1-3; potential
+and inversion rebuilt 2026-12-10, fix plan P5): derive the domain (`derive_r_t`),
+solve the prescribed total density for the shared relative potential as one
+continuous, error-controlled solution (`SharedPoissonSolution`), then
+Eddington-invert EACH component's density in that shared Psi at the exact radii
+``r(Psi)`` (`EddingtonDF`, optionally Osipkov-Merritt via per-component r_a_j).
+Nothing is interpolated from a radial grid: positions are the certified inverse
+of each component's exact mass profile and every star's Psi is the potential
+itself. Each DF is an `EddingtonDF` (closed-form edge term plus piecewise Chebyshev
+series certified to `DF_RTOL`), so speed moments and speed draws are exact
+integrals and inverses of the DF, not of a table.
 
 Realizability gate (design decision 3, refuse loudly): a genuinely negative
-per-component DF (sqrt(E) f_j negative by more than its grid-doubling error,
-which separates physics from discretization) means the prescribed component CANNOT exist as an equilibrium in this
-shared potential. On concrete inputs we raise ValueError naming the component
+per-component DF (sqrt(E) f_j negative by more than its quadrature error, the
+difference of the nested tanh-sinh rules, which separates physics from
+discretization) means the prescribed component CANNOT exist as an equilibrium in
+this shared potential. On concrete inputs we raise ValueError naming the component
 and the remedy. The low-level builder retains raw `f_min_j` diagnostics under
 tracing. Public model assembly enforces the same gate in eager, JIT and AD paths.
 Never clamp silently: a clamped DF integrates back to a *different* density
@@ -21,19 +27,14 @@ than the one prescribed.
 import equinox as eqx
 import jax
 import jax.numpy as jnp
+from jaxstro import quad
+from jaxstro.numerics.rootfinding import certified_ppf
 from jaxtyping import Array, Float, PRNGKeyArray
 
-from progenax.kinematics.eddington import (
-    assign_om_directions,
-    eddington_invert,
-    sample_speed_from_f_table,
-    speed_moments,
-)
-from progenax.profiles.density_poisson import (
-    _density_x_derivatives,
-    derive_r_t,
-    shared_potential,
-)
+from progenax.kinematics.eddington import assign_om_directions
+from progenax.kinematics.eddington_df import DF_RTOL, EddingtonDF, component_edge
+from progenax.profiles.density_poisson import _untruncated_mass, derive_r_t
+from progenax.profiles.shared_poisson import SharedPoissonSolution
 
 # Remedy text from the design doc (decision 3) -- quoted in the gate's ValueError.
 _REMEDY = (
@@ -41,16 +42,15 @@ _REMEDY = (
     "steepen it, raise its mass fraction, or raise r_a_j"
 )
 
-# Realizability: sqrt(E) f(E) must be non-negative within its own discretization
-# error, measured by repeating the inversion on every other radial node. The stored
-# margin is min_E (F + |F - F_half|) / max|F|; a negative margin is a DF that is
+# Realizability: sqrt(E) f(E) must be non-negative within its own quadrature
+# error, the difference of the nested tanh-sinh rules. The stored margin is
+# min_nodes (F + |I - I_coarse|) / max|F|; a negative margin is a DF that is
 # negative beyond resolution, i.e. a model with no equilibrium DF.
 _F_MIN_GENUINE = 0.0
 
-
-def _coarse(a):
-    """Every other radial node, keeping the last (the edge carries the boundary term)."""
-    return jnp.concatenate((a[:-1:2], a[-1:]))
+# Relative tolerance of the virial-oracle radial integrals (adaptive Gauss-Kronrod).
+_VIRIAL_RTOL = 1e-9
+_VIRIAL_MAX_REGIONS = 256
 
 
 def _is_concrete(x) -> bool:
@@ -67,7 +67,7 @@ def _is_concrete(x) -> bool:
 
 
 def _validate_engine_b_inputs(profiles, mass_fractions, r_a_j):
-    """Refuse (concrete inputs) the constructions that silently poison f tables.
+    """Refuse (concrete inputs) the constructions that silently poison the DFs.
 
     r_a_j = 0 makes the Osipkov-Merritt augmented-density weight 1 + r^2/r_a^2
     infinite (every orbit infinitely radial -- not a DF limit), and a zero
@@ -95,127 +95,91 @@ def _validate_engine_b_inputs(profiles, mass_fractions, r_a_j):
                 f"for component {j} ({type(profiles[j]).__name__}): the "
                 f"Osipkov-Merritt augmented-density weight 1 + r^2/r_a^2 "
                 f"diverges as r_a -> 0 (every orbit purely radial is not a "
-                f"DF limit), producing a non-finite f table."
+                f"DF limit), producing a non-finite DF."
             )
 
 
 class _EngineBState(eqx.Module):
-    """Engine B tables + diagnostics (one field group on MultiComponentCluster).
+    """Engine B potential, Eddington DFs and diagnostics (one field group on the model).
 
     Attributes:
-        Psi_grid: shared relative potential on the model's `_r_grid` (the
-            constructor interpolates the full-resolution Poisson Psi onto the
-            downsampled position grid so the sampler can do one jnp.interp).
-        E_grid: shared energy grid linspace(0, Psi0, n_e) -- ONE grid for all
-            components (they share Psi0 by construction).
-        F_j_grid: per-component ``sqrt(E) f_j(E)`` on E_grid, raw (never clipped;
-            finite at E = 0, where a truncated density gives f ~ E^{-1/2}).
-            Amplitudes carry the mass-fraction normalization of rho_j
-            (sum_j M_j = 1, G = 1).
+        potential: the continuous shared potential and component mass profiles
+            (`SharedPoissonSolution`, G = 1, total mass 1).
+        df: the per-component `EddingtonDF`s stacked on a leading component
+            axis (select one with `component_df`). Amplitudes carry the
+            mass-fraction normalization of rho_j (sum_j M_j = 1, G = 1).
         mass_fractions: M_j / M_total amplitudes (design decision 5).
         r_a_j: per-component Osipkov-Merritt anisotropy radii (inf = isotropic,
             the Engine A convention).
-        mu: velocity-scale integral sum_j int rho_j r^2 dr (the EFF
-            kappa = G M_total / (4 pi mu) pattern). In Engine B mu is
-            IDENTICALLY M_tot_dimensionless / (4 pi) = 1/(4 pi): each rho_j is
-            mass-normalized to its mass fraction and the fractions sum to 1, so
-            no model-parameter dependence flows through mu (kept as a field for
-            convention symmetry with EFFVelocityDF, not as a free quantity).
-        f_min_j: realizability margin min_E (F_j + |F_j - F_j,half|) / max|F_j|
-            per component, F_j,half from every other radial node (the
-            grid-doubling error); the gate requires it >= 0.
-        trunc_frac_j: M_j(<r_t)/M_j(inf) per component (diagnostic; see
-            SharedPotential.trunc_frac_j for the EFF gamma <= 3 convention).
-        r_poisson, Psi_poisson, dPsi_dr_poisson: FULL-resolution Poisson-grid
-            copies (radial grid, shared Psi, dPsi/dr = -M(<r)/r^2) stored for
-            the exact-quadrature Q_j oracle (`engine_b_component_virials`) --
-            the oracle must integrate the SAME potential the DFs were built
-            in, never a re-interpolation of the downsampled sampler grids.
-        rho_j_poisson: the prescribed mass-fraction-normalized per-component
-            densities on the same grid (density-fidelity diagnostics: compare
-            against the DF-side rho_DF,j = 4 pi int w^2 f_j dw to see the
-            truncation-edge offset the ergodic DF cannot carry).
+        mu: velocity-scale integral sum_j int rho_j r^2 dr = 1/(4 pi) exactly
+            (each rho_j is mass-normalized to its fraction and the fractions sum
+            to 1; kept for the EFF kappa = G M_total / (4 pi mu) convention).
+        f_min_j: realizability margin per component (`EddingtonDF.margin`); the
+            gate requires it >= 0.
+        df_error_j: per component, the larger of the inversion and
+            representation errors relative to the local DF scale; the build
+            requires it <= DF_RTOL.
+        trunc_frac_j: M_j(<r_t)/M_j(inf) per component (diagnostic; EFF
+            gamma <= 3 has divergent untruncated mass and stores 0; King 1).
         r_t_provenance: static string naming what set the domain (derive_r_t).
     """
 
-    Psi_grid: Float[Array, "n_r"]
-    E_grid: Float[Array, "n_e"]
-    F_j_grid: Float[Array, "n_comp n_e"]
+    potential: SharedPoissonSolution
+    df: EddingtonDF
     mass_fractions: Float[Array, "n_comp"]
     r_a_j: Float[Array, "n_comp"]
     mu: Float[Array, ""]
     f_min_j: Float[Array, "n_comp"]
+    df_error_j: Float[Array, "n_comp"]
     trunc_frac_j: Float[Array, "n_comp"]
-    r_poisson: Float[Array, "n_r_full"]
-    Psi_poisson: Float[Array, "n_r_full"]
-    dPsi_dr_poisson: Float[Array, "n_r_full"]
-    rho_j_poisson: Float[Array, "n_comp n_r_full"]
     r_t_provenance: str = eqx.field(static=True)
 
+    @property
+    def n_comp(self) -> int:
+        return self.mass_fractions.shape[0]
 
-def build_engine_b_state(
-    profiles, mass_fractions, r_a_j, r_t, f_enc, n_r: int, n_e: int
-):
+    def component_df(self, j) -> EddingtonDF:
+        """The DF of component ``j`` (``j`` may be traced)."""
+        return jax.tree.map(lambda a: a[j], self.df)
+
+
+def _check_fraction_sum(mass_fractions):
+    total = jnp.sum(mass_fractions)
+    if _is_concrete(total) and abs(float(total) - 1.0) > 1e-8:
+        raise ValueError(
+            f"mass_fractions must sum to 1 (got {float(total):.10g}); they are "
+            f"M_j/M_total amplitudes of the prescribed component densities."
+        )
+
+
+def build_engine_b_state(profiles, mass_fractions, r_a_j, r_t, f_enc):
     """Construct the Engine B state: domain -> shared Psi -> per-component DFs.
 
-    Returns ``(state, pot)`` where `state` is the `_EngineBState` (Psi_grid on
-    the FULL Poisson r-grid; the model constructor re-interpolates it onto the
-    downsampled `_r_grid`) and `pot` the `SharedPotential` (carries r_grid and
-    M_cum_j for the position-CDF assembly).
-
-    Raises ValueError (concrete inputs only) when a component's DF is genuinely
-    negative -- the prescribed mix does not exist as an equilibrium. Traced
-    builds skip the raise but always store the `f_min_j` diagnostic.
+    Returns the `_EngineBState`. Raises ValueError (concrete inputs only) when a
+    component's DF is genuinely negative -- the prescribed mix does not exist as
+    an equilibrium. Traced builds skip the raise but always store the `f_min_j`
+    diagnostic.
     """
     mass_fractions = jnp.asarray(mass_fractions, dtype=jnp.float64)
     r_a_j = jnp.asarray(r_a_j, dtype=jnp.float64)
     _validate_engine_b_inputs(profiles, mass_fractions, r_a_j)
+    _check_fraction_sum(mass_fractions)
 
     r_t_arr, prov = derive_r_t(profiles, mass_fractions, r_t=r_t, f_enc=f_enc)
-    pot = shared_potential(
-        profiles, mass_fractions, r_t_arr, n_r=n_r, r_t_provenance=prov
-    )
-    r = pot.r_grid
+    pot = SharedPoissonSolution(profiles, mass_fractions, r_t_arr)
 
     # Per-component Eddington inversion in the SHARED Psi (Python loop over the
-    # small static component count -- Engine A precedent). Densities re-derive
-    # the analytic d rho/dr and rescale to the same mass-fraction amplitude as
-    # pot.rho_j_grid (the trapezoid total equals the cumtrap total exactly).
-    E_ref = None
-    f_rows, f_min_rows = [], []
-    for j, p in enumerate(profiles):
-        rho_hat, rho_hat_x, rho_hat_xx = _density_x_derivatives(p, r)
-        m_hat = 4.0 * jnp.pi * jnp.trapezoid(rho_hat * r**2, r)
-        scale = mass_fractions[j] / m_hat
-        args = (
-            r,
-            scale * rho_hat,
-            scale * rho_hat_x,
-            scale * rho_hat_xx,
-            pot.Psi_grid,
-            pot.Psi_x_grid,
-            pot.Psi_xx_grid,
-        )
-        E_j, f_j = eddington_invert(*args, r_a=r_a_j[j], n_e=n_e)
-        _, f_half = eddington_invert(*(_coarse(a) for a in args), r_a=r_a_j[j], n_e=n_e)
-        # ONE shared E_grid: all components share Psi0 in one potential, so the
-        # per-component grids are the same computation -- assert identity on
-        # concrete builds (a mismatch would mean the shared-Psi contract broke).
-        if E_ref is None:
-            E_ref = E_j
-        else:
-            diff = jnp.max(jnp.abs(E_j - E_ref))
-            if _is_concrete(diff) and float(diff) != 0.0:
-                # raise (not assert: assert is stripped under -O) -- a mismatch
-                # means the shared-Psi contract broke, never a tolerance issue.
-                raise ValueError(
-                    f"per-component E_grids must be identical (one shared Psi0); "
-                    f"component {j} differs by {float(diff):.3e}"
-                )
-        f_rows.append(f_j)
-        f_min_rows.append(jnp.min(f_j + jnp.abs(f_j - f_half)) / jnp.max(jnp.abs(f_j)))
-
-    f_min_j = jnp.stack(f_min_rows)
+    # small static component count -- Engine A precedent).
+    dfs = [EddingtonDF(pot, j, r_a=r_a_j[j]) for j in range(len(profiles))]
+    f_min_j = jnp.stack([d.margin for d in dfs])
+    df_error_j = jnp.stack([jnp.maximum(d.quad_error, d.cheb_error) for d in dfs])
+    for j, err in enumerate(df_error_j):
+        if _is_concrete(err) and not float(err) <= DF_RTOL:
+            raise ValueError(
+                f"Engine B DF of component {j} ({type(profiles[j]).__name__}) is not "
+                f"resolved: its inversion/representation error {float(err):.2e} "
+                f"exceeds {DF_RTOL:.0e} relative to the local DF scale."
+            )
 
     # GENUINE-negativity gate (design decision 3): concrete inputs refuse loudly.
     # NaN-AWARE: the test is NOT (fm > threshold), so a NaN diagnostic (which
@@ -240,29 +204,46 @@ def build_engine_b_state(
             raise ValueError(
                 f"Engine B realizability failure: component {j} "
                 f"({type(profiles[j]).__name__}) has a genuinely negative "
-                f"Eddington DF: sqrt(E) f(E) is negative beyond its grid-doubling "
+                f"Eddington DF: sqrt(E) f(E) is negative beyond its quadrature "
                 f"error (margin {fm_f:.3e} < 0). This component's {_REMEDY}."
             )
 
-    # The profiles loop above runs at least once (Engine B requires >= 1 component),
-    # so E_ref was assigned E_j and is non-None here.
-    assert E_ref is not None
-    state = _EngineBState(
-        Psi_grid=pot.Psi_grid,
-        E_grid=E_ref,
-        F_j_grid=jnp.stack(f_rows),
+    trunc_frac_j = jnp.stack(
+        [pot.m_t[j] / _untruncated_mass(p, pot.m_t[j]) for j, p in enumerate(profiles)]
+    )
+    return _EngineBState(
+        potential=pot,
+        df=jax.tree.map(lambda *leaves: jnp.stack(leaves), *dfs),
         mass_fractions=mass_fractions,
         r_a_j=r_a_j,
-        mu=pot.mu,
+        mu=jnp.sum(mass_fractions) / (4.0 * jnp.pi),
         f_min_j=f_min_j,
-        trunc_frac_j=pot.trunc_frac_j,
-        r_poisson=pot.r_grid,
-        Psi_poisson=pot.Psi_grid,
-        dPsi_dr_poisson=pot.dPsi_dr_grid,
-        rho_j_poisson=pot.rho_j_grid,
+        df_error_j=df_error_j,
+        trunc_frac_j=trunc_frac_j,
         r_t_provenance=prov,
     )
-    return state, pot
+
+
+def engine_b_radii(state: _EngineBState, probabilities, components):
+    """Radii from unit probabilities: the certified inverse of each star's component
+    mass profile M_j(<r)/f_j on the continuous solution (IFT derivative)."""
+    pot = state.potential
+    n_comp = state.mass_fractions.shape[0]
+    selector = jax.nn.one_hot(components, n_comp, dtype=jnp.float64)
+
+    def cdf(r, params):
+        sol, pick = params
+        return jnp.sum(pick * sol.component_cdf(r))
+
+    def pdf(r, params):
+        sol, pick = params
+        rho = jnp.sum(pick * sol.component_density(r))
+        return 4.0 * jnp.pi * r**2 * rho / jnp.sum(pick * sol.mass_fractions)
+
+    zero = jnp.zeros((), dtype=jnp.float64)
+    return jax.vmap(
+        lambda u, pick: certified_ppf(cdf, (pot, pick), u, zero, pot.r_t, pdf=pdf)
+    )(probabilities, selector)
 
 
 def engine_b_star_velocities(
@@ -271,40 +252,43 @@ def engine_b_star_velocities(
     k_vdir: PRNGKeyArray,
     pos: Float[Array, "N 3"],
     radii: Float[Array, "N"],
-    r_grid: Float[Array, "n_grid"],
     c,
     G,
     M_sampled: Float[Array, ""],
 ) -> Float[Array, "N 3"]:
     """Engine B speed + direction stage of the cluster sampler (jit-safe).
 
-    Per star i with component c_i: Psi_i by ONE jnp.interp on the sampler grid
-    (state.Psi_grid was re-interpolated onto `r_grid` at assembly), a
-    dimensionless speed s_i ~ s^2 f_{c_i}(Psi_i - s^2/2) from the component's
-    Eddington table, then the physical scale and the OM stretched split with
+    Per star i with component c_i: Psi_i from the continuous potential, a
+    dimensionless speed s_i ~ s^2 f_{c_i}(Psi_i - s^2/2) by the exact inverse of
+    the component's speed distribution (`EddingtonDF.sample_speed`), then the physical scale and the OM stretched split with
     the PER-STAR anisotropy radius r_a_j[c_i] (inf rows -> stretch 1 ->
     isotropic).
 
     Velocity-scale convention (the EFF kappa = G M_total/(4 pi mu) pattern):
-    the tables are built with G = 1, physical lengths, and total dimensionless
+    the DFs are built with G = 1, physical lengths, and total dimensionless
     mass 1, so rho_phys = M_sampled * rho_dimless and Psi_phys = G M_sampled *
     Psi_dimless; hence v = sqrt(G * M_sampled / (4 pi mu)) * s with
     4 pi mu == 1 identically (mass-normalized densities -- see _EngineBState.mu).
     M_sampled = sum_i m_i is the ACTUAL sampled stellar mass, NEVER an input
     M_total (the Engine A lesson: energies must use the realized cluster mass).
     """
-    Psi_i = jnp.interp(radii, r_grid, state.Psi_grid)
+    Psi_i = state.potential.potential(radii)
 
-    @jax.checkpoint
-    def sample_one(args):
-        key, psi, component = args
-        return sample_speed_from_f_table(
-            key, psi, state.E_grid, state.F_j_grid[component]
-        )
-
-    s = jax.lax.map(sample_one, (speed_keys, Psi_i, c), batch_size=32)
+    s = engine_b_speeds(state, jax.vmap(jax.random.uniform)(speed_keys), Psi_i, c)
     speeds = jnp.sqrt(G * M_sampled / (4.0 * jnp.pi * state.mu)) * s
     return assign_om_directions(k_vdir, pos, speeds, state.r_a_j[c])
+
+
+def engine_b_speeds(state: _EngineBState, u, Psi, components):
+    """Dimensionless speeds from unit uniforms: each star's exact inverse of its
+    component's speed distribution at its Psi."""
+
+    @jax.checkpoint
+    def one(args):
+        uu, psi, cc = args
+        return state.component_df(cc).sample_speed(uu, psi)
+
+    return jax.lax.map(one, (u, Psi, components), batch_size=32)
 
 
 def engine_b_component_virials(
@@ -313,7 +297,8 @@ def engine_b_component_virials(
     """EXACT-quadrature per-component virial ratios Q_j = T_j/|W_j| (Engine B).
 
     The bias-free equilibrium oracle -- independent of every sampled quantity.
-    On the full-resolution Poisson grid, per component j:
+    Adaptive Gauss-Kronrod in r on the continuous potential (relative tolerance
+    `_VIRIAL_RTOL`; refuses if unconverged), per component j:
 
         m0_j(r) = int w^2 f_j(Psi - w^2/2) dw,   m2_j(r) = int w^4 f_j dw,
         rho_DF,j(r) = 4 pi m0_j(r) / (1 + r^2/r_a_j^2),
@@ -324,7 +309,7 @@ def engine_b_component_virials(
 
     w is the STRETCHED-frame speed: the OM substitution w_t = v_t * sqrt(1 +
     r^2/r_a^2) makes the conditional speed weight isotropic w^2 f_j(Psi - w^2/2)
-    -- exactly the frame `sample_speed_from_f_table` + `assign_om_directions`
+    -- exactly the frame `EddingtonDF.sample_speed` + `assign_om_directions`
     draw in -- so <v_r^2> = <w^2>/3, <v_t^2> = (2/3)<w^2>/(1 + r^2/r_a^2), and
     the velocity-space measure carries d^3v = d^3w/(1 + r^2/r_a^2) (the
     rho_DF denominator); r_a = inf gives the isotropic limits exactly.
@@ -333,43 +318,63 @@ def engine_b_component_virials(
     rho_DF,j -- the density the DF actually represents -- NOT the prescribed
     rho_j. A sharply truncated prescribed density has rho_j(r_t) > 0, an edge
     offset NO ergodic f(E) can carry (the Eddington pair represents
-    rho(Psi) - rho(0)), so weighting by the prescribed rho_j mixes that
+    rho(Psi) - rho(Psi_e), Psi_e the potential at the component's edge), so weighting by the prescribed rho_j mixes that
     unrepresentable offset into T_j and reads ~0.495 for a hard-truncated halo
     -- genuine edge physics (the documented truncated-empirical-profile
-    approximation, gated at 0.02 on the SAMPLED global Q), not a table bug.
-    With rho_DF the steady-state identity 2T_j + W_j = 4 pi r_t^3 p_j(r_t) = 0
+    approximation, gated at 0.02 on the SAMPLED global Q), not a DF error.
+    With rho_DF the steady-state identity 2T_j + W_j = 4 pi e_j^3 p_j(e_j) = 0
     holds for ANY positive f given a consistent (Psi, dPsi/dr) pair
-    (p_j(r_t) = 0), so Q_j = 0.5 here gates Poisson consistency, the OM
+    (p_j = 0 at the component's edge e_j), so Q_j = 0.5 here gates Poisson consistency, the OM
     algebra, and the quadrature -- a NECESSARY condition, not a sufficient
     one: a wrong-but-positive f(E) would pass it. Inversion correctness is
     carried by the sampled global virial and the Task 5 cross-engine /
     cross-family anchors (King A-vs-B, EFF(gamma=5) == Plummer, the interior
     rho_DF-vs-rho_presc fidelity gate in test_engine_b_physics.py). The
     sampled-density KS test gates the POSITION pipeline only -- it compares
-    sampled radii against the same _cdf_j they were drawn from, so it says
+    sampled radii against the mass profile they were drawn from, so it says
     nothing about rho_DF-vs-rho_presc fidelity. The speed moments are those of
-    the distribution the sampler draws (:func:`speed_moments`), unclipped. Q_j is
+    the distribution the sampler draws (`EddingtonDF.speed_moments`). Q_j is
     dimensionless: the velocity scale and the total mass cancel in T_j/|W_j|.
     """
-    r, Psi = state.r_poisson, state.Psi_poisson
-    dphi_dr = -state.dPsi_dr_poisson  # = +M(<r)/r^2 (G=1)
+    pot = state.potential
+    J = state.n_comp
+    edges = [component_edge(pot, k) for k in range(J)]
 
     Qs = []
-    for j in range(state.F_j_grid.shape[0]):
-        m0, m2 = jax.vmap(lambda P: speed_moments(P, state.E_grid, state.F_j_grid[j]))(
-            Psi
-        )
+    for j in range(J):
         finite = jnp.isfinite(state.r_a_j[j])
         ra_safe = jnp.where(finite, state.r_a_j[j], 1.0)
-        inv_st2 = jnp.where(finite, 1.0 / (1.0 + (r / ra_safe) ** 2), 1.0)
-        rho_df = jnp.where(Psi > 0.0, 4.0 * jnp.pi * m0 * inv_st2, 0.0)
-        has = m0 > 0.0
-        v2 = jnp.where(has, m2 / jnp.where(has, m0, 1.0), 0.0) * (
-            1.0 / 3.0 + (2.0 / 3.0) * inv_st2
+
+        def integrand(r, args):
+            df_j = args
+            Psi, M = pot.potential_and_mass(r)
+            m0, m2 = df_j.speed_moments(Psi)
+            inv_st2 = jnp.where(finite, 1.0 / (1.0 + (r / ra_safe) ** 2), 1.0)
+            shell = 4.0 * jnp.pi * r**2
+            kinetic = 0.5 * 4.0 * jnp.pi * m2 * inv_st2 * (1 / 3 + 2 / 3 * inv_st2)
+            # W integrand: -rho_DF r dPhi/dr 4 pi r^2 = -rho_DF M 4 pi r (dPhi/dr = M/r^2)
+            potential = -4.0 * jnp.pi * m0 * inv_st2 * M * 4.0 * jnp.pi * r
+            return jnp.stack([kinetic * shell, potential], axis=-1)
+
+        res = quad.integrate(
+            integrand,
+            # Other components' edges only kink Psi'' (M(<r) is continuous), and
+            # this component's moments vanish continuously at its own edge.
+            quad.Interval(jnp.zeros(()), edges[j]),
+            args=state.component_df(j),
+            method=quad.GaussKronrod(21),
+            epsabs=0.0,
+            epsrel=_VIRIAL_RTOL,
+            max_evaluations=21 * 3 * _VIRIAL_MAX_REGIONS,
+            max_regions=_VIRIAL_MAX_REGIONS,
         )
-        T = jnp.trapezoid(0.5 * rho_df * v2 * 4.0 * jnp.pi * r**2, r)
-        W = jnp.trapezoid(-rho_df * r * dphi_dr * 4.0 * jnp.pi * r**2, r)
-        Qs.append(T / jnp.abs(W))
+        T, W = res.value[0], res.value[1]
+        Q = eqx.error_if(
+            T / jnp.abs(W),
+            res.status != quad.QuadStatus.CONVERGED,
+            "engine_b_component_virials: the radial virial integral did not converge",
+        )
+        Qs.append(Q)
     return jnp.stack(Qs)
 
 
@@ -380,17 +385,12 @@ def assemble_engine_b_fields(
     r_a_j=None,
     r_t=None,
     f_enc: float = 0.995,
-    n_r: int = 6000,
-    n_e: int = 1000,
-    n_grid: int = 1000,
 ) -> dict:
     """Build the complete MultiComponentCluster field dict for an Engine B model.
 
-    SHARED sampler fields are filled meaningfully: `_r_grid` (the Poisson grid
-    downsampled to n_grid), `_cdf_j` (per-component M_j(<r)/M_j(r_t) interpolated
-    onto it), `N_frac_j` (proportional to mass_fractions/m_j), `r_t`, `m_j`;
-    `engine_b.Psi_grid` is re-interpolated onto `_r_grid` so the sampler does
-    one jnp.interp per star. Engine-A-ONLY state simply does not exist on a B
+    SHARED fields are filled meaningfully: `N_frac_j` (proportional to
+    mass_fractions/m_j), `r_t`, `m_j`; positions and potentials come from the
+    continuous `engine_b.potential`. Engine-A-ONLY state simply does not exist on a B
     model (`engine_a=None`): accidental A-path access raises an informative
     AttributeError via the model's delegating properties (this replaced the
     NaN-sentinel tripwires, which poisoned results silently).
@@ -424,22 +424,7 @@ def assemble_engine_b_fields(
         else jnp.asarray(r_a_j, dtype=jnp.float64)
     )
 
-    state, pot = build_engine_b_state(
-        profiles, mass_fractions, ra_arr, r_t, f_enc, n_r, n_e
-    )
-
-    # Sqrt-stretched position-CDF grid r = r_t u^2 (audit S2, as Engine-A /
-    # LIMEPYProfile): a linear n_grid over r_t ~ 548 r_c (King W0=12) has ~1
-    # node in the core and over-read CDF(<0.5 r_c) by ~+17%. Pure interpolation
-    # query grid (no 1/r), so it may start at 0. Smooth in r_t (differentiable).
-    r_grid = pot.r_t * jnp.linspace(0.0, 1.0, n_grid) ** 2
-    cdf_full = pot.M_cum_j / pot.M_cum_j[:, -1:]
-    cdf_j = jax.vmap(lambda row: jnp.interp(r_grid, pot.r_grid, row, left=0.0))(
-        cdf_full
-    )
-    state = eqx.tree_at(
-        lambda s: s.Psi_grid, state, jnp.interp(r_grid, pot.r_grid, pot.Psi_grid)
-    )
+    state = build_engine_b_state(profiles, mass_fractions, ra_arr, r_t, f_enc)
     N_frac = (mass_fractions / m_arr) / jnp.sum(mass_fractions / m_arr)
 
     # is_aniso reports the model's OM content TRUTHFULLY (it is a static field,
@@ -454,11 +439,9 @@ def assemble_engine_b_fields(
 
     fields = dict(
         # Shared fields, filled meaningfully.
-        r_t=jnp.asarray(pot.r_t, dtype=jnp.float64),
+        r_t=jnp.asarray(state.potential.r_t, dtype=jnp.float64),
         m_j=m_arr,
         N_frac_j=N_frac,
-        _r_grid=r_grid,
-        _cdf_j=cdf_j,
         # Engine dispatch: Engine B dispatches on `engine` (Task 4) and carries
         # r_a_j itself; is_aniso (see above) is truthful introspection. A-only
         # state is absent by construction (engine_a=None -> AttributeError on
@@ -494,11 +477,12 @@ def assemble_engine_b_fields(
     for j, profile in enumerate(profiles):
         fields = eqx.error_if(
             fields,
-            ~jnp.all(jnp.isfinite(state.F_j_grid[j]))
-            | ~(state.f_min_j[j] >= _F_MIN_GENUINE),
+            ~jnp.all(jnp.isfinite(state.component_df(j).coeffs))
+            | ~(state.f_min_j[j] >= _F_MIN_GENUINE)
+            | ~(state.df_error_j[j] <= DF_RTOL),
             f"Engine B realizability failure: component {j} "
-            f"({type(profile).__name__}) must have a finite Eddington DF with "
-            f"sqrt(E) f(E) >= 0 within its grid-doubling error. This component's "
+            f"({type(profile).__name__}) must have a finite, resolved Eddington DF "
+            f"with sqrt(E) f(E) >= 0 within its quadrature error. This component's "
             f"{_REMEDY}.",
             on_error="raise",
         )
@@ -510,5 +494,7 @@ __all__ = [
     "assemble_engine_b_fields",
     "build_engine_b_state",
     "engine_b_component_virials",
+    "engine_b_radii",
+    "engine_b_speeds",
     "engine_b_star_velocities",
 ]

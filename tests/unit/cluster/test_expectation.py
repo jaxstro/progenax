@@ -54,9 +54,6 @@ def two_comp_engine_b_pair():
         profiles=[PlummerProfile(r_h=1.5), EFFProfile(a=1.0, gamma=5.0, r_t=9.0)],
         mass_fractions=jnp.array([0.4, 0.6]),
         m_j=jnp.array([0.5, 1.0]),
-        n_r=1500,
-        n_e=400,
-        n_grid=400,
     )
     iso = MultiComponentCluster.from_density_profiles(**kwargs, r_a_j=None)
     aniso = MultiComponentCluster.from_density_profiles(
@@ -736,9 +733,6 @@ def test_named_mass_kinetic_contract_and_single_component_homology():
         mass_fractions=jnp.array([1.0]),
         m_j=jnp.array([1.7]),
         r_a_j=jnp.array([3.0]),
-        n_r=1500,
-        n_e=400,
-        n_grid=400,
     )
     key = jax.random.PRNGKey(31)
 

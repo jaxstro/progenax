@@ -7,11 +7,12 @@ validation of ``jeans_dispersion``:
    isotropic Jeans sigma_r vs the EXACT closed form
    ``sigma_r^2(r) = G M / (6 sqrt(r^2 + a^2))`` (isotropic Plummer; sigma_r = sigma_1d),
    rtol 1e-3 at r = [0.3, 0.7, 1.0, 2.0].
-2. ``test_jeans_quadrature_convergence`` — order-of-accuracy: the error vs that
-   analytic oracle falls ~4x per s-grid doubling (trapezoid O(h^2)). Verifies the
-   *method*, not one resolution.
-3. ``test_plummer_isotropic_jeans_equals_ftable`` — cross-check vs the
-   ``s^2 f(Psi - s^2/2)`` speed-second-moment over the isotropic Plummer DF table.
+2. ``test_jeans_tolerance_convergence`` — the error vs that analytic oracle
+   falls with the solve's requested tolerance. Verifies the *method*, not one
+   setting.
+3. ``test_eff_isotropic_jeans_equals_df_moment`` — cross-check vs the
+   ``s^2 f(Psi - s^2/2)`` speed second moment of the truncated-Plummer (EFF
+   gamma = 5) Eddington DF, against the predicted edge offset.
 4. ``test_plummer_om_jeans_matches_sampler`` — the OM anchor: Jeans sigma_r/sigma_t
    vs the empirical std of a sampled OM Plummer population (5% MC tol).
 5. ``test_plummer_om_jeans_vs_analytic`` — the TIGHT OM oracle: OM Jeans sigma_r
@@ -42,7 +43,7 @@ from progenax.kinematics import (
     df_moment_dispersion,
     jeans_dispersion,
 )
-from progenax.kinematics.dispersion import ftable_sigma_r_isotropic
+from progenax.kinematics.dispersion import df_sigma_r_isotropic
 from progenax.profiles import EFFProfile, KingProfile, MichieProfile, PlummerProfile
 from progenax.profiles.michie import michie_velocity_moments
 
@@ -137,41 +138,6 @@ def test_jeans_tolerance_convergence():
         assert err <= 20.0 * rtol, (rtol, err)
         errors.append(err)
     assert errors == sorted(errors, reverse=True), errors
-
-
-def test_plummer_isotropic_jeans_equals_ftable():
-    """Cross-check: isotropic Jeans sigma_r == f-table speed second moment.
-
-    ``ftable_sigma_r_isotropic`` computes sigma_r^2 = <s^2>/3 from the isotropic
-    Plummer DF table (a different code path from the Jeans integral, which never
-    sees the DF). The table is the exact F = sqrt(E) f ∝ E^4 on n_e = 2000 nodes.
-    Gate 1e-4: the residual is the two methods' discretisation error (measured
-    below; table interpolation and the Jeans s-grid), not a model difference.
-    """
-    prof = PlummerProfile(r_h=1.0)
-    M = 400.0
-    r = jnp.array([0.3, 0.7, 1.0, 2.0])
-
-    # Isotropic Plummer DF table (dimensionless, Merritt 1985 Eq. 42): f(E) ∝ E^(7/2).
-    # sigma0^2 = G M / (6 a), psi(r) = 6 / sqrt(1 + r^2/a^2) (units of sigma0^2).
-    n_e = 2000
-    E_grid = jnp.linspace(0.0, 6.0, n_e)  # x = Q/sigma0^2 in [0, psi_max=6]
-    F_grid = E_grid**4.0  # sqrt(E) f
-    sigma0_2 = G * M / (6.0 * prof.a)
-    Psi_r = 6.0 / jnp.sqrt(1.0 + (r / prof.a) ** 2)
-
-    # f-table sigma_r (dimensionless) -> physical via sigma0.
-    sigma_r2_ft = (
-        jax.vmap(lambda psi: ftable_sigma_r_isotropic(E_grid, F_grid, psi))(Psi_r)
-        * sigma0_2
-    )
-    sigma_r_ft = jnp.sqrt(sigma_r2_ft)
-
-    sigma_r_jeans = jeans_dispersion(prof, None, r, M=M, G=G).sigma_r
-
-    rel = float(jnp.max(jnp.abs(sigma_r_ft / sigma_r_jeans - 1.0)))
-    print(f"Plummer f-table vs Jeans: max rel = {rel:.2e}")
-    assert rel < 1e-4, rel
 
 
 def test_plummer_isotropic_tail_machine_precision():
@@ -269,13 +235,13 @@ def test_plummer_om_jeans_vs_analytic():
 #   Jeans s-grid is finite (no Plummer-style truncation-tail bias). With
 #   gamma=5 the EFF reduces to Plummer and the sharp-truncation virial offset
 #   is small (~1%), so it is a near-equilibrium sampler anchor. The isotropic
-#   EFF DF stores ``(E_grid, F_grid = sqrt(E) f, Psi_grid, mu)`` -> we can
-#   cross-check the isotropic Jeans sigma_r against ``ftable_sigma_r_isotropic``
-#   (a different code path: speed second moment of the Eddington table).
+#   EFF DF holds its Eddington DF and continuous potential -> we can
+#   cross-check the isotropic Jeans sigma_r against ``df_sigma_r_isotropic``
+#   (a different code path: speed second moment of the Eddington DF).
 #
 #   Michie (Michie 1963 anisotropy + King 1966 cutoff): INTRINSICALLY
-#   anisotropic, so its stored f-table is NOT isotropic and
-#   ``ftable_sigma_r_isotropic`` does not apply. Crucially, the Michie-King
+#   anisotropic, so its DF is NOT isotropic and
+#   ``df_sigma_r_isotropic`` does not apply. Crucially, the Michie-King
 #   anisotropy law is NOT identical to the Osipkov-Merritt beta = r^2/(r^2+r_a^2)
 #   that ``jeans_dispersion`` assumes; the two agree well in the core / inner
 #   region but diverge in the far outskirts (the anisotropy *profiles* differ).
@@ -491,12 +457,12 @@ def test_projection_king_vs_df_moment(W0):
     assert pj.sigma_los[-1] == 0.0 and pj.Sigma[-1] == 0.0
 
 
-def test_eff_isotropic_jeans_equals_ftable():
-    """Cross-check: isotropic EFF Jeans sigma_r == Eddington-table speed 2nd moment.
+def test_eff_isotropic_jeans_equals_df_moment():
+    """Cross-check: isotropic EFF Jeans sigma_r == Eddington-DF speed 2nd moment.
 
     EFF with gamma = 5 is the Plummer sphere truncated at r_t, so the potential and
     mass are closed form. The Jeans solve uses only rho and Psi; the DF path only the
-    inverted table, scaled by kappa = G M / (4 pi mu) as the sampler scales it.
+    inverted DF, scaled by kappa = G M / (4 pi mu) as the sampler scales it.
 
     An ergodic f(E) represents rho(Psi) - rho(r_t): the edge density of a hard
     truncation has no DF. The Jeans equation for that DF density gives
@@ -505,9 +471,9 @@ def test_eff_isotropic_jeans_equals_ftable():
 
     so the DF dispersion sits below the Jeans dispersion of rho by
     (rho_t/rho)(Psi/sigma^2 - 1)/2 ~ 4e-4 at r = 1.5 a. Measured: 3.2e-5, 1.1e-4,
-    3.6e-4 against rho at r = 0.5, 1.0, 1.5 a, and 5e-6 at all three against the
-    prediction (the discretisation floor of the two paths). Gate 3e-5 on the
-    prediction and the sign of the offset.
+    3.6e-4 against rho at r = 0.5, 1.0, 1.5 a, and 9e-11, 6e-11, 7e-12 against
+    the prediction (the tabulated DF reached 5e-6). Gate 1e-9 on the prediction
+    and the sign of the offset.
     """
     a, gamma, r_t = 1.0, 5.0, 10.0
     M = 400.0
@@ -516,11 +482,8 @@ def test_eff_isotropic_jeans_equals_ftable():
     prof = EFFProfile(a=a, gamma=gamma, r_t=r_t)
     df = EFFVelocityDF(a=a, gamma=gamma, r_t=r_t)  # isotropic Eddington DF
     kappa = G * M / (4.0 * jnp.pi * df.mu)
-    Psi_r = jnp.interp(r, df.r_grid, df.Psi_grid)
-    sigma_df = jnp.sqrt(
-        jax.vmap(lambda psi: ftable_sigma_r_isotropic(df.E_grid, df.F_grid, psi))(Psi_r)
-        * kappa
-    )
+    Psi_r = df.potential.potential(r)
+    sigma_df = jnp.sqrt(df_sigma_r_isotropic(df.df, Psi_r) * kappa)
     sigma_j = jeans_dispersion(prof, None, r, M=M, G=G).sigma_r
 
     # closed-form truncated Plummer (a = 1, rho_0 = 1): mu = int_0^r_t rho r^2 dr
@@ -531,7 +494,7 @@ def test_eff_isotropic_jeans_equals_ftable():
     sigma_pred = jnp.sqrt((rho * sigma_j**2 - rho_t * Psi) / (rho - rho_t))
 
     rel = jnp.abs(sigma_df / sigma_pred - 1.0)
-    assert float(jnp.max(rel)) < 3e-5, rel
+    assert float(jnp.max(rel)) < 1e-9, rel
     assert bool(jnp.all(sigma_df < sigma_j)), "edge offset must lower the DF sigma"
 
 

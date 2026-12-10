@@ -44,7 +44,6 @@ from jaxstro.numerics.gradient_estimators import (
 
 from progenax.builders import ICResult
 from progenax.cluster._qmc import _SOBOL_BITS, sobol_integer_points_6d
-from progenax.cluster._radial_cdf import inverse_cdf_second_moments
 from progenax.cluster.sampling import (
     _build_engine_a_speed_table,
     _cluster_from_uniforms,
@@ -65,7 +64,7 @@ def exact_control_means(model):
     r2_j = (
         model.r_c**2 * model.solution.kappa_j / model.solution.nu_j
         if model.engine == "A"
-        else inverse_cdf_second_moments(model._r_grid, model._cdf_j)
+        else model.engine_b.potential.component_r2()
     )
     return jnp.stack([pi @ model.m_j, pi @ r2_j])
 

@@ -73,7 +73,7 @@ def main():
                 Path,
                 (
                     "src/progenax/cluster/sampling.py",
-                    "src/progenax/cluster/_radial_cdf.py",
+                    "src/progenax/profiles/shared_poisson.py",
                     "src/progenax/cluster/multicomponent.py",
                 ),
             )

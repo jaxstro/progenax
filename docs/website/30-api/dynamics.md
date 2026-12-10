@@ -161,7 +161,7 @@ in-tree callers do); an off-center origin biases the per-group Q_j (audit S16).
 
 **Returns**
 
-Q_j for each group, shape (n_groups,).
+Q_j for each group, shape (n_groups,); NaN for a group with no members.
 
 *Source: [`src/progenax/dynamics/virial.py#L179`](https://github.com/jaxstro/progenax/blob/main/src/progenax/dynamics/virial.py#L179)*
 
@@ -199,4 +199,4 @@ the previous +1e-10 hack silently mapped cold input to ~0 velocities).
 
 Rescaled velocities with Q = target_Q
 
-*Source: [`src/progenax/dynamics/virial.py#L249`](https://github.com/jaxstro/progenax/blob/main/src/progenax/dynamics/virial.py#L249)*
+*Source: [`src/progenax/dynamics/virial.py#L251`](https://github.com/jaxstro/progenax/blob/main/src/progenax/dynamics/virial.py#L251)*

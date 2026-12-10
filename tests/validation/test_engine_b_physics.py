@@ -8,7 +8,7 @@ for ANY positive f in a consistent (Psi, dPsi/dr) pair):
 
   - King A-vs-B: the SAME physical model built by two INDEPENDENT engines
     (Engine A: lowered-isothermal DF + coupled ODE; Engine B: prescribed King
-    density + Poisson quadrature + Eddington inversion) must agree in r_t,
+    density + shared Poisson solve + Eddington inversion) must agree in r_t,
     theory Q_j, sampled sigma_1d(r), and sampled radial CDF. THE trust anchor.
   - EFF(gamma=5) == Plummer: a closed-form cross-family identity (the gamma=5
     EFF IS the Plummer density with a_Pl = a_EFF), so the two Engine B builds
@@ -19,7 +19,7 @@ for ANY positive f in a consistent (Psi, dPsi/dr) pair):
     (the halo's truncation-edge plateau below 0.5 is verified physics).
   - OM anisotropy: a finite r_a on the halo realizes beta(r) = r^2/(r^2+r_a^2)
     in the sampled velocities while the isotropic core stays beta ~ 0.
-  - DF-density fidelity: rho_DF,j reconstructed from the f_j tables matches
+  - DF-density fidelity: rho_DF,j reconstructed from the Eddington f_j matches
     the prescribed rho_j in each component's interior -- the direct
     inversion-fidelity gate the DF-weighted virial oracle does not cover.
 
@@ -109,7 +109,7 @@ def _sampled_component_Q(model, seed, n_stars):
     star's radius; W_j = sum_{i in j} m_i r_i . a_i with a_i the direct
     pairwise acceleration of ALL sampled stars -- whose continuum limit is the
     PRESCRIBED-total field G M_presc(<r)/r^2, because positions are drawn from
-    the prescribed rho_j (via _cdf_j), not from rho_DF,j.
+    the prescribed rho_j (the shared solution's M_j(<r)), not from rho_DF,j.
     """
     ic = model.sample_cluster(jax.random.PRNGKey(seed), n_stars=n_stars, G=G)
     p, v, mass = _com_arrays(ic)
@@ -138,32 +138,50 @@ def _predicted_component_Q(model):
     with <v^2>_DF,j = (m2/m0)(1/3 + (2/3)/(1 + r^2/r_a_j^2)) from the f_j
     speed moments m0 = int w^2 f_j dw, m2 = int w^4 f_j dw (w the OM
     stretched-frame speed) of exactly the distribution the sampler draws
-    (``speed_moments``). This differs from engine_b_component_virials ONLY in the
+    (``EddingtonDF.speed_moments``), integrated by adaptive Gauss-Kronrod to
+    1e-10 over each component's extent. This differs from engine_b_component_virials ONLY in the
     weights: rho_presc,j and the prescribed-total dPhi/dr, not rho_DF,j --
     because that is what the sampler realizes. For a hard-truncated component
     rho_presc(r_t) > 0 is an edge offset NO ergodic f(E) can carry, so
     Q_j^pred sits genuinely below 0.5: a quantitative prediction, not a bias.
     """
-    from progenax.kinematics.eddington import speed_moments
+    from jaxstro import quad
+
+    from progenax.kinematics.eddington_df import component_edge
 
     st = model.engine_b
-    r, Psi = st.r_poisson, st.Psi_poisson
-    dphi_dr = -st.dPsi_dr_poisson  # = +M_presc(<r)/r^2 (G=1)
+    pot = st.potential
 
     out = []
-    for j in range(st.F_j_grid.shape[0]):
-        m0, m2 = jax.vmap(lambda P: speed_moments(P, st.E_grid, st.F_j_grid[j]))(Psi)
+    for j in range(st.n_comp):
+        df_j = st.component_df(j)
         finite = jnp.isfinite(st.r_a_j[j])
         ra_safe = jnp.where(finite, st.r_a_j[j], 1.0)
-        inv_st2 = jnp.where(finite, 1.0 / (1.0 + (r / ra_safe) ** 2), 1.0)
-        has = m0 > 0.0
-        v2 = jnp.where(has, m2 / jnp.where(has, m0, 1.0), 0.0) * (
-            1.0 / 3.0 + (2.0 / 3.0) * inv_st2
+
+        def integrand(r, args, j=j, finite=finite, ra_safe=ra_safe):
+            Psi, M = pot.potential_and_mass(r)
+            v2 = args.speed_second_moment(Psi) * (
+                1.0 / 3.0
+                + (2.0 / 3.0) * jnp.where(finite, 1.0 / (1.0 + (r / ra_safe) ** 2), 1.0)
+            )
+            rho_p = pot.component_density(r)[..., j]
+            shell = 4.0 * jnp.pi * r**2
+            # T: (1/2) rho <v^2>; W: -rho r dPhi/dr with dPhi/dr = M(<r)/r^2
+            return jnp.stack([0.5 * rho_p * v2 * shell, -rho_p * M / r * shell], -1)
+
+        res = quad.integrate(
+            integrand,
+            quad.Interval(jnp.zeros(()), component_edge(pot, j)),
+            args=df_j,
+            method=quad.GaussKronrod(21),
+            epsabs=0.0,
+            epsrel=1e-10,
+            max_evaluations=21 * 3 * 256,
+            max_regions=256,
         )
-        rho_p = st.rho_j_poisson[j]
-        T = jnp.trapezoid(0.5 * rho_p * v2 * 4.0 * jnp.pi * r**2, r)
-        W = jnp.trapezoid(-rho_p * r * dphi_dr * 4.0 * jnp.pi * r**2, r)
-        out.append(float(T / jnp.abs(W)))
+        assert res.status == quad.QuadStatus.CONVERGED
+        T, W = np.asarray(res.value)
+        out.append(float(T / abs(W)))
     return np.array(out)
 
 
@@ -269,11 +287,11 @@ def test_eff_gamma5_single_component_matches_plummer():
     rho_EFF = (1 + r^2/a^2)^{-5/2} is EXACTLY the Plummer density shape, so a
     single-EFF Engine B build and a single-Plummer Engine B build truncated at
     the same r_t are the SAME prescribed model up to normalization (which the
-    mass-fraction scaling removes): the shared machinery must produce
-    numerically identical Psi grids (rtol 1e-8) and f tables (rtol 1e-5).
-    Near-bit-identity is EXPECTED here -- at gamma=5 both builds execute the
-    same arithmetic through the same shared machinery -- so this is a
-    branch-reduction + domain-path regression test, NOT an
+    mass-fraction scaling removes): the two builds must give the same shared
+    potential (rtol 1e-8) and the same Eddington DF (rtol 1e-8). The two
+    densities take different code branches into independently error-controlled
+    solves, so agreement is to their certified accuracy, not bit-identity; this
+    is a branch-reduction + domain-path regression test, NOT an
     independent-machinery anchor (that role belongs to King A-vs-B).
     The Plummer r_h is the exact inverse of PlummerProfile's a(r_h) relation
     a = r_h sqrt(2^(2/3) - 1); the explicit r_t=12 override truncates the
@@ -296,21 +314,23 @@ def test_eff_gamma5_single_component_matches_plummer():
 
     assert float(m_eff.r_t) == 12.0 and float(m_pl.r_t) == 12.0
 
+    # Two densities, the same function: each solve and inversion is certified
+    # to ~1e-10, so they agree to 1e-8 (potential) and DF_RTOL-level (DF).
+    r = jnp.linspace(0.0, 12.0, 25)
     np.testing.assert_allclose(
-        np.asarray(m_pl.engine_b.Psi_poisson),
-        np.asarray(m_eff.engine_b.Psi_poisson),
+        np.asarray(m_pl.engine_b.potential.potential(r)),
+        np.asarray(m_eff.engine_b.potential.potential(r)),
         rtol=1e-8,
-        err_msg="EFF(gamma=5) and Plummer shared-Psi grids differ",
+        err_msg="EFF(gamma=5) and Plummer shared potentials differ",
     )
-
-    f_eff = np.asarray(m_eff.engine_b.F_j_grid)
-    f_pl = np.asarray(m_pl.engine_b.F_j_grid)
+    E = jnp.linspace(0.0, 1.0, 21) * m_eff.engine_b.potential.Psi0
+    f_eff = np.asarray(m_eff.engine_b.component_df(0).F(E))
+    f_pl = np.asarray(m_pl.engine_b.component_df(0).F(E))
     np.testing.assert_allclose(
         f_pl,
         f_eff,
-        rtol=1e-5,
-        atol=1e-10 * np.max(np.abs(f_eff)),
-        err_msg="EFF(gamma=5) and Plummer Eddington f tables differ",
+        rtol=1e-8,
+        err_msg="EFF(gamma=5) and Plummer Eddington DFs differ",
     )
 
     Q_eff = np.asarray(m_eff.component_virial_ratios())
@@ -369,8 +389,8 @@ def test_plummer_halo_eff_core_equilibrium():
 
     # The physics statement, gated on the PREDICTION itself: the nearly
     # untruncated core (rho_EFF(r_t)/rho_EFF(0) ~ 5e-6) is at 0.5; the
-    # hard-truncated halo is visibly below (offset 5e-3, far above the 7e-6
-    # quadrature accuracy the DF-weighted oracle demonstrates).
+    # hard-truncated halo is visibly below (offset 5e-3, far above the 1e-10
+    # quadrature accuracy of the prediction).
     Q_pred = _predicted_component_Q(m)
     assert abs(Q_pred[1] - 0.5) < 5e-3, (
         f"core predicted Q = {Q_pred[1]:.4f}, expected ~0.5"
@@ -493,15 +513,17 @@ def test_df_density_fidelity_interior():
     isotropic build and the near-untruncated core
     (rho_EFF(r_t)/rho_EFF(0) ~ 5e-6) the subtraction is negligible, so this
     is one uniform statement, not a special case. The speed moment is the
-    closed-form moment of the distribution the sampler draws
-    (``speed_moments``), so no w-quadrature resolution enters. Gate
-    |rho_Q,DF/(rho_Q,presc - rho_Q,presc(r_t)) - 1| < 5e-3 for r < r_h of
-    EACH component -- UNCHANGED from the old form, now with ~5x margin:
-    measured worst case 1.06e-3 (OM build), 2.4e-4 (isotropic build, same
-    form). This is the direct inversion-fidelity gate the DF-weighted virial
-    oracle does not cover.
+    DF's exact moment of the distribution the sampler draws
+    (``EddingtonDF.speed_moments``). Gate
+    |rho_Q,DF/(rho_Q,presc - rho_Q,presc(edge)) - 1| < 10 DF_RTOL = 1e-8 for
+    r < r_h of EACH component; measured worst case 5.8e-10 (isotropic halo),
+    4.7e-10 (OM halo), 3.1e-10 (core), 2026-12-10. (The former tabulated DF
+    passed a 5e-3 gate at 1.06e-3.) This is the direct inversion-fidelity gate
+    the DF-weighted virial oracle does not cover.
     """
-    from progenax.kinematics.eddington import speed_moments
+    from jaxstro.numerics.rootfinding import certified_ppf
+
+    from progenax.kinematics.eddington_df import DF_RTOL, component_edge
 
     builds = (
         ("isotropic", _headline_model()),
@@ -509,31 +531,34 @@ def test_df_density_fidelity_interior():
     )
     for label, m in builds:
         st = m.engine_b
-        r = np.asarray(st.r_poisson)
-        Psi = st.Psi_poisson
-
-        def rho_q_df_row(f_row, E_grid=st.E_grid, Psi=Psi):
-            m0 = jax.vmap(lambda P: speed_moments(P, E_grid, f_row)[0])(Psi)
-            return 4.0 * np.pi * np.asarray(m0)
-
+        pot = st.potential
         for j in range(2):
             ra = float(st.r_a_j[j])
-            # OM augmentation (1 + r^2/r_a^2); factor 1 for infinite r_a
-            # (no division by inf -- the isotropic path needs the unit factor).
-            aug = (1.0 + (r / ra) ** 2) if np.isfinite(ra) else np.ones_like(r)
-            rho_q_df = rho_q_df_row(st.F_j_grid[j])
-            rho_q_presc = aug * np.asarray(st.rho_j_poisson[j])
-            # Truncation-consistent target: the DF represents
-            # rho_Q(Psi) - rho_Q(0), so subtract the edge value at r_t.
-            rho_q_target = rho_q_presc - rho_q_presc[-1]
+            edge = float(component_edge(pot, j))
+            # component half-mass radius from its own mass profile
+            r_h_j = float(
+                certified_ppf(
+                    lambda r, p, j=j: p.component_cdf(r)[..., j], pot, 0.5, 0.0, edge
+                )
+            )
+            r = jnp.linspace(0.0, r_h_j, 41)[1:]
 
-            # component half-mass radius from its own position CDF
-            r_h_j = float(jnp.interp(0.5, m._cdf_j[j], m._r_grid))
-            sel = r < r_h_j
-            dev = np.max(np.abs(rho_q_df[sel] / rho_q_target[sel] - 1.0))
-            assert dev < 5e-3, (
+            def aug(x, ra=ra):
+                # OM augmentation (1 + r^2/r_a^2); 1 for infinite r_a
+                return 1.0 + (x / ra) ** 2 if np.isfinite(ra) else np.ones_like(x)
+
+            m0, _ = st.component_df(j).speed_moments(pot.potential(r))
+            rho_q_df = 4.0 * np.pi * np.asarray(m0)
+            rho_q_presc = aug(np.asarray(r)) * np.asarray(
+                pot.component_density(r)[:, j]
+            )
+            # Truncation-consistent target: the DF represents rho_Q(Psi) -
+            # rho_Q(Psi_e), so subtract the edge value at the component's edge.
+            rho_q_edge = aug(edge) * float(pot.component_density(edge)[j])
+            dev = np.max(np.abs(rho_q_df / (rho_q_presc - rho_q_edge) - 1.0))
+            assert dev < 10.0 * DF_RTOL, (
                 f"[{label}] component {j}: max |rho_Q,DF/(rho_Q,presc - "
-                f"rho_Q,presc(r_t)) - 1| = {dev:.2e} for r < r_h = {r_h_j:.3f}"
+                f"rho_Q,presc(edge)) - 1| = {dev:.2e} for r < r_h = {r_h_j:.3f}"
             )
 
 
@@ -543,82 +568,66 @@ def test_df_density_fidelity_interior():
 
 
 def test_gradients_ad_vs_fd():
-    """jax.grad through the FULL Engine B construction (Poisson quadrature +
-    Eddington inversion) matches central finite differences to rtol 1e-3
-    (the contract; measured agreement is ~1e-6 or better) for THREE physical
-    parameters, each finite AND nonzero:
+    """jax.grad through the FULL Engine B construction (shared Poisson solve +
+    Eddington inversion + Chebyshev representation) matches central finite
+    differences to rtol 1e-5 for THREE physical parameters, each finite AND
+    nonzero:
 
       (a) halo r_h        -- the headline Plummer+EFF mix; grad of the halo's
                              Plummer scale through density -> Psi -> f;
       (b) mass fraction t -- reparametrized fractions [t, 1-t] (sum-to-1 by
                              construction) on a KING + Plummer mix: the King
-                             branch (_king_drho_dW + the cumtrap dpsi/dxi
-                             route in density_poisson._density_and_derivative)
-                             executes inside the traced build, and its outputs
-                             enter the differentiated products via scale(t)
-                             and the shared Psi(t); the King-internal subgraph
-                             itself is constant w.r.t. all three parameters
-                             (its domain is concretized by design);
+                             branch (closed-form d rho/dW and the King W(r)
+                             solution) executes inside the traced build;
       (c) r_a_j[0] = 3.0  -- finite OM anisotropy radius on the King
                              component of the same mix (grad through the
-                             augmented-density weight in eddington_invert).
+                             augmented-density weight of the inversion).
 
-    Scalar: mean(Psi_poisson) + mean(F_j_grid[0]) -- smooth, and it exercises
-    BOTH the shared potential and the component-0 inversion ((c)'s Psi does
-    not depend on r_a, so the f term carries that gradient). Resolution is
-    reduced to (n_r, n_e) = (3000, 500): AD-vs-FD identity is a property of
-    the computational graph, not of quadrature convergence, and both sides
-    use the same grids. FD step: central differences, h = 1e-4 |x0| (the
-    test_limepy_tables FD pattern). Both mixes are realizable at the FD-
-    perturbed points (f_min_j > 0 measured), so the concrete-path gate stays
-    silent. NEVER weaken the 1e-3 rtol -- a failure here means a non-smooth
-    op entered the build graph.
+    Scalar: mean Psi at three radii + F_0(Psi0/2) -- it exercises BOTH the shared
+    potential and the component-0 inversion ((c)'s Psi does not depend on r_a,
+    so the f term carries that gradient). FD step h = 1e-4 |x0|: its truncation
+    error is ~h^2 ~ 1e-8 relative and the representation error (~1e-10)
+    divided by h is ~1e-6, so 1e-5 separates a wrong derivative from FD noise.
+    Both mixes are realizable at the FD-perturbed points. A failure means a
+    non-smooth operation entered the build graph.
     """
-    n_r, n_e = 3000, 500
+    from progenax.cluster.eddington_engine import build_engine_b_state
+
     king = KingProfile.from_W0_rc(W0=5.0, r_c=1.0)
+    radii = jnp.array([0.3, 1.0, 3.0])
 
     def scalar(state):
-        return jnp.mean(state.Psi_poisson) + jnp.mean(state.F_j_grid[0])
+        pot = state.potential
+        F0 = state.component_df(0).F(0.5 * pot.Psi0)
+        return jnp.mean(pot.potential(radii)) + F0
 
     def loss_rh(x):
-        from progenax.cluster.eddington_engine import build_engine_b_state
-
-        state, _ = build_engine_b_state(
+        state = build_engine_b_state(
             [PlummerProfile(r_h=x), EFFProfile(a=0.8, gamma=5.0, r_t=9.0)],
             jnp.array([0.6, 0.4]),
             jnp.array([jnp.inf, jnp.inf]),
             None,
             0.995,
-            n_r,
-            n_e,
         )
         return scalar(state)
 
     def loss_t(t):
-        from progenax.cluster.eddington_engine import build_engine_b_state
-
-        state, _ = build_engine_b_state(
+        state = build_engine_b_state(
             [king, PlummerProfile(r_h=2.0)],
             jnp.stack([t, 1.0 - t]),
             jnp.array([3.0, jnp.inf]),
             None,
             0.995,
-            n_r,
-            n_e,
         )
         return scalar(state)
 
     def loss_ra(ra):
-        from progenax.cluster.eddington_engine import build_engine_b_state
-
-        state, _ = build_engine_b_state(
+        state = build_engine_b_state(
             [king, PlummerProfile(r_h=2.0)],
             jnp.array([0.5, 0.5]),
             jnp.stack([ra, jnp.inf]),
             None,
             0.995,
-            n_r,
-            n_e,
         )
         return scalar(state)
 
@@ -635,5 +644,5 @@ def test_gradients_ad_vs_fd():
             2.0 * h
         )
         np.testing.assert_allclose(
-            ad, fd, rtol=1e-3, err_msg=f"{name}: AD {ad:.10e} vs FD {fd:.10e}"
+            ad, fd, rtol=1e-5, err_msg=f"{name}: AD {ad:.10e} vs FD {fd:.10e}"
         )

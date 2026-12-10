@@ -512,8 +512,8 @@ def _lambda_msr_core_scale(core_scale):
 #
 # H2 PROBE (ψ=0 / r≤r_t boundary masks + max(ψ,0) clamps + shared r_t kink):
 # the masks live at multicomponent.py:272 (the jnp.where(psi_grid>0, rho, 0)
-# xi-grid support mask) and multicomponent.py:286 (the jnp.where(r_grid<=r_t, rho, 0)
-# radial truncation mask used to build the mass-CDF). The max(ψ,0) clamps that a
+# xi-grid support mask) and, before 2026-12-10, a jnp.where(r_grid<=r_t, rho, 0)
+# radial truncation mask in the Engine B mass-CDF grid (now a continuous solve). The max(ψ,0) clamps that a
 # sampled star could hit are at sampling.py:64-66 (the per-star W_i=rescale*max(interp
 # ψ(r),0) on the sampling path) and limepy.py:275 (psi_grid=max(psi_raw,0), the
 # model-build grid clamp). CLEARED BENIGN. (1) The shared tidal radius r_t IS
@@ -851,20 +851,11 @@ def _bcfp_rh(r_h):
 # equilibrium — genuinely negative Eddington DF; see _headline_model's docstring
 # and TestEngineB), so we start from a known-good, comfortably-realizable point.
 #
-# REALIZABILITY MARGIN AT THE FD PROBES (eddington_engine.py:212-216 raises on a
-# CONCRETE negative DF; the central FD evaluates the build at theta +- h on
-# CONCRETE values, so BOTH probes must stay realizable). MEASURED min f / max|f|
-# (f_min_j) at every probe point — all positive with margin:
-#   r_h   in {1.99980, 2.0, 2.00020}: f_min_j = [~0.0164, ~1.185e-4] (>0)
-#   gamma in {4.99950, 5.0, 5.00050}: f_min_j = [~0.0164, ~1.185e-4] (>0)
-#   r_a   in {2.99970, 3.0, 3.00030}: f_min_j = [~0.0848, ~1.185e-4] (>0)
-# (The OM r_a=3.0 f_min_halo=0.085 reproduces test_om_beta_profile_realized's
-# stated [+0.085, +1.2e-4].) The tightest margin is the EFF core's ~1.185e-4 —
-# small but strictly positive and essentially flat across all probes, so neither
-# FD probe trips the realizability ValueError. AD-vs-FD identity is a property of
-# the computational graph (both sides share the same grids), so the gate uses the
-# REDUCED resolution n_r=3000, n_e=500 (same as the physics test's
-# test_gradients_ad_vs_fd) to stay in the inner-loop budget.
+# REALIZABILITY AT THE FD PROBES: the build refuses a CONCRETE DF that is negative
+# beyond its quadrature error, and the central FD evaluates the build at theta +- h
+# on concrete values, so both probes must stay realizable. They do: the probes are
+# 1e-4 relative nudges of a mix whose tightest margin (the EFF core) is strictly
+# positive, and a refusal would fail the case loudly, not bias it.
 #
 # CATEGORICAL-ASSIGNMENT DISCRETENESS (the design hazard, OUT of scope, same as
 # Engine A): each star's component is jax.random.categorical(...) with a FIXED key
@@ -874,13 +865,11 @@ def _bcfp_rh(r_h):
 # assignment flips at h for ALL THREE params (r_h, gamma, r_a), so the FD is the
 # pure smooth position/velocity-physics derivative, discreteness-free.
 #
-# tol=1e-3: max measured |ratio-1| is 3.0e-4 (gamma); 1e-3 is the honest band for
-# the Poisson-quadrature + Eddington-inversion + mass-CDF + categorical reparam,
-# with comfortable margin (matches the Engine A cases).
+# tol=1e-3: max |ratio-1| was 3.0e-4 (gamma) with the tabulated DF and gridded
+# potential (before 2026-12-10); the continuous potential and smooth DF are to be
+# re-measured in the gradient audit before the band is revisited.
 _CLUSTER_B_MF = jnp.array([0.6, 0.4])
 _CLUSTER_B_MJ = jnp.array([0.5, 1.0])
-# Reduced resolution (AD==FD is a graph property; both sides use the same grids).
-_CLUSTER_B_N_R, _CLUSTER_B_N_E, _CLUSTER_B_N_GRID = 3000, 500, 1000
 
 
 def _cluster_engine_b(profiles, r_a_j=None):
@@ -889,9 +878,6 @@ def _cluster_engine_b(profiles, r_a_j=None):
         _CLUSTER_B_MF,
         m_j=_CLUSTER_B_MJ,
         r_a_j=r_a_j,
-        n_r=_CLUSTER_B_N_R,
-        n_e=_CLUSTER_B_N_E,
-        n_grid=_CLUSTER_B_N_GRID,
     )
 
 
@@ -918,8 +904,8 @@ def _cluster_b_sample_gamma(gamma):
 def _cluster_b_sample_ra(r_a):
     # Halo Osipkov-Merritt anisotropy radius r_a_j[0] (core isotropic, r_a=inf).
     # OM anisotropy lives in the VELOCITIES (beta(r)=r^2/(r^2+r_a^2)), so reduce
-    # the speeds. r_a=3.0 is comfortably inside the realizable regime (f_min_halo
-    # = 0.085); the FD probes r_a +- h both stay realizable (see block above).
+    # the speeds. r_a=3.0 is comfortably inside the realizable regime; the FD
+    # probes r_a +- h both stay realizable (see block above).
     # |AD|=1.77e-3 is small *physically*, not weakly: r_a=3.0 >> r_h=2.0 puts the
     # halo in the MILD-anisotropy regime (beta(r) only reaches ~0.3 at r~r_a), so
     # d<speed>/dr_a is genuinely small. The teeth are in the ratio, not the
@@ -2342,9 +2328,9 @@ REGISTRY: list[Case] = [
     ),
     # halo Osipkov-Merritt anisotropy radius r_a_j[0] -> VELOCITIES (anisotropy lives
     # in the speeds): AD=1.768007e-3 vs FD=1.768007e-3 (|ratio-1|=2.7e-9 — essentially
-    # exact). |AD|=1.77e-3 is small but >> eps=1e-9 (a live, non-zero gradient). r_a=3.0
-    # is well inside the realizable OM regime (f_min_halo=0.085; FD probes r_a +- h both
-    # realizable). Core stays isotropic (r_a=inf).
+    # exact; tabulated DF, before 2026-12-10). |AD|=1.77e-3 is small but >> eps=1e-9
+    # (a live, non-zero gradient). r_a=3.0 is well inside the realizable OM regime
+    # (FD probes r_a +- h both realizable). Core stays isotropic (r_a=inf).
     Case(
         id="MultiComponentCluster.sample_cluster[EngineB]",
         direction="params->IC",

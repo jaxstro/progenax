@@ -16,6 +16,7 @@ import numpy as np
 import pytest
 from jaxstro.units import STELLAR
 
+from progenax.kinematics.eddington_df import DF_RTOL
 from progenax.kinematics.eff_df import EFFVelocityDF
 
 G = STELLAR.G
@@ -70,10 +71,10 @@ class TestEFFVelocityDFPhysics:
 
 @pytest.mark.parametrize("a", [0.5, 2.0])
 @pytest.mark.parametrize("anisotropic", [False, True])
-def test_eff_relative_cutoff_preserves_table_and_velocity_homology(
+def test_eff_relative_cutoff_preserves_df_and_velocity_homology(
     a, anisotropic, tolerances
 ):
-    """Same r_t/a and r_a/a preserve the dimensionless table and speed draws."""
+    """Same r_t/a and r_a/a give the homologous potential, DF and speed draws."""
     r_a = 2.0 if anisotropic else None
     reference = EFFVelocityDF(a=1.0, gamma=5.0, r_t=10.0, anisotropy_radius=r_a)
     scaled = EFFVelocityDF(
@@ -82,25 +83,32 @@ def test_eff_relative_cutoff_preserves_table_and_velocity_homology(
         r_t=10.0 * a,
         anisotropy_radius=None if r_a is None else r_a * a,
     )
-    # rho_tilde is dimensionless: Psi and E scale as a^2, mu as a^3, and
-    # Eddington f as a^-3, so the stored sqrt(E) f as a^-2, when both physical
-    # radii scale together.
-    for actual, expected in (
-        (scaled.r_grid / a, reference.r_grid),
-        (scaled.Psi_grid / a**2, reference.Psi_grid),
-        (scaled.E_grid / a**2, reference.E_grid),
-        (scaled.mu / a**3, reference.mu),
-        (scaled.F_grid * a**2, reference.F_grid),
-    ):
-        np.testing.assert_allclose(actual, expected, rtol=tolerances.EXACT, atol=0.0)
-    assert float(scaled.r_grid[0] / a) == pytest.approx(1e-5, rel=tolerances.EXACT)
+    # Unit total mass, G = 1: Psi(a r) scales as 1/a, f(E/a) as a^{-3/2}, so the
+    # stored sqrt(E) f(E) as F_scaled(E/a) = a^{-2} F_reference(E). The two are
+    # independent error-controlled solves, so they agree to their certified
+    # accuracy, not bit for bit: Psi to 10x the ODE tolerance of Psi0, F to
+    # DF_RTOL of its scale.
+    Psi0 = float(reference.potential.Psi0)
+    r = jnp.array([0.01, 0.3, 1.0, 4.0, 9.5])
+    np.testing.assert_allclose(
+        scaled.potential.potential(a * r) * a,
+        reference.potential.potential(r),
+        rtol=0.0,
+        atol=1e-9 * Psi0,
+    )
+    E = jnp.linspace(0.0, 1.0, 9) * Psi0
+    F_ref = reference.df.F(E)
+    np.testing.assert_allclose(
+        scaled.df.F(E / a) * a**2,
+        F_ref,
+        rtol=0.0,
+        atol=DF_RTOL * float(jnp.max(F_ref)),
+    )
 
     positions = jax.random.normal(jax.random.PRNGKey(0), (16, 3))
     masses = jnp.ones(16)
     key = jax.random.PRNGKey(42)
     before = reference.sample_velocities(positions, masses, key, G=G)
     after = scaled.sample_velocities(a * positions, masses, key, G=G)
-    # Fixed total mass gives kappa~a^-3 and table speed~a, hence v~a^-1/2.
-    np.testing.assert_allclose(
-        after * jnp.sqrt(a), before, rtol=tolerances.EXACT, atol=0.0
-    )
+    # Fixed total mass: speeds in the unit-mass potential scale as a^{-1/2}.
+    np.testing.assert_allclose(after * jnp.sqrt(a), before, rtol=1e-8, atol=0.0)

@@ -282,32 +282,41 @@ class TestEFFVelocityDF:
         dispersion is sigma_DF^2 = (rho sigma_J^2 - rho_t Psi)/(rho - rho_t), below
         the Jeans value. Positions follow rho, so Q = T/|W| =
         (1/2) int rho sigma_DF^2 dV / int rho sigma_J^2 dV < 1/2 (the Jeans Q is 1/2
-        exactly with P(r_t) = 0). The draw's moments (``speed_moments``) reproduce
-        the continuum prediction to 9e-6 (measured 3e-6 at gamma = 3, 9e-6 at
-        gamma = 5, r_t = 100 a); the gate is 3e-5.
+        exactly with P(r_t) = 0). The DF's exact speed moments
+        (``EddingtonDF.speed_second_moment``), integrated against rho in the
+        continuous potential by adaptive Gauss-Kronrod to 1e-10, reproduce the
+        independent continuum prediction (trapezoid on 4e5 geometric radii,
+        accurate to ~1e-8) to 1.3e-9 (gamma = 3, 4, 5 at r_t = 10 a) and 1.7e-9
+        (gamma = 5, r_t = 100 a); the gate is 1e-8. (The tabulated DF reached
+        3e-6 to 9e-6.)
         """
-        from progenax.kinematics.eddington import speed_moments
+        from jaxstro import quad
 
-        Q_pred, W = _eff_edge_offset_Q(gamma, r_t)
+        Q_pred, _ = _eff_edge_offset_Q(gamma, r_t)
         df = EFFVelocityDF(a=1.0, gamma=gamma, r_t=r_t)
-        r = np.concatenate([[0.0], np.geomspace(1e-5, r_t * (1 - 1e-9), 20001)])
-        psi = np.interp(
-            r,
-            np.asarray(df.r_grid),
-            np.asarray(df.Psi_grid),
-            left=float(df.Psi_grid[0]),
-            right=0.0,
+        pot = df.potential
+
+        def integrand(r, eddf):
+            Psi, M = pot.potential_and_mass(r)
+            rho = pot.component_density(r)[..., 0]
+            shell = 4.0 * jnp.pi * r**2
+            T = 0.5 * rho * eddf.speed_second_moment(Psi) * shell
+            return jnp.stack([T, rho * M / r * shell], -1)
+
+        res = quad.integrate(
+            integrand,
+            quad.Interval(jnp.zeros(()), jnp.asarray(r_t)),
+            args=df.df,
+            method=quad.GaussKronrod(21),
+            epsabs=0.0,
+            epsrel=1e-10,
+            max_evaluations=21 * 3 * 256,
+            max_regions=256,
         )
-        m0, m2 = map(
-            np.asarray,
-            jax.vmap(lambda p: speed_moments(p, df.E_grid, df.F_grid))(
-                jnp.asarray(psi)
-            ),
-        )
-        v2 = np.divide(m2, m0, out=np.zeros_like(m2), where=m0 > 0)
-        rho = (1 + r**2) ** (-gamma / 2)
-        Q_draw = 0.5 * np.trapezoid(rho * v2 * 4 * np.pi * r**2, r) / W
-        assert abs(Q_draw - Q_pred) < 3e-5, (gamma, r_t, Q_draw, Q_pred)
+        assert res.status == quad.QuadStatus.CONVERGED
+        T, W = np.asarray(res.value)
+        Q_draw = T / W
+        assert abs(Q_draw - Q_pred) < 1e-8, (gamma, r_t, Q_draw, Q_pred)
 
     @pytest.mark.parametrize("gamma,r_t", [(3.0, 10.0), (5.0, 15.0)])
     def test_sampled_cluster_virial_ratio_matches_edge_offset_prediction(
@@ -336,9 +345,9 @@ class TestEFFVelocityDF:
         assert abs(Q - Q_pred) < 4 * sem, (gamma, r_t, Q, Q_pred, sem)
 
     def test_eff_eddington_f_is_physical(self):
-        """The tabulated sqrt(E) f(E) is non-negative and increases with energy."""
+        """sqrt(E) f(E) is non-negative and increases with energy."""
         df = EFFVelocityDF(a=1.0, gamma=3.0, r_t=10.0)
-        f = df.F_grid
+        f = df.df.F(jnp.linspace(0.0, 1.0, 101) * df.potential.Psi0)
         assert jnp.all(f >= 0.0), "Eddington f(E) must be non-negative (physical DF)"
         assert float(f[-1]) > float(f[len(f) // 2]) > 0.0, "f(E) should increase with E"
 
@@ -351,11 +360,12 @@ class TestEFFVelocityDF:
         pos = profile.sample_positions(masses, kp)
         vel = df.sample_velocities(pos, masses, kv, G=G)
         r = jnp.linalg.norm(pos, axis=1)
-        Psi_r = jnp.interp(r, df.r_grid, df.Psi_grid, left=df.Psi_grid[0], right=0.0)
+        Psi_r = df.potential.potential(r)
         kappa = G * jnp.sum(masses) / (4.0 * jnp.pi * df.mu)
-        v_esc = jnp.sqrt(2.0 * kappa * jnp.maximum(Psi_r, 0.0))
+        v_esc = jnp.sqrt(2.0 * kappa * Psi_r)
         v = jnp.linalg.norm(vel, axis=1)
-        assert float(jnp.mean(v <= v_esc + 1e-9)) == 1.0, (
+        # a drawn speed is at most the escape speed to rounding
+        assert float(jnp.mean(v <= v_esc * (1.0 + 1e-12))) == 1.0, (
             "all EFF velocities must be bound"
         )
 

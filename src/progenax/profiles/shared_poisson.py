@@ -1,0 +1,462 @@
+# progenax/src/progenax/profiles/shared_poisson.py
+"""Continuous shared potential of prescribed density components (Engine B, EFF DF).
+
+The prescribed components (Plummer, EFF, King) are mass-normalized to their mass
+fractions inside the cluster radius ``r_t`` and summed. Their enclosed masses, the
+outer-shell integrals of the potential and the second radial moments come from one
+error-controlled ODE solve (Tsit5, ``rtol = 1e-10``, dense output, steps landing on
+every component edge) on ``[r_s, r_t]``, with ``r_s`` the smallest component scale.
+Inside ``r_s`` the mean-density integrals are taken in ``s = r'/r`` by 32-point
+Gauss-Legendre: the core densities are analytic there, so the rule is exact to
+rounding, and it avoids the centre's 0/0 (``M/r^3`` and ``(rho_bar - rho)/r^2``),
+where the dense solution's relative accuracy is lost.
+
+Units: ``G = 1`` and total mass 1. Every quantity is a continuous function of
+radius, so nothing is interpolated from a table: the potential, its ``x = r^2``
+derivatives (the Eddington inputs), each component's mass profile and the inverse
+``r(Psi)``. Measured against closed forms (2026-12-10): truncated Plummer
+``Psi`` and its ``x`` derivatives to 1e-10; a single King component reproduces
+King's ``W(xi)`` to 3e-9.
+"""
+
+import diffrax
+import equinox as eqx
+import jax
+import jax.numpy as jnp
+import numpy as np
+from jaxstro.numerics.rootfinding import certified_ppf
+from jaxstro.quad import gauss_legendre_nodes
+from jaxtyping import Array, Float
+
+from progenax.numerics import (
+    chebyshev_coefficients,
+    chebyshev_evaluate,
+    chebyshev_lobatto,
+)
+from progenax.profiles.density_poisson import component_extent
+from progenax.profiles.eff import EFFProfile
+from progenax.profiles.king import KingProfile, king_lowered_maxwellian_density
+from progenax.profiles.plummer import PlummerProfile
+
+_SUPPORTED = "PlummerProfile, EFFProfile, KingProfile"
+
+_GL_X, _GL_W = gauss_legendre_nodes(32)
+_S = (np.asarray(_GL_X) + 1.0) / 2.0  # nodes on [0, 1]
+_WS = np.asarray(_GL_W) / 2.0
+
+_RTOL = 1e-10
+_ATOL = 1e-30
+_MAX_STEPS = 4096
+# Chebyshev-Lobatto points of the core representations, in y = (r/r_s)^2 on [0, 1].
+# The core functions are analytic in y (nearest singularity of Plummer's density at
+# y = -1); their coefficients' tail is stored as ``core_error`` and checked.
+_N_CORE = 33
+_Y_CORE = (chebyshev_lobatto(_N_CORE) + 1.0) / 2.0
+
+
+# =============================================================================
+# Pointwise component densities and their derivatives in x = r^2
+# =============================================================================
+
+
+def component_scale(profile) -> Float[Array, ""]:
+    """The core scale of a component: Plummer and EFF ``a``, King ``r_c``."""
+    if isinstance(profile, (PlummerProfile, EFFProfile)):
+        return profile.a
+    if isinstance(profile, KingProfile):
+        return profile.r_c
+    raise TypeError(
+        f"Engine B does not support {type(profile).__name__}; supported density "
+        f"components are: {_SUPPORTED}."
+    )
+
+
+def _king_drho_dW(W):
+    """``d rho_hat/dW = e^W erf(sqrt W) - 2 sqrt(W/pi)`` (0 for ``W <= 0``)."""
+    pos = W > 0.0
+    Wp = jnp.where(pos, W, 1.0)
+    sq = jnp.sqrt(Wp)
+    val = jnp.exp(Wp) * jax.scipy.special.erf(sq) - (2.0 / jnp.sqrt(jnp.pi)) * sq
+    return jnp.where(pos, val, 0.0)
+
+
+def _king_d2rho_dW2(W):
+    """``d^2 rho_hat/dW^2 = e^W erf(sqrt W)`` (0 for ``W <= 0``)."""
+    pos = W > 0.0
+    Wp = jnp.where(pos, W, 1.0)
+    return jnp.where(pos, jnp.exp(Wp) * jax.scipy.special.erf(jnp.sqrt(Wp)), 0.0)
+
+
+def _king_W_Wy(profile, xi):
+    """``W(xi)`` and ``W_y = dW/d(xi^2) = W'(xi)/(2 xi)`` from the King solution's own
+    state (``W'`` is an ODE state, accurate relative to itself); ``W_y(0) = -3/2``."""
+    st = profile.solution.state(xi)
+    W = jnp.where(st[..., 0] > 0.0, st[..., 0], 0.0)
+    pos = xi > 0.0
+    Wy = jnp.where(pos, st[..., 1] / (2.0 * jnp.where(pos, xi, 1.0)), -1.5)
+    return W, Wy
+
+
+def _king_x(profile, r, order, wyy_core=None):
+    """King ``(rho, rho_x[, rho_xx])`` in ``x = r^2``, ``rho(0) = 1``, zero beyond ``r_t``.
+
+    ``W_yy`` (``y = xi^2``): Poisson gives ``(-9 rho - 6 W_y)/(4 y)``, which cancels
+    toward the centre; for ``xi < 1`` it is ``-(9/2) int_0^1 rho_y(xi s) s^4 ds``
+    (Gauss-Legendre, exact for the analytic core), the Poisson form beyond.
+    """
+    xi = r / profile.r_c
+    rho0 = king_lowered_maxwellian_density(profile.W0)
+    W, Wy = _king_W_Wy(profile, xi)
+    rho = king_lowered_maxwellian_density(W) / rho0
+    rho_W = _king_drho_dW(W) / rho0
+    rc2 = profile.r_c**2
+    out = [rho, rho_W * Wy / rc2]
+    if order >= 2:
+        small = xi < 1.0
+        xs = jnp.where(small, xi, 1.0)
+        if wyy_core is None:
+            s = jnp.asarray(_S)
+            Wn, Wyn = _king_W_Wy(profile, xs[..., None] * s)
+            rho_yn = (_king_drho_dW(Wn) / rho0) * Wyn
+            Wyy_core = -4.5 * jnp.sum(jnp.asarray(_WS) * rho_yn * s**4, axis=-1)
+        else:
+            Wyy_core = chebyshev_evaluate(wyy_core, 2.0 * xs**2 - 1.0)
+        xl = jnp.where(small, 1.0, xi)
+        Wyy = jnp.where(small, Wyy_core, (-9.0 * rho - 6.0 * Wy) / (4.0 * xl**2))
+        rho_WW = _king_d2rho_dW2(W) / rho0
+        out.append((rho_WW * Wy**2 + rho_W * Wyy) / rc2**2)
+    inside = r <= profile.r_t
+    return tuple(jnp.where(inside, q, 0.0) for q in out)
+
+
+def density_x(profile, r, order: int = 2):
+    """Unnormalized ``(rho, d rho/dx[, d^2 rho/dx^2])`` with ``x = r^2`` at radii ``r``.
+
+    ``rho(0) = 1``; zero beyond a component's own extent. Closed forms for Plummer
+    and EFF; King from its Poisson solution (see :func:`_king_x`). ``order`` 1
+    returns the first two only (cheaper for King).
+    """
+    r = jnp.asarray(r)
+    if isinstance(profile, PlummerProfile):
+        a2 = profile.a**2
+        base = 1.0 + r**2 / a2
+        out = (base**-2.5, -2.5 / a2 * base**-3.5, 8.75 / a2**2 * base**-4.5)
+        return out[: max(order, 1) + 1]
+    if isinstance(profile, EFFProfile):
+        a2, h = profile.a**2, profile.gamma / 2.0
+        base = 1.0 + r**2 / a2
+        out = (
+            base**-h,
+            -h / a2 * base ** (-h - 1.0),
+            h * (h + 1.0) / a2**2 * base ** (-h - 2.0),
+        )
+        inside = r <= profile.r_t
+        return tuple(jnp.where(inside, q, 0.0) for q in out[: max(order, 1) + 1])
+    if isinstance(profile, KingProfile):
+        return _king_x(profile, r, max(order, 1))
+    raise TypeError(
+        f"Engine B does not support {type(profile).__name__}; supported density "
+        f"components are: {_SUPPORTED}."
+    )
+
+
+def _rho(profile, r):
+    return density_x(profile, r, order=1)[0]
+
+
+# =============================================================================
+# The shared solve
+# =============================================================================
+
+
+def _rhs(profiles, r):
+    """``d/dr`` of ``(m_hat_j, n_hat_j, q_hat_j) = 4 pi int rho_hat_j (r^2, r, r^4) dr``."""
+    rho = jnp.stack([_rho(p, r) for p in profiles])
+    c = 4.0 * jnp.pi * rho
+    return jnp.concatenate([c * r**2, c * r, c * r**4])
+
+
+@jax.custom_jvp
+def _dense(solution, r, profiles):
+    """Dense state at ``r``; its ``r``-derivative is the exact integrand."""
+    return solution.evaluate(r)
+
+
+@_dense.defjvp
+def _dense_jvp(primals, tangents):
+    solution, r, profiles = primals
+    d_solution, d_r, _ = tangents
+    y, dy = jax.jvp(lambda s: s.evaluate(r), (solution,), (d_solution,))
+    return y, dy + _rhs(profiles, r) * d_r
+
+
+class SharedPoissonSolution(eqx.Module):
+    """Continuous shared potential of mass-normalized prescribed components.
+
+    ``rho_j = w_j rho_hat_j`` with ``w_j = f_j / m_hat_j(r_t)``, so each component
+    holds its mass fraction ``f_j`` inside ``r_t`` and the total mass is 1 (``G = 1``).
+    ``Psi(r) = M(r)/r - 1/r_t + int_r^{r_t} 4 pi rho s ds`` is the relative
+    potential, zero at ``r_t``.
+
+    Attributes:
+        profiles: the prescribed component profiles.
+        mass_fractions: ``f_j``, summing to 1.
+        r_t: the cluster radius.
+        r_s: the matching radius of the centre quadrature and the ODE solve.
+        solution: dense solution of ``(m_hat_j, n_hat_j, q_hat_j)`` on ``[r_s, r_t]``.
+        m_t, n_t, q_t: those integrals at ``r_t``.
+    """
+
+    profiles: tuple
+    mass_fractions: Float[Array, " n_comp"]
+    r_t: Float[Array, ""]
+    r_s: Float[Array, ""]
+    solution: diffrax.Solution
+    m_t: Float[Array, " n_comp"]
+    n_t: Float[Array, " n_comp"]
+    q_t: Float[Array, " n_comp"]
+    core: Float[Array, "3 n_comp n_core"]
+    king_wyy: Float[Array, "n_comp n_core"]
+    core_error: Float[Array, ""]
+
+    def __init__(self, profiles, mass_fractions, r_t):
+        self.profiles = tuple(profiles)
+        self.mass_fractions = jnp.asarray(mass_fractions, dtype=jnp.float64)
+        self.r_t = jnp.asarray(r_t, dtype=jnp.float64)
+        self.r_s = jnp.minimum(
+            jnp.min(jnp.stack([component_scale(p) for p in self.profiles])), self.r_t
+        )
+        r_s = self.r_s
+        y0 = jnp.concatenate(
+            [
+                self._gl(r_s, 2) * r_s**3,
+                self._gl(r_s, 1) * r_s**2,
+                self._gl(r_s, 4) * r_s**5,
+            ]
+        )
+        edges = [
+            e for e in (component_extent(p) for p in self.profiles) if e is not None
+        ]
+        controller = diffrax.PIDController(
+            rtol=_RTOL,
+            atol=_ATOL,
+            jump_ts=jnp.stack(edges) if edges else None,
+        )
+        profs = self.profiles
+        self.solution = diffrax.diffeqsolve(
+            diffrax.ODETerm(lambda r, y, args: _rhs(profs, r)),
+            diffrax.Tsit5(),
+            t0=r_s,
+            t1=self.r_t,
+            dt0=None,
+            y0=y0,
+            saveat=diffrax.SaveAt(t1=True, dense=True),
+            stepsize_controller=controller,
+            adjoint=diffrax.DirectAdjoint(),
+            max_steps=_MAX_STEPS,
+        )
+        J = len(self.profiles)
+        y_t = self.solution.ys[-1]
+        self.m_t, self.n_t, self.q_t = y_t[:J], y_t[J : 2 * J], y_t[2 * J :]
+
+        # Core representations on r < r_s (Chebyshev in y = (r/r_s)^2), built once
+        # from the Gauss-Legendre integrals: m_hat/r^3, n_hat/r^2 and 4 pi K_hat/r^5;
+        # and each King component's W_yy on xi < 1.
+        r_core = r_s * jnp.sqrt(jnp.asarray(_Y_CORE))
+        values = jnp.stack(
+            [
+                self._gl(r_core, 2),
+                self._gl(r_core, 1),
+                self._gl(r_core, 4, lambda p, x: density_x(p, x, order=1)[1]),
+            ]
+        )
+        self.core = chebyshev_coefficients(values)
+        rows = []
+        for p in self.profiles:
+            if isinstance(p, KingProfile):
+                xi = jnp.sqrt(jnp.asarray(_Y_CORE))
+                rho0 = king_lowered_maxwellian_density(p.W0)
+                s = jnp.asarray(_S)
+                Wn, Wyn = _king_W_Wy(p, xi[:, None] * s)
+                rho_yn = (_king_drho_dW(Wn) / rho0) * Wyn
+                rows.append(
+                    chebyshev_coefficients(
+                        -4.5 * jnp.sum(jnp.asarray(_WS) * rho_yn * s**4, axis=-1)
+                    )
+                )
+            else:
+                rows.append(jnp.zeros(_N_CORE))
+        self.king_wyy = jnp.stack(rows)
+        scale = jnp.maximum(
+            jnp.max(jnp.abs(self.core), axis=-1, keepdims=True), jnp.finfo(float).tiny
+        )
+        self.core_error = jnp.max(jnp.abs(self.core[..., -2:]) / scale)
+
+    # ---------------------------------------------------------------- helpers
+
+    @property
+    def n_comp(self) -> int:
+        return len(self.profiles)
+
+    @property
+    def weights(self) -> Float[Array, " n_comp"]:
+        """``w_j = f_j / m_hat_j(r_t)``: ``rho_j = w_j rho_hat_j``."""
+        return self.mass_fractions / self.m_t
+
+    def _gl(self, r, power, fn=_rho):
+        """``4 pi int_0^1 fn(r s) s^power ds`` per component: shape ``(J,) + r.shape``."""
+        r = jnp.asarray(r)
+        s = jnp.asarray(_S)
+        x = r[..., None] * s
+        return jnp.stack(
+            [
+                4.0 * jnp.pi * jnp.sum(jnp.asarray(_WS) * fn(p, x) * s**power, axis=-1)
+                for p in self.profiles
+            ]
+        )
+
+    def _core(self, k, rs):
+        """Core function ``k`` (0: m_hat/r^3, 1: n_hat/r^2, 2: 4 pi K_hat/r^5) per
+        component at ``rs <= r_s``: shape ``(J,) + rs.shape``."""
+        x = 2.0 * (rs / self.r_s) ** 2 - 1.0
+        return chebyshev_evaluate(self.core[k][(slice(None),) + (None,) * x.ndim], x)
+
+    def component_x(self, j: int, r, order: int = 2):
+        """Unnormalized ``(rho_hat_j, d rho_hat_j/dx[, d^2 rho_hat_j/dx^2])`` at ``r``
+        (King cores from the stored representation)."""
+        p = self.profiles[j]
+        if isinstance(p, KingProfile):
+            return _king_x(p, jnp.asarray(r), max(order, 1), wyy_core=self.king_wyy[j])
+        return density_x(p, r, order)
+
+    def _state(self, r):
+        """Dense state at ``r`` clipped to ``[r_s, r_t]``: shape ``r.shape + (3J,)``."""
+        rr = jnp.clip(jnp.asarray(r, dtype=jnp.float64), self.r_s, self.r_t)
+        flat = jax.vmap(lambda q: _dense(self.solution, q, self.profiles))(
+            rr.reshape(-1)
+        )
+        return flat.reshape(rr.shape + flat.shape[-1:])
+
+    def _split(self, r):
+        r = jnp.asarray(r, dtype=jnp.float64)
+        small = r < self.r_s
+        return r, small, jnp.where(small, r, self.r_s), jnp.where(small, self.r_s, r)
+
+    # ---------------------------------------------------------------- masses
+
+    def component_mass(self, r) -> Float[Array, "... n_comp"]:
+        """``M_j(<r)``, each component normalized to its mass fraction (``r <= r_t``)."""
+        r, small, rs, rl = self._split(r)
+        J = self.n_comp
+        inner = jnp.moveaxis(self._core(0, rs), 0, -1) * rs[..., None] ** 3
+        outer = self._state(rl)[..., :J]
+        m_hat = jnp.where(small[..., None], inner, outer)
+        beyond = r[..., None] >= self.r_t
+        return jnp.where(beyond, self.mass_fractions, self.weights * m_hat)
+
+    def component_cdf(self, r) -> Float[Array, "... n_comp"]:
+        """Radial CDF of each component, ``M_j(<r)/f_j``."""
+        return self.component_mass(r) / self.mass_fractions
+
+    def component_r2(self) -> Float[Array, " n_comp"]:
+        """Exact ``<r^2>`` of each component's mass distribution."""
+        return self.q_t / self.m_t
+
+    def component_density(self, r) -> Float[Array, "... n_comp"]:
+        """``rho_j(r)``, mass-normalized."""
+        r = jnp.asarray(r, dtype=jnp.float64)
+        rho = jnp.stack([_rho(p, r) for p in self.profiles], axis=-1)
+        return self.weights * rho
+
+    # ---------------------------------------------------------------- potential
+
+    def potential_and_mass(self, r):
+        """``(Psi(r), M(<r))`` for ``0 <= r <= r_t`` (what a root solve needs)."""
+        r, small, rs, rl = self._split(r)
+        J, w = self.n_comp, self.weights
+        m3_in = jnp.tensordot(w, self._core(0, rs), 1)  # M / r^3
+        n_in = jnp.tensordot(w, self._core(1, rs), 1) * rs**2
+        y = self._state(rl)
+        m_out = y[..., :J] @ w
+        n_out = y[..., J : 2 * J] @ w
+        M = jnp.where(small, m3_in * r**3, m_out)
+        M_over_r = jnp.where(small, m3_in * r**2, m_out / rl)
+        n = jnp.where(small, n_in, n_out)
+        Psi = M_over_r - 1.0 / self.r_t + (self.n_t @ w - n)
+        return Psi, M
+
+    def potential(self, r):
+        """Relative potential ``Psi(r) >= 0`` (zero at and beyond ``r_t``)."""
+        r = jnp.asarray(r, dtype=jnp.float64)
+        Psi, _ = self.potential_and_mass(jnp.minimum(r, self.r_t))
+        return jnp.where(r >= self.r_t, 0.0, Psi)
+
+    @property
+    def Psi0(self) -> Float[Array, ""]:
+        """Central relative potential."""
+        return self.potential(jnp.zeros(()))
+
+    def dPsi_dr(self, r):
+        """``dPsi/dr = -M(<r)/r^2`` (0 at the centre)."""
+        r, small, rs, rl = self._split(r)
+        m3_in = jnp.tensordot(self.weights, self._core(0, rs), 1)
+        m_out = self._state(rl)[..., : self.n_comp] @ self.weights
+        return -jnp.where(small, m3_in * r, m_out / rl**2)
+
+    def x_derivatives(self, r):
+        """``(dPsi/dx, d^2Psi/dx^2)`` with ``x = r^2``: ``-M/(2 r^3)`` and
+        ``-2 pi K/r^5``, ``K = int_0^r rho_x s^4 ds = (4 pi rho r^3 - 3 M)/(8 pi)``;
+        both finite at the centre."""
+        r, small, rs, rl = self._split(r)
+        w = self.weights
+        m3_in = jnp.tensordot(w, self._core(0, rs), 1)
+        k5_in = jnp.tensordot(w, self._core(2, rs), 1) / (4.0 * jnp.pi)
+        m_out = self._state(rl)[..., : self.n_comp] @ w
+        rho_out = jnp.tensordot(w, jnp.stack([_rho(p, rl) for p in self.profiles]), 1)
+        m3_out = m_out / rl**3
+        k5_out = (4.0 * jnp.pi * rho_out - 3.0 * m3_out) / (8.0 * jnp.pi * rl**2)
+        m3 = jnp.where(small, m3_in, m3_out)
+        k5 = jnp.where(small, k5_in, k5_out)
+        return -0.5 * m3, -2.0 * jnp.pi * k5
+
+    def radius_of_potential(self, Psi):
+        """Certified inverse ``r(Psi)`` of the decreasing potential on ``[0, r_t]``.
+
+        ``Psi = Psi0`` is the centre exactly (the root's density, ``-dPsi/dr``,
+        vanishes there, so the certified solve would refuse it), and ``Psi = 0`` is
+        the tidal radius exactly, by the boundary condition (so ``r_t``'s own
+        derivative is carried). The CDF takes the boundary value ``Psi(r_t) = 0``
+        exactly: the raw sum ``M/r - 1/r_t + ...`` can round to one unit above
+        zero there, which would leave ``Psi = 0`` unbracketed.
+        """
+        Psi0 = self.Psi0
+
+        # Psi0 travels in params: the implicit derivative must see its dependence.
+        def cdf(r, params):
+            sol, P0 = params
+            return 1.0 - sol.potential(r) / P0
+
+        def pdf(r, params):
+            sol, P0 = params
+            return sol.potential_and_mass(r)[1] / (r**2 * P0)
+
+        u = 1.0 - jnp.asarray(Psi) / Psi0
+        centre = u <= 0.0
+        edge = u == 1.0
+        root = certified_ppf(
+            cdf,
+            (self, Psi0),
+            jnp.where(centre | edge, 0.5, u),
+            0.0,
+            self.r_t,
+            pdf=pdf,
+        )
+        return jnp.where(centre, 0.0, jnp.where(edge, self.r_t, root))
+
+
+__all__ = [
+    "SharedPoissonSolution",
+    "component_extent",
+    "component_scale",
+    "density_x",
+]

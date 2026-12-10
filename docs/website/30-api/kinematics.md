@@ -448,7 +448,8 @@ EFFVelocityDF(a: ArrayLike = 1.0, gamma: ArrayLike = 3.0, r_t: ArrayLike = 10.0,
 
 EFF (Elson-Fall-Freeman 1987) velocity DF via Eddington inversion.
 
-Samples the tabulated ergodic DF f(E) of the (truncated) EFF density. The central
+Samples the ergodic Eddington DF f(E) of the (truncated) EFF density, by the
+exact inverse of its speed distribution at each star's potential. The central
 velocity scale is fixed self-consistently from (G, M_total, a, gamma, r_t), so no
 external virial rescale is needed.
 
@@ -461,8 +462,8 @@ sub-virial by a predictable amount,
 Q = T/|W| = (1/2) int rho sigma_DF^2 dV / int rho sigma_J^2 dV:
 Q = 0.4513 for the DEFAULT (gamma=3, r_t=10a; 10% sub-virial), 0.4897 for
 gamma=4, 0.4984 for gamma=5 (truncated Plummer) at r_t=10a, and 0.49999 at
-r_t=100a. The draw reproduces these to 1e-5 and sampled clusters agree
-within their sampling error (test_eff_physics). It is only approximately
+r_t=100a. The DF's speed moments reproduce these to 2e-9 and sampled
+clusters agree within their sampling error (test_eff_physics). It is only approximately
 stationary; for a strict lowered-DF equilibrium use King/Michie/LIMEPY.
 :::
 
@@ -479,16 +480,9 @@ Eddington inversion of the augmented density rho_Q = (1 + r^2/r_a^2) rho (Merrit
 | `gamma` | Power-law index |
 | `r_t` | Tidal/truncation radius [length units] |
 | `anisotropy_radius` | Osipkov-Merritt radius r_a, or None for isotropic |
-| `r_grid, Psi_grid` | relative potential Psi(r), tabulated with G=1, rho_0=1 |
-| `E_grid, F_grid` | tabulated `sqrt(E) f(E)` on `[0, Psi0]` (augmented density if anisotropic); finite at `E = 0` where the truncation term makes `f ~ E^{-1/2}` |
-| `mu` | int_0^{r_t} rho_tilde r^2 dr (sets rho_0 = M_total / (4 pi mu)) |
-
-**Notes**
-
-The 6000-node radial table starts at 1e-5 times a. Changing all length
-scales together preserves its fractional cutoff; the 1000 energy nodes
-and the speed-angle nodes are unchanged. This numerical unit-covariance
-convention does not remove the hard-truncation limitation above.
+| `potential` | the continuous relative potential Psi(r) (G = 1, total mass 1) |
+| `df` | the Eddington DF `sqrt(E) f(E)` (augmented density if anisotropic), finite at `E = 0` where the truncation term makes `f ~ E^{-1/2}` |
+| `mu` | int_0^{r_t} rho r^2 dr = 1/(4 pi) in the unit-mass normalization (sets the velocity scale kappa = G M_total / (4 pi mu)) |
 
 **References**
 
@@ -496,7 +490,7 @@ Elson, Fall & Freeman (1987), ApJ, 323, 54
 Binney & Tremaine (2008), "Galactic Dynamics", 2nd ed., Eq. 4.46 (Eddington)
 Merritt (1985), AJ, 90, 1027 (Osipkov-Merritt anisotropy)
 
-*Source: [`src/progenax/kinematics/eff_df.py#L82`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/eff_df.py#L82)*
+*Source: [`src/progenax/kinematics/eff_df.py#L47`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/eff_df.py#L47)*
 
 (api-kinematics-effvelocitydf-sample_velocities)=
 ### `EFFVelocityDF.sample_velocities`
@@ -509,14 +503,14 @@ sample_velocities(self, positions: Float[Array, 'N 3'], masses: Float[Array, 'N'
 
 Sample velocities from the EFF Eddington DF.
 
-At radius r the speed is drawn from g(s) ∝ s^2 f(Psi(r) - s^2/2) via a
-differentiable tabulated inverse-CDF; the physical velocity scale is sqrt(kappa),
+At radius r the speed is drawn from g(s) ∝ s^2 f(Psi(r) - s^2/2) by its
+exact, differentiable inverse CDF; the physical velocity scale is sqrt(kappa),
 kappa = G rho_0 = G M_total / (4 pi mu). Directions are isotropic when
 anisotropy_radius is None, else the Osipkov-Merritt stretched split (Merritt 1985).
 
 G is REQUIRED (explicit-units policy; e.g. `STELLAR.G`).
 
-*Source: [`src/progenax/kinematics/eff_df.py#L179`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/eff_df.py#L179)*
+*Source: [`src/progenax/kinematics/eff_df.py#L138`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/eff_df.py#L138)*
 
 (api-kinematics-apply_solid_body_rotation)=
 ## `kinematics.apply_solid_body_rotation`
@@ -701,7 +695,7 @@ Michie-`W0` gradient gate is exercised in the well-truncated regime (`W0=6`);
 the high-`W0` correctness is pinned by a Richardson-FD test
 (`test_grad_jeans_michie_high_W0_ad_correct`).
 
-*Source: [`src/progenax/kinematics/dispersion.py#L373`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/dispersion.py#L373)*
+*Source: [`src/progenax/kinematics/dispersion.py#L362`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/dispersion.py#L362)*
 
 (api-kinematics-project_dispersion)=
 ## `kinematics.project_dispersion`
@@ -764,7 +758,7 @@ and each `R` is integrated by adaptive Gauss-Kronrod to relative tolerance
 
 ProjectedDispersion
 
-*Source: [`src/progenax/kinematics/dispersion.py#L577`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/dispersion.py#L577)*
+*Source: [`src/progenax/kinematics/dispersion.py#L566`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/dispersion.py#L566)*
 
 (api-kinematics-df_moment_dispersion)=
 ## `kinematics.df_moment_dispersion`
@@ -816,7 +810,7 @@ the anisotropy factor is 1.
 
 DispersionProfile
 
-*Source: [`src/progenax/kinematics/dispersion.py#L488`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/dispersion.py#L488)*
+*Source: [`src/progenax/kinematics/dispersion.py#L477`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/dispersion.py#L477)*
 
 (api-kinematics-velocitydf)=
 ## `kinematics.VelocityDF`

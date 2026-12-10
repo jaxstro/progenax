@@ -687,7 +687,7 @@ by its certified inverse.
 | `solution` | the Poisson solution, continuous in xi = r/r_c (W, W', enclosed mass; `solve_limepy_profile`). |
 | `is_aniso` | static flag selecting the anisotropic density path. |
 
-*Source: [`src/progenax/profiles/limepy.py#L323`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L323)*
+*Source: [`src/progenax/profiles/limepy.py#L321`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L321)*
 
 (api-profiles-limepyprofile-cdf)=
 ### `LIMEPYProfile.cdf`
@@ -700,7 +700,7 @@ cdf(self, r: Float[Array, '...']) -> Float[Array, '...']
 
 Mass fraction M(<r)/M = mu(<r/r_c)/mu, exact by Gauss's theorem.
 
-*Source: [`src/progenax/profiles/limepy.py#L410`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L410)*
+*Source: [`src/progenax/profiles/limepy.py#L408`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L408)*
 
 (api-profiles-limepyprofile-characteristic_radius)=
 ### `LIMEPYProfile.characteristic_radius`
@@ -713,7 +713,7 @@ characteristic_radius(self) -> Float[Array, '']
 
 Truncation radius r_t (the model's outer scale).
 
-*Source: [`src/progenax/profiles/limepy.py#L459`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L459)*
+*Source: [`src/progenax/profiles/limepy.py#L457`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L457)*
 
 (api-profiles-limepyprofile-density)=
 ### `LIMEPYProfile.density`
@@ -726,7 +726,7 @@ density(self, r: Float[Array, '...']) -> Float[Array, '...']
 
 Normalized radial density rho(r)/rho_0 (general-g; anisotropic if r_a set).
 
-*Source: [`src/progenax/profiles/limepy.py#L432`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L432)*
+*Source: [`src/progenax/profiles/limepy.py#L430`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L430)*
 
 (api-profiles-limepyprofile-from_w0_rc)=
 ### `LIMEPYProfile.from_W0_rc`
@@ -749,7 +749,7 @@ Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode()
 for forward AD. Keep this choice
 static under JIT; it does not change the physical equations or tolerances.
 
-*Source: [`src/progenax/profiles/limepy.py#L364`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L364)*
+*Source: [`src/progenax/profiles/limepy.py#L362`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L362)*
 
 (api-profiles-limepyprofile-mu)=
 ### `LIMEPYProfile.mu`
@@ -762,7 +762,7 @@ mu(self) -> Float[Array, '']
 
 Dimensionless mass int_0^xi_t rho_tilde xi^2 dxi = -xi_t^2 W'(xi_t)/9.
 
-*Source: [`src/progenax/profiles/limepy.py#L455`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L455)*
+*Source: [`src/progenax/profiles/limepy.py#L453`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L453)*
 
 (api-profiles-limepyprofile-potential)=
 ### `LIMEPYProfile.potential`
@@ -776,7 +776,7 @@ potential(self, xi: Float[Array, '...']) -> Float[Array, '...']
 Dimensionless potential W(xi) >= 0, xi = r/r_c, from the ODE's continuous
 solution; 0 at and beyond the truncation radius.
 
-*Source: [`src/progenax/profiles/limepy.py#L450`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L450)*
+*Source: [`src/progenax/profiles/limepy.py#L448`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L448)*
 
 (api-profiles-limepyprofile-radial_pdf)=
 ### `LIMEPYProfile.radial_pdf`
@@ -789,7 +789,7 @@ radial_pdf(self, r: Float[Array, '...']) -> Float[Array, '...']
 
 dF/dr = rho_tilde(r) xi^2 / (mu r_c), the radius density of the mass CDF.
 
-*Source: [`src/progenax/profiles/limepy.py#L415`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L415)*
+*Source: [`src/progenax/profiles/limepy.py#L413`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L413)*
 
 (api-profiles-limepyprofile-sample_positions)=
 ### `LIMEPYProfile.sample_positions`
@@ -803,7 +803,7 @@ sample_positions(self, masses: Float[Array, 'N'], key: PRNGKeyArray) -> Float[Ar
 Positions: radii by the certified inverse of the exact mass CDF, directions
 uniform on the sphere. Only the length of `masses` is used.
 
-*Source: [`src/progenax/profiles/limepy.py#L390`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L390)*
+*Source: [`src/progenax/profiles/limepy.py#L388`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L388)*
 
 (api-profiles-solve_limepy_profile)=
 ## `profiles.solve_limepy_profile`
@@ -849,7 +849,7 @@ Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode()
 for forward AD. Keep this choice
 static under JIT; it does not change the physical equations or tolerances.
 
-*Source: [`src/progenax/profiles/limepy.py#L267`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L267)*
+*Source: [`src/progenax/profiles/limepy.py#L265`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L265)*
 
 (api-profiles-solve_multimass_limepy)=
 ## `profiles.solve_multimass_limepy`
@@ -869,7 +869,7 @@ hat_r_{a,j} = ra_hat * mu_j^eta (eta=0 = mass-independent, the paper default). A
 delta=0 every rescaling is 1 -- identical to solve_limepy_profile. ra_hat=None is
 the isotropic case. JIT/grad-safe in (alpha_j, m_j, W0, g, delta, ra_hat, eta).
 
-*Source: [`src/progenax/profiles/limepy_multimass.py#L340`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy_multimass.py#L340)*
+*Source: [`src/progenax/profiles/limepy_multimass.py#L342`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy_multimass.py#L342)*
 
 (api-profiles-find_alpha_for_masses)=
 ## `profiles.find_alpha_for_masses`
@@ -877,7 +877,7 @@ the isotropic case. JIT/grad-safe in (alpha_j, m_j, W0, g, delta, ra_hat, eta).
 *function*
 
 ```python
-find_alpha_for_masses(m_j: Float[Array, 'n_comp'], M_j: Float[Array, 'n_comp'], W0: ArrayLike, g: ArrayLike, delta: ArrayLike, n_iter: int = 30, ra_hat=None, eta: float = 0.0, tol: float = 1e-06, *, rtol: float = 1e-10, adjoint=None, return_diagnostics: bool = False) -> Union[Tuple[Float[Array, 'n_comp'], Float[Array, '']], Tuple[Float[Array, 'n_comp'], progenax.profiles.limepy_multimass.AlphaSolveDiagnostics]]
+find_alpha_for_masses(m_j: Float[Array, 'n_comp'], M_j: Float[Array, 'n_comp'], W0: ArrayLike, g: ArrayLike, delta: ArrayLike, n_iter: int = 200, ra_hat=None, eta: float = 0.0, tol: float = 1e-10, *, rtol: float = 1e-10, adjoint=None, return_diagnostics: bool = False) -> Union[Tuple[Float[Array, 'n_comp'], Float[Array, '']], Tuple[Float[Array, 'n_comp'], progenax.profiles.limepy_multimass.AlphaSolveDiagnostics]]
 ```
 
 Find the central density fractions alpha_j that reproduce target masses M_j (Layer B).
@@ -904,9 +904,9 @@ returned residual. Higher-order derivatives are not qualified.
 | Parameter | Description |
 |---|---|
 | `m_j` | component representative masses. M_j: target mass per component. |
-| `W0, g, delta` | model parameters. n_iter: forward iteration safety cap. |
+| `W0, g, delta` | model parameters. n_iter: forward iteration safety cap (the fit contracts the residual by about 0.5 per iteration: Kroupa IMF, 5-20 bins, W0 = 5-8 took 16-17 iterations to 1e-6 and 29-31 to 1e-10, measured 2026-12-10). |
 | `ra_hat, eta` | anisotropy radius r_a/r_c and its mass exponent (None: isotropic). |
-| `tol` | forward residual tolerance for the adaptive while_loop. |
+| `tol` | forward residual tolerance (largest component mass-fraction error); default 1e-10, the Poisson tolerance `rtol`. |
 | `rtol` | Poisson integration tolerance, held static under JIT; the iteration, implicit residual Jacobian and reported residual use the same value. |
 | `adjoint` | ODE AD mode for the returned residual; None uses checkpointed reverse AD. The fitted fractions use the implicit JVP in either mode. |
 
@@ -915,7 +915,7 @@ returned residual. Higher-order derivatives are not qualified.
 (alpha_j, residual): converged central density fractions (sum to 1, positive)
 and the final fractional residual max_j |f_j' - f_j| (reported, never branched on).
 
-*Source: [`src/progenax/profiles/limepy_multimass.py#L522`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy_multimass.py#L522)*
+*Source: [`src/progenax/profiles/limepy_multimass.py#L524`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy_multimass.py#L524)*
 
 (api-profiles-effprofile)=
 ## `profiles.EFFProfile`

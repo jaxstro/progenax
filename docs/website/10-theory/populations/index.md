@@ -50,8 +50,8 @@ the constructor:
   - [](../spatial-profiles/lowered-model-family.md)
 * - **B** — density-defined (Eddington inversion)
   - Their prescribed *densities*: Plummer/EFF/King density shapes with
-    mass-fraction amplitudes; the shared potential is one direct
-    quadrature pass and each component's DF is recovered by Eddington
+    mass-fraction amplitudes; the shared potential is one
+    error-controlled Poisson solve and each component's DF is recovered by Eddington
     inversion in that shared potential (optionally Osipkov–Merritt
     anisotropic).
   - `from_density_profiles`
@@ -208,9 +208,9 @@ does not certify broader domains or precision for the general scalar API.
 
 - **In code:** `src/progenax/cluster/multicomponent.py`
   (`MultiComponentCluster`, both engines), with the Engine-B
-  shared-potential quadrature in
-  `src/progenax/profiles/density_poisson.py` and the Eddington inverter
-  in `src/progenax/kinematics/eddington.py`. See the
+  shared potential in
+  `src/progenax/profiles/shared_poisson.py` and the Eddington DF
+  in `src/progenax/kinematics/eddington_df.py`. See the
   [cluster API](../../30-api/cluster.md); each chapter below carries its
   exact module path.
 - **Validated in:** [multimass equilibrium](../../50-validation/multimass-equilibrium.md)

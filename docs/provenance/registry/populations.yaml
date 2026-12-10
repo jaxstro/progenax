@@ -186,7 +186,7 @@
         r: {latex: 'r', meaning: "radius", units: pc}
         s: {latex: 's', meaning: "radial integration coordinate", units: pc}
         G: {latex: 'G', meaning: "gravitational constant", units: "pc^3 / (Msun Myr^2)"}
-      assumptions: ["Continuum spherical potential; production uses cumulative trapezoids on the sqrt-stretched grid and analytic dPsi/dr = -GM/r^2"]
+      assumptions: ["Continuum spherical potential; production solves the enclosed masses and outer-shell integrals as one error-controlled ODE (rtol 1e-10, dense output), with dPsi/dr = -GM/r^2"]
       theory_ref: "10-theory/populations/eddington-engine.md#engine-b-poisson"
     - label: engine-b-enclosed-mass
       registry_ref:
@@ -216,16 +216,16 @@
       latex: '\frac{\mathrm{d}\psi}{\mathrm{d}\xi} \;=\; -\frac{9}{\hat\rho_0}\,\xi^{-2}\int_0^{\xi} \hat\rho(\psi(s))\, s^2\, \mathrm{d}s'
       symbols:
         xi: {latex: '\xi', meaning: "dimensionless radius r/r_c of the King component", units: dimensionless}
-      assumptions: ["dW/dr follows the integrated Poisson identity of the King density law"]
+      assumptions: ["W and dW/dxi are states of the King ODE; near the centre the integrated Poisson identity replaces the cancelling Poisson form of W_yy"]
       theory_ref: "10-theory/populations/eddington-engine.md#king-poisson-identity"
   code_refs:
     - "cluster/eddington_engine.py::build_engine_b_state"
-    - "profiles/density_poisson.py::shared_potential"
-    - "kinematics/eddington.py::eddington_invert"
+    - "profiles/shared_poisson.py::SharedPoissonSolution"
+    - "kinematics/eddington_df.py::EddingtonDF"
   validation:
     - "tests/validation/test_engine_b_physics.py::test_king_density_engine_b_matches_engine_a"
     - "tests/validation/test_engine_b_physics.py::test_plummer_halo_eff_core_equilibrium"
     - "tests/validation/test_engine_b_physics.py::test_df_density_fidelity_interior"
   status: verified
   deviations:
-    - "Hard-truncated prescribed components carry a constant edge offset no ergodic f(E) can represent; the sampled Q_j therefore plateaus slightly below 0.5 (predicted 0.4953, sampled 0.4947 +/- 0.0014) — verified truncation-edge physics. Do NOT virial-rescale Engine B output."
+    - "Hard-truncated prescribed components carry a constant edge offset no ergodic f(E) can represent; the sampled Q_j therefore plateaus slightly below 0.5 (predicted 0.4946, sampled 0.4935 +/- 0.0013, 2026-12-10) — verified truncation-edge physics. Do NOT virial-rescale Engine B output."

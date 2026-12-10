@@ -338,36 +338,25 @@ def _om_beta(r_a):
     return lambda r: r**2 / (r**2 + r_a2)
 
 
-def ftable_sigma_r_isotropic(
-    E_grid: Float[Array, " n_e"],
-    F_grid: Float[Array, " n_e"],
-    Psi_r: Float[Array, ""],
-) -> Float[Array, ""]:
-    """Isotropic radial dispersion sigma_r^2 from a tabulated Eddington DF.
+def df_sigma_r_isotropic(df, Psi_r) -> Float[Array, "..."]:
+    """Isotropic radial dispersion sigma_r^2 from an Eddington DF.
 
-    The table stores ``F(E) = sqrt(E) f(E)`` on ``E_grid`` (the convention of
-    :func:`progenax.kinematics.eddington.eddington_invert`). At relative potential
-    ``Psi_r`` the speed pdf of an isotropic ergodic model is ``p(s) ∝ s^2 f(Psi_r -
-    s^2/2)`` on ``[0, sqrt(2 Psi_r)]``; each velocity component carries one third of
-    the speed second moment::
+    ``df`` is an :class:`~progenax.kinematics.eddington_df.EddingtonDF`. At relative
+    potential ``Psi_r`` the speed pdf of an isotropic ergodic model is
+    ``p(s) ∝ s^2 f(Psi_r - s^2/2)`` on ``[0, sqrt(2 Psi_r)]``; each velocity component
+    carries one third of the speed second moment::
 
         sigma_r^2 = <s^2> / 3        (sigma_r = sigma_t = sigma_1d, isotropic)
 
-    ``<s^2>`` is the closed-form moment of exactly the distribution the speed
-    sampler draws (:func:`~progenax.kinematics.eddington.speed_moments`). This is
-    the DF-side cross-check of the anisotropic-Jeans ``sigma_r`` solve
-    (:func:`jeans_dispersion`): the Jeans equation uses
-    only ``rho`` and ``Psi``, this path only the inverted DF. Isotropic only: the
-    Osipkov-Merritt second moment is a 2-D (energy, angular-momentum) integral.
+    This is the DF-side cross-check of the anisotropic-Jeans ``sigma_r`` solve
+    (:func:`jeans_dispersion`): the Jeans equation uses only ``rho`` and ``Psi``,
+    this path only the inverted DF. Isotropic only: the Osipkov-Merritt second
+    moment is a 2-D (energy, angular-momentum) integral.
 
-    ``Psi_r`` must be in the table's energy units; the result is in those units.
-    Zero at ``Psi_r = 0`` (no bound speeds).
+    ``Psi_r`` must be in the DF's energy units; the result is in those units.
+    Zero at or below the DF's edge energy (no bound speeds).
     """
-    from progenax.kinematics.eddington import speed_moments
-
-    m0, m2 = speed_moments(Psi_r, E_grid, F_grid)
-    has = m0 > 0.0
-    return jnp.where(has, m2 / jnp.where(has, m0, 1.0), 0.0) / 3.0
+    return df.speed_second_moment(Psi_r) / 3.0
 
 
 def jeans_dispersion(

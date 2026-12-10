@@ -825,13 +825,13 @@ class TestEngineB:
         assert m.engine == "B"
         assert float(m.r_t) == 9.0  # EFF extent wins (design c)
         assert "EFF" in m.engine_b.r_t_provenance
-        assert bool(jnp.all(jnp.isfinite(m.engine_b.F_j_grid)))
+        assert bool(jnp.all(jnp.isfinite(m.engine_b.df.coeffs)))
 
     def test_f_min_diagnostic_stored_and_benign_here(self):
         m = self._model()
         fmin = np.asarray(m.engine_b.f_min_j)
         assert fmin.shape == (2,)
-        assert np.all(fmin > -1e-3)  # realizable mix (relative units)
+        assert np.all(fmin >= 0.0)  # realizable within the quadrature error
 
     def test_a_only_access_raises_not_nan(self):
         """Engine-A-only quantities REFUSE in B mode (consolidation 4/4): the
@@ -844,18 +844,21 @@ class TestEngineB:
                 getattr(m, name)
 
     def test_position_cdf_matches_component_masses(self):
-        """_cdf_j is reused verbatim by the sampler: each row is a normalized
-        M_j(<r); the Plummer row must match the analytic CDF."""
+        """The sampler draws radii from the shared solution's continuous M_j(<r);
+        for a Plummer it is the analytic truncated CDF (measured 1e-11)."""
         m = self._model(
             profiles=[PlummerProfile(r_h=1.0)],
             mass_fractions=jnp.array([1.0]),
             m_j=jnp.array([1.0]),
         )
         a = float(PlummerProfile(r_h=1.0).a)
-        x = np.asarray(m._r_grid) / a
+        r = jnp.linspace(0.0, float(m.r_t), 41)[1:]
+        x = np.asarray(r) / a
         exact = x**3 / (1 + x**2) ** 1.5
         exact = exact / exact[-1]
-        np.testing.assert_allclose(np.asarray(m._cdf_j[0]), exact, atol=2e-3)
+        np.testing.assert_allclose(
+            np.asarray(m.engine_b.potential.component_cdf(r)[:, 0]), exact, rtol=1e-9
+        )
 
     def test_unrealizable_mix_raises_naming_component(self):
         """The realizability refusal is ACTIONABLE (Task 6, 2d): the message
@@ -877,8 +880,7 @@ class TestEngineB:
     def test_traced_build_skips_raise_stores_diagnostic(self):
         """The low-level traced builder retains failed realizability diagnostics.
 
-        Public model assembly rejects the same negative DF under tracing. This
-        diagnostic-only path uses a different n_r/n_e from the concrete refusal.
+        Public model assembly rejects the same negative DF under tracing.
         """
         from progenax.cluster.eddington_engine import build_engine_b_state
 
@@ -886,14 +888,12 @@ class TestEngineB:
 
         @jax.jit
         def fmin_of_ra(ra):
-            state, _ = build_engine_b_state(
+            state = build_engine_b_state(
                 profiles,
                 jnp.array([0.6, 0.4]),
                 jnp.stack([ra, jnp.inf]),
                 None,
                 0.995,
-                3000,
-                500,
             )
             return state.f_min_j
 
@@ -903,7 +903,7 @@ class TestEngineB:
         # the diagnostic records the SAME genuine negativity the concrete
         # path refuses on (min f/max|f| ~ -0.25 for this config)
         assert float(fmin[0]) < -1e-3
-        assert float(fmin[1]) > -1e-3  # core stays realizable
+        assert float(fmin[1]) >= 0.0  # core stays realizable
 
     def test_mass_fraction_sum_raise(self):
         """Public-API duplicate of the shared_potential sum gate: fractions
@@ -927,8 +927,8 @@ class TestEngineB:
 
     def test_sampled_density_matches_each_component(self):
         """Position pipeline: each component's sampled radial mass ECDF matches
-        its OWN normalized M_j(<r) row of _cdf_j (KS distance < 0.02 at >= 20k
-        stars per component; N_frac = [0.75, 0.25] for the fixture defaults)."""
+        its OWN normalized M_j(<r) (KS distance < 0.02 at >= 20k stars per
+        component; N_frac = [0.75, 0.25] for the fixture defaults)."""
         m = self._model()
         ic = m.sample_cluster(jax.random.PRNGKey(0), n_stars=84000, G=G)
         r = np.asarray(jnp.linalg.norm(ic.positions, axis=1))
@@ -938,7 +938,7 @@ class TestEngineB:
             n_j = rj.size
             assert n_j >= 20000, f"component {j} undersampled (n={n_j})"
             ecdf = (np.arange(n_j) + 0.5) / n_j
-            model_cdf = np.interp(rj, np.asarray(m._r_grid), np.asarray(m._cdf_j[j]))
+            model_cdf = np.asarray(m.engine_b.potential.component_cdf(rj)[:, j])
             ks = float(np.max(np.abs(ecdf - model_cdf)))
             assert ks < 0.02, f"component {j}: KS distance {ks:.4f} >= 0.02"
 
@@ -1026,9 +1026,6 @@ class TestEngineB:
                 [PlummerProfile(r_h=jnp.nan)],
                 jnp.array([1.0]),
                 m_j=jnp.array([1.0]),
-                n_r=500,
-                n_e=100,
-                n_grid=100,
             )
 
     def test_component_length_mismatch_raises(self):
@@ -1048,11 +1045,10 @@ class TestEngineB:
 
     @pytest.mark.parametrize("r_h", [1e4, 1e-2])
     def test_extreme_scale_sampling_clean(self, r_h):
-        """F3: the speed-sampler thresholds are RELATIVE to the table's energy
-        scale. Engine B tables are in physical units (Psi0 ~ 1/length:
-        Psi0 = 1.2e-4 at r_h = 1e4 pc), so the old ABSOLUTE cutoff
-        (Psi_r > 1e-6) zeroed ~0.12% of the speeds at r_h = 1e4 (80% at 1e6).
-        Both extreme scales must sample finite velocities with ZERO exact-zero
+        """F3: Engine B works in physical units (Psi0 ~ 1/length: Psi0 = 1.2e-4
+        at r_h = 1e4 pc), so no threshold may be absolute (an old absolute
+        cutoff Psi_r > 1e-6 zeroed 0.12% of the speeds at r_h = 1e4). Both
+        extreme scales must sample finite velocities with ZERO exact-zero
         speeds."""
         from progenax.cluster.multicomponent import MultiComponentCluster
 
@@ -1060,9 +1056,6 @@ class TestEngineB:
             [PlummerProfile(r_h=r_h)],
             jnp.array([1.0]),
             m_j=jnp.array([1.0]),
-            n_r=2000,
-            n_e=400,
-            n_grid=400,
         )
         ic = m.sample_cluster(jax.random.PRNGKey(0), n_stars=20000, G=G)
         assert bool(jnp.all(jnp.isfinite(ic.velocities)))
@@ -1102,10 +1095,7 @@ class TestEngineB:
             profiles=[PlummerProfile(r_h=2.0)],
             mass_fractions=jnp.array([1.0]),
             m_j=jnp.array([1.0]),
-            n_r=2000,
-            n_e=300,
-            n_grid=200,
-        )  # n_r >= 2000: gate-clean here
+        )
         m20 = self._model(r_t=20.0, **kw)
         m21 = self._model(r_t=21.0, **kw)
         assert "override" in m20.engine_b.r_t_provenance
@@ -1274,28 +1264,21 @@ class TestEngineACoreMass:
 
 
 class TestEngineBCoreMassResolution:
-    """Engine-B's star-position CDF must resolve the core at high concentration.
+    """Engine B's star-position CDF at high concentration: the continuous shared
+    solution resolves a W0 = 12 core (r_t ~ 550 r_c) by its core series, so its
+    M(<r) is King's own (two stacked linear grids once over-read M(<0.5 r_c) by
+    17%)."""
 
-    Two linear grids stacked (audit S2, third sibling): the density_poisson
-    Poisson grid (n_r=6000: +2.5% at 0.5 r_c) and the assemble_engine_b_fields
-    position-CDF resampling grid (n_grid=1000 over r_t ~ 548 r_c: ~1 node in
-    the core), compounding to ~+17% at 0.5 r_c for W0=12. Both get the
-    sqrt-stretched grid + non-uniform trapezoid (as Engine-A / LIMEPYProfile).
-    """
-
-    def test_engine_b_core_mass_converged(self):
+    def test_engine_b_core_mass_is_the_king_mass(self):
         from progenax.cluster.multicomponent import MultiComponentCluster
 
         king = KingProfile.from_W0_rc(W0=12.0, r_c=1.0)
-        kw = dict(mass_fractions=jnp.array([1.0]), m_j=jnp.array([1.0]))
-        coarse = MultiComponentCluster.from_density_profiles([king], **kw)
-        fine = MultiComponentCluster.from_density_profiles(
-            [king], n_r=200000, n_grid=200000, **kw
+        m = MultiComponentCluster.from_density_profiles(
+            [king], mass_fractions=jnp.array([1.0]), m_j=jnp.array([1.0])
         )
-        m_coarse = float(jnp.interp(0.5, coarse._r_grid, coarse._cdf_j[0]))
-        m_fine = float(jnp.interp(0.5, fine._r_grid, fine._cdf_j[0]))
-        rel = abs(m_coarse - m_fine) / m_fine
-        assert rel < 0.02, (
-            f"Engine-B core-mass CDF at 0.5 r_c is {rel:.1%} off the converged "
-            f"value (coarse={m_coarse:.4g}, fine={m_fine:.4g}) — grid under-resolves"
+        r = jnp.array([0.1, 0.5, 1.0, 5.0])
+        np.testing.assert_allclose(
+            np.asarray(m.engine_b.potential.component_cdf(r)[:, 0]),
+            np.asarray(king.cdf(r)),
+            rtol=1e-9,
         )

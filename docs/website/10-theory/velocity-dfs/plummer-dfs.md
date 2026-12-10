@@ -80,10 +80,11 @@ Osipkov–Merritt speed law.
 
 The inversion, step by step: the density as a function of the relative
 potential, its second derivative (the Abel-kernel ingredient), and the
-resulting DF — with the output of the **numerical** inverter
-(`eddington_invert`, the same code Engine B uses) as dots on the closed-form
-law. The dots compare the numerical inversion with the analytic DF; this
-figure does not report a maximum-error statistic.
+resulting DF — with the **numerical** DF (`EddingtonDF` on the solved
+potential, the same code Engine B uses) as dots on the exact closed form of the
+Plummer model truncated at $300a$; the untruncated $\mathcal{E}^{7/2}$ law is
+dashed. The dots agree with the exact DF to $4.7\times10^{-10}$ (largest
+relative difference, 2026-12-10).
 Regenerate: `python -m laboratory.icviz --only eddington-triptych`.
 ```
 

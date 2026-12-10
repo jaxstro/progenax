@@ -31,7 +31,6 @@ References:
 from typing import Optional
 
 import equinox as eqx
-import jax
 import jax.numpy as jnp
 from jaxtyping import Array, Float, PRNGKeyArray
 
@@ -153,8 +152,9 @@ class MultiComponentCluster(eqx.Module):
     ``diffrax.ForwardMode()`` for forward AD.
     Keep this choice static under JIT. ``from_imf`` differentiates
     its central-fraction constraint implicitly in either mode and requires
-    ``residual <= fit_tol`` at construction. This value-convergence check does
-    not certify derivative precision; small FD steps can require tighter fits.
+    ``residual <= fit_tol`` at construction (default 1e-10 in mass fraction, the
+    Poisson tolerance, so the component masses and the implicit derivative are as
+    accurate as the potential they sit in).
 
     Engine A carries the coupled Poisson solution continuously from the centre
     to the tidal radius (the root of the potential); component masses, mass
@@ -189,9 +189,6 @@ class MultiComponentCluster(eqx.Module):
     N_frac_j: Float[Array, "n_comp"]
     is_aniso: bool = eqx.field(static=True)
     engine: str = eqx.field(static=True)
-    # Engine B sampler grid (None on Engine A models).
-    _r_grid: Optional[Float[Array, "n_grid"]] = None
-    _cdf_j: Optional[Float[Array, "n_comp n_grid"]] = None
     engine_a: Optional[_EngineAState] = None
     engine_b: Optional[_EngineBState] = None
 
@@ -278,8 +275,6 @@ class MultiComponentCluster(eqx.Module):
             r_t=r_c * solution.xi_t,
             m_j=m_j,
             N_frac_j=N_frac,
-            _r_grid=None,
-            _cdf_j=None,
         ).items():
             object.__setattr__(self, name, val)
         object.__setattr__(self, "is_aniso", solution.is_aniso)
@@ -303,7 +298,7 @@ class MultiComponentCluster(eqx.Module):
                 "quantity; this model is Engine B (from_density_profiles), "
                 "which has no per-component velocity-scale ratio w_j. The "
                 "Engine B per-component state lives on self.engine_b "
-                "(F_j_grid, mass_fractions, r_a_j, ...)."
+                "(potential, df, mass_fractions, r_a_j, ...)."
             )
         return self.w_j**-2.0
 
@@ -403,11 +398,11 @@ class MultiComponentCluster(eqx.Module):
         r_c=1.0,
         r_a=None,
         eta=0.0,
-        n_iter: int = 30,
+        n_iter: int = 200,
         *,
         rtol: float = 1e-10,
         adjoint=None,
-        fit_tol: float = 1e-6,
+        fit_tol: float = 1e-10,
     ):
         """IMF constructor: bin into n_comp log-spaced components, solve for alpha_j.
 
@@ -480,24 +475,21 @@ class MultiComponentCluster(eqx.Module):
         r_a_j=None,
         r_t=None,
         f_enc: float = 0.995,
-        n_r: int = 6000,
-        n_e: int = 1000,
-        n_grid: int = 1000,
     ):
         """Engine B constructor: prescribed-density components in ONE shared Psi.
 
         Each component j is a prescribed density shape (PlummerProfile,
         EFFProfile, or KingProfile) with amplitude `mass_fractions[j]` = M_j /
         M_total (must sum to 1); the shared self-consistent potential is one
-        quadrature pass (no ODE) and each component's DF is its Eddington
-        inversion in that shared Psi -- optionally Osipkov-Merritt anisotropic
+        continuous, error-controlled solution and each component's DF is its
+        Eddington inversion in that shared Psi -- optionally Osipkov-Merritt anisotropic
         via `r_a_j` (per-component anisotropy radii; None/inf = isotropic).
         The domain r_t is DERIVED from the component extents (max finite
         extent, else the f_enc summed-mass radius; explicit `r_t=` override
         available -- see `derive_r_t`); provenance + realizability diagnostics
         live on `self.engine_b`. A genuinely unrealizable mix (negative DF)
         raises naming the component, including under JIT and AD. Each raw DF
-        must be finite with min(f_j)/max(abs(f_j)) > -1e-3. Concrete
+        must be finite and non-negative within its quadrature error. Concrete
         low-level checks raise ValueError; runtime checks raise a JAX/Equinox
         error. Raw traced diagnostics remain available from build_engine_b_state.
 
@@ -515,9 +507,6 @@ class MultiComponentCluster(eqx.Module):
                 r_a_j=r_a_j,
                 r_t=r_t,
                 f_enc=f_enc,
-                n_r=n_r,
-                n_e=n_e,
-                n_grid=n_grid,
             )
         )
 
@@ -541,7 +530,7 @@ class MultiComponentCluster(eqx.Module):
 
         Engine B models dispatch to `engine_b_component_virials`: the same
         Clausius statement with <v^2>_j from the per-component Eddington DF
-        speed moments on the full Poisson grid.
+        speed moments, integrated in r to a converged tolerance.
         """
         if self.engine == "B":
             # engine == "B" guarantees engine_b was populated at construction.
@@ -555,10 +544,8 @@ class MultiComponentCluster(eqx.Module):
         Engine A: sum_j alpha_j rho_hat_j(r) -- the model's dimensionless
         density in the LIMEPY convention (each rho_hat_j normalized to its
         central value, alpha_j the central density fractions), so the total is
-        1 at the center. Engine B (previously a silent NaN: the A formula on
-        the NaN tripwire fields): the PRESCRIBED total density interpolated
-        from the stored Poisson-grid rows sum_j engine_b.rho_j_poisson, each
-        component mass-normalized to its mass fraction (G = 1, total
+        1 at the center. Engine B: the PRESCRIBED total density
+        sum_j rho_j(r), each component mass-normalized to its mass fraction (G = 1, total
         dimensionless mass 1: 4 pi int_0^{r_t} rho r^2 dr = 1). The two
         engines' amplitudes are therefore DIFFERENT dimensionless conventions
         (A: unit central density; B: unit total mass) -- shapes are comparable,
@@ -567,11 +554,8 @@ class MultiComponentCluster(eqx.Module):
         if self.engine == "B":
             # engine == "B" guarantees engine_b was populated at construction.
             assert self.engine_b is not None
-            rho_tot = jnp.sum(self.engine_b.rho_j_poisson, axis=0)
-            r1 = jnp.atleast_1d(jnp.asarray(r))
-            tot = jnp.interp(
-                r1, self.engine_b.r_poisson, rho_tot, left=rho_tot[0], right=0.0
-            ).reshape(jnp.shape(r))
+            r = jnp.asarray(r, dtype=jnp.float64)
+            tot = jnp.sum(self.engine_b.potential.component_density(r), axis=-1)
             return jnp.where(r <= self.r_t, tot, 0.0)
         rho_j = self.solution.density_components(jnp.asarray(r) / self.r_c)
         return jnp.sum(self.alpha_j * rho_j, axis=-1)
@@ -580,14 +564,12 @@ class MultiComponentCluster(eqx.Module):
         """Per-component mass profile M_j(<r)/M_j, shape r.shape + (n_comp,).
 
         Engine A: the ODE states nu_j(<r/r_c)/nu_j of the coupled solve (exact to
-        its tolerance; 1 beyond r_t). Engine B: the stored tabulated CDF rows,
-        linearly interpolated (the sampler's own inverse).
+        its tolerance; 1 beyond r_t). Engine B: M_j(<r)/f_j from the continuous
+        shared solution (the profile the sampler inverts).
         """
         r = jnp.asarray(r, dtype=jnp.float64)
         if self.engine == "B":
-            return jax.vmap(lambda row: jnp.interp(r, self._r_grid, row), out_axes=-1)(
-                self._cdf_j
-            )
+            return self.engine_b.potential.component_cdf(r)
         sol = self.solution
         return sol.component_mass(r / self.r_c) / sol.nu_j
 
@@ -615,9 +597,11 @@ class MultiComponentCluster(eqx.Module):
         angular draw.
 
         Engine A positions are the certified inverse of each component's exact
-        mass profile nu_j(<r)/nu_j. Engine B models (`from_density_profiles`) linearly invert their
-        tabulated mass CDF, then draw speeds from the per-component shared-Psi
-        Eddington tables with velocity scale sqrt(G M_sampled / (4 pi mu)) and
+        mass profile nu_j(<r)/nu_j; Engine B models (`from_density_profiles`)
+        invert M_j(<r)/f_j of the continuous shared solution the same way,
+        then draw speeds by the exact inverse of each component's shared-Psi
+        Eddington speed distribution, with velocity scale
+        sqrt(G M_sampled / (4 pi mu)), and
         directions via the OM stretched split at per-star r_a_j[c]
         (`engine_b_star_velocities`).
 

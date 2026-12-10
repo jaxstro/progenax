@@ -154,12 +154,12 @@ potential — optionally with per-component OM anisotropy.
   naming the component and the remedy. This is a falsifiable test, not
   an error message: the originally drafted halo+core example
   ($a_{\rm EFF} = 0.4$ inside a Plummer halo) is genuinely unrealizable
-  ($f_{\min} = -0.20$, resolution-independent), with the realizability
-  boundary measured between $a = 0.65$ and $0.68$
+  ($f_{\min} = -0.32$), with the realizability boundary at
+  $a = 0.6475$ pc
   ([worked example](../10-theory/populations/two-component.md)).
-- **Retained equilibrium checks:** theory $Q_j = [0.500002, 0.500007]$; sampled
+- **Retained equilibrium checks:** theory $Q_j = 0.5$ to $3\times10^{-11}$; sampled
   global $Q = 0.4967$ at $N = 3\times 10^4$, unscaled; exact truncated-Plummer
-  $f(E)$ oracle to $1.88\times 10^{-6}$
+  $f(E)$ oracle to $4.2\times 10^{-10}$ at every energy
   ([evidence](../50-validation/engine-b-eddington.md)).
 - **Hard-truncation caveat, quantified:** a sharply truncated prescribed
   density carries an edge offset no ergodic $f(E)$ can represent, so
@@ -281,8 +281,8 @@ component checks.
 * - Is an observed halo+core surface-brightness decomposition
     dynamically realizable at all — and at what core scale does the
     answer flip? (Realizability as a falsifiable test.)
-  - Engine B $f_j \ge 0$ gate, boundary measured to
-    $a \in (0.65, 0.68)$ in the headline example
+  - Engine B $f_j \ge 0$ gate, boundary at $a = 0.6475$ pc in the
+    headline example
     ([Eddington engine](../10-theory/populations/eddington-engine.md))
 * - What degree of equipartition $\delta$ does a cluster's
     per-mass-group velocity dispersion imply, fitted by gradient

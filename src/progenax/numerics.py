@@ -19,6 +19,9 @@ import jax.numpy as jnp
 import numpy as np
 
 __all__ = [
+    "chebyshev_coefficients",
+    "chebyshev_evaluate",
+    "chebyshev_lobatto",
     "ln_mass_expectation",
     "power_integral_stable",
     "power_ppf_stable",
@@ -132,3 +135,49 @@ def ln_mass_expectation(density, g, m_min, m_max, breaks=(), n_panels=16):
     a, b = edges[:-1, None], edges[1:, None]
     m = jnp.exp(a + 0.5 * (b - a) * (_LN_M_X[None] + 1.0))
     return jnp.sum(0.5 * (b - a) * _LN_M_W[None] * density(m) * m * g(m))
+
+
+# =============================================================================
+# Chebyshev interpolation on Chebyshev-Lobatto points
+# =============================================================================
+
+
+def chebyshev_lobatto(n: int) -> np.ndarray:
+    """The ``n`` Chebyshev-Lobatto points ``cos(pi k/(n-1))`` on ``[-1, 1]``, from 1 down
+    to -1. The odd-indexed points of the ``2n - 1`` set are the ``n`` set (nested)."""
+    if n < 2:
+        raise ValueError("chebyshev_lobatto needs n >= 2")
+    return np.cos(np.pi * np.arange(n) / (n - 1))
+
+
+def _chebyshev_matrix(n: int) -> np.ndarray:
+    k = np.arange(n)
+    C = np.cos(np.pi * np.outer(k, k) / (n - 1)) * (2.0 / (n - 1))
+    C[:, 0] *= 0.5
+    C[:, -1] *= 0.5
+    C[0, :] *= 0.5
+    C[-1, :] *= 0.5
+    return C
+
+
+def chebyshev_coefficients(values):
+    """Coefficients ``c_k`` of the interpolant ``sum_k c_k T_k(x)`` through values at
+    :func:`chebyshev_lobatto` points (trailing axis), by the discrete cosine transform."""
+    values = jnp.asarray(values)
+    C = jnp.asarray(_chebyshev_matrix(values.shape[-1]), dtype=values.dtype)
+    return values @ C.T
+
+
+def chebyshev_evaluate(coeffs, x):
+    """``sum_k c_k T_k(x)`` by Clenshaw's recurrence (polynomial arithmetic only, so
+    exact derivatives everywhere on ``[-1, 1]``, endpoints included).
+
+    ``coeffs`` has the degree on its trailing axis; leading axes broadcast with ``x``.
+    """
+    coeffs = jnp.asarray(coeffs)
+    x = jnp.asarray(x)
+    b1 = jnp.zeros(jnp.broadcast_shapes(coeffs.shape[:-1], x.shape), coeffs.dtype)
+    b2 = b1
+    for k in range(coeffs.shape[-1] - 1, 0, -1):
+        b1, b2 = 2.0 * x * b1 - b2 + coeffs[..., k], b1
+    return x * b1 - b2 + coeffs[..., 0]

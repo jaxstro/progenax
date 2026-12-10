@@ -101,9 +101,6 @@ def test_engine_b_value_unbiased():
             profiles=[PlummerProfile(r_h=th["r_h"]), EFFProfile(a=1.0, gamma=5.0, r_t=9.0)],
             mass_fractions=jnp.array([0.4, 0.6]),
             m_j=jnp.array([0.5, 1.0]),
-            n_r=1500,
-            n_e=400,
-            n_grid=400,
         )
 
     th = {"r_h": jnp.asarray(1.5)}

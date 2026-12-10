@@ -42,7 +42,7 @@ exact_control_means(model)
 
 Exact `E[mean stellar mass]` and `E[mean r^2]` of one catalogue.
 
-*Source: [`src/progenax/cluster/rqmc.py#L62`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/rqmc.py#L62)*
+*Source: [`src/progenax/cluster/rqmc.py#L61`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/rqmc.py#L61)*
 
 (api-cluster-rqmc_expectation_and_gradient)=
 ## `cluster.rqmc_expectation_and_gradient`
@@ -75,7 +75,7 @@ Estimate `E_theta[observable]` and its gradient in `theta` with errors.
 `(value, gradient)`, each an `ExpectationEstimate`; `gradient.mean` has
 the structure of `theta`.
 
-*Source: [`src/progenax/cluster/rqmc.py#L124`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/rqmc.py#L124)*
+*Source: [`src/progenax/cluster/rqmc.py#L123`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/rqmc.py#L123)*
 
 (api-cluster-multicomponentcluster)=
 ## `cluster.MultiComponentCluster`
@@ -118,8 +118,9 @@ Engine A constructors accept `adjoint=None` for checkpointed reverse AD,
 `diffrax.ForwardMode()` for forward AD.
 Keep this choice static under JIT. `from_imf` differentiates
 its central-fraction constraint implicitly in either mode and requires
-`residual <= fit_tol` at construction. This value-convergence check does
-not certify derivative precision; small FD steps can require tighter fits.
+`residual <= fit_tol` at construction (default 1e-10 in mass fraction, the
+Poisson tolerance, so the component masses and the implicit derivative are as
+accurate as the potential they sit in).
 
 Engine A carries the coupled Poisson solution continuously from the centre
 to the tidal radius (the root of the potential); component masses, mass
@@ -154,7 +155,7 @@ component's exact mass profile.
   On an Engine B model each raises an informative AttributeError naming the
   engine (this replaced the NaN-sentinel tripwires).
 
-*Source: [`src/progenax/cluster/multicomponent.py#L125`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L125)*
+*Source: [`src/progenax/cluster/multicomponent.py#L124`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L124)*
 
 (api-cluster-multicomponentcluster-w0)=
 ### `MultiComponentCluster.W0`
@@ -163,7 +164,7 @@ component's exact mass profile.
 
 Central dimensionless potential depth (Engine A).
 
-*Source: [`src/progenax/cluster/multicomponent.py#L110`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L110)*
+*Source: [`src/progenax/cluster/multicomponent.py#L109`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L109)*
 
 (api-cluster-multicomponentcluster-alpha_j)=
 ### `MultiComponentCluster.alpha_j`
@@ -172,7 +173,7 @@ Central dimensionless potential depth (Engine A).
 
 Per-component central density fractions, sum to 1 (Engine A).
 
-*Source: [`src/progenax/cluster/multicomponent.py#L110`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L110)*
+*Source: [`src/progenax/cluster/multicomponent.py#L109`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L109)*
 
 (api-cluster-multicomponentcluster-component_cdf)=
 ### `MultiComponentCluster.component_cdf`
@@ -186,10 +187,10 @@ component_cdf(self, r: Float[Array, '...']) -> Float[Array, '... n_comp']
 Per-component mass profile M_j(<r)/M_j, shape r.shape + (n_comp,).
 
 Engine A: the ODE states nu_j(<r/r_c)/nu_j of the coupled solve (exact to
-its tolerance; 1 beyond r_t). Engine B: the stored tabulated CDF rows,
-linearly interpolated (the sampler's own inverse).
+its tolerance; 1 beyond r_t). Engine B: M_j(<r)/f_j from the continuous
+shared solution (the profile the sampler inverts).
 
-*Source: [`src/progenax/cluster/multicomponent.py#L579`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L579)*
+*Source: [`src/progenax/cluster/multicomponent.py#L563`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L563)*
 
 (api-cluster-multicomponentcluster-component_virial_ratios)=
 ### `MultiComponentCluster.component_virial_ratios`
@@ -219,9 +220,9 @@ Q_j is exact to the Poisson tolerance (no radial grid).
 
 Engine B models dispatch to `engine_b_component_virials`: the same
 Clausius statement with <v^2>_j from the per-component Eddington DF
-speed moments on the full Poisson grid.
+speed moments, integrated in r to a converged tolerance.
 
-*Source: [`src/progenax/cluster/multicomponent.py#L524`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L524)*
+*Source: [`src/progenax/cluster/multicomponent.py#L513`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L513)*
 
 (api-cluster-multicomponentcluster-estimate_expectation)=
 ### `MultiComponentCluster.estimate_expectation`
@@ -259,7 +260,7 @@ example hard spatial cuts) need their own boundary treatment and are
 not made differentiable by this estimator. Constructor AD mode and
 fit-convergence requirements still apply.
 
-*Source: [`src/progenax/cluster/multicomponent.py#L639`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L639)*
+*Source: [`src/progenax/cluster/multicomponent.py#L623`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L623)*
 
 (api-cluster-multicomponentcluster-estimate_mass_squared_and_kinetic)=
 ### `MultiComponentCluster.estimate_mass_squared_and_kinetic`
@@ -292,7 +293,7 @@ and 4-point Gauss-Legendre radial quadrature (deterministic; `key`,
 Higher derivatives are unsupported. Existing constructor AD-mode and
 fit-convergence requirements apply.
 
-*Source: [`src/progenax/cluster/multicomponent.py#L772`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L772)*
+*Source: [`src/progenax/cluster/multicomponent.py#L756`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L756)*
 
 (api-cluster-multicomponentcluster-estimate_population_moments)=
 ### `MultiComponentCluster.estimate_population_moments`
@@ -343,7 +344,7 @@ radius 3 pc, isotropic core), including first derivatives in the mass
 fraction, both component scales and finite halo anisotropy radius. Broader population-moment coverage remains
 under qualification.
 
-*Source: [`src/progenax/cluster/multicomponent.py#L712`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L712)*
+*Source: [`src/progenax/cluster/multicomponent.py#L696`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L696)*
 
 (api-cluster-multicomponentcluster-from_components)=
 ### `MultiComponentCluster.from_components`
@@ -367,7 +368,7 @@ Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode()
 for forward AD. Keep this choice
 static under JIT; it does not change the physical equations or tolerances.
 
-*Source: [`src/progenax/cluster/multicomponent.py#L310`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L310)*
+*Source: [`src/progenax/cluster/multicomponent.py#L305`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L305)*
 
 (api-cluster-multicomponentcluster-from_density_profiles)=
 ### `MultiComponentCluster.from_density_profiles`
@@ -375,7 +376,7 @@ static under JIT; it does not change the physical equations or tolerances.
 *classmethod*
 
 ```python
-from_density_profiles(profiles, mass_fractions, m_j, r_a_j=None, r_t=None, f_enc: float = 0.995, n_r: int = 6000, n_e: int = 1000, n_grid: int = 1000)
+from_density_profiles(profiles, mass_fractions, m_j, r_a_j=None, r_t=None, f_enc: float = 0.995)
 ```
 
 Engine B constructor: prescribed-density components in ONE shared Psi.
@@ -383,15 +384,15 @@ Engine B constructor: prescribed-density components in ONE shared Psi.
 Each component j is a prescribed density shape (PlummerProfile,
 EFFProfile, or KingProfile) with amplitude `mass_fractions[j]` = M_j /
 M_total (must sum to 1); the shared self-consistent potential is one
-quadrature pass (no ODE) and each component's DF is its Eddington
-inversion in that shared Psi -- optionally Osipkov-Merritt anisotropic
+continuous, error-controlled solution and each component's DF is its
+Eddington inversion in that shared Psi -- optionally Osipkov-Merritt anisotropic
 via `r_a_j` (per-component anisotropy radii; None/inf = isotropic).
 The domain r_t is DERIVED from the component extents (max finite
 extent, else the f_enc summed-mass radius; explicit `r_t=` override
 available -- see `derive_r_t`); provenance + realizability diagnostics
 live on `self.engine_b`. A genuinely unrealizable mix (negative DF)
 raises naming the component, including under JIT and AD. Each raw DF
-must be finite with min(f_j)/max(abs(f_j)) > -1e-3. Concrete
+must be finite and non-negative within its quadrature error. Concrete
 low-level checks raise ValueError; runtime checks raise a JAX/Equinox
 error. Raw traced diagnostics remain available from build_engine_b_state.
 
@@ -401,7 +402,7 @@ quantities (W0, g, r_c, mu_tot, alpha_j, w_j, ra_hat_j, xi_grid,
 psi_grid, residual) do not exist here (`engine_a` is None) -- accessing
 them raises an informative AttributeError naming the engine.
 
-*Source: [`src/progenax/cluster/multicomponent.py#L474`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L474)*
+*Source: [`src/progenax/cluster/multicomponent.py#L469`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L469)*
 
 (api-cluster-multicomponentcluster-from_imf)=
 ### `MultiComponentCluster.from_imf`
@@ -409,7 +410,7 @@ them raises an informative AttributeError naming the engine.
 *classmethod*
 
 ```python
-from_imf(imf, n_comp, W0, g, delta, m_range=(0.1, 100.0), r_c=1.0, r_a=None, eta=0.0, n_iter: int = 30, *, rtol: float = 1e-10, adjoint=None, fit_tol: float = 1e-06)
+from_imf(imf, n_comp, W0, g, delta, m_range=(0.1, 100.0), r_c=1.0, r_a=None, eta=0.0, n_iter: int = 200, *, rtol: float = 1e-10, adjoint=None, fit_tol: float = 1e-10)
 ```
 
 IMF constructor: bin into n_comp log-spaced components, solve for alpha_j.
@@ -434,7 +435,7 @@ does not replace fit_tol, which controls the mass-fraction residual.
 The adjoint keyword selects the ODE mode: None for checkpointed reverse (default),
 diffrax.ForwardMode() for forward.
 
-*Source: [`src/progenax/cluster/multicomponent.py#L394`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L394)*
+*Source: [`src/progenax/cluster/multicomponent.py#L389`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L389)*
 
 (api-cluster-multicomponentcluster-from_mass_segregation)=
 ### `MultiComponentCluster.from_mass_segregation`
@@ -457,7 +458,7 @@ Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode()
 for forward AD. Keep this choice
 static under JIT; it does not change the physical equations or tolerances.
 
-*Source: [`src/progenax/cluster/multicomponent.py#L349`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L349)*
+*Source: [`src/progenax/cluster/multicomponent.py#L344`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L344)*
 
 (api-cluster-multicomponentcluster-g)=
 ### `MultiComponentCluster.g`
@@ -466,7 +467,7 @@ static under JIT; it does not change the physical equations or tolerances.
 
 Truncation parameter of the lowered isothermal (Engine A).
 
-*Source: [`src/progenax/cluster/multicomponent.py#L110`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L110)*
+*Source: [`src/progenax/cluster/multicomponent.py#L109`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L109)*
 
 (api-cluster-multicomponentcluster-mu_tot)=
 ### `MultiComponentCluster.mu_tot`
@@ -475,7 +476,7 @@ Truncation parameter of the lowered isothermal (Engine A).
 
 Total dimensionless mass integral; sets the velocity scale (Engine A).
 
-*Source: [`src/progenax/cluster/multicomponent.py#L110`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L110)*
+*Source: [`src/progenax/cluster/multicomponent.py#L109`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L109)*
 
 (api-cluster-multicomponentcluster-r_c)=
 ### `MultiComponentCluster.r_c`
@@ -484,7 +485,7 @@ Total dimensionless mass integral; sets the velocity scale (Engine A).
 
 King core radius scale (Engine A).
 
-*Source: [`src/progenax/cluster/multicomponent.py#L110`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L110)*
+*Source: [`src/progenax/cluster/multicomponent.py#L109`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L109)*
 
 (api-cluster-multicomponentcluster-ra_hat_j)=
 ### `MultiComponentCluster.ra_hat_j`
@@ -493,7 +494,7 @@ King core radius scale (Engine A).
 
 Per-component anisotropy radii r_{a,j}/r_c, inf = isotropic (Engine A).
 
-*Source: [`src/progenax/cluster/multicomponent.py#L110`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L110)*
+*Source: [`src/progenax/cluster/multicomponent.py#L109`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L109)*
 
 (api-cluster-multicomponentcluster-rescale_j)=
 ### `MultiComponentCluster.rescale_j`
@@ -508,7 +509,7 @@ so the concept is physically meaningless there: raises ValueError
 (kept distinct from the delegating properties' AttributeError for the
 stored A-only leaves; rescale_j is a DERIVED quantity).
 
-*Source: [`src/progenax/cluster/multicomponent.py#L290`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L290)*
+*Source: [`src/progenax/cluster/multicomponent.py#L285`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L285)*
 
 (api-cluster-multicomponentcluster-residual)=
 ### `MultiComponentCluster.residual`
@@ -517,7 +518,7 @@ stored A-only leaves; rescale_j is a DERIVED quantity).
 
 Eigenvalue-solve residual; 0 for direct constructors (Engine A).
 
-*Source: [`src/progenax/cluster/multicomponent.py#L110`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L110)*
+*Source: [`src/progenax/cluster/multicomponent.py#L109`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L109)*
 
 (api-cluster-multicomponentcluster-sample_cluster)=
 ### `MultiComponentCluster.sample_cluster`
@@ -551,9 +552,11 @@ in (alpha_j, w_j, ra_hat_j, W0, g) through the per-star scales and the
 angular draw.
 
 Engine A positions are the certified inverse of each component's exact
-mass profile nu_j(<r)/nu_j. Engine B models (`from_density_profiles`) linearly invert their
-tabulated mass CDF, then draw speeds from the per-component shared-Psi
-Eddington tables with velocity scale sqrt(G M_sampled / (4 pi mu)) and
+mass profile nu_j(<r)/nu_j; Engine B models (`from_density_profiles`)
+invert M_j(<r)/f_j of the continuous shared solution the same way,
+then draw speeds by the exact inverse of each component's shared-Psi
+Eddington speed distribution, with velocity scale
+sqrt(G M_sampled / (4 pi mu)), and
 directions via the OM stretched split at per-star r_a_j[c]
 (`engine_b_star_velocities`).
 
@@ -563,7 +566,7 @@ compiled kernel). ICResult is assembled outside the JIT boundary.
 
 G is REQUIRED (explicit-units policy; e.g. `STELLAR.G`).
 
-*Source: [`src/progenax/cluster/multicomponent.py#L594`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L594)*
+*Source: [`src/progenax/cluster/multicomponent.py#L576`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L576)*
 
 (api-cluster-multicomponentcluster-solution)=
 ### `MultiComponentCluster.solution`
@@ -572,7 +575,7 @@ G is REQUIRED (explicit-units policy; e.g. `STELLAR.G`).
 
 Continuous coupled-Poisson solution (Engine A).
 
-*Source: [`src/progenax/cluster/multicomponent.py#L110`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L110)*
+*Source: [`src/progenax/cluster/multicomponent.py#L109`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L109)*
 
 (api-cluster-multicomponentcluster-total_density)=
 ### `MultiComponentCluster.total_density`
@@ -588,16 +591,14 @@ Total dimensionless volume density at r (engine-dispatched), 0 outside r_t.
 Engine A: sum_j alpha_j rho_hat_j(r) -- the model's dimensionless
 density in the LIMEPY convention (each rho_hat_j normalized to its
 central value, alpha_j the central density fractions), so the total is
-1 at the center. Engine B (previously a silent NaN: the A formula on
-the NaN tripwire fields): the PRESCRIBED total density interpolated
-from the stored Poisson-grid rows sum_j engine_b.rho_j_poisson, each
-component mass-normalized to its mass fraction (G = 1, total
+1 at the center. Engine B: the PRESCRIBED total density
+sum_j rho_j(r), each component mass-normalized to its mass fraction (G = 1, total
 dimensionless mass 1: 4 pi int_0^{r_t} rho r^2 dr = 1). The two
 engines' amplitudes are therefore DIFFERENT dimensionless conventions
 (A: unit central density; B: unit total mass) -- shapes are comparable,
 amplitudes are not.
 
-*Source: [`src/progenax/cluster/multicomponent.py#L552`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L552)*
+*Source: [`src/progenax/cluster/multicomponent.py#L541`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L541)*
 
 (api-cluster-multicomponentcluster-w_j)=
 ### `MultiComponentCluster.w_j`
@@ -606,7 +607,7 @@ amplitudes are not.
 
 Per-component velocity-scale ratios s_j/s (Engine A).
 
-*Source: [`src/progenax/cluster/multicomponent.py#L110`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L110)*
+*Source: [`src/progenax/cluster/multicomponent.py#L109`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L109)*
 
 (api-cluster-energy_sorted_segregation)=
 ## `cluster.energy_sorted_segregation`

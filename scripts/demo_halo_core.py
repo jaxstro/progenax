@@ -2,8 +2,8 @@ r"""B3 science demo (Task 7): halo+core Engine-B recovery of (t, r_a, r_h).
 
 A two-family prescribed-density cluster -- a Plummer HALO (Osipkov-Merritt
 anisotropic) plus an EFF(gamma=5) CORE (isotropic) -- is sampled in detailed
-shared-potential equilibrium (Engine B: prescribed rho_j -> one quadrature Psi
--> per-component Eddington inversion; NO ODE). Three parameters are recovered by
+shared-potential equilibrium (Engine B: prescribed rho_j -> one shared Poisson
+solve -> per-component Eddington DFs). Three parameters are recovered by
 joint MLE + Gauss-Newton Fisher from two binned observables:
 
   theta = (t, r_a, r_h)
@@ -30,8 +30,8 @@ oracle). Inside the traced loss the Engine-B state is rebuilt from theta:
 
     m = from_density_profiles([Plummer(r_h), EFF(a=0.8,gamma=5,r_t=9)],
                               [t, 1-t], m_j=[0.5,1.0], r_a_j=[r_a, inf], r_t=9)
-    st = m.engine_b   # r_poisson, Psi_poisson, dPsi_dr_poisson, E_grid,
-                      # F_j_grid = sqrt(E) f_j [J, n_e], rho_j_poisson [J, n_r], r_a_j, f_min_j
+    st = m.engine_b   # potential (continuous Psi, M_j, rho_j), component_df(j)
+                      # (EddingtonDF), r_a_j, f_min_j
 
   r_t=9 is passed EXPLICITLY: the domain extent is the (fixed) EFF r_t, NOT a
   function of the recovered theta, and derive_r_t concretizes its max-extent
@@ -42,22 +42,20 @@ oracle). Inside the traced loss the Engine-B state is rebuilt from theta:
   sigma recipe per component j (the _predicted_component_Q recipe of
   tests/validation/test_engine_b_physics.py):
 
-      m0, m2 = speed_moments(Psi_r, E_grid, F_row)   # closed-form moments of
-                                                     # the drawn distribution
-      v2(r)      = (m2/m0) * (1/3 + (2/3) * inv_st2(r))   (0 where Psi = 0),
+      <w^2>(r) = component_df(j).speed_second_moment(Psi(r))   # exact moment
+                                                     # of the drawn distribution
+      v2(r)      = <w^2> * (1/3 + (2/3) * inv_st2(r))   (0 where Psi = 0),
                    inv_st2 = 1/(1 + (r/r_a)^2)  (=1 for the isotropic core)
       sigma_j^2(r) = v2(r) / 3                    # 1-D dispersion squared
 
-  BINNED EXPECTATION (number-weighted by the prescribed density rho_j_poisson[j],
-  the 1/m_j cancels in the per-bin ratio):
+  BINNED EXPECTATION (number-weighted by the prescribed density rho_j, the 1/m_j
+  cancels in the per-bin ratio):
 
-      E[sigma_hat^2_jk] = (int_bin rho_j sigma_j^2 dr) / (int_bin rho_j dr)
+      E[sigma_hat^2_jk] = (int_bin r^2 rho_j sigma_j^2 dr) / (int_bin r^2 rho_j dr)
 
-  via a cumulative-trapezoid-at-bin-edges trick (cumsum of sigma^2 dN ratioed to
-  cumsum of dN at the bin edges, jnp.interp at edges) -- the same construction as
-  demo_delta_recovery.predict_binned. predict returns sqrt of that, shape (J, K),
-  with the double-`where` safe-sqrt (clamp BEFORE sqrt so empty bins keep a
-  finite gradient).
+  by 32-point Gauss-Legendre on each bin (the integrands are smooth inside a bin;
+  32 and 64 points agree to 3e-12 in sigma and 4e-16 in beta at truth). predict returns sqrt of that,
+  shape (J, K).
 
   beta channel predict -- beta(r) = r^2/(r^2 + r_a^2) closed-form in r_a (the OM
   definition, amendment 3; NOT from the f-moments), number-weighted the SAME way
@@ -72,18 +70,20 @@ di.mle_adam from dispersed inits with a plateau check.
 
 Gates (REAL -- exit nonzero on any failure; never weaken):
   1. 3-sigma recovery: |theta_hat - theta_true| < 3 sigma_hat for t, r_a, r_h.
-  2. Realizability: rebuild Engine B at theta_hat; min(f_min_j) >= -1e-3.
+  2. Realizability: rebuild Engine B at theta_hat; min(f_min_j) >= 0 (the DF is
+     non-negative within its quadrature error).
   3. Plateau: MLE last-10% improvement < 1% of the total decrease.
   4. Occupancy: each component has enough resolved sigma bins (>= MIN_BINS_PER_CMP)
      to constrain the fit (STOP, don't weaken, if a component is starved).
 
-Runtime (measured 2026-06-11, CPU/float64; XLA single-thread; one full run)
+Runtime (measured 2026-06-11 with the former gridded Engine B, CPU/float64; XLA
+single-thread; one full run -- to be re-measured on the continuous build)
 --------------------------------------------------------------------------
     R_CUT (cluster edge = max radius)  8.998 (the EFF r_t; all stars used)
     R_EDGES                            16 quantile bins on [0, R_CUT], FROZEN
     per-component sigma-bin occupancy  halo 16/16, core 16/16 (n_min=50)
-    Engine B is QUADRATURE (no ODE), but value_and_grad through a rebuild is
-                                     not free (Eddington inversion + OM moments).
+    value_and_grad through a rebuild is not free (Poisson solve + Eddington
+                                     inversion + OM moments).
     compile (cold value_and_grad)      1.44 s
     warm    jit(value_and_grad)        0.137 s  -- PASS (<= 5 s budget)
     grad(z1) finite AND nonzero in all 3 of (t, r_a, r_h).
@@ -102,11 +102,12 @@ import time
 
 import jax
 import jax.numpy as jnp
+import numpy as np
+from jaxstro.quad import gauss_legendre_nodes
 from jaxstro.units import STELLAR
 
 import progenax  # noqa: F401  -- enables float64 at import
 from progenax import EFFProfile, MultiComponentCluster, PlummerProfile
-from progenax.kinematics.eddington import speed_moments
 
 sys.path.insert(0, os.path.dirname(__file__))
 import _demo_inference as di  # noqa: E402
@@ -131,7 +132,8 @@ T_BOX = (0.3, 0.9)  # truth 0.6 well interior
 N_BINS = 16
 N_MIN = 50  # binned_sigma_beta occupancy floor
 MIN_BINS_PER_CMP = 8  # occupancy gate: resolved sigma bins
-_TINY = 1e-30
+# Gauss-Legendre points per radial bin for the binned expectations.
+_GL_X, _GL_W = (np.asarray(a) for a in gauss_legendre_nodes(32))
 
 
 # --------------------------------------------------------------------------- #
@@ -173,62 +175,43 @@ def _engine_b(theta):
     return m.engine_b
 
 
-def _sigma_sq_on_grid(st, m_fixed):
-    r"""sigma_j^2(r) = <v^2>_j(r) / 3 on st.r_poisson for every component j.
+def _sigma_sq(st, r, m_fixed):
+    r"""sigma_j^2(r) = <v^2>_j(r) / 3 at radii ``r`` for every component j.
 
     The _predicted_component_Q speed-moment recipe (test_engine_b_physics.py):
-    the closed-form speed moments m0, m2 of the drawn distribution give
-    <v^2>_DF,j = (m2/m0)(1/3 + (2/3)/(1 + r^2/r_a_j^2)); sigma_1d^2 = <v^2>/3.
+    the DF's exact speed moment <w^2> of the drawn distribution gives
+    <v^2>_DF,j = <w^2> (1/3 + (2/3)/(1 + r^2/r_a_j^2)); sigma_1d^2 = <v^2>/3.
 
-    PHYSICAL velocity scale (the EFF kappa = G M / (4 pi mu) pattern,
-    eddington_engine.py:257-261): the f_j tables are built on mass-normalized
-    densities (Psi_dimless, M=1), so the sampled speeds carry a factor
-    v = sqrt(G * M_sampled / (4 pi mu)) -> sigma^2_phys = (G m_fixed / (4 pi mu))
-    * sigma^2_dimless, where 4 pi mu == 1 identically (computed explicitly from
-    rho_j_poisson for honesty; theta-independent). ``m_fixed`` is the measured
-    total cluster mass (a fixed observed scalar, like B2's M_FIXED), so sigma is
-    DATA-ANCHORED rather than re-derived from theta inside the loss.
+    PHYSICAL velocity scale (the kappa = G M / (4 pi mu) pattern): the DFs are
+    built on mass-normalized densities (M = 1), so the sampled speeds carry a
+    factor v = sqrt(G * M_sampled / (4 pi mu)), 4 pi mu = 1 exactly.
+    ``m_fixed`` is the measured total cluster mass (a fixed observed scalar,
+    like B2's M_FIXED), so sigma is DATA-ANCHORED rather than re-derived from
+    theta inside the loss. Returns shape (J, *r.shape).
     """
-    r = st.r_poisson
-    # 4 pi mu = 4 pi sum_j int rho_j r^2 dr == 1 for mass-normalized rho_j; carry
-    # it explicitly (theta-independent) rather than hard-coding the identity.
-    mu = jnp.trapezoid(jnp.sum(st.rho_j_poisson, axis=0) * r**2, r)
-    vel_scale_sq = G * m_fixed / (4.0 * jnp.pi * mu)  # = sigma^2_phys / sigma^2_dimless
-
-    def per_comp(j):
-        F_row = st.F_j_grid[j]
-        m0, m2 = jax.vmap(lambda P: speed_moments(P, st.E_grid, F_row))(st.Psi_poisson)
+    pot = st.potential
+    vel_scale_sq = G * m_fixed / (4.0 * jnp.pi * st.mu)
+    Psi = pot.potential(r)
+    out = []
+    for j in range(st.n_comp):
         finite = jnp.isfinite(st.r_a_j[j])
         ra_safe = jnp.where(finite, st.r_a_j[j], 1.0)
         inv_st2 = jnp.where(finite, 1.0 / (1.0 + (r / ra_safe) ** 2), 1.0)
-        has = m0 > 0.0
-        v2 = jnp.where(has, m2 / jnp.where(has, m0, 1.0), 0.0) * (
-            1.0 / 3.0 + (2.0 / 3.0) * inv_st2
-        )
-        return vel_scale_sq * v2 / 3.0  # sigma_1d^2(r) PHYSICAL
-
-    return jax.vmap(per_comp)(jnp.arange(st.F_j_grid.shape[0]))  # (J, n_r)
+        w2 = st.component_df(j).speed_second_moment(Psi)
+        out.append(vel_scale_sq * w2 * (1.0 / 3.0 + (2.0 / 3.0) * inv_st2) / 3.0)
+    return jnp.stack(out)
 
 
-def _bin_average(value_grid, weight_grid, r_grid, r_edges):
-    r"""Number-weighted bin average of ``value_grid`` over ``r_edges``.
+def _bin_nodes(r_edges):
+    """Gauss-Legendre radii (K, n) and weights (K, n) on each bin [lo, hi]."""
+    lo, hi = r_edges[:-1, None], r_edges[1:, None]
+    half = (hi - lo) / 2.0
+    return lo + half * (_GL_X[None] + 1.0), half * _GL_W[None]
 
-    <value>_k = (int_bin w value dr) / (int_bin w dr), computed by the same
-    cumulative-trapezoid-at-edges trick as predict_binned: build the cumulative
-    integrals C_val = int_0^r w value dr and C_w = int_0^r w dr on the grid, then
-    take the edge differences via jnp.interp. ``value_grid``, ``weight_grid``,
-    ``r_grid`` are 1-D over the Poisson grid; returns (K,) bin averages.
-    """
-    dr = jnp.diff(r_grid)
-    wval = weight_grid * value_grid
-    wval_mid = 0.5 * (wval[1:] + wval[:-1])
-    w_mid = 0.5 * (weight_grid[1:] + weight_grid[:-1])
-    C_val = jnp.concatenate([jnp.zeros(1), jnp.cumsum(wval_mid * dr)])
-    C_w = jnp.concatenate([jnp.zeros(1), jnp.cumsum(w_mid * dr)])
-    lo, hi = r_edges[:-1], r_edges[1:]
-    num = jnp.interp(hi, r_grid, C_val) - jnp.interp(lo, r_grid, C_val)
-    den = jnp.interp(hi, r_grid, C_w) - jnp.interp(lo, r_grid, C_w)
-    return num / (den + _TINY)
+
+def _bin_average(value, weight, wq):
+    r"""<value>_k = int_bin w value dr / int_bin w dr on the bin nodes (K, n)."""
+    return jnp.sum(wq * weight * value, axis=-1) / jnp.sum(wq * weight, axis=-1)
 
 
 # --------------------------------------------------------------------------- #
@@ -237,59 +220,41 @@ def _bin_average(value_grid, weight_grid, r_grid, r_edges):
 def predict_sigma_binned(theta, r_edges, m_fixed):
     r"""Per-(component, bin) sqrt(E[sigma_hat^2_jk]) under the model's rho_j(r).
 
-    Number-weighted bin average of sigma_j^2(r) with weight rho_j_poisson[j]
-    (the prescribed density; 1/m_j cancels in the ratio), then sqrt with the
-    double-`where` safe pattern (clamp BEFORE sqrt -> empty/zero bins keep a
-    finite gradient). Returns shape (J, K). ``m_fixed`` is the measured total
-    mass that sets the physical velocity scale (see _sigma_sq_on_grid).
+    Number-weighted bin average of sigma_j^2(r) with weight r^2 rho_j (the
+    prescribed density; the data sig_hat pools over STARS, so the bin average is
+    number-weighted, and the shell-volume r^2 matters in the wide outer cell; the
+    4 pi and 1/m_j constants cancel in the per-bin ratio). Every bin lies inside
+    both components, so sigma^2 > 0 there. Returns shape (J, K). ``m_fixed`` is
+    the measured total mass that sets the physical velocity scale (see _sigma_sq).
     """
     st = _engine_b(theta)
-    r = st.r_poisson
-    sig2 = _sigma_sq_on_grid(st, m_fixed)  # (J, n_r)
-    # NUMBER weight n_j(r) dr = 4 pi r^2 rho_j(r) dr (the data sig_hat pools over
-    # STARS, so the bin average is number-weighted; the r^2 shell-volume factor
-    # is essential in the wide outer truncation cell -- amendment 4). The 4 pi
-    # and 1/m_j constants cancel in the per-bin ratio, so r^2 rho_j suffices.
-    n_weight = r**2 * st.rho_j_poisson  # (J, n_r)
-
-    def per_comp(j):
-        sig2_bar = _bin_average(sig2[j], n_weight[j], r, r_edges)  # (K,)
-        safe = jnp.where(sig2_bar > 0.0, sig2_bar, 1.0)
-        sig = jnp.sqrt(safe)
-        return jnp.where(sig2_bar > 0.0, sig, 0.0)
-
-    return jax.vmap(per_comp)(jnp.arange(sig2.shape[0]))  # (J, K)
+    rq, wq = _bin_nodes(r_edges)
+    sig2 = _sigma_sq(st, rq, m_fixed)  # (J, K, n)
+    rho = jnp.moveaxis(st.potential.component_density(rq), -1, 0)  # (J, K, n)
+    return jnp.sqrt(_bin_average(sig2, rq**2 * rho, wq))  # (J, K)
 
 
 def predict_beta_halo_binned(theta, r_edges):
     r"""Per-bin number-weighted OM beta(r)=r^2/(r^2+r_a^2) for the HALO (j=0).
 
-    Closed-form in r_a (amendment 3), number-weighted by rho_0(r) the same way
-    the sigma channel is, for a like-with-like comparison to the binned
+    Closed-form in r_a (amendment 3), number-weighted by r^2 rho_0(r) the same
+    way the sigma channel is, for a like-with-like comparison to the binned
     beta_hat. Returns shape (K,).
     """
     st = _engine_b(theta)
-    r = st.r_poisson
+    rq, wq = _bin_nodes(r_edges)
     r_a = st.r_a_j[0]
-    beta = r**2 / (r**2 + r_a**2)  # OM, halo finite r_a
-    n_weight = r**2 * st.rho_j_poisson[0]  # 4 pi const cancels
-    return _bin_average(beta, n_weight, r, r_edges)  # (K,)
+    beta = rq**2 / (rq**2 + r_a**2)  # OM, halo finite r_a
+    rho0 = st.potential.component_density(rq)[..., 0]
+    return _bin_average(beta, rq**2 * rho0, wq)  # (K,)
 
 
 def sigma_curve(theta, r_eval, m_fixed):
     """Pointwise sigma_1d,j(r) at theta on r_eval (FOR PLOTTING only, not loss).
 
-    Interpolates the on-grid sigma_j(r) = sqrt(sigma_j^2(r)) onto r_eval.
     Returns (J, len(r_eval)).
     """
-    st = _engine_b(theta)
-    sig2 = _sigma_sq_on_grid(st, m_fixed)
-    sig = jnp.sqrt(jnp.maximum(sig2, 0.0))
-
-    def per_comp(j):
-        return jnp.interp(r_eval, st.r_poisson, sig[j])
-
-    return jax.vmap(per_comp)(jnp.arange(sig.shape[0]))
+    return jnp.sqrt(_sigma_sq(_engine_b(theta), r_eval, m_fixed))
 
 
 # --------------------------------------------------------------------------- #
@@ -870,10 +835,10 @@ def main():
             f"{'<' if abs(p) < 3.0 else '>='} 3  "
             f"({'PASS' if abs(p) < 3.0 else 'FAIL'})"
         )
-    realiz_ok = min_fmin >= -1e-3
+    realiz_ok = min_fmin >= 0.0
     print(
         f"  realizability: min(f_min_j) = {min_fmin:.4e} "
-        f"{'>=' if realiz_ok else '<'} -1e-3  "
+        f"{'>=' if realiz_ok else '<'} 0  "
         f"({'PASS' if realiz_ok else 'FAIL'})"
     )
     occ_ok = all(nb >= MIN_BINS_PER_CMP for nb in resolved)

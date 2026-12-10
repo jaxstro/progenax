@@ -5,10 +5,11 @@ description: "Validation suite for MultiComponentCluster.from_density_profiles: 
 # Multi-component Eddington equilibria (Engine B)
 
 **Engine B** (`MultiComponentCluster.from_density_profiles`) builds Plummer, EFF,
-and King **density** components into a shared potential by cumulative-trapezoid quadrature
-(King component construction retains its own profile ODE), inverts each component's DF
-by the generic `eddington_invert` in that shared $\Psi$ (optionally
-Osipkov-Merritt per component, $r_{a,j}$), and samples component positions and velocities
+and King **density** components into one continuous shared potential (an
+error-controlled Poisson solve with dense output; the King component keeps its own
+profile ODE), inverts each component's DF in that shared $\Psi$ into a certified
+smooth representation (`EddingtonDF`, optionally Osipkov-Merritt per component,
+$r_{a,j}$), and samples component positions and velocities
 with **no external virial rescale**. Hard truncation introduces the edge
 approximation quantified below. It complements
 [Engine A](multimass-equilibrium.md) (DF-defined lowered-isothermal/LIMEPY): A
@@ -21,9 +22,9 @@ gate: `scripts/validate_multicomponent_eddington.py`.
 ## What is verified
 
 Each row maps to assertions in `test_engine_b_physics.py`; the **Measured**
-column is the refreshed standalone validation run (2026-12-09, **ALL PASS**,
-10/10 gates, float64, 4096-node catalogue speeds). The interior-density row is
-a separate retained diagnostic; its test was rerun and passes. The headline mix is a
+column is the standalone validation run on the continuous potential and certified
+DFs (2026-12-10, **ALL PASS**, 10/10 gates, float64). The interior-density row is
+from `test_df_density_fidelity_interior` (same date). The headline mix is a
 Plummer halo ($r_h=2$ pc, 60% of the mass) + EFF $\gamma=5$ core ($a=0.8$ pc,
 $r_t=9$ pc, 40%).
 
@@ -37,14 +38,14 @@ $r_t=9$ pc, 40%).
   - $1\times10^{-4}$
   - $< 0.02$
 * - King A-vs-B max $|\sigma_B/\sigma_A - 1|$ (interior bins)
-  - $1\times10^{-4}$
+  - $< 5\times10^{-5}$
   - $< 0.02$
-* - Plummer $f(E)$ vs exact truncated closed form ($r_t=100a$)
-  - $1.88\times10^{-6}$
-  - $< 10^{-5}$
-* - Headline theory $Q_j$ (DF-weighted oracle)
-  - $[0.500002,\,0.500007]$
-  - $0.5 \pm 3\times10^{-5}$
+* - Plummer $f(E)$ vs exact truncated closed form ($r_t=100a$, all $0 \le E \le \Psi_0$)
+  - $4.2\times10^{-10}$
+  - $< 10^{-9}$
+* - Headline theory $Q_j$ (DF-weighted oracle), max $|Q_j - 0.5|$
+  - $2.8\times10^{-11}$
+  - $< 10^{-8}$
 * - Headline sampled global $Q$ ($N=30$k, unscaled)
   - $0.4967$
   - $0.5 \pm 0.02$
@@ -52,24 +53,24 @@ $r_t=9$ pc, 40%).
   - $[0.4946,\,0.4983]$
   - (the prediction)
 * - Headline sampled $Q_j$ (18 seeds $\times$ 16k)
-  - $[0.4935 \pm 0.0013,\,0.5002 \pm 0.0019]$; max $|\Delta|/{\rm sem} = 1.0$
+  - $[0.4935 \pm 0.0013,\,0.5002 \pm 0.0019]$; max $|\Delta|/{\rm sem} = 1.02$
   - $< 4$
 * - OM max $|\beta_{\rm sampled} - r^2/(r^2+r_a^2)|$ (4 seeds $\times$ 20k, 8 bins)
   - $0.0212$
   - $< 0.05$
 * - DF-density fidelity (truncation-consistent, $r < r_{h,j}$)
-  - $1.06\times10^{-3}$ (OM build) / $2.4\times10^{-4}$ (isotropic)
-  - $< 5\times10^{-3}$ (test gate)
+  - $5.8\times10^{-10}$ (isotropic halo) / $4.7\times10^{-10}$ (OM halo) / $3.1\times10^{-10}$ (core)
+  - $< 10^{-8}$ (test gate)
 * - Gradients AD-vs-FD: halo $r_h$ / mass-fraction $t$ / $r_{a,j}[0]$
-  - $1.21\times10^{-8}$ / $2.27\times10^{-8}$ / $1.99\times10^{-8}$
-  - $< 10^{-3}$ each
+  - $6.55\times10^{-9}$ / $1.93\times10^{-10}$ / $1.97\times10^{-8}$
+  - $< 10^{-5}$ each
 ```
 
 The King A-vs-B anchor is *the* trust anchor: the same physical model
 ($W_0=5$, $r_c=1$ pc) built by two **independent** engines — A's
 lowered-isothermal DF + coupled Poisson ODE vs B's prescribed King density +
-Poisson quadrature + Eddington inversion — agrees in the sampled radial CDF
-(KS $0.0009$) and dispersion profile (max dev $0.0004$). The exact-quadrature
+shared Poisson solve + Eddington inversion — agrees in the sampled radial CDF
+(KS $1\times10^{-4}$) and dispersion profile (max dev $< 5\times10^{-5}$). The exact-quadrature
 $Q_j$ oracle alone is *necessary, not sufficient* ($2T_j + W_j = 0$ holds for
 any positive $f$ in a consistent $(\Psi, d\Psi/dr)$ pair); the cross-engine and
 closed-form-DF anchors carry the inversion-correctness burden.
@@ -82,12 +83,13 @@ closed-form-DF anchors carry the inversion-correctness burden.
 
 **Engine B validation summary** (`scripts/validate_multicomponent_eddington.py`,
 ALL PASS). **(a)** King A-vs-B $\sigma_{1d}(r)$ overlay: the two independent
-engines coincide bin by bin (max dev $1\times10^{-4}$). **(b)** Plummer
-ergodic DF at $r_t=100a$: the inverter's $f(E)$ on the exact truncated closed
+engines coincide bin by bin (max dev $< 5\times10^{-5}$). **(b)** Plummer
+ergodic DF at $r_t=100a$: the Eddington $f(E)$ on the exact truncated closed
 form (log–log; the untruncated $E^{7/2}$ law shown for reference), with a
-residual inset showing $\le 1.88\times10^{-6}$ against the closed form. **(c)** DF
-fidelity: $\rho_{{\rm DF},j}$ reconstructed from each component's $f_j$ table
-integrates back to the prescribed $\rho_{{\rm presc},j} - \rho_j(r_t)$
+residual inset showing $\le 4.2\times10^{-10}$ against the closed form at every
+energy. **(c)** DF fidelity: $\rho_{{\rm DF},j}$ reconstructed from each
+component's Eddington DF integrates back to the prescribed
+$\rho_{{\rm presc},j} - \rho_j({\rm edge})$
 (truncation-consistent form), halo and core. **(d)** Osipkov-Merritt: sampled
 $\beta_{\rm halo}(r)$ tracks $r^2/(r^2+r_a^2)$ for $r_a = 3$ pc (max dev
 $0.0212$). **(e)** Per-component virial summary — theory oracle, predicted
@@ -97,15 +99,12 @@ sit on the *prediction*, not on idealized 0.5 (see below).
 
 ## Physical interpretation
 
-1. **The oracle is the exact DF of the truncated model.** A finite table
-   cannot test the untruncated $E^{7/2}$ law: with the truncated zero point
+1. **The oracle is the exact DF of the truncated model.** A truncated model
+   cannot obey the untruncated $E^{7/2}$ law: with the zero point
    $\Psi = \Phi(r_t) - \Phi$ the energies shift by $c = M/\sqrt{r_t^2+a^2}$
-   ($G=1$), and even with $\Psi=-\Phi$ the potentials below $c$ are missing
-   from the table (measured: $1.1\times10^{-4}$ off the law at
-   $E = 0.1\Psi_0$ for $r_t = 100a$, $1.2\times10^{-5}$ for $r_t=1000a$). The
-   inverter is therefore tested on the **exact closed form including the
-   boundary term** for the truncated reference density $\rho=k(\Psi+c)^5$,
-   where $k$ fixes its normalization and $b=E+c$:
+   ($G=1$). The DF is therefore tested on the **exact closed form including
+   the boundary term** for the truncated density $\rho=k(\Psi+c)^5$, where $k$
+   fixes its normalization and $b=E+c$:
 
    ```{math}
    f(E) = \frac{20k\left(2b^3\sqrt{E}-2b^2E^{3/2}
@@ -113,17 +112,17 @@ sit on the *prediction*, not on idealized 0.5 (see below).
    {\sqrt8\,\pi^2}.
    ```
 
-   This checks amplitude and shape ($1.88\times10^{-6}$ for
-   $0.1\Psi_0<E<0.8\Psi_0$). The potential zero point is part of the oracle
-   definition.
+   The test is end to end (the potential is the solved one, not the analytic
+   one) and covers every energy $0 \le E \le \Psi_0$, boundary term
+   included. The potential zero point is part of the oracle definition.
 2. **The chosen ergodic/OM family need not realize a prescribed density mix.** The
    plan's drafted EFF core $a=0.4$ in the Plummer-halo shared potential has a
-   *genuinely negative* Eddington DF ($\min f/\max|f| = -0.20$,
-   resolution-independent; verified with the closed-form two-Plummer oracle,
-   since $\gamma=5$ EFF $\equiv$ Plummer). The $f_j \ge 0$ realizability gate
-   refuses such builds, naming the component, its $f_{\min}$, and a remedy;
-   a close-out sweep located the gate flip between $a = 0.65$ (refused) and
-   $a = 0.68$ (realizable). The headline therefore uses $a = 0.8$.
+   *genuinely negative* halo Eddington DF ($\min F/\max F = -0.32$, at the
+   most bound energy $E = \Psi_0$, with the DF resolved to $2\times10^{-10}$).
+   The $f_j \ge 0$ realizability gate refuses such builds, naming the
+   component, its $f_{\min}$, and a remedy; $f_{\rm halo}(\Psi_0)$ crosses zero
+   at $a = 0.6475$ pc (bisected, 2026-12-10; the former table put the flip
+   between 0.65 and 0.68 pc). The headline therefore uses $a = 0.8$.
    Realizability is physics, not a numerical nuisance.
 3. **The hybrid-sampling $Q_j$ plateau is predicted physics, not bias.**
    Engine B samples a *hybrid*: positions from the prescribed $\rho_j$, speeds
@@ -140,19 +139,21 @@ sit on the *prediction*, not on idealized 0.5 (see below).
 
 ### King density derivatives
 
-The King branch obtains its potential derivative from the integrated Poisson
-identity using the closed-form density. This avoids differentiating a
-piecewise-linear potential interpolant before Eddington inversion. The
+The King solution carries $W$ and $\mathrm{d}W/\mathrm{d}\xi$ as ODE states and
+the lowered-Maxwellian density derivatives are closed forms, so the second density
+derivative the Eddington inversion needs is exact; near the centre the integrated
+Poisson identity replaces the cancelling Poisson form. The
 [theory page](../10-theory/populations/eddington-engine.md#king-poisson-identity)
 gives the identity and conventions.
 
 ## Differentiability
 
 The full Engine B build (`build_engine_b_state`) is differentiable: AD matches
-central FD through the shared-potential pass + Eddington inversion in the halo
-scale $r_h$ ($8.51\times10^{-9}$), the mass fraction $t$
-($6.54\times10^{-7}$), and the per-component anisotropy radius $r_{a,j}$
-($2.01\times10^{-8}$) — all far inside the $10^{-3}$ gate. These checks hold the King component's internal profile solve fixed. The derived
+central FD through the shared Poisson solve + Eddington inversion in the halo
+scale $r_h$ ($6.55\times10^{-9}$), the mass fraction $t$
+($1.93\times10^{-10}$), and the per-component anisotropy radius $r_{a,j}$
+($1.97\times10^{-8}$) — inside the $10^{-5}$ gate, at the central-difference
+truncation level for step $10^{-4}x$. These checks hold the King component's internal profile solve fixed. The derived
 cluster radius carries derivatives through the largest finite component extent,
 or through the enclosed-mass constraint for all-infinite profiles. A switch
 between equally large finite extents is not a smooth parameter point. Explicit
@@ -161,15 +162,16 @@ overrides involving a King component require concrete values for edge validation
 ## Population-moment gradients
 
 `estimate_population_moments` integrates mean mass and squared radius over the
-component population and radial CDF. For mean squared speed, it integrates the
-clipped, interpolated distribution function (DF) at energy knots and zero
-crossings, averages Osipkov–Merritt directions analytically, and uses four-point
-Gauss quadrature in each radial-CDF interval. The correlation between component
+component population and radial CDF. For mean squared speed, it integrates each
+component's prescribed density times the DF's exact second speed moment at the
+local potential, with the Osipkov–Merritt directions averaged analytically, by
+adaptive Gauss–Kronrod over the component's extent. The correlation between component
 assignment and sampled total stellar mass is included. Engine B moments are
 deterministic; random keys and integration draw counts do not change them.
 
 :::{note} Checked configuration and limits
-The Plummer halo/EFF core above passes the 0.3% numerical criterion in both
+*These figures were measured on the former tabulated DF (2026-12-09) and are to
+be re-measured on the continuous build.* The Plummer halo/EFF core above passes the 0.3% numerical criterion in both
 isotropic and anisotropic configurations (halo anisotropy radius 3 pc, isotropic
 core). At default constructor resolution, the largest discrepancy is 0.000786%
 across the three profile-parameter derivatives and the finite halo-anisotropy
@@ -189,12 +191,13 @@ higher derivatives or general user-defined observables. The separate physics
 anchors above assess the inversion itself.
 :::
 
-Catalogue sampling draws each speed in the angle variable
-$w = \sqrt{2\Psi}\,\sin\phi$ by the exact inverse of the piecewise-linear
-cumulative distribution of the tabulated $F = \sqrt{E}\,f(E)$, in checkpointed
-batches of 32 stars. The population moments use the closed-form moments of
-exactly that drawn distribution (`speed_moments`), so the sampler and its
-expectation share one discretization: the Eddington table in energy.
+Catalogue sampling draws each speed by the exact inverse of the star's speed
+distribution: the energy panel is chosen by its mass, then the in-panel
+cumulative distribution in $\phi$ ($E = E_a + (E_c - E_a)\sin^2\phi$) is
+inverted by a certified root solve, in checkpointed batches of 32 stars (about
+$36\,\mu$s per star). The population moments are the DF's exact moments of
+that same distribution (`EddingtonDF.speed_moments`), so the sampler and its
+expectation agree to the DF's certified accuracy, with no shared table.
 
 ## How to run
 
@@ -203,7 +206,7 @@ expectation share one discretization: the Eddington table in energy.
 JAX_ENABLE_X64=true PYTHONPATH=src .venv/bin/pytest tests/validation/test_engine_b_physics.py -q
 pytest tests/unit/cluster/test_multicomponent.py -q
 
-# regenerate the 5-panel figure with the 10-row PASS/FAIL table
+# regenerate the 5-panel figure with the PASS/FAIL table
 env -u VIRTUAL_ENV uv run --no-sync python scripts/validate_multicomponent_eddington.py
 ```
 

@@ -15,13 +15,14 @@ they agree on the three quantities that pin a self-consistent equilibrium:
     (sqrt((m2/m0)/3)), overlaid with the per-bin sigma measured from N=2e4
     same-key samples of each engine.
   * f(E): Engine A's lowered-exponential DF shape vs Engine B's
-    Eddington-inverted F_j_grid[0] / sqrt(E). Engine B's E_grid is the PHYSICAL relative
+    Eddington DF F_0(E)/sqrt(E). Engine B's energy is the PHYSICAL relative
     energy (0..Psi_0, G=1 model units); Engine A's lowered_exponential(g, .) is
     a function of the DIMENSIONLESS lowered-potential argument (0..W0). Under
     the linear map hat E = (W0/Psi_0) E they share the King DF shape, so we plot
     both on hat E and match by PEAK -- a SHAPE comparison, the only meaningful
-    one across the two conventions. The ~5% edge/cusp residual is the Eddington
-    inverter recovering the closed-form lowered exponential to grid accuracy.
+    one across the two conventions. The residual is the Eddington inversion's
+    error against the closed-form lowered exponential (the former table showed a
+    ~5% edge/cusp residual; the run prints the present one).
 
 This is assembly of already-validated machinery (mirrors
 tests/validation/test_engine_b_physics.py::test_king_density_engine_b_matches_engine_a
@@ -49,7 +50,6 @@ from jaxstro.units import STELLAR
 
 from progenax import KingProfile
 from progenax.cluster.multicomponent import MultiComponentCluster
-from progenax.kinematics.eddington import speed_moments
 from progenax.profiles.limepy import lowered_exponential
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -132,36 +132,21 @@ def sigma_engine_a(mA, r, m_total):
 
 
 def sigma_engine_b(mB, r, m_total):
-    r"""Engine B analytic sigma_1d(r): sqrt((m2/m0)/3) from the Eddington DF.
+    r"""Engine B analytic sigma_1d(r): sqrt(<w^2>/3) from the Eddington DF.
 
-    Recipe from test_engine_b_physics.py: at each radius the speed moments
-    m0 = integral w^2 f dw, m2 = integral w^4 f dw of exactly the distribution
-    the sampler draws (``speed_moments``) on the shared (dimensionless) Psi give
-    <w^2> = m2/m0, so the DIMENSIONLESS sigma_1d(r) = sqrt((m2/m0)/3). Engine B's sampler scales speeds by
+    Recipe from test_engine_b_physics.py: at each radius the DF's exact speed
+    moment <w^2> = m2/m0 of the distribution the sampler draws, in the shared
+    (unit-mass) Psi, gives the DIMENSIONLESS sigma_1d(r) = sqrt(<w^2>/3). Engine B's sampler scales speeds by
     v = sqrt(G M / (4 pi mu)) w (eddington_engine; 4 pi mu == 1 for the
     mass-normalized densities), so we multiply by that PHYSICAL velocity scale
     with M = m_total to match the sampled pc/Myr.
     """
     st = mB.engine_b
-    F_row = st.F_j_grid[0]
     v_scale = float(jnp.sqrt(G * m_total / (4.0 * jnp.pi * st.mu)))
-    Psi_at = np.asarray(
-        jnp.interp(
-            jnp.asarray(r),
-            st.r_poisson,
-            st.Psi_poisson,
-            left=st.Psi_poisson[0],
-            right=0.0,
-        )
-    )
-
-    def sigma_at(Psi_r):
-        if Psi_r <= 0.0:
-            return np.nan
-        m0, m2 = speed_moments(Psi_r, st.E_grid, F_row)
-        return v_scale * float(jnp.sqrt((m2 / m0) / 3.0))
-
-    return np.array([sigma_at(float(P)) for P in Psi_at])
+    Psi = st.potential.potential(jnp.asarray(r))
+    w2 = np.asarray(st.component_df(0).speed_second_moment(Psi))
+    # no bound speeds at or beyond the tidal radius
+    return np.where(np.asarray(Psi) > 0.0, v_scale * np.sqrt(w2 / 3.0), np.nan)
 
 
 # ---------------------------------------------------------------------------
@@ -314,22 +299,23 @@ def panel_sigma(ax, res, mA, mB, r_grid, samp, m_total):
 def panel_fe(ax, res, mA, mB):
     r"""f(E) panel: Engine A lowered-exponential shape vs Engine B Eddington f.
 
-    Engine B's E_grid is the PHYSICAL relative energy (0..Psi_0 in G=1 model
+    Engine B's energy is the PHYSICAL relative energy (0..Psi_0 in G=1 model
     units); Engine A's lowered_exponential(g, .) is a function of the
     DIMENSIONLESS lowered potential argument W (0..W0). The two share the same
     King DF shape under the linear map W = (W0/Psi_0) E, so we plot both on the
     dimensionless energy axis E_hat = (W0/Psi_0) E and match by PEAK (each
     normalized to its own maximum on the shared support) -- the only meaningful
     comparison across the two unit conventions. Residual is the peak-normalized
-    difference; the small (~5%) edge/cusp residual is the Eddington inverter
-    recovering the closed-form lowered exponential to grid accuracy.
+    difference: the Eddington inversion's error against the closed-form lowered
+    exponential.
     """
     st = mB.engine_b
-    E = np.asarray(st.E_grid)
-    Psi0 = float(st.Psi_poisson[0])
+    Psi0 = float(st.potential.Psi0)
+    E = np.linspace(0.0, Psi0, 1001)
     E_hat = E * (W0 / Psi0)  # physical -> dimensionless lowered-potential argument
     E_pos = np.where(E > 0, E, 1.0)
-    f_B = np.where(E > 0, np.asarray(st.F_j_grid[0]) / np.sqrt(E_pos), 0.0)
+    F_B = np.asarray(st.component_df(0).F(jnp.asarray(E)))
+    f_B = np.where(E > 0, F_B / np.sqrt(E_pos), 0.0)
     f_A = np.asarray(lowered_exponential(mA.g, jnp.asarray(E_hat)))
 
     sel = E > 0

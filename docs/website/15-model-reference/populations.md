@@ -142,7 +142,7 @@ Density-first multi-component equilibrium: prescribe each component's density sh
 ```
 
 *Symbols:* $\rho$: sum of mass-fraction-normalized prescribed component densities [Msun / pc^3]; $r$: radius [pc]; $s$: radial integration coordinate [pc]; $G$: gravitational constant [pc^3 / (Msun Myr^2)].
-*Assumes:* Continuum spherical potential; production uses cumulative trapezoids on the sqrt-stretched grid and analytic dPsi/dr = -GM/r^2.
+*Assumes:* Continuum spherical potential; production solves the enclosed masses and outer-shell integrals as one error-controlled ODE (rtol 1e-10, dense output), with dPsi/dr = -GM/r^2.
 *Derivation:* [theory page](../10-theory/populations/eddington-engine.md#engine-b-poisson).
 
 ```{math}
@@ -177,7 +177,7 @@ f(E) = \frac{\sqrt{2} \left(\int\limits_{0}^{E} \frac{\frac{d^{2}}{d \Psi^{2}} \
 ```
 
 *Symbols:* $\xi$: dimensionless radius r/r_c of the King component [dimensionless].
-*Assumes:* dW/dr follows the integrated Poisson identity of the King density law.
+*Assumes:* W and dW/dxi are states of the King ODE; near the centre the integrated Poisson identity replaces the cancelling Poisson form of W_yy.
 *Derivation:* [theory page](../10-theory/populations/eddington-engine.md#king-poisson-identity).
 
 ### Sources
@@ -189,14 +189,14 @@ f(E) = \frac{\sqrt{2} \left(\int\limits_{0}^{E} \frac{\frac{d^{2}}{d \Psi^{2}} \
 ### Code & validation
 
 - code: [`build_engine_b_state`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/eddington_engine.py) (`src/progenax/cluster/eddington_engine.py`)
-- code: [`shared_potential`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/density_poisson.py) (`src/progenax/profiles/density_poisson.py`)
-- code: [`eddington_invert`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/eddington.py) (`src/progenax/kinematics/eddington.py`)
+- code: [`SharedPoissonSolution`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/shared_poisson.py) (`src/progenax/profiles/shared_poisson.py`)
+- code: [`EddingtonDF`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/eddington_df.py) (`src/progenax/kinematics/eddington_df.py`)
 - validation: `tests/validation/test_engine_b_physics.py::test_king_density_engine_b_matches_engine_a`
 - validation: `tests/validation/test_engine_b_physics.py::test_plummer_halo_eff_core_equilibrium`
 - validation: `tests/validation/test_engine_b_physics.py::test_df_density_fidelity_interior`
 
 :::{admonition} Deviations from the source
 :class: caution
-- Hard-truncated prescribed components carry a constant edge offset no ergodic f(E) can represent; the sampled Q_j therefore plateaus slightly below 0.5 (predicted 0.4953, sampled 0.4947 +/- 0.0014) — verified truncation-edge physics. Do NOT virial-rescale Engine B output.
+- Hard-truncated prescribed components carry a constant edge offset no ergodic f(E) can represent; the sampled Q_j therefore plateaus slightly below 0.5 (predicted 0.4946, sampled 0.4935 +/- 0.0013, 2026-12-10) — verified truncation-edge physics. Do NOT virial-rescale Engine B output.
 :::
 

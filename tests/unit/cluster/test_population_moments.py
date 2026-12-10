@@ -1,34 +1,9 @@
-"""Exact radial integration and explicit population-moment contract."""
+"""Explicit population-moment contract and the Engine B moment integrals."""
 
 import jax
 import jax.numpy as jnp
 import numpy as np
 import pytest
-
-from progenax.cluster._radial_cdf import inverse_cdf_second_moments
-
-
-def test_inverse_cdf_moment_plateaus_tails_and_derivatives():
-    # Two uniform radial intervals separated by a zero-probability gap,
-    # with constant interpolation tails. The weight moves probability
-    # between intervals, independently of the length scale.
-    def moment(theta):
-        scale, weight = theta
-        grid = scale * jnp.array([1.0, 2.0, 3.0, 4.0])
-        cdf = jnp.array([[0.1, weight, weight, 0.9]])
-        return inverse_cdf_second_moments(grid, cdf)[0]
-
-    def reference(theta):
-        scale, weight = theta
-        return scale**2 * (
-            0.1 + (weight - 0.1) * 7 / 3 + (0.9 - weight) * 37 / 3 + 0.1 * 16
-        )
-
-    theta = jnp.array([2.0, 0.4])
-    np.testing.assert_allclose(moment(theta), reference(theta), rtol=1e-12)
-    for ad in (jax.jacfwd, jax.jacrev):
-        np.testing.assert_allclose(ad(moment)(theta), ad(reference)(theta), rtol=1e-12)
-
 
 from progenax.cluster.multicomponent import MultiComponentCluster
 
@@ -48,34 +23,45 @@ def test_population_moment_contract_rejects_unsupported_inputs():
 
 @pytest.mark.parametrize("anisotropic", [False, True])
 def test_engine_b_population_moments_against_polynomial_df(anisotropic):
-    # Unit oracle: uniform radial probability, constant potential, and stored
-    # tables sqrt(E) f = 1 and = E (f ~ E^-1/2 and E^1/2, exactly linear in E).
-    # This is an integration test fixture, not an equilibrium. The speed factor of
-    # the reference is the sampler's own closed-form moment; that moment is checked
-    # against <w^2> = 3 Psi / (alpha + 5/2) for f ~ E^alpha below.
+    # Unit oracle: uniform radial probability on [0, 1] (rho_j = f_j/(4 pi r^2)),
+    # constant potential Psi = 0.7, and power-law DFs f ~ E^alpha (alpha = -1/2 and
+    # 1/2) whose conditional speed moment is exact, <w^2> = 3 Psi/(alpha + 5/2).
+    # Stand-ins for the shared solution and the per-component DFs supply them.
+    # This is an integration test fixture, not an equilibrium; the DF moments
+    # themselves are tested against exact DFs in test_eddington_df.
     from types import SimpleNamespace
 
-    from progenax.kinematics.eddington import _df_speed_second_moment
+    import equinox as eqx
 
-    E_ref = jnp.linspace(0.0, 2.0, 17)
-    rows = (jnp.ones_like(E_ref), E_ref)
-    w2 = [_df_speed_second_moment(0.7, E_ref, row) for row in rows]
-    np.testing.assert_allclose(w2, [0.7 * 3 / 2, 0.7 * 1.0], rtol=1e-5)
+    from progenax.profiles import PlummerProfile
+
+    class PowerLawDF(eqx.Module):
+        alpha: jax.Array
+
+        def speed_second_moment(self, Psi):
+            return 3.0 * Psi / (self.alpha + 2.5)
+
+    alphas = jnp.array([-0.5, 0.5])
+    w2 = [0.7 * 3 / 2, 0.7 * 1.0]
 
     def evaluate(theta):
         probability, radius, gravity = theta
-        r = jnp.linspace(0.0, 1.0, 65)
-        energy = jnp.linspace(0.0, 2.0, 17)
+        fractions = jnp.array([0.4, 0.6])
+        potential = SimpleNamespace(
+            profiles=(PlummerProfile(r_h=1.0), PlummerProfile(r_h=1.0)),
+            r_t=jnp.asarray(1.0),
+            mass_fractions=fractions,
+            potential=lambda r: jnp.full_like(r, 0.7),
+            component_density=lambda r: fractions / (4 * jnp.pi * r[..., None] ** 2),
+            component_r2=lambda: jnp.full(2, 1 / 3),
+        )
         model = SimpleNamespace(
             engine="B",
             m_j=jnp.array([0.5, 1.5]),
             N_frac_j=jnp.array([probability, 1 - probability]),
-            _r_grid=r,
-            _cdf_j=jnp.stack((r, r)),
             engine_b=SimpleNamespace(
-                E_grid=energy,
-                F_j_grid=jnp.stack(rows),
-                Psi_grid=jnp.full_like(r, 0.7),
+                potential=potential,
+                component_df=lambda j: PowerLawDF(alphas[j]),
                 r_a_j=jnp.array([radius if anisotropic else jnp.inf, jnp.inf]),
                 mu=1 / (4 * jnp.pi),
             ),

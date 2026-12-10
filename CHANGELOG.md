@@ -12,6 +12,42 @@ toward Release Candidate. Finding IDs (R*, J*, S*, A*, T*, D*, M*) refer to that
 
 ### December 2026 submission-readiness fixes
 
+- **Multimass central-fraction fit to the Poisson tolerance.** `find_alpha_for_masses`
+  and `MultiComponentCluster.from_imf` now stop at 1e-10 in component mass fraction
+  (was 1e-6) with a 200-iteration cap (was 30); `from_imf` still refuses a fit that
+  misses its tolerance. The fixed point halves the residual per iteration: Kroupa
+  0.08-100 Msun, 5-20 bins, W0 = 5 and 8 took 29-31 iterations (was 16-17), 1.5-3.9 s
+  warm on CPU isotropic and 24 s anisotropic (r_a = 10 r_c, 10 bins), about 1.3-2x the
+  old cost (measured 2026-12-10).
+
+- **Engine B and the EFF DF on a continuous potential and certified Eddington DFs.**
+  The shared potential was cumulative trapezoids on a 6000-node sqrt-stretched grid, and
+  each DF a 1000-node table of sqrt(E) f(E) inverted by linear interpolation.
+  `SharedPoissonSolution` (`profiles/shared_poisson.py`) now solves the enclosed masses,
+  outer-shell integrals and second radial moments as one ODE (Tsit5, rtol 1e-10, dense
+  output, steps on every component edge), with a Gauss-Legendre core series inside the
+  smallest scale; the potential, its x = r^2 derivatives, each mass profile and the
+  inverse r(Psi) are continuous functions. `EddingtonDF` (`kinematics/eddington_df.py`)
+  inverts each component at the exact radii r(Psi): closed-form boundary term plus a
+  piecewise Chebyshev series in v = sqrt((E - E_a)/(E_b - E_a)) on panels split at every
+  edge energy and graded toward each, with nested tanh-sinh quadrature; its quadrature
+  and representation errors are certified below `DF_RTOL` = 1e-9 or the build refuses.
+  Speed moments are exact, and each speed draw is the exact inverse of the star's speed
+  distribution (certified root solve, about 36 us per star). The realizability margin is
+  min (F + quadrature error) / max F >= 0, with no clip. Measured (2026-12-10): truncated
+  Plummer DF within 4.2e-10 of the closed form at every energy (was 1.9e-6 on
+  0.1-0.8 Psi0); theory Q_j = 0.5 to 3e-11 (was 7e-6); DF-density fidelity 5.8e-10 (was
+  1.06e-3); EFF virial ratio and Jeans dispersion against their edge-offset predictions
+  to 2e-9 and 1e-10; drawn speeds return their uniform inputs through the DF's own CDF
+  to 1.3e-11. The halo + EFF-core realizability boundary is at core scale 0.6475 pc (the
+  table's 1e-2 error at the central energy had put it at 0.65-0.68 pc). Removed:
+  `eddington_invert`, `speed_moments(Psi, E_grid, F)`, `_interp_uniform`, the grid
+  fields (`r_poisson`, `Psi_poisson`, `rho_j_poisson`, `E_grid`, `F_j_grid`, EFF
+  `r_grid`/`Psi_grid`/`E_grid`/`F_grid`) and the `n_r` / `n_e` / `n_grid` arguments.
+  Fixed on the way: the per-component Clausius integrand was missing a factor r (Q_j
+  read 0.77 and 0.51), and under jit the raw potential at r_t could round to 1e-16, which
+  left Psi = 0 unbracketed and the DF NaN (now the boundary value is taken exactly).
+  Needs the jaxstro release that exports `tanh_sinh_nodes`.
 - **Jeans and projected dispersions without grids.** `jeans_dispersion` integrates the
   anisotropic Jeans equation for P = rho sigma_r^2 inward from the edge (r_t, or infinity
   for Plummer through r = a t/(1 - t)) with Tsit5 at rtol 1e-10 and an absolute tolerance

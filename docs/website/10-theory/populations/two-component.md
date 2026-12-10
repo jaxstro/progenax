@@ -92,15 +92,19 @@ given potential corresponds to a *unique* candidate $f(E)$, and if that
 $f$ is negative anywhere, **the prescribed ergodic (or chosen OM) DF is not
 realizable in that potential**. This does not exclude every possible
 anisotropic DF. The originally drafted
-version of this very example used a *shallower* EFF core,
+version of this very example used a *more compact* EFF core,
 $a_{\rm EFF} = 0.4$, and it is **genuinely unrealizable**: its
-Eddington DF has $\min f / \max|f| = -0.20$, resolution-independent
-(verified against the closed-form two-Plummer oracle, since
-$\gamma = 5$ EFF *is* Plummer). A close-out sweep located the
-realizability boundary between $a = 0.65$ (refused,
-$-6.4\times 10^{-3}$) and $a = 0.68$ (realizable,
-$+1.9\times 10^{-2}$); the headline uses $a = 0.8$
-($f_{\min,j} = +1.6\times 10^{-2}$ halo, $+1.2\times 10^{-4}$ core).
+halo DF reaches $\min F / \max F = -0.32$ ($F = \sqrt{E}\,f$), at its most
+bound energy $E = \Psi_0$. The compact core deepens the central well until the
+halo's density barely rises across it, so $\mathrm{d}^2\rho_{\rm halo}/\mathrm{d}\Psi^2$
+is negative at the centre: the halo would need a negative number of stars at
+the deepest energies. As the core widens, $f_{\rm halo}(\Psi_0)$ rises linearly and
+crosses zero at $a = 0.6475$ pc (bisected; $F(\Psi_0)/\max F = -6.9\times10^{-3}$
+at $a = 0.645$ and $+6.8\times10^{-3}$ at $0.65$). The headline uses $a = 0.8$,
+where the realizability margins are $+1.2\times10^{-3}$ (halo) and
+$+7.0\times10^{-6}$ (core); both DFs are resolved to $2\times10^{-10}$, so the
+margins are physical. (The former tabulated DF placed the boundary between 0.65
+and 0.68 pc: its error at the central energy was about $10^{-2}$ of $\max F$.)
 
 The public constructor rejects this mix in eager, JIT and AD paths,
 naming the component and the remedy (steepen it, raise its mass fraction,
