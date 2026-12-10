@@ -281,3 +281,31 @@ class TestMaschbergerSanity:
         # Analytic primitive CDF should invert tightly
         u_round = imf.cdf(m)
         assert jnp.allclose(u_round, u, atol=1e-4)
+
+
+@pytest.mark.parametrize(
+    "kw",
+    [
+        {},
+        dict(m_min=0.01, m_max=150.0),
+        dict(m_min=0.1, m_max=50.0, alpha=2.7, beta=1.2),
+    ],
+)
+def test_maschberger_ppf_matches_extended_precision_inverse(kw):
+    """The closed-form inverse is accurate to rounding over the whole range, the
+    high-mass tail included (the old form lost 1e-12 there behind a clip)."""
+    mp = pytest.importorskip("mpmath")
+    mp.mp.dps = 50
+    imf = Maschberger(**kw)
+    mu, a, b = mp.mpf(imf.mu), mp.mpf(imf.alpha), mp.mpf(imf.beta)
+
+    def P(m):
+        return (1 + (mp.mpf(m) / mu) ** (1 - a)) ** (1 - b)
+
+    p_lo, p_hi = P(imf.m_min), P(imf.m_max)
+    us = [1e-300, 1e-12, 1e-6, 0.1, 0.5, 0.9, 1 - 1e-6, 1 - 1e-12, 1 - 2**-53]
+    m = imf.ppf(jnp.array(us))
+    for u, mi in zip(us, m):
+        target = p_lo + mp.mpf(u) * (p_hi - p_lo)
+        ref = mu * (target ** (1 / (1 - b)) - 1) ** (1 / (1 - a))
+        assert abs(float(mi) / float(ref) - 1.0) < 5e-14

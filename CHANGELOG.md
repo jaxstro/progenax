@@ -25,6 +25,11 @@ toward Release Candidate. Finding IDs (R*, J*, S*, A*, T*, D*, M*) refer to that
   moment; OM EFF within 2e-8 (the global error scales with rtol); sigma_los and both
   proper-motion channels within 4e-11 of independent quadratures. New optional
   `rtol` and `adjoint` (pass `diffrax.ForwardMode()` for jacfwd).
+- **Maschberger inverse accurate to rounding, no clip.** The closed-form inverse formed
+  [1 + (m/mu)^(1-alpha)]^(1-beta) - 1 by subtraction and P_target from the low end, losing
+  up to 1e-12 relative in m near m_max; a clip to [m_min, m_max] hid it. The primitive
+  is now expm1((1-beta) log1p(.)) and P_target is formed from the nearer end: 1e-14
+  against a 50-digit inverse; the clip is removed.
 - **Sobol probe nets from jaxstro.** `cluster/_qmc.py` no longer carries its own
   Joe-Kuo table and LMS scramble; it calls `jaxstro.quad.sobol_integer_points` and
   `scramble_integers`. Points are bit-identical to before (checked at 1, 7, 64, 100 and

@@ -113,18 +113,18 @@ class Maschberger(BaseIMF):
 
         For Maschberger PDF: p̃(m) = (m/μ)^(-α) × [1 + (m/μ)^(1-α)]^(-β)
 
-        Primitive: P(m) = μ / [(1-β)(1-α)] × [1 + (m/μ)^(1-α)]^(1-β)
+        Primitive: P(m) = μ / [(1-β)(1-α)] × {[1 + (m/μ)^(1-α)]^(1-β) - 1}
+
+        The constant -1 (irrelevant to every difference of P) removes the m -> inf
+        limit, so the bracket is formed as expm1((1-β) log1p(x^(1-α))) without
+        cancellation: the high-mass tail keeps full relative precision (the plain
+        form lost 1e-12 relative in the inverse at m_max).
 
         Valid for β ≠ 1 and α ≠ 1.
         """
         x = jnp.asarray(m) / self.mu  # Dimensionless mass
-        u = x ** (1 - self.alpha)  # Auxiliary variable
-
-        # Compute primitive
         coeff = self.mu / ((1 - self.beta) * (1 - self.alpha))
-        P = coeff * (1 + u) ** (1 - self.beta)
-
-        return P
+        return coeff * jnp.expm1((1 - self.beta) * jnp.log1p(x ** (1 - self.alpha)))
 
     def _cdf_unnorm(self, m: ArrayLike) -> Float[Array, "..."]:
         """Unnormalized CDF via analytical primitive.
@@ -138,16 +138,11 @@ class Maschberger(BaseIMF):
     def _ppf_analytical(self, u: Float[Array, "..."]) -> Float[Array, "..."]:
         """Analytical inverse CDF - no Newton iteration needed.
 
-        Inverts: F(m) = [P(m) - P_min] / [P_max - P_min]
-
-        Solution derivation:
-            1. P_target = P_min + u × (P_max - P_min)
-            2. From primitive: P = coeff × [1 + (m/μ)^(1-α)]^(1-β)
-            3. Solve for m:
-               [1 + (m/μ)^(1-α)]^(1-β) = P_target / coeff
-               1 + (m/μ)^(1-α) = (P_target / coeff)^(1/(1-β))
-               (m/μ)^(1-α) = (P_target / coeff)^(1/(1-β)) - 1
-               m = μ × [(P_target / coeff)^(1/(1-β)) - 1]^(1/(1-α))
+        Inverts F(m) = [P(m) - P_min] / [P_max - P_min] with
+        P = coeff × expm1((1-β) log1p(y)), y = (m/μ)^(1-α):
+            Q = P_target / coeff,  y = expm1(log1p(Q) / (1-β)),  m = μ y^(1/(1-α)).
+        Every step is cancellation-free and P_target is formed from the nearer end,
+        so the inverse is accurate to rounding over the whole range and needs no clip.
 
         Args:
             u: Uniform random variables in [0, 1]
@@ -155,30 +150,20 @@ class Maschberger(BaseIMF):
         Returns:
             Masses sampled from Maschberger IMF
         """
-        # Compute primitive values at bounds
         P_min = self._primitive(jnp.asarray(self.m_min))
         P_max = self._primitive(jnp.asarray(self.m_max))
-
-        # Target primitive value
-        P_target = P_min + u * (P_max - P_min)
-
-        # Invert primitive formula
-        # P = coeff * [1 + u_val]^(1-β) where u_val = (m/μ)^(1-α)
+        # Form P_target from the nearer end: 1 - u is exact for u >= 1/2
+        # (Sterbenz), so the high-mass tail does not inherit the rounding of
+        # P_min (which cost 1e-12 relative in m near m_max).
+        u = jnp.asarray(u)
+        P_target = jnp.where(
+            u < 0.5,
+            P_min + u * (P_max - P_min),
+            P_max - (1.0 - u) * (P_max - P_min),
+        )
         coeff = self.mu / ((1 - self.beta) * (1 - self.alpha))
-
-        # Step 1: [1 + u_val]^(1-β) = P_target / coeff
-        bracket = P_target / coeff
-
-        # Step 2: 1 + u_val = bracket^(1/(1-β))
-        one_plus_u = bracket ** (1.0 / (1 - self.beta))
-        u_val = one_plus_u - 1
-
-        # Step 3: u_val = (m/μ)^(1-α), so m = μ × u_val^(1/(1-α))
-        x = u_val ** (1.0 / (1 - self.alpha))
-        m = self.mu * x
-
-        # Clip to ensure domain [m_min, m_max]
-        return jnp.clip(m, self.m_min, self.m_max)
+        y = jnp.expm1(jnp.log1p(P_target / coeff) / (1 - self.beta))
+        return self.mu * y ** (1.0 / (1 - self.alpha))
 
     def ppf(self, u: Float[Array, "..."]) -> Float[Array, "..."]:
         """Inverse CDF using analytical formula.
