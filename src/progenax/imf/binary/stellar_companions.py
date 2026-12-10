@@ -40,9 +40,8 @@ import equinox as eqx
 import jax
 import jax.numpy as jnp
 import numpy as np
-from jaxtyping import Array, Float, PRNGKeyArray
-
 from jaxstro.constants import AU_CM, G_CGS, MSUN_G
+from jaxtyping import Array, Float, PRNGKeyArray
 
 from .moe_di_stefano import (
     _MASS_NODES_LOG,
@@ -51,7 +50,7 @@ from .moe_di_stefano import (
     MoePeriod,
 )
 
-__all__ = ["StellarCompanionJoint", "M2_MIN_STELLAR"]
+__all__ = ["StellarCompanionJoint", "StellarCompanionMassRatio", "M2_MIN_STELLAR"]
 
 #: Hydrogen-burning limit [Msun]: smallest companion mass drawn.
 # provenance: Anna's decision 2026-12-09/10, stellar companions only (no brown dwarfs).
@@ -139,7 +138,9 @@ class StellarCompanionJoint(eqx.Module):
 
     # ------------------------------------------------------------------ pieces
     def _logp_grid(self):
-        return jnp.linspace(self.period.logP_min, self.period.logP_max, self.period.n_grid)
+        return jnp.linspace(
+            self.period.logP_min, self.period.logP_max, self.period.n_grid
+        )
 
     def _dk_logp_mean(self, log_m1, q):
         """Mean log10 P [d] of the Duchene & Kraus law given q (Kepler at M1(1+q))."""
@@ -170,10 +171,14 @@ class StellarCompanionJoint(eqx.Module):
             q = lo + half * (xi + 1.0)
             pq = (g + 1.0) * q**g
             mu = self._dk_logp_mean(log_m1, q)
-            return acc + (wi * half * pq)[:, None] * _gauss(grid[None], mu[:, None], sig[:, None]), None
+            return acc + (wi * half * pq)[:, None] * _gauss(
+                grid[None], mu[:, None], sig[:, None]
+            ), None
 
         dk, _ = jax.lax.scan(
-            node, jnp.zeros((m1.shape[0], grid.shape[0])), (jnp.asarray(_GL_X), jnp.asarray(_GL_W))
+            node,
+            jnp.zeros((m1.shape[0], grid.shape[0])),
+            (jnp.asarray(_GL_X), jnp.asarray(_GL_W)),
         )
         dk = ((1.0 - w) * mf)[:, None] * dk
 
@@ -239,8 +244,12 @@ class StellarCompanionJoint(eqx.Module):
         g = _interp_dk(log_m1, _DK_GAMMA)[:, None]
         sig = _interp_dk(log_m1, _DK_SIGMA_LOGP)[:, None]
         mf = _interp_dk(log_m1, _DK_MULTIPLICITY)[:, None]
-        dens_dk = (1.0 - w) * mf * (g + 1.0) * q**g * _gauss(
-            log_p[:, None], self._dk_logp_mean(log_m1[:, None], q), sig
+        dens_dk = (
+            (1.0 - w)
+            * mf
+            * (g + 1.0)
+            * q**g
+            * _gauss(log_p[:, None], self._dk_logp_mean(log_m1[:, None], q), sig)
         )
         f_mds = jnp.interp(log_m1, _MASS_NODES_LOG, _MULTIPLICITY_FRACTION)[:, None]
         _, f_p = self.period._density_grid(m1)
@@ -256,5 +265,70 @@ class StellarCompanionJoint(eqx.Module):
         q_s = jax.vmap(lambda c, qq, uu: jnp.interp(uu, c, qq))(cq, q, uq)
 
         periods = 10.0**log_p
-        e = self.eccentricity.sample(k_e, periods, m1)
+        e = (
+            None
+            if self.eccentricity is None
+            else self.eccentricity.sample(k_e, periods, m1)
+        )
         return periods, q_s, e
+
+    def q_marginal_pdf(self, q: Float[Array, "Q"], m1: float) -> Float[Array, "Q"]:
+        """Mass-ratio density p(q | M1) of stellar companions, integrated over period.
+
+        p(q | M1) = int p(log P, q | M1) d log P / f(M1), zero outside
+        [max(0.1, 0.08/M1), 1]. ``m1`` is one primary mass [Msun].
+        """
+        q = jnp.asarray(q)
+        m1 = jnp.asarray(m1, dtype=q.dtype)
+        grid = self._logp_grid()
+        dx = grid[1] - grid[0]
+        log_m1 = jnp.log10(m1)
+        q_lo = jnp.maximum(M2_MIN_STELLAR / m1, self.massratio.q_min)
+        w = _mixture_weight(log_m1)
+        g = _interp_dk(log_m1, _DK_GAMMA)
+        sig = _interp_dk(log_m1, _DK_SIGMA_LOGP)
+        mf = _interp_dk(log_m1, _DK_MULTIPLICITY)
+        qq = jnp.clip(q, q_lo, 1.0)[
+            :, None
+        ]  # densities are evaluated inside the support
+        dens_dk = (
+            (1.0 - w)
+            * mf
+            * (g + 1.0)
+            * qq**g
+            * _gauss(grid[None], self._dk_logp_mean(log_m1, qq), sig)
+        )
+        f_mds = jnp.interp(log_m1, _MASS_NODES_LOG, _MULTIPLICITY_FRACTION)
+        _, f_p = self.period._density_grid(m1[None])
+        f_p = f_p / _trapz_cdf(f_p, dx)[:, -1:]
+        dens_mds = w * f_mds * f_p * self.massratio.pdf(qq, m1, 10.0 ** grid[None])
+        joint = dens_dk + dens_mds  # (Q, G)
+        marg = _trapz_cdf(joint, dx)[:, -1]
+        inside = (q >= q_lo) & (q <= 1.0)
+        f = self.binary_probability(m1[None])[0]
+        return jnp.where(inside, marg / jnp.where(f > 0, f, 1.0), 0.0)
+
+
+class StellarCompanionMassRatio(eqx.Module):
+    """Mass-ratio law of stellar companions, q | M1, integrated over orbital period.
+
+    The q marginal of :class:`StellarCompanionJoint` (Moe & Di Stefano 2017 from
+    0.8 Msun up, Duchene & Kraus 2013 below, m2 >= 0.08 Msun). The default mass-ratio
+    law of :class:`progenax.imf.binary.BinaryIMF`.
+    """
+
+    joint: StellarCompanionJoint = eqx.field(
+        default_factory=lambda: StellarCompanionJoint(
+            MoePeriod(), MoeDiStefano2017Full(), None
+        )
+    )
+
+    def sample_given_primary(
+        self, key: PRNGKeyArray, m1: Float[Array, "n"]
+    ) -> Float[Array, "n"]:
+        """Mass ratios q for primaries m1 [Msun] (q drawn jointly with P, P discarded)."""
+        return self.joint.sample(key, m1)[1]
+
+    def pdf_given_primary(self, q: Float[Array, "Q"], m1: float) -> Float[Array, "Q"]:
+        """Density p(q | M1) for one primary mass [Msun]."""
+        return self.joint.q_marginal_pdf(q, m1)

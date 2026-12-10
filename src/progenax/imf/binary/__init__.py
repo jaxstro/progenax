@@ -22,23 +22,26 @@ from .mass_ratio import (
     TwinPeakedMassRatio,
 )
 from .moe_di_stefano import (
-    MoeDiStefano2017,
     MoeDiStefano2017Full,
     MoeJointOrbit,
     MoePeriod,
 )
-from .stellar_companions import M2_MIN_STELLAR, StellarCompanionJoint
+from .stellar_companions import (
+    M2_MIN_STELLAR,
+    StellarCompanionJoint,
+    StellarCompanionMassRatio,
+)
 
 __all__ = [
     "MassRatioProtocol",
     "FlatMassRatio",
     "PowerLawMassRatio",
     "TwinPeakedMassRatio",
-    "MoeDiStefano2017",
     "MoeDiStefano2017Full",
     "MoePeriod",
     "MoeJointOrbit",
     "StellarCompanionJoint",
+    "StellarCompanionMassRatio",
     "M2_MIN_STELLAR",
     "ConstantBinaryFraction",
     "MassDependentBinaryFraction",

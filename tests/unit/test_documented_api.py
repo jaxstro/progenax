@@ -16,7 +16,7 @@ DOCUMENTED_ROOT_SYMBOLS = [
     "FlatMassRatio",
     "PowerLawMassRatio",
     "TwinPeakedMassRatio",
-    "MoeDiStefano2017",
+    "StellarCompanionMassRatio",
     "MoeDiStefano2017Full",
     "MoePeriod",
     "MoeJointOrbit",

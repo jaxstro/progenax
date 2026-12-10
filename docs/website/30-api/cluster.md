@@ -213,7 +213,7 @@ stored grid resolution is the quadrature).
 *method*
 
 ```python
-estimate_expectation(self, observable, key: PRNGKeyArray, n_stars: int, G: float, *, n_realizations: int, method: str = 'coupled', n_probes: int = 64, antithetic: bool | None = None)
+estimate_expectation(self, observable, key: PRNGKeyArray, n_stars: int, G: float, *, n_realizations: int, method: str = 'coupled', n_probes: int = 64, antithetic: bool = False)
 ```
 
 Estimate a scalar population observable with first-order AD.
@@ -226,13 +226,15 @@ is its mean over `n_realizations` clusters of `n_stars` stars.
 `method="coupled"` (default) combines the pathwise derivative with
 exact finite-population coupled single-star replacement across components
 using `n_probes` LMS-scrambled 6-D Sobol draws per realization across
-both Engine A and Engine B (isotropic and anisotropic). When
-`antithetic` is `None` (default), `method="coupled"` pairs consecutive
-realizations antithetically across component assignment, radial quantile,
-speed quantile, and anisotropy-angle uniforms while preserving exact
-unbiasedness (any leftover realization when `n_realizations` is odd
-is drawn independently). Pass `antithetic=False` for independent
-[`sample_cluster`](cluster.md#api-cluster-multicomponentcluster-sample_cluster) draws. `method="score"` retains the
+both Engine A and Engine B (isotropic and anisotropic). Realizations are
+independent [`sample_cluster`](cluster.md#api-cluster-multicomponentcluster-sample_cluster) draws by default. `antithetic=True`
+(`method="coupled"` only) pairs consecutive realizations antithetically
+across component assignment, radial quantile, speed quantile, and
+anisotropy-angle uniforms; it stays unbiased but can raise the variance of
+observables that are not monotone in those uniforms (up to twice the
+independent variance), so measure it per observable before using it.
+[`progenax.cluster.rqmc_expectation_and_gradient`](cluster.md#api-cluster-rqmc_expectation_and_gradient) is the
+lower-variance estimator for production use. `method="score"` retains the
 leave-one-out REINFORCE estimator, requires `n_realizations >= 2`, and
 does not support `antithetic=True`.
 
@@ -274,7 +276,7 @@ and 4-point Gauss-Legendre radial quadrature (deterministic; `key`,
 Higher derivatives are unsupported. Existing constructor AD-mode and
 fit-convergence requirements apply.
 
-*Source: [`src/progenax/cluster/multicomponent.py#L1020`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L1020)*
+*Source: [`src/progenax/cluster/multicomponent.py#L1022`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L1022)*
 
 (api-cluster-multicomponentcluster-estimate_population_moments)=
 ### `MultiComponentCluster.estimate_population_moments`
@@ -324,7 +326,7 @@ radius 3 pc, isotropic core), including first derivatives in the mass
 fraction, both component scales and finite halo anisotropy radius. Broader population-moment coverage remains
 under qualification.
 
-*Source: [`src/progenax/cluster/multicomponent.py#L961`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L961)*
+*Source: [`src/progenax/cluster/multicomponent.py#L963`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L963)*
 
 (api-cluster-multicomponentcluster-from_components)=
 ### `MultiComponentCluster.from_components`

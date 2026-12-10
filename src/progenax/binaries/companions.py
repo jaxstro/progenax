@@ -70,7 +70,7 @@ def _sample_mass_ratio(
 ) -> Float[Array, "N"]:
     """Sample q given primaries (duck-typed dispatch, mirrors BinaryIMF.sample_mass_ratios).
 
-    - mass-dependent (`sample_given_primary`, e.g. MoeDiStefano2017) -> q | m1
+    - mass-dependent (`sample_given_primary`, e.g. StellarCompanionMassRatio) -> q | m1
     - unconditional (`sample(key, n)`, e.g. FlatMassRatio/PowerLaw/Twin) -> q
     - custom callable f(key, m1) -> q
     """

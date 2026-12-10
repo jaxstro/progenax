@@ -5,9 +5,9 @@ TDD: These tests are written BEFORE the implementation.
 
 import equinox as eqx
 import jax
+import jax.numpy as jnp
 import numpy as np
 import pytest
-import jax.numpy as jnp
 
 jax.config.update("jax_enable_x64", True)
 

@@ -381,7 +381,7 @@ SYMBOL_CATEGORY: dict[str, str] = {
     "FlatMassRatio": EXEMPT_COVERED_ELSEWHERE,
     "PowerLawMassRatio": EXEMPT_COVERED_ELSEWHERE,
     "TwinPeakedMassRatio": EXEMPT_COVERED_ELSEWHERE,
-    "MoeDiStefano2017": EXEMPT_COVERED_ELSEWHERE,
+    "StellarCompanionMassRatio": EXEMPT_COVERED_ELSEWHERE,
     "MoeDiStefano2017Full": EXEMPT_COVERED_ELSEWHERE,
     "MoePeriod": EXEMPT_COVERED_ELSEWHERE,
     "MoeJointOrbit": EXEMPT_COVERED_ELSEWHERE,

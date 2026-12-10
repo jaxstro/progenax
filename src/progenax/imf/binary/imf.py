@@ -7,7 +7,8 @@ from typing import Callable, Tuple, Union
 import equinox as eqx
 import jax
 import jax.numpy as jnp
-from jaxtyping import Array, ArrayLike, Bool, Float, PRNGKeyArray
+import numpy as np
+from jaxtyping import Array, Bool, Float, PRNGKeyArray
 
 from ...numerics import power_integral_stable
 from ..base import BaseIMF
@@ -21,7 +22,7 @@ from .mass_ratio import (
     PowerLawMassRatio,
     TwinPeakedMassRatio,
 )
-from .moe_di_stefano import MoeDiStefano2017
+from .stellar_companions import M2_MIN_STELLAR, StellarCompanionMassRatio
 
 # Type aliases
 BinaryFractionCallable = Callable[[Float[Array, "..."]], Float[Array, "..."]]
@@ -42,12 +43,13 @@ class BinaryIMF(eqx.Module):
     binary fraction model to generate complete binary populations.
 
     Default Configuration (Moe & Di Stefano 2017):
-        - Mass-ratio distribution: MoeDiStefano2017 (mass-dependent γ and twin excess)
-        - Binary fraction: MassDependentBinaryFraction (increases with primary mass)
+        - Mass-ratio distribution: StellarCompanionMassRatio, the period-integrated
+          q | M1 of stellar companions (m2 >= 0.08 Msun)
+        - Binary fraction: MassDependentBinaryFraction, the probability of such a companion
 
-    This default follows the comprehensive observational constraints from
-    Moe & Di Stefano (2017) ApJS 230, 15, which represents the most complete
-    characterization of binary statistics to date.
+    Both are marginals of one joint law, StellarCompanionJoint: Moe & Di Stefano
+    (2017) ApJS 230, 15 for M1 >= 0.8 Msun, Duchene & Kraus (2013) ARA&A 51 below,
+    O-star statistics held above 28 Msun.
 
     Reference:
         Kroupa (1995) MNRAS 277, 1491 - IMF-consistent binary populations
@@ -58,13 +60,13 @@ class BinaryIMF(eqx.Module):
     Parameters:
         primary_imf: IMF for primary stars (must implement BaseIMF interface)
         q_distribution: Mass-ratio distribution. Options:
-            - MoeDiStefano2017() [DEFAULT] - Mass-dependent from Moe+17
+            - StellarCompanionMassRatio() [DEFAULT] - q | M1 from the joint law above
             - FlatMassRatio() - Uniform q ∈ [q_min, 1]
             - PowerLawMassRatio(gamma) - p(q) ∝ q^γ
             - TwinPeakedMassRatio() - Flat + Gaussian twin peak
             - Custom callable: f(key, m1) -> q array
         binary_fraction: Binary fraction model. Options:
-            - MassDependentBinaryFraction() [DEFAULT] - From Moe+17 Table 13
+            - MassDependentBinaryFraction() [DEFAULT] - stellar-companion probability
             - ConstantBinaryFraction(f_bin) - Constant fraction
             - float - Shorthand for ConstantBinaryFraction
             - Custom callable: f(m) -> f_bin array
@@ -73,12 +75,12 @@ class BinaryIMF(eqx.Module):
         >>> from progenax.imf import PowerLawIMF
         >>> from progenax.imf.binary import BinaryIMF
         >>>
-        >>> # Default: full Moe+17 mass-dependent model
+        >>> # Default: stellar companions, Moe & Di Stefano (2017) + Duchene & Kraus (2013)
         >>> imf = BinaryIMF(primary_imf=PowerLawIMF.kroupa())
         >>> # Equivalent to:
         >>> # imf = BinaryIMF(
         >>> #     primary_imf=PowerLawIMF.kroupa(),
-        >>> #     q_distribution=MoeDiStefano2017(),
+        >>> #     q_distribution=StellarCompanionMassRatio(),
         >>> #     binary_fraction=MassDependentBinaryFraction(),
         >>> # )
         >>>
@@ -110,7 +112,7 @@ class BinaryIMF(eqx.Module):
     primary_imf: BaseIMF
     q_distribution: Union[
         MassRatioProtocol,
-        MoeDiStefano2017,
+        StellarCompanionMassRatio,
         MassRatioSamplerCallable,
         None,
     ] = None
@@ -124,10 +126,10 @@ class BinaryIMF(eqx.Module):
 
     def _get_q_distribution(
         self,
-    ) -> Union[MassRatioProtocol, MoeDiStefano2017, MassRatioSamplerCallable]:
-        """Get mass-ratio distribution, defaulting to MoeDiStefano2017."""
+    ) -> Union[MassRatioProtocol, StellarCompanionMassRatio, MassRatioSamplerCallable]:
+        """Get mass-ratio distribution, defaulting to StellarCompanionMassRatio."""
         if self.q_distribution is None:
-            return MoeDiStefano2017()
+            return StellarCompanionMassRatio()
         return self.q_distribution
 
     def _get_binary_fraction_model(
@@ -159,7 +161,7 @@ class BinaryIMF(eqx.Module):
     ) -> Float[Array, "n"]:
         """Sample mass ratios given primary masses.
 
-        For MoeDiStefano2017, the distribution depends on primary mass.
+        For StellarCompanionMassRatio, the distribution depends on primary mass.
         For other distributions, it's independent.
         For custom callables, passes (key, m1) directly.
         """
@@ -170,14 +172,14 @@ class BinaryIMF(eqx.Module):
         if callable(q_dist) and not isinstance(
             q_dist,
             (
-                MoeDiStefano2017,
+                StellarCompanionMassRatio,
                 FlatMassRatio,
                 PowerLawMassRatio,
                 TwinPeakedMassRatio,
             ),
         ):
             return q_dist(key, m1)
-        elif isinstance(q_dist, MoeDiStefano2017):
+        elif isinstance(q_dist, StellarCompanionMassRatio):
             return q_dist.sample_given_primary(key, m1)
         else:
             return q_dist.sample(key, n)
@@ -231,72 +233,98 @@ class BinaryIMF(eqx.Module):
 
         return all_masses, is_binary
 
-    def mean_system_mass(self) -> Float[Array, ""]:
-        """Expected total mass per system.
+    def _imf_expectation(self, g) -> Float[Array, ""]:
+        """E[g(m1)] over the primary IMF: trapezoid in ln m on [m_min, m_max].
 
-        Returns:
-            E[M_total] = E[M1] × (1 + f_bin × E[q])
-
-        This is analytic for a constant binary fraction with FlatMassRatio or
-        PowerLawMassRatio, using the primary IMF's mean_mass precision.
-        Mass-dependent models and other mass-ratio distributions retain separate
-        approximate averages; their correlations with M1 are not integrated.
+        ``g`` maps a (K,) mass grid [Msun] to (K,) values. 2049 points; the measured
+        change against 8193 points is below 1e-6 relative for the Kroupa IMF
+        (tests/unit/imf/test_binary.py).
         """
-        mean_m1 = self.primary_imf.mean_mass()
-        f_bin_model = self._get_binary_fraction_model()
+        imf = self.primary_imf
+        if not (jnp.isfinite(imf.m_max) and imf.m_min > 0):
+            raise ValueError("IMF expectations need a finite mass range with m_min > 0")
+        ln_m = jnp.linspace(jnp.log(imf.m_min), jnp.log(imf.m_max), self._N_IMF_GRID)
+        m = jnp.exp(ln_m)
+        integrand = jnp.exp(imf.logpdf(m)) * m * g(m)
+        return jnp.trapezoid(integrand, ln_m)
+
+    _N_IMF_GRID = 2049
+
+    def _mean_q(self, m: Float[Array, "K"]) -> Float[Array, "K"]:
+        """Mean mass ratio E[q | m1] of the companion law at primary masses m [Msun]."""
         q_dist = self._get_q_distribution()
-
-        # Get average binary fraction (approximate for mass-dependent)
-        avg_f_bin: ArrayLike
-        if isinstance(f_bin_model, float):
-            avg_f_bin = f_bin_model
-        else:
-            # Sample estimate
-            test_masses = jnp.logspace(-1, 2, 100)
-            avg_f_bin = jnp.mean(self._get_binary_fraction(test_masses))
-
-        # Get average q (approximate for mass-dependent)
-        avg_q: ArrayLike
         if isinstance(q_dist, PowerLawMassRatio):
-            # E[q] = int q^(gamma+1) dq / int q^gamma dq. The stable
-            # integral carries the logarithmic gamma=-2 and gamma=-1 limits.
-            # At q_min=0 the distribution requires gamma>-1 and simplifies
-            # to (gamma+1)/(gamma+2); keep both masked branches finite.
+            # E[q] = int q^(gamma+1) dq / int q^gamma dq. The stable integral carries the
+            # logarithmic gamma=-2 and gamma=-1 limits. At q_min=0 the distribution
+            # requires gamma>-1 and the ratio is (gamma+1)/(gamma+2); both masked
+            # branches stay finite.
             positive_cutoff = q_dist.q_min > 0.0
             safe_q_min = jnp.where(positive_cutoff, q_dist.q_min, 0.5)
             numerator = power_integral_stable(safe_q_min, 1.0, q_dist.gamma + 2.0)
             denominator = power_integral_stable(safe_q_min, 1.0, q_dist.gamma + 1.0)
             zero_cutoff_gamma = jnp.where(positive_cutoff, 0.0, q_dist.gamma)
-            avg_q = jnp.where(
+            mean = jnp.where(
                 positive_cutoff,
                 numerator / denominator,
                 (zero_cutoff_gamma + 1.0) / (zero_cutoff_gamma + 2.0),
             )
-        elif isinstance(q_dist, MoeDiStefano2017):
-            # Assume average q ≈ 0.5 for mass-dependent case
-            avg_q = 0.5
-        elif hasattr(q_dist, "q_min"):
-            # For power-law or flat: E[q] ≈ (1 + q_min) / 2 for flat
-            avg_q = (1.0 + q_dist.q_min) / 2.0
-        else:
-            avg_q = 0.5
+            return jnp.full_like(m, mean)
+        if isinstance(q_dist, FlatMassRatio):
+            return jnp.full_like(m, 0.5 * (1.0 + q_dist.q_min))
+        if hasattr(q_dist, "pdf_given_primary"):
+            # q-grid on each primary's own support [q_lo(m1), 1].
+            t = jnp.linspace(0.0, 1.0, 1025)
 
-        return mean_m1 * (1.0 + avg_f_bin * avg_q)
+            def one(mm):
+                q_lo = jnp.maximum(q_dist.joint.massratio.q_min, M2_MIN_STELLAR / mm)
+                q = q_lo + (1.0 - q_lo) * t
+                p = q_dist.pdf_given_primary(q, mm)
+                z = jnp.trapezoid(p, q)
+                # m1 <= 0.08 Msun: no stellar companion (q_lo = 1, f = 0); E[q] is then
+                # multiplied by f = 0, and any finite value keeps the product finite.
+                return jnp.where(
+                    z > 0, jnp.trapezoid(q * p, q) / jnp.where(z > 0, z, 1.0), 1.0
+                )
 
-    def binary_fraction_overall(self) -> float:
-        """Return overall binary fraction.
+            return jax.lax.map(one, m)
+        if hasattr(q_dist, "ppf"):
+            # E[q] = int_0^1 F^{-1}(u) du (Gauss-Legendre, 128 nodes).
+            x, w = np.polynomial.legendre.leggauss(128)
+            mean = 0.5 * jnp.sum(
+                jnp.asarray(w) * q_dist.ppf(0.5 * (jnp.asarray(x) + 1.0))
+            )
+            return jnp.full_like(m, mean)
+        raise NotImplementedError(
+            "mean_system_mass needs a mass-ratio law with ppf or pdf_given_primary"
+        )
 
-        For mass-dependent models, this integrates over the IMF.
+    def mean_system_mass(self) -> Float[Array, ""]:
+        """Expected total mass per system [Msun].
+
+        E[M_tot] = E[M1] + E[f(M1) M1 E[q | M1]], the second term integrated over the
+        primary IMF. For a constant binary fraction and a mass-independent q law this
+        is E[M1] (1 + f E[q]), using the IMF's own analytic mean.
         """
-        f_bin_model = self._get_binary_fraction_model()
-        if isinstance(f_bin_model, float):
-            return f_bin_model
-        else:
-            # Sample estimate: integrate f_bin(M) × IMF(M) dM
-            key = jax.random.PRNGKey(0)
-            m_samples = self.primary_imf.sample(key, 10000)
-            f_bin_samples = self._get_binary_fraction(m_samples)
-            return float(jnp.mean(f_bin_samples))
+        mean_m1 = self.primary_imf.mean_mass()
+        f_model = self._get_binary_fraction_model()
+        q_dist = self._get_q_distribution()
+        constant_f = isinstance(f_model, (float, ConstantBinaryFraction))
+        if constant_f and not hasattr(q_dist, "pdf_given_primary"):
+            f = f_model if isinstance(f_model, float) else f_model.f_bin
+            return mean_m1 * (1.0 + f * self._mean_q(jnp.ones(1))[0])
+        companion = self._imf_expectation(
+            lambda m: self._get_binary_fraction(m) * m * self._mean_q(m)
+        )
+        return mean_m1 + companion
+
+    def binary_fraction_overall(self) -> Float[Array, ""]:
+        """IMF-weighted fraction of primaries with a companion, E[f(M1)]."""
+        f_model = self._get_binary_fraction_model()
+        if isinstance(f_model, float):
+            return jnp.asarray(f_model)
+        if isinstance(f_model, ConstantBinaryFraction):
+            return jnp.asarray(f_model.f_bin)
+        return self._imf_expectation(self._get_binary_fraction)
 
     # =========================================================================
     # Factory Methods
@@ -304,15 +332,11 @@ class BinaryIMF(eqx.Module):
 
     @classmethod
     def moe2017(cls, primary_imf: BaseIMF) -> "BinaryIMF":
-        """Create BinaryIMF with full Moe & Di Stefano (2017) model.
+        """Create BinaryIMF with the stellar-companion law (the default, made explicit).
 
-        This is the default configuration, but this factory method makes
-        it explicit and documents the reference.
-
-        Reference:
-            Moe & Di Stefano (2017) ApJS 230, 15
-            "Mind Your Ps and Qs: The Interrelation between Period (P) and
-            Mass-ratio (q) Distributions of Binary Stars"
+        Moe & Di Stefano (2017) ApJS 230, 15 for M1 >= 0.8 Msun, Duchene & Kraus
+        (2013) ARA&A 51 below, companions m2 >= 0.08 Msun only; see
+        :class:`progenax.imf.binary.StellarCompanionJoint`.
 
         Args:
             primary_imf: IMF for primary stars
@@ -322,7 +346,7 @@ class BinaryIMF(eqx.Module):
         """
         return cls(
             primary_imf=primary_imf,
-            q_distribution=MoeDiStefano2017(),
+            q_distribution=StellarCompanionMassRatio(),
             binary_fraction=MassDependentBinaryFraction(),
         )
 

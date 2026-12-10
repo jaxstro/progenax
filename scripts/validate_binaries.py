@@ -62,7 +62,7 @@ from progenax.imf import (
     ConstantBinaryFraction,
     Maschberger,
     MassDependentBinaryFraction,
-    MoeDiStefano2017,
+    StellarCompanionMassRatio,
 )
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -90,7 +90,7 @@ def generate_system_masses(alpha, n, seed, f_model=None):
     imf = Maschberger(alpha=alpha, m_min=M_MIN, m_max=M_MAX)
     bimf = BinaryIMF(
         primary_imf=imf,
-        q_distribution=MoeDiStefano2017(q_min=Q_MIN),
+        q_distribution=StellarCompanionMassRatio(),
         binary_fraction=f_model or MassDependentBinaryFraction(),
     )
     m1, m2, is_bin = bimf.sample_systems(jax.random.PRNGKey(seed), n)
@@ -111,7 +111,7 @@ def aware_loglike(m_sys, alpha):
     """
     imf = Maschberger(alpha=alpha, m_min=M_MIN, m_max=M_MAX)
     bf = MassDependentBinaryFraction()
-    qd = MoeDiStefano2017(q_min=Q_MIN)
+    qd = StellarCompanionMassRatio()
 
     p_single = (1.0 - bf(m_sys)) * jnp.exp(imf.logpdf(m_sys))
 
@@ -300,7 +300,7 @@ def fig_moe_qdist(output_dir):
     print("\n" + "=" * 60)
     print("FIG 2: Moe+17 mass-ratio q sampled vs implemented PDF + KS")
     print("=" * 60)
-    qd = MoeDiStefano2017(q_min=Q_MIN)
+    qd = StellarCompanionMassRatio()
     N = 80_000
     qgrid = np.linspace(Q_MIN, 1.0, 400)
 

@@ -8,7 +8,6 @@ All functions take explicit G parameter (NOT get_G() defaults).
 from typing import NamedTuple
 
 import equinox as eqx
-import jax
 import jax.numpy as jnp
 from jaxstro.numerics.rootfinding import certified_ppf
 from jaxtyping import Array, ArrayLike, Float

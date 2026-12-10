@@ -3,7 +3,7 @@ Comprehensive tests for IMF extensions stack fixes.
 
 Tests verify fixes from the IMF Extensions Stack plan:
 - Task 1: binary.py type hints (Bool for is_binary)
-- Task 2: MoeDiStefano2017 twin sampling consistency
+- Task 2: StellarCompanionMassRatio sampling bounds
 
 Note: Tasks 3-4 tested deprecated classes (CustomEnvironmentIMF, GasEnvironment,
 massive_star_fraction) which were removed in v0.3 and replaced by the
@@ -33,14 +33,14 @@ class TestBinaryTypeHints:
         )
 
 
-class TestMoeDiStefano2017Sampling:
-    """Task 2: Verify MoeDiStefano2017 sampling matches PDF."""
+class TestStellarCompanionSampling:
+    """Task 2: StellarCompanionMassRatio samples stay on [q_min, 1]."""
 
     def test_twin_sampling_within_bounds(self):
-        """Twin samples should be within [q_min, 1]."""
-        from progenax.imf.binary import MoeDiStefano2017
+        """Solar-type samples (twin excess present) lie within [q_min, 1]."""
+        from progenax.imf.binary import StellarCompanionMassRatio
 
-        moe = MoeDiStefano2017(q_min=0.1, sigma_twin=0.03)
+        moe = StellarCompanionMassRatio()
         key = jax.random.PRNGKey(42)
         m1 = jnp.ones(10000) * 1.0
         q = moe.sample_given_primary(key, m1)

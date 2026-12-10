@@ -7,11 +7,11 @@ from .binary import (
     FlatMassRatio,
     MassDependentBinaryFraction,
     MassRatioProtocol,
-    MoeDiStefano2017,
     MoeDiStefano2017Full,
     MoeJointOrbit,
     MoePeriod,
     PowerLawMassRatio,
+    StellarCompanionMassRatio,
     TwinPeakedMassRatio,
 )
 from .chabrier import ChabrierIMF
@@ -81,7 +81,7 @@ __all__ = [
     "FlatMassRatio",
     "PowerLawMassRatio",
     "TwinPeakedMassRatio",
-    "MoeDiStefano2017",
+    "StellarCompanionMassRatio",
     "MoeDiStefano2017Full",
     "MoePeriod",
     "MoeJointOrbit",

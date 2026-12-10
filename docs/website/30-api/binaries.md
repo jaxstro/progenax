@@ -99,7 +99,7 @@ Binney & Tremaine (2008) "Galactic Dynamics" Ch 3
 >>> state = elements.to_state(M_total=1.0, G=1.0)
 ```
 
-*Source: [`src/progenax/binaries/kepler.py#L50`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/kepler.py#L50)*
+*Source: [`src/progenax/binaries/kepler.py#L49`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/kepler.py#L49)*
 
 (api-binaries-keplerelements-from_state)=
 ### `KeplerElements.from_state`
@@ -159,7 +159,7 @@ Vallado (2007) "Fundamentals of Astrodynamics" Algorithm 9
 - Unbound orbits (E ≥ 0) return a = infinity
 - All angles wrapped to [0, 2π)
 
-*Source: [`src/progenax/binaries/kepler.py#L261`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/kepler.py#L261)*
+*Source: [`src/progenax/binaries/kepler.py#L260`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/kepler.py#L260)*
 
 (api-binaries-keplerelements-to_binary_state)=
 ### `KeplerElements.to_binary_state`
@@ -227,7 +227,7 @@ Conservation laws:
 Murray & Dermott (1999) §2.2 - Center-of-mass frame
 Binney & Tremaine (2008) §3.1 - Two-body problem
 
-*Source: [`src/progenax/binaries/kepler.py#L182`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/kepler.py#L182)*
+*Source: [`src/progenax/binaries/kepler.py#L181`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/kepler.py#L181)*
 
 (api-binaries-keplerelements-to_state)=
 ### `KeplerElements.to_state`
@@ -263,7 +263,7 @@ Algorithm:
 
 Murray & Dermott (1999) Eq 2.81, 2.122
 
-*Source: [`src/progenax/binaries/kepler.py#L117`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/kepler.py#L117)*
+*Source: [`src/progenax/binaries/kepler.py#L116`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/kepler.py#L116)*
 
 (api-binaries-cartesianstate)=
 ## `binaries.CartesianState`
@@ -286,7 +286,7 @@ so `pos, vel = state` works.
 | `position` | (3,) Cartesian position [length units] |
 | `velocity` | (3,) Cartesian velocity [velocity units] |
 
-*Source: [`src/progenax/binaries/kepler.py#L19`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/kepler.py#L19)*
+*Source: [`src/progenax/binaries/kepler.py#L18`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/kepler.py#L18)*
 
 (api-binaries-binarystate)=
 ## `binaries.BinaryState`
@@ -308,7 +308,7 @@ A JAX-pytree NamedTuple; tuple-iterable, so `r1, v1, r2, v2 = state` works.
 | `r1, v1` | Position/velocity of the primary [length, velocity units] |
 | `r2, v2` | Position/velocity of the secondary [length, velocity units] |
 
-*Source: [`src/progenax/binaries/kepler.py#L34`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/kepler.py#L34)*
+*Source: [`src/progenax/binaries/kepler.py#L33`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/kepler.py#L33)*
 
 (api-binaries-compute_period)=
 ## `binaries.compute_period`
@@ -1709,13 +1709,16 @@ MoeCompanions(q_min: 'float' = 0.1) -> None
 
 Faithful Moe & Di Stefano (2017) companion model — the P-q-e interrelation.
 
-Multiplicity from Moe's own mass-dependent `MassDependentBinaryFraction` (no
-f_b supplied — it is set by the IMF masses); orbital parameters from the joint
-`MoeJointOrbit` (`logP ~ MoePeriod(M1)`, `q ~ MoeDiStefano2017Full(M1,P)`,
-`e ~ MoeEccentricity(P,M1)`). The same q sets `m2 = m1 * q` (self-consistent),
-so short-period binaries carry larger q than long-period ones.
+Stellar companions only (m2 >= 0.08 Msun). For M1 >= 0.8 Msun: Moe & Di Stefano's
+Table 13 multiplicity and joint (P, q, e) law (`logP ~ MoePeriod(M1)`,
+`q ~ MoeDiStefano2017Full(M1,P)`, `e ~ MoeEccentricity(P,M1)`), O-star values
+held above 28 Msun. Below 0.8 Msun: Duchene & Kraus (2013) M-dwarf and
+very-low-mass statistics, bridged to Moe & Di Stefano by a mixture linear in
+log M1 (`progenax.imf.binary.stellar_companions.StellarCompanionJoint`).
+The same q sets `m2 = m1 * q` (self-consistent), so short-period binaries
+carry larger q than long-period ones.
 
-Reference: Moe & Di Stefano (2017) ApJS 230, 15 (full joint distribution).
+Reference: Moe & Di Stefano (2017) ApJS 230, 15; Duchene & Kraus (2013) ARA&A 51.
 
 *Source: [`src/progenax/binaries/companions.py#L141`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/companions.py#L141)*
 
@@ -1740,7 +1743,7 @@ gradients at a fixed key, but multiplicity is a DISCRETE draw
 (`is_binary = u < f_b`) whose gradient w.r.t. the binary fraction is
 exactly zero — infer `f_b` via a likelihood, not through this sampler.
 
-*Source: [`src/progenax/binaries/companions.py#L166`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/companions.py#L166)*
+*Source: [`src/progenax/binaries/companions.py#L170`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/companions.py#L170)*
 
 (api-binaries-relative_energy)=
 ## `binaries.relative_energy`

@@ -24,6 +24,18 @@ toward Release Candidate. Finding IDs (R*, J*, S*, A*, T*, D*, M*) refer to that
   M > 0. `inverse_zams_luminosity` is a certified bracketed root in ln M on [m_lo, m_hi]
   (default 0.08-100 Msun) with the exact implicit derivative, replacing 20 clamped Newton
   steps; NaN outside the bracket.
+- **Breaking: the single-slope `MoeDiStefano2017` mass-ratio law is removed.** Its hand-set
+  slopes and twin fractions are replaced by `StellarCompanionMassRatio`, the period-integrated
+  q | M1 of `StellarCompanionJoint`, now the `BinaryIMF` default. `BinaryIMF.mean_system_mass`
+  and `binary_fraction_overall` are exact integrals over the primary IMF (previously a
+  uniform-in-log average of f with E[q] = 0.5, and a 10^4-sample Monte Carlo); for a Kroupa
+  IMF they give f = 0.2564 and E[m2] = 0.1340 Msun, against 0.2576 +- 0.0007 and
+  0.1338 +- 0.0007 from 1.6e6 sampled systems.
+- **`DifferentiableBinaryModel` draws stellar companions only and is refitted.** q is drawn on
+  [max(q_min, 0.08/M1), 1] and the companion probability is the multiplicity times the
+  fraction of companions above 0.08 Msun (0 at M1 = 0.08). `moe2017()` is fitted to
+  `StellarCompanionJoint` by `scripts/fit_differentiable_binary.py`: |f_b - f| <= 0.048,
+  q-law KS median 0.058 (max 0.123 at 0.14 Msun).
 - **Stellar companions only, from 0.08 Msun to O stars (`StellarCompanionJoint`, used by
   `MoeCompanions` and `MassDependentBinaryFraction`).** Companions have m2 >= 0.08 Msun, so
   q_min(M1) = max(0.1, 0.08/M1). Below 0.8 Msun the statistics are Duchene & Kraus (2013,

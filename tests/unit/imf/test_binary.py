@@ -5,6 +5,7 @@ Physics tests only - distribution properties and literature comparisons.
 
 import jax
 import jax.numpy as jnp
+import numpy as np
 import pytest
 
 from progenax.imf.binary import (
@@ -12,8 +13,8 @@ from progenax.imf.binary import (
     ConstantBinaryFraction,
     FlatMassRatio,
     MassDependentBinaryFraction,
-    MoeDiStefano2017,
     PowerLawMassRatio,
+    StellarCompanionMassRatio,
     TwinPeakedMassRatio,
 )
 from progenax.imf.power_law import PowerLawIMF
@@ -186,28 +187,21 @@ class TestTwinPeakedMassRatioArrayBranches:
         assert jnp.all(residuals < 1e-5), f"max residual {jnp.max(residuals):.2e}"
 
 
-class TestMoeDiStefano2017:
-    """Test mass-dependent q-distribution from Moe+17."""
+class TestStellarCompanionMassRatio:
+    """Period-integrated q | M1 of stellar companions (default of BinaryIMF)."""
 
-    def test_gamma_varies_with_mass(self):
-        """Power-law exponent varies with primary mass (Moe+17)."""
-        q_dist = MoeDiStefano2017()
-        gamma_low = q_dist._gamma_of_mass(jnp.array(0.5))
-        gamma_solar = q_dist._gamma_of_mass(jnp.array(1.0))
-        gamma_massive = q_dist._gamma_of_mass(jnp.array(10.0))
+    def test_mean_q_falls_with_primary_mass(self):
+        """Very-low-mass binaries are near-twins (Duchene & Kraus q^4.2 and the
+        0.08 Msun floor); O-star companions favour small q (Moe & Di Stefano)."""
+        imf = BinaryIMF.moe2017(PowerLawIMF.kroupa())
+        eq = imf._mean_q(jnp.array([0.15, 1.0, 28.0]))
+        assert float(eq[0]) > float(eq[1]) > float(eq[2])
 
-        # γ decreases with mass
-        assert gamma_low > gamma_solar > gamma_massive
-
-    def test_ftwin_varies_with_mass(self):
-        """Twin fraction varies with primary mass (solar-type peak)."""
-        q_dist = MoeDiStefano2017()
-        f_low = q_dist._ftwin_of_mass(jnp.array(0.5))
-        f_solar = q_dist._ftwin_of_mass(jnp.array(1.0))
-        f_massive = q_dist._ftwin_of_mass(jnp.array(10.0))
-
-        # Solar-type has highest twin excess
-        assert f_solar > f_low and f_solar > f_massive
+    def test_samples_respect_stellar_floor(self):
+        m1 = jnp.full(20000, 0.3)
+        q = StellarCompanionMassRatio().sample_given_primary(jax.random.PRNGKey(4), m1)
+        assert float(jnp.min(q)) >= 0.08 / 0.3 * (1 - 1e-12)
+        assert float(jnp.max(q)) <= 1.0
 
 
 class TestBinaryFractionModels:
@@ -304,7 +298,7 @@ class TestBinaryIMFHelpers:
         model = imf._get_binary_fraction_model()
         assert isinstance(model, MassDependentBinaryFraction)
         # And the default q distribution is the Moe+17 model
-        assert isinstance(imf._get_q_distribution(), MoeDiStefano2017)
+        assert isinstance(imf._get_q_distribution(), StellarCompanionMassRatio)
 
     def test_get_binary_fraction_callable_branch(self):
         """A custom callable f_bin(m) is invoked element-wise."""
@@ -394,19 +388,25 @@ class TestBinaryIMFHelpers:
         imf = BinaryIMF.simple(PowerLawIMF.kroupa(), binary_fraction=0.37)
         assert jnp.isclose(imf.binary_fraction_overall(), 0.37)
 
-    def test_binary_fraction_overall_mass_dependent_in_range(self):
-        """For a mass-dependent model, overall fraction is an IMF-weighted mean in (0,1)."""
+    def test_imf_averages_match_monte_carlo(self):
+        """E[f(M1)] and E[m2] over a Kroupa IMF (quadrature) against 1.6e6 sampled systems."""
         imf = BinaryIMF.moe2017(PowerLawIMF.kroupa())
-        f_overall = imf.binary_fraction_overall()
-        # Kroupa is bottom-heavy -> dominated by low-mass (low f_bin) stars
-        assert 0.0 < f_overall < 1.0
-        # M-dwarf floor is ~0.22, O-star ceiling ~0.90; weighted mean must lie between
-        assert 0.2 < f_overall < 0.9
+        f_exact = float(imf.binary_fraction_overall())
+        m2_exact = float(imf.mean_system_mass() - imf.primary_imf.mean_mass())
+        isb, m2 = [], []
+        for k in range(8):
+            _, mm2, bb = imf.sample_systems(jax.random.PRNGKey(100 + k), 200_000)
+            isb.append(bb)
+            m2.append(mm2)
+        isb, m2 = jnp.concatenate(isb), jnp.concatenate(m2)
+        n = isb.shape[0]
+        assert abs(float(jnp.mean(isb)) - f_exact) < 4 * np.sqrt(f_exact * (1 - f_exact) / n)
+        assert abs(float(jnp.mean(m2)) - m2_exact) < 4 * float(jnp.std(m2)) / np.sqrt(n)
 
     def test_factory_moe2017_component_types(self):
-        """moe2017() factory wires MoeDiStefano2017 + MassDependentBinaryFraction."""
+        """moe2017() factory wires StellarCompanionMassRatio + MassDependentBinaryFraction."""
         imf = BinaryIMF.moe2017(PowerLawIMF.kroupa())
-        assert isinstance(imf.q_distribution, MoeDiStefano2017)
+        assert isinstance(imf.q_distribution, StellarCompanionMassRatio)
         assert isinstance(imf.binary_fraction, MassDependentBinaryFraction)
 
     def test_factory_massive_stars_component_types(self):
@@ -527,14 +527,13 @@ class TestPowerLawGammaMinusOne:
         assert jnp.allclose(q_exact, q_near, atol=1e-3), f"{q_exact} vs {q_near}"
 
 
-class TestMoeDiStefanoPDF:
-    """MoeDiStefano2017.pdf_given_primary is a normalized density over [q_min, 1]."""
+class TestStellarCompanionPDF:
+    """pdf_given_primary is a normalized density on [max(0.1, 0.08/M1), 1]."""
 
-    @pytest.mark.parametrize("m1", [0.5, 1.0, 2.0, 10.0])
+    @pytest.mark.parametrize("m1", [0.15, 0.5, 1.0, 2.0, 10.0])
     def test_pdf_normalized(self, m1):
-        moe = MoeDiStefano2017(q_min=0.1, sigma_twin=0.05)
-        qg = jnp.linspace(0.1, 1.0, 5000)
-        integral = float(jnp.trapezoid(moe.pdf_given_primary(qg, m1), qg))
-        assert integral == pytest.approx(1.0, abs=0.02), (
-            f"integral={integral} at m1={m1}"
-        )
+        lo = max(0.1, 0.08 / m1)
+        qg = jnp.linspace(lo, 1.0, 8001)
+        integral = float(jnp.trapezoid(StellarCompanionMassRatio().pdf_given_primary(qg, m1), qg))
+        # trapezoid across the twin step at q = 0.95 on this grid: measured <= 1.2e-4
+        assert integral == pytest.approx(1.0, abs=3e-4), f"integral={integral} at m1={m1}"

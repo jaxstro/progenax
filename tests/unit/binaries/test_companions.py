@@ -98,18 +98,18 @@ class TestIndependentCompanions:
         assert jnp.allclose(el.a, a_exp)
 
     def test_mass_dependent_q_dispatch(self):
-        """A mass-dependent q (MoeDiStefano2017) is dispatched via sample_given_primary."""
+        """A mass-dependent q (StellarCompanionMassRatio) is dispatched via sample_given_primary."""
         from progenax import LogUniformPeriod, ThermalEccentricity
         from progenax.binaries import IndependentCompanions
-        from progenax.imf.binary import ConstantBinaryFraction, MoeDiStefano2017
+        from progenax.imf.binary import ConstantBinaryFraction, StellarCompanionMassRatio
 
         model = IndependentCompanions(
             binary_fraction=ConstantBinaryFraction(1.0),
-            q_distribution=MoeDiStefano2017(q_min=0.1),
+            q_distribution=StellarCompanionMassRatio(),
             period_distribution=LogUniformPeriod(2.0, 4.0),
             eccentricity_distribution=ThermalEccentricity(),
         )
-        # M-dwarfs favour equal q (gamma=+0.4); OB favour unequal (gamma=-0.5)
+        # M-dwarf companions are near-equal (E[q] = 0.58 at 0.5 Msun); B stars' are not (0.38 at 10)
         m_low = jnp.full(40000, 0.5)
         m_high = jnp.full(40000, 10.0)
         _, el_lo = model.sample(

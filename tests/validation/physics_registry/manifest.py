@@ -215,7 +215,7 @@ EXEMPT_NON_MODEL: dict[str, str] = {
     "FlatMassRatio": "binary mass-ratio distribution, not a spatial/velocity/IMF model",
     "PowerLawMassRatio": "binary mass-ratio distribution, not a model",
     "TwinPeakedMassRatio": "binary mass-ratio distribution, not a model",
-    "MoeDiStefano2017": "Moe+2017 mass-ratio gamma(M1) model, not a stellar-structure model",
+    "StellarCompanionMassRatio": "Moe+2017 / Duchene & Kraus 2013 mass-ratio law, not a stellar-structure model",
     "MoeDiStefano2017Full": "Moe+2017 full Table-13 q model, not a stellar-structure model",
     "MoeJointOrbit": "Moe+2017 joint (P,q,e) sampler, not a stellar-structure model",
     "MoePeriod": "Moe+2017 period component, not a stellar-structure model",

@@ -244,9 +244,6 @@ Total API entries: **417**, including public methods and documented properties.
 | [`MichieVelocityDF.sample_velocities`](kinematics.md#api-kinematics-michievelocitydf-sample_velocities) | method | `progenax.kinematics` |
 | [`MoeCompanions`](binaries.md#api-binaries-moecompanions) | class | `progenax.binaries` |
 | [`MoeCompanions.sample`](binaries.md#api-binaries-moecompanions-sample) | method | `progenax.binaries` |
-| [`MoeDiStefano2017`](imf.md#api-imf-moedistefano2017) | class | `progenax.imf` |
-| [`MoeDiStefano2017.pdf_given_primary`](imf.md#api-imf-moedistefano2017-pdf_given_primary) | method | `progenax.imf` |
-| [`MoeDiStefano2017.sample_given_primary`](imf.md#api-imf-moedistefano2017-sample_given_primary) | method | `progenax.imf` |
 | [`MoeDiStefano2017Full`](imf.md#api-imf-moedistefano2017full) | class | `progenax.imf` |
 | [`MoeDiStefano2017Full.f_twin`](imf.md#api-imf-moedistefano2017full-f_twin) | method | `progenax.imf` |
 | [`MoeDiStefano2017Full.gamma_largeq`](imf.md#api-imf-moedistefano2017full-gamma_largeq) | method | `progenax.imf` |
@@ -371,6 +368,9 @@ Total API entries: **417**, including public methods and documented properties.
 | [`SpatialProfile.sample_positions`](protocols.md#api-protocols-spatialprofile-sample_positions) | method | `progenax.protocols` |
 | [`spectral_slope_from_mach`](cluster.md#api-cluster-spectral_slope_from_mach) | function | `progenax.cluster` |
 | [`Stars`](builders.md#api-builders-stars) | class | `progenax.builders` |
+| [`StellarCompanionMassRatio`](imf.md#api-imf-stellarcompanionmassratio) | class | `progenax.imf` |
+| [`StellarCompanionMassRatio.pdf_given_primary`](imf.md#api-imf-stellarcompanionmassratio-pdf_given_primary) | method | `progenax.imf` |
+| [`StellarCompanionMassRatio.sample_given_primary`](imf.md#api-imf-stellarcompanionmassratio-sample_given_primary) | method | `progenax.imf` |
 | [`sun_earth_jupiter_3body`](analytical.md#api-analytical-sun_earth_jupiter_3body) | function | `progenax.analytical` |
 | [`Systems`](builders.md#api-builders-systems) | class | `progenax.builders` |
 | [`TaperedPowerLaw`](imf.md#api-imf-taperedpowerlaw) | class | `progenax.imf` |

@@ -61,7 +61,7 @@ SYMBOL_TESTS: dict[str, str] = {
     "FlatMassRatio": "tests/unit/imf/test_binary.py::TestMassRatioDistributions::test_flat_pdf_normalization",  # assert pdf integral ~ 1
     "PowerLawMassRatio": "tests/unit/imf/test_binary.py::TestPowerLawMassRatioArrayBranches::test_cdf_array_monotonic_and_boundaries",  # assert cdf monotone + boundaries
     "TwinPeakedMassRatio": "tests/unit/imf/test_binary.py::TestTwinPeakedMassRatioArrayBranches::test_cdf_array_monotonic_and_boundaries",  # assert cdf monotone + boundaries
-    "MoeDiStefano2017": "tests/unit/imf/test_binary.py::TestMoeDiStefano2017::test_gamma_varies_with_mass",  # assert gamma_low > gamma_solar > gamma_massive
+    "StellarCompanionMassRatio": "tests/unit/imf/test_binary.py::TestStellarCompanionMassRatio::test_mean_q_falls_with_primary_mass",  # assert E[q] at 0.15 > 1 > 28 Msun
     "MoeDiStefano2017Full": "tests/unit/imf/test_moe_full.py::TestTable13Interpolation::test_gamma_largeq_cells",  # assert_allclose gamma_largeq vs Moe Table 13
     "MoePeriod": "tests/unit/imf/test_moe_full.py::TestMoePeriod::test_range",  # assert sampled log P within [0.2, 8.0]
     "MoeJointOrbit": "tests/unit/imf/test_moe_full.py::TestMoeJointOrbit::test_shapes_and_ranges",  # assert joint (P,q,e) shapes/ranges

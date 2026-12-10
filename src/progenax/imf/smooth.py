@@ -18,7 +18,6 @@ from jaxtyping import Array, ArrayLike, Float
 
 from .base import BaseIMF
 
-
 # Composite Gauss-Legendre resolution for the smooth-IMF CDFs. Measured against
 # 40-digit mpmath quadrature (tests/unit/imf/test_smooth.py): the CDF is exact to
 # |dF/F| < 1e-14 over [m_min, m] for log-mass ranges up to ln(1e5) and taper

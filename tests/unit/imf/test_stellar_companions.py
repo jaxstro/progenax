@@ -26,22 +26,32 @@ def test_binary_probability_sources(joint):
 
 @pytest.mark.parametrize(
     "m1, mf, gamma, a0, sig",
-    [(np.sqrt(0.08 * 0.1), 0.22, 4.2, 4.5, 0.5), (np.sqrt(0.1 * 0.5), 0.26, 0.4, 5.3, 1.3)],
+    [
+        (np.sqrt(0.08 * 0.1), 0.22, 4.2, 4.5, 0.5),
+        (np.sqrt(0.1 * 0.5), 0.26, 0.4, 5.3, 1.3),
+    ],
 )
-def test_duchene_kraus_nodes_keep_only_stellar_companions(joint, m1, mf, gamma, a0, sig):
+def test_duchene_kraus_nodes_keep_only_stellar_companions(
+    joint, m1, mf, gamma, a0, sig
+):
     """f = MF * int_{0.08/M1}^1 (g+1) q^g P(0.2 < log P < 8 | q) dq, log P | q Gaussian
     about Kepler's P(a0, M1(1+q)); independent scipy quadrature with the CGS constants."""
+    from jaxstro.constants import AU_CM, G_CGS, MSUN_G
     from scipy.integrate import quad
     from scipy.stats import norm
 
-    from jaxstro.constants import AU_CM, G_CGS, MSUN_G
-
     def mu(q):
         a = a0 * AU_CM
-        return np.log10(2 * np.pi * np.sqrt(a**3 / (G_CGS * MSUN_G * m1 * (1 + q))) / 86400.0)
+        return np.log10(
+            2 * np.pi * np.sqrt(a**3 / (G_CGS * MSUN_G * m1 * (1 + q))) / 86400.0
+        )
 
-    integrand = lambda q: (gamma + 1) * q**gamma * (  # noqa: E731
-        norm.cdf((8.0 - mu(q)) / sig) - norm.cdf((0.2 - mu(q)) / sig)
+    integrand = lambda q: (
+        (gamma + 1)
+        * q**gamma
+        * (  # noqa: E731
+            norm.cdf((8.0 - mu(q)) / sig) - norm.cdf((0.2 - mu(q)) / sig)
+        )
     )
     pred = mf * quad(integrand, 0.08 / m1, 1.0, epsabs=1e-13, epsrel=1e-12)[0]
     f = float(joint.binary_probability(jnp.array([m1]))[0])
@@ -82,16 +92,27 @@ def test_reproduces_moe_joint_law_above_0p8(joint):
     n = 40000
     for m1 in (1.0, 5.0):
         P1, q1, _ = joint.sample(jax.random.PRNGKey(3), jnp.full(n, m1))
-        P2, q2, _ = MoeJointOrbit.default().sample(jax.random.PRNGKey(4), jnp.full(n, m1))
+        P2, q2, _ = MoeJointOrbit.default().sample(
+            jax.random.PRNGKey(4), jnp.full(n, m1)
+        )
         for a, b in ((jnp.log10(P1), jnp.log10(P2)), (q1, q2)):
             a, b = np.sort(np.asarray(a)), np.sort(np.asarray(b))
             z = np.concatenate([a, b])
-            ks = np.max(np.abs(np.searchsorted(a, z, "right") - np.searchsorted(b, z, "right"))) / n
+            ks = (
+                np.max(
+                    np.abs(
+                        np.searchsorted(a, z, "right") - np.searchsorted(b, z, "right")
+                    )
+                )
+                / n
+            )
             assert ks < 1.63 * np.sqrt(2 / n)
 
 
 def test_no_companion_draws_stay_finite(joint):
     out = joint.sample(jax.random.PRNGKey(1), jnp.full(4, 0.05))
     assert all(bool(jnp.all(jnp.isfinite(o))) for o in out)
-    g = jax.grad(lambda m: jnp.sum(joint.sample(jax.random.PRNGKey(1), m)[1]))(jnp.array([0.05, 0.3, 2.0]))
+    g = jax.grad(lambda m: jnp.sum(joint.sample(jax.random.PRNGKey(1), m)[1]))(
+        jnp.array([0.05, 0.3, 2.0])
+    )
     assert bool(jnp.all(jnp.isfinite(g)))
