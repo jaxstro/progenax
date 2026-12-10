@@ -80,6 +80,11 @@ TABLE_II = {
 }
 
 
+def _half_unit(x):
+    """Half a unit in the last place of a 4-significant-figure Table II entry."""
+    return 0.5 * 10.0 ** (np.floor(np.log10(x)) - 3)
+
+
 def _ode_domain(c_ref):
     """ODE integration domain (xi_max, n_points) adequate for a King model whose
     tidal radius is c_ref = r_t/r_c. The domain must exceed xi_t or the profile
@@ -113,27 +118,32 @@ def fig_concentration(output_dir):
 
     W0s = np.array(sorted(TABLE_II.keys()))
     c_ref = np.array([np.log10(TABLE_II[w]) for w in W0s])
-    c_prog = []
+    xi_ref = np.array([TABLE_II[w] for w in W0s])
+    xi_prog = []
     for w in W0s:
         xi_max, npts = _ode_domain(TABLE_II[w])
         prof = KingProfile.from_W0_rc(float(w), 1.0, xi_max=xi_max, n_ode_points=npts)
-        c_prog.append(float(jnp.log10(prof.r_t)))
-    c_prog = np.array(c_prog)
-    resid = c_prog - c_ref
-    tol = 0.03
-    passed = bool(np.all(np.abs(resid) <= tol))
+        xi_prog.append(float(prof.r_t / prof.r_c))
+    xi_prog = np.array(xi_prog)
+    c_prog = np.log10(xi_prog)
+    # Table II prints r_t/r_c to 4 significant figures: agreement means our value
+    # rounds to the printed one, |delta| <= half a unit in its last place.
+    half = _half_unit(xi_ref)
+    resid = (xi_prog - xi_ref) / half
+    passed = bool(np.all(np.abs(resid) <= 1.0))
 
     print(
-        f"  {'W0':>5} {'c_progenax':>11} {'c_TableII':>10} {'delta':>8} {'pass(<=0.03)':>13}"
+        f"  {'W0':>5} {'xi_t progenax':>14} {'Table II':>9} {'delta/half-unit':>16} "
+        f"{'pass':>5}"
     )
-    for w, cp, cr, d in zip(W0s, c_prog, c_ref, resid):
+    for w, xp, xr, d in zip(W0s, xi_prog, xi_ref, resid):
         print(
-            f"  {w:>5.1f} {cp:>11.3f} {cr:>10.3f} {d:>+8.3f} "
-            f"{'PASS' if abs(d) <= tol else 'FAIL':>13}"
+            f"  {w:>5.1f} {xp:>14.6f} {xr:>9.4g} {d:>+16.2f} "
+            f"{'PASS' if abs(d) <= 1.0 else 'FAIL':>5}"
         )
     print(
-        f"  max |delta| = {np.max(np.abs(resid)):.3f}  ->  "
-        f"{'PASS' if passed else 'FAIL'}"
+        f"  max |delta| = {np.max(np.abs(resid)):.2f} half-units of the printed "
+        f"digit  ->  {'PASS' if passed else 'FAIL'}"
     )
 
     fig, (ax0, ax1) = plt.subplots(
@@ -169,14 +179,14 @@ def fig_concentration(output_dir):
     ax0.legend(loc="lower right", handletextpad=0.5)
     _panel_label(ax0, "(a)", loc="upper left")
 
-    # symmetric y with headroom above the +/-0.03 band for the legend
-    ax1.axhspan(-tol, tol, color=OI["green"], alpha=0.18, label=rf"$\pm{tol}$ band")
+    # residual in units of half the last printed digit of Table II
+    ax1.axhspan(-1, 1, color=OI["green"], alpha=0.18, label="rounds to Table II")
     ax1.axhline(0, color=OI["black"], lw=0.7)
     ax1.plot(W0s, resid, "s", color=OI["vermilion"], ms=5)
     ax1.set_xlabel(r"$W_0$")
-    ax1.set_ylabel(r"$\Delta\,\log_{10} c$")
+    ax1.set_ylabel(r"$\Delta\xi_t$ / half-unit")
     ax1.set_xlim(1.8, 15.7)
-    ax1.set_ylim(-0.085, 0.085)
+    ax1.set_ylim(-2.2, 2.2)
     ax1.legend(loc="upper right", handlelength=1.2)
     _panel_label(ax1, "(b)", loc="lower left")
 
@@ -207,7 +217,7 @@ def fig_density_oracle(output_dir):
     oracle_n = rho_oracle / rho_oracle[0]
     rel = np.abs(rho_n - oracle_n) / (np.abs(oracle_n) + 1e-12)
     max_rel = float(np.max(rel))
-    tol = 5e-3
+    tol = 1e-9  # measured 1.2e-10: the trapezoid oracle with 1e5 speed nodes
     passed = max_rel < tol
 
     print(
@@ -311,20 +321,29 @@ def fig_velocity_equilibrium(output_dir):
     r_d = jnp.linalg.norm(pos_d, axis=1)
     v2_d = jnp.sum(vel_d**2, axis=1)
 
+    # Predicted <v^2> of each bin: the King moment sigma^2 <u^2>(W) averaged over
+    # the bin's own stars (no bin-centre approximation), against the sampled
+    # mean with its standard error std(v^2)/sqrt(n).
+    W_tab = np.linspace(0.0, W0, 2001)
+    u2_tab = np.array([_u2_mean(float(w)) if w > 1e-6 else 0.0 for w in W_tab])
+    W_d = np.asarray(df.potential(r_d / prof.r_c))
+    v2_pred_d = sigma**2 * np.interp(W_d, W_tab, u2_tab)
+    v2_np = np.asarray(v2_d)
+    r_np = np.asarray(r_d)
     bins_phys = [(0.5, 1.5), (2.0, 4.0), (5.0, 9.0)]
-    bin_mid, sig_samp, sig_ana, sig_rel, sig_err = [], [], [], [], []
+    bin_mid, sig_samp, sig_ana, sig_z, sig_err = [], [], [], [], []
     for lo, hi in bins_phys:
-        msk = (r_d >= lo) & (r_d < hi)
-        n_bin = int(jnp.sum(msk))
-        W_bin = float(jnp.mean(df.potential(r_d[msk] / prof.r_c)))
-        s_s = float(jnp.sqrt(jnp.mean(v2_d[msk]) / 3.0))
-        s_a = sigma * jnp.sqrt(_u2_mean(W_bin) / 3.0)
-        bin_mid.append(0.5 * (lo + hi))
-        sig_samp.append(s_s)
-        sig_ana.append(float(s_a))
-        sig_rel.append(abs(s_s - s_a) / s_a)
-        sig_err.append(s_s / np.sqrt(2.0 * max(n_bin - 1, 1)))  # std-error on sigma
-    disp_pass = all(x < 0.12 for x in sig_rel)
+        msk = (r_np >= lo) & (r_np < hi)
+        n_bin = int(msk.sum())
+        m_s = v2_np[msk].mean()
+        m_p = v2_pred_d[msk].mean()
+        se = v2_np[msk].std(ddof=1) / np.sqrt(n_bin)
+        bin_mid.append(float(np.mean(r_np[msk])))
+        sig_samp.append(float(np.sqrt(m_s / 3.0)))
+        sig_ana.append(float(np.sqrt(m_p / 3.0)))
+        sig_z.append(float((m_s - m_p) / se))
+        sig_err.append(float(se / (2.0 * np.sqrt(3.0 * m_s))))  # std-error on sigma
+    disp_pass = all(abs(z) < 4.0 for z in sig_z)
 
     # smooth analytic sigma_1d(r) over the full radial range for the figure
     r_curve = np.linspace(0.1, 0.97 * float(prof.r_t), 80)
@@ -348,39 +367,46 @@ def fig_velocity_equilibrium(output_dir):
     ratio = np.asarray(v_v / v_esc)
     bound_frac = float(jnp.mean(v_v <= v_esc + 1e-9))
     T = compute_kinetic_energy(vel_v, m_v)
-    V = compute_potential_energy(pos_v, m_v, G=G)
-    Q = float(T / jnp.abs(V))
+    V = float(jnp.abs(compute_potential_energy(pos_v, m_v, G=G)))
+    Q = float(T) / V
+    # rho(r_t) = 0, so the King DF is exactly self-consistent: Q = 1/2.
+    Q_sem = 0.5 * float(jnp.std(jnp.sum(vel_v**2, axis=1))) * np.sqrt(N_VIRIAL) / V
     bound_pass = bound_frac == 1.0
-    q_pass = abs(Q - 0.5) < 0.05
+    q_pass = abs(Q - 0.5) < 4.0 * Q_sem
 
     # ODE boundary condition psi(0) = W0, and velocity isotropy <v_i^2> spread.
     ode_bc = float(jnp.abs(prof.psi_grid[0] - prof.W0))
     v2c = np.asarray(jnp.mean(vel_d**2, axis=0))
     iso_spread = float(np.max(np.abs(v2c - v2c.mean())) / v2c.mean())
-    bc_pass = ode_bc < 0.1
-    iso_pass = iso_spread < 0.10
+    # Each axis against a third of <v^2>, in standard errors of that difference.
+    dev = np.asarray(vel_d**2) - v2_np[:, None] / 3.0
+    iso_z = float(
+        np.max(np.abs(dev.mean(0)) / (dev.std(0, ddof=1) / np.sqrt(len(dev))))
+    )
+    bc_pass = ode_bc < 1e-10
+    iso_pass = iso_z < 4.0
     passed = disp_pass and bound_pass and q_pass and bc_pass and iso_pass
 
     print(
-        f"  ODE BC |psi(0)-W0|: {ode_bc:.2e} (tol 0.1)  "
+        f"  ODE BC |psi(0)-W0|: {ode_bc:.2e} (tol 1e-10)  "
         f"-> {'PASS' if bc_pass else 'FAIL'}"
     )
-    print("  sigma_1d(r) vs King moment:")
-    for (lo, hi), ss, sa, rl in zip(bins_phys, sig_samp, sig_ana, sig_rel):
+    print("  sigma_1d(r) vs King moment over the bin's stars (gate 4 standard errors):")
+    for (lo, hi), ss, sa, z in zip(bins_phys, sig_samp, sig_ana, sig_z):
         print(
-            f"    r in [{lo},{hi}): sampled={ss:.3f} analytic={sa:.3f} "
-            f"rel={rl:.2%} {'PASS' if rl < 0.12 else 'FAIL'}"
+            f"    r in [{lo},{hi}): sampled={ss:.4f} predicted={sa:.4f} "
+            f"rel={ss / sa - 1:+.2%} ({z:+.2f} SE) {'PASS' if abs(z) < 4 else 'FAIL'}"
         )
     print(
         f"  velocity isotropy: max |<v_i^2>-mean|/mean = {iso_spread:.2%} "
-        f"(tol 10%)  -> {'PASS' if iso_pass else 'FAIL'}"
+        f"({iso_z:.2f} SE; gate 4)  -> {'PASS' if iso_pass else 'FAIL'}"
     )
     print(
         f"  bound fraction (v<=v_esc): {bound_frac * 100:.2f}%  "
         f"-> {'PASS' if bound_pass else 'FAIL'}"
     )
     print(
-        f"  unscaled virial Q=T/|V|: {Q:.3f} (expect 0.5+-0.05)  "
+        f"  unscaled virial Q=T/|V|: {Q:.4f} +- {Q_sem:.4f} (expect 0.5 within 4 SE)  "
         f"-> {'PASS' if q_pass else 'FAIL'}"
     )
 
@@ -405,6 +431,16 @@ def fig_velocity_equilibrium(output_dir):
         lw=1.0,
         label=rf"sampled ($N={N_DISPERSION:,}$)",
     )
+    axA.plot(
+        bin_mid,
+        sig_ana,
+        "o",
+        mfc="none",
+        color=OI["vermilion"],
+        ms=8,
+        mew=1.1,
+        label="predicted, bin average",
+    )
     axA.set_xlabel(r"$r$ [pc]")
     axA.set_ylabel(r"$\sigma_{1d}(r)$ [pc Myr$^{-1}$]")
     axA.set_xlim(0, 12)
@@ -412,7 +448,10 @@ def fig_velocity_equilibrium(output_dir):
     axA.legend(loc="lower left")
     _panel_label(axA, "(a)", loc="upper right")
 
-    axB.hist(ratio, bins=40, color=OI["sky"], edgecolor="white", linewidth=0.3)
+    counts, _, _ = axB.hist(
+        ratio, bins=40, color=OI["sky"], edgecolor="white", linewidth=0.3
+    )
+    axB.set_ylim(0, 1.3 * counts.max())  # headroom for the bound-fraction label
     axB.axvline(1.0, color=OI["vermilion"], ls="--", lw=1.4)
     axB.text(
         0.97,
@@ -439,15 +478,21 @@ def fig_velocity_equilibrium(output_dir):
     axB.set_xlim(0, 1.08)
     _panel_label(axB, "(b)", loc="upper left")
 
-    axC.axhspan(
-        0.45, 0.55, color=OI["green"], alpha=0.15, label=r"equilibrium $\pm0.05$"
+    axC.axhline(0.5, color=OI["black"], ls="--", label=r"$Q=1/2$ (exact)")
+    axC.errorbar(
+        [0],
+        [Q],
+        yerr=[Q_sem],
+        fmt="o",
+        color=OI["vermilion"],
+        ms=8,
+        capsize=3,
+        zorder=5,
     )
-    axC.axhline(0.5, color=OI["black"], ls="--", label=r"$Q=0.5$")
-    axC.errorbar([0], [Q], fmt="o", color=OI["vermilion"], ms=8, zorder=5)
     axC.text(
         0.5,
         0.84,
-        rf"$Q={Q:.3f}$",
+        rf"$Q={Q:.4f}\pm{Q_sem:.4f}$",
         transform=axC.transAxes,
         ha="center",
         va="center",
@@ -457,7 +502,7 @@ def fig_velocity_equilibrium(output_dir):
     )
     axC.set_xticks([])
     axC.set_xlim(-0.6, 0.6)
-    axC.set_ylim(0.4, 0.6)
+    axC.set_ylim(0.48, 0.52)
     axC.set_xlabel("unscaled IC")
     axC.set_ylabel(r"virial ratio $Q = T/|V|$")
     axC.legend(loc="lower center")
@@ -479,26 +524,23 @@ def fig_w0_sweep(output_dir):
 
     W0s = [3.0, 5.0, 7.0, 9.0]
     colors = [OI["sky"], OI["green"], OI["orange"], OI["vermilion"]]
-    tol = 0.03
     all_pass = True
 
     fig, ax = plt.subplots(figsize=(3.8, 3.5))
     print(
-        f"  {'W0':>5} {'xi_t_prog':>10} {'c_prog':>8} {'c_TableII':>10} "
-        f"{'delta':>8} {'pass':>6}"
+        f"  {'W0':>5} {'xi_t_prog':>12} {'Table II':>9} {'delta/half-unit':>16} "
+        f"{'pass':>6}"
     )
     y_floor = 1e-12
     for W0, col in zip(W0s, colors):
         prof = KingProfile.from_W0_rc(W0, 1.0, xi_max=400.0, n_ode_points=8000)
         xi_t = float(prof.r_t / prof.r_c)
-        c_prog = np.log10(xi_t)
-        c_ref = np.log10(TABLE_II[W0])
-        d = c_prog - c_ref
-        ok = abs(d) <= tol
+        d = (xi_t - TABLE_II[W0]) / _half_unit(TABLE_II[W0])
+        ok = abs(d) <= 1.0
         all_pass = all_pass and ok
         print(
-            f"  {W0:>5.1f} {xi_t:>10.2f} {c_prog:>8.3f} {c_ref:>10.3f} "
-            f"{d:>+8.3f} {'PASS' if ok else 'FAIL':>6}"
+            f"  {W0:>5.1f} {xi_t:>12.6f} {TABLE_II[W0]:>9.4g} {d:>+16.2f} "
+            f"{'PASS' if ok else 'FAIL':>6}"
         )
 
         # dense grid to ~r_t so the curve plunges to the floor right at xi_t

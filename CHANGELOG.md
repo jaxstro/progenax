@@ -186,6 +186,13 @@ toward Release Candidate. Finding IDs (R*, J*, S*, A*, T*, D*, M*) refer to that
   `validate_limepy_reference.py`, broken by the earlier `.potential` port (Engine A has no
   such method; they now use the monotone cubic the sampler uses). Gradient audit JSON
   regenerated (100 cases, 0 hazards; no ratio moved by more than 2e-3).
+- **King requalified with criteria set by the reference's precision and by sampling
+  error, not fixed bands.** All 11 King (1966) Table II tidal radii (W0 = 2.5-15) round
+  to the printed 4 figures (max 0.90 of a half-unit; was "c within 0.03 dex", about 7%
+  in r_t). Sampled <v^2> per radial bin is compared with the prediction averaged over
+  the bin's own stars (the bin-centre value biased the inner bin by ~1%) and gated at
+  4 standard errors, as are isotropy (was 10%) and Q (was +-0.05). Density shape vs the
+  direct velocity integral gated at 1e-9 (measured 1.2e-10; was 5e-3).
 
 ### November 2026 numerical and release review
 

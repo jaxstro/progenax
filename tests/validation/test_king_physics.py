@@ -14,6 +14,28 @@ import numpy as np
 import pytest
 
 from progenax.kinematics import KingVelocityDF
+
+# King (1966) Table II, p. 73: r_t/r_c to 4 significant figures. Agreement means
+# the computed value rounds to the printed one (within half a unit in its last place).
+_TABLE_II_XI_T = {
+    3.0: 4.699,
+    5.0: 10.70,
+    7.0: 33.71,
+    9.0: 131.4,
+    12.0: 548.2,
+    15.0: 2272.0,
+}
+
+
+def _assert_rounds_to_table_ii(W0, xi_t):
+    ref = _TABLE_II_XI_T[W0]
+    half = 0.5 * 10.0 ** (np.floor(np.log10(ref)) - 3)
+    assert abs(xi_t - ref) <= half, (
+        f"W0={W0}: r_t/r_c={xi_t:.6f} does not round to Table II {ref:.4g} "
+        f"(delta {xi_t - ref:+.2e}, half-unit {half:.0e})"
+    )
+
+
 from progenax.profiles.king import KingProfile, solve_king_profile
 
 
@@ -188,15 +210,11 @@ class TestKingVelocityDF:
         positions = profile.sample_positions(masses, key_pos)
         velocities = df.sample_velocities(positions, masses, key_vel, G=G)
 
-        # Check isotropy: <vx²> ≈ <vy²> ≈ <vz²>
-        v2_mean = jnp.mean(velocities**2, axis=0)
-        mean_v2 = float(jnp.mean(v2_mean))
-
-        for i, v2i in enumerate(v2_mean):
-            rel_diff = abs(float(v2i) - mean_v2) / mean_v2
-            assert rel_diff < 0.10, (
-                f"Anisotropy detected: <v{['x', 'y', 'z'][i]}²>={float(v2i):.4f}, mean={mean_v2:.4f}"
-            )
+        # Isotropy: each <v_i^2> - <v^2>/3 within 4 standard errors of zero.
+        v = np.asarray(velocities)
+        dev = v**2 - np.sum(v**2, axis=1, keepdims=True) / 3.0
+        z = np.abs(dev.mean(0)) / (dev.std(0, ddof=1) / np.sqrt(len(dev)))
+        assert np.all(z < 4.0), f"anisotropy in standard errors: {z}"
 
     def test_velocity_dispersion_decreases_outward(self, N_validation, key):
         """Velocity dispersion decreases with radius."""
@@ -266,13 +284,10 @@ class TestKingLoweredMaxwellianDensity:
 
     # King (1966), AJ 71, 64, Table II (log c column): c = log10(r_t/r_c) vs W0.
     # Table II begins at W0=2.5; W0<2.5 is not tabulated, so it is not asserted here.
-    @pytest.mark.parametrize("W0,c_ref", [(3, 0.67), (5, 1.03), (7, 1.53), (9, 2.12)])
-    def test_concentration_matches_king_table_ii(self, W0, c_ref):
-        prof = KingProfile.from_W0_rc(float(W0), 1.0, xi_max=400.0, n_ode_points=8000)
-        c = float(jnp.log10(prof.r_t / prof.r_c))
-        assert abs(c - c_ref) < 0.03, (
-            f"W0={W0}: c={c:.3f} vs King (1966) Table II c={c_ref} (delta {c - c_ref:+.3f})"
-        )
+    @pytest.mark.parametrize("W0", [3.0, 5.0, 7.0, 9.0])
+    def test_concentration_matches_king_table_ii(self, W0):
+        prof = KingProfile.from_W0_rc(W0, 1.0, xi_max=400.0, n_ode_points=8000)
+        _assert_rounds_to_table_ii(W0, float(prof.r_t / prof.r_c))
 
     def test_density_shape_matches_direct_velocity_integral(self):
         """KingProfile.density(r) follows the lowered-Maxwellian volume-density
@@ -291,7 +306,8 @@ class TestKingLoweredMaxwellianDensity:
         rho_n = rho / rho[0]
         d_n = rho_direct / rho_direct[0]
         max_rel = float(jnp.max(jnp.abs(rho_n - d_n) / (jnp.abs(d_n) + 1e-12)))
-        assert max_rel < 5e-3, (
+        # measured 1.2e-10: the trapezoid oracle with 1e5 speed nodes
+        assert max_rel < 1e-9, (
             f"density shape disagrees with lowered-Maxwellian (max rel {max_rel:.2e})"
         )
 
@@ -393,32 +409,29 @@ class TestKingEquilibriumVelocityDF:
             g = u**2 * (jnp.exp(W - u**2 / 2.0) - 1.0)
             return float(jnp.trapezoid(u**2 * g, u) / jnp.trapezoid(g, u))
 
+        # Prediction averaged over each bin's own stars; gate 4 standard errors
+        # (five seeds of 2e5 stars: mean z per bin within one SE of zero).
+        W_tab = np.linspace(0.0, 7.0, 2001)
+        u2_tab = np.array([u2_mean(float(w)) if w > 1e-6 else 0.0 for w in W_tab])
+        r = np.asarray(r)
+        v2 = np.asarray(v2)
+        v2_pred = sigma**2 * np.interp(
+            np.asarray(df.potential(jnp.asarray(r) / prof.r_c)), W_tab, u2_tab
+        )
         for lo, hi in [(0.5, 1.5), (2.0, 4.0), (5.0, 9.0)]:
             msk = (r >= lo) & (r < hi)
-            W_bin = float(jnp.mean(df.potential(r[msk] / prof.r_c)))
-            sig_sampled = float(jnp.sqrt(jnp.mean(v2[msk]) / 3.0))
-            sig_analytic = sigma * jnp.sqrt(u2_mean(W_bin) / 3.0)
-            rel = abs(sig_sampled - sig_analytic) / sig_analytic
-            assert rel < 0.12, (
-                f"r in [{lo},{hi}): sampled sigma_1d={sig_sampled:.3f} vs "
-                f"analytic {sig_analytic:.3f} (rel {rel:.2%})"
-            )
+            se = v2[msk].std(ddof=1) / np.sqrt(msk.sum())
+            z = (v2[msk].mean() - v2_pred[msk].mean()) / se
+            assert abs(z) < 4.0, f"r in [{lo},{hi}): <v^2> off by {z:+.2f} SE"
 
 
 def test_concentration_matches_king1966_table_ii():
-    """c(W0)=log10(r_t/r_c) must match King (1966) Table II to <=0.02.
-    Reference c: W0=3 -> 0.67, W0=7 -> 1.53, W0=9 -> 2.12 (King 1966; B&T 2008)."""
-    import jax.numpy as jnp
-
+    """The default constructor's r_t/r_c rounds to King (1966) Table II."""
     from progenax import KingProfile
 
-    ref = {3.0: 0.67, 7.0: 1.53, 9.0: 2.12}
-    for w0, c_ref in ref.items():
+    for w0 in (3.0, 7.0, 9.0):
         p = KingProfile.from_W0_rc(W0=w0, r_c=1.0)
-        c = float(jnp.log10(p.r_t / p.r_c))
-        assert abs(c - c_ref) <= 0.02, (
-            f"W0={w0}: c={c:.3f} vs King Table II {c_ref} (>0.02)"
-        )
+        _assert_rounds_to_table_ii(w0, float(p.r_t / p.r_c))
 
 
 class TestKingAutoDomain:
@@ -432,15 +445,11 @@ class TestKingAutoDomain:
     """
 
     # King (1966) Table II: c = log10(r_t/r_c)
-    @pytest.mark.parametrize("W0,c_ref", [(12.0, 2.739), (15.0, 3.356)])
-    def test_auto_domain_recovers_high_W0_concentration(self, W0, c_ref):
+    @pytest.mark.parametrize("W0", [12.0, 15.0])
+    def test_auto_domain_recovers_high_W0_concentration(self, W0):
         """High-W0 King models converge to Table II with NO explicit xi_max."""
         p = KingProfile.from_W0_rc(W0=W0, r_c=1.0)  # auto domain
-        c = float(jnp.log10(p.r_t / p.r_c))
-        assert abs(c - c_ref) <= 0.03, (
-            f"W0={W0}: auto-domain c={c:.3f} vs King Table II {c_ref} "
-            f"(>0.03 -> domain pinned, not converged)"
-        )
+        _assert_rounds_to_table_ii(W0, float(p.r_t / p.r_c))
 
     @pytest.mark.parametrize("W0", [3.0, 5.0, 7.0, 9.0])
     def test_auto_domain_backward_compatible(self, W0):

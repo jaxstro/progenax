@@ -44,12 +44,12 @@ PASS/FAIL table for every figure).
   - Tolerance (as tested)
   - Measured
   - Anchor
-* - Concentration $c=\log_{10}(r_t/r_c)$, $W_0=2.5$–$15$
-  - $\le 0.03$ abs
-  - max $|\Delta c| = 0.002$
+* - Tidal radius $r_t/r_c$, $W_0=2.5$–$15$
+  - rounds to the printed 4 figures ($|\Delta| \le$ half a unit in the last place)
+  - all 11 rows; max $|\Delta| = 0.90$ half-unit ($W_0=15$: $2271.55$ vs $2272$)
   - {cite:t}`King1966` Table II
 * - Volume density shape $\rho(r)$
-  - $< 5\times10^{-3}$ max rel
+  - $< 10^{-9}$ max rel
   - $1.2\times10^{-10}$
   - oracle $\int_0^{\sqrt{2W}} v^2(e^{W-v^2/2}-1)\,dv$
 * - Tidal truncation ($r\le r_t$)
@@ -61,17 +61,17 @@ PASS/FAIL table for every figure).
   - **100.00%**
   - lowered-Maxwellian on $[0,v_{\rm esc}]$
 * - Velocity isotropy $\langle v_x^2\rangle\!\approx\!\langle v_y^2\rangle\!\approx\!\langle v_z^2\rangle$
-  - $< 10\%$ rel spread
-  - $0.4\%$
+  - each axis within 4 standard errors of $\langle v^2\rangle/3$
+  - $0.7$ SE ($0.4\%$)
   - isotropic DF
-* - Dispersion profile $\sigma_{1d}(r)$
-  - $< 12\%$ rel per bin
-  - max rel $= 1.2\%$
+* - Dispersion profile $\langle v^2\rangle$ per radial bin
+  - within 4 standard errors of the prediction averaged over the bin's stars
+  - $-2.3$, $+1.7$, $-0.5$ SE ($-1.1\%$, $+0.6\%$, $-0.2\%$); five further seeds of $2\times10^5$ stars average within one SE of zero in every bin
   - analytic lowered-Maxwellian 2nd moment
 * - Unscaled virial ratio $Q=T/|V|$
-  - $|Q-0.5| < 0.05$
-  - $0.505$ (**no rescale**)
-  - $2T+V=0$
+  - within 4 standard errors of $1/2$
+  - $0.5047\pm0.0061$ ($N=5000$; **no rescale**); $0.49974\pm0.00039$ over 8 seeds of $10^5$
+  - $\rho(r_t)=0$, so $2T+W=0$ exactly
 * - DF sampling differentiability ($r_c, W_0, M$)
   - AD $=$ central-FD
   - rel err $\le 2\times10^{-6}$
@@ -89,8 +89,9 @@ for every panel). Each figure recomputes the same quantities the tests assert.
 :align: center
 
 **Concentration relation.** progenax $c=\log_{10}(r_t/r_c)$ (line) on King (1966)
-Table II (open circles) across the full tabulated range $W_0=2.5$–$15$. Residuals
-(panel b) stay within the $\pm0.03$ band — **max $|\Delta c| = 0.002$**.
+Table II (open circles) across the full tabulated range $W_0=2.5$–$15$. Panel (b)
+gives the residual of $r_t/r_c$ in units of half the last printed digit: every
+one of the 11 values rounds to King's entry (max $0.90$ half-unit, at $W_0=15$).
 $W_0 \gtrsim 11$ requires enlarging the ODE domain beyond the package default
 (see *What this suite does not test*); the figure does so per row.
 :::
@@ -103,8 +104,8 @@ $W_0 \gtrsim 11$ requires enlarging the ODE domain beyond the package default
 **Volume density vs an independent oracle ($W_0=7$).** `KingProfile.density`
 (dashed) coincides with the "King DF integral" — the direct velocity-space
 integral $\int_0^{\sqrt{2W}} v^2(e^{W-v^2/2}-1)\,dv$ of the defining DF, computed
-independently (solid) — and with the $N=5\times10^4$ sample (points) to
-**max rel $=1.2\times10^{-10}$** (panel b). This confirms the lowered-Maxwellian
+independently (solid), to **max rel $=1.2\times10^{-10}$** (panel b); the
+$N=5\times10^4$ sample (points) follows both. This confirms the lowered-Maxwellian
 *volume* density $\hat\rho(W)=e^W\,\mathrm{erf}(\sqrt W)-\tfrac{2}{\sqrt\pi}\sqrt W\,(1+\tfrac23 W)$
 is the form used in the Poisson source.
 :::
@@ -114,10 +115,11 @@ is the form used in the Poisson source.
 :width: 95%
 :align: center
 
-**Velocity-space equilibrium ($W_0=7$).** (a) Sampled $\sigma_{1d}(r)$ on the
-analytic King 2nd moment (per-bin rel $\le 1.2\%$). (b) Every velocity satisfies
-$v \le v_{\rm esc}(r)$ — **100% bound**. (c) The unscaled IC sits at virial
-**$Q=0.505$**: the matched lowered-Maxwellian DF is a true equilibrium with **no
+**Velocity-space equilibrium ($W_0=7$).** (a) Sampled $\sigma_{1d}(r)$ in three
+radial bins (squares, $N=4\times10^4$) against the King 2nd moment averaged over
+each bin's stars (circles): $-2.3$, $+1.7$, $-0.5$ standard errors. (b) Every
+velocity satisfies $v \le v_{\rm esc}(r)$: $100\%$ bound. (c) The unscaled IC has
+$Q=0.5047\pm0.0061$, within $0.8$ standard errors of the exact $1/2$, with **no
 external rescale**.
 :::
 
@@ -144,7 +146,7 @@ $D = 1\times10^{-4}$, gate $<0.02$; moment ratios to $<10^{-5}$). Script:
 
 **Concentration sweep.** Normalized density for $W_0=3,5,7,9$; dotted lines and
 floor markers give each model's natural $\xi_t=r_t/r_c$, matching King (1966)
-Table II ($\Delta c \le 0.001$). Higher $W_0$ ⇒ more extended, more
+Table II (each rounds to King's printed value). Higher $W_0$ ⇒ more extended, more
 concentrated. `from_W0_rc` auto-sizes the ODE domain from $W_0$, so the full
 tabulated range (to $W_0=15$, $\xi_t\simeq2272$) integrates without a manual
 `xi_max`.
