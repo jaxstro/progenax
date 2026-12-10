@@ -39,7 +39,8 @@ _N_R = 128  # radial inverse-CDF resolution
 def _sample_ur_ut(key, W, s, n_t: int = _N_T, n_r: int = _N_R):
     """Sample one (u_r, u_t) from the Michie-King DF at dimensionless potential W, s=r/r_a.
 
-    Marginal of u_t is the michie_density integrand; conditional u_r | u_t is the King
+    Marginal of u_t is u_t exp(-s^2 u_t^2/2) int [exp(W - u^2/2) - 1] du_r (the Michie
+    density in (u_r, u_t) form); conditional u_r | u_t is the King
     lowered-Maxwellian [exp(W - (u_r^2+u_t^2)/2) - 1] on |u_r| < sqrt(2W - u_t^2). Both via
     differentiable inverse-CDF. Returns (0, 0) where W <= 0 (outside the system).
     """

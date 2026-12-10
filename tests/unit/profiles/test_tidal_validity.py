@@ -166,7 +166,7 @@ def _physical_derivative(w, endpoint, *, family, forward):
     "family,baseline_rt",
     zip(
         _FAMILIES,
-        (4.699407432733262, 4.699697529748398, 4.699407432733264),
+        (4.699407432733262, 4.699704724052517, 4.699407432733264),
         strict=True,
     ),
 )
@@ -199,7 +199,7 @@ def test_physical_factory_retains_valid_solution_and_rejects_short_domain(
         _FAMILIES,
         (
             (1.7688731005545186, 1.7688731005545184),
-            (1.7692501108157375, 1.769250110815713),
+            (1.769257426292878, 1.7692574262926224),
             (1.7688731005547307, 1.7688731005547305),
         ),
         strict=True,

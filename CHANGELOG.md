@@ -193,6 +193,19 @@ toward Release Candidate. Finding IDs (R*, J*, S*, A*, T*, D*, M*) refer to that
   the bin's own stars (the bin-centre value biased the inner bin by ~1%) and gated at
   4 standard errors, as are isotropy (was 10%) and Q (was +-0.05). Density shape vs the
   direct velocity integral gated at 1e-9 (measured 1.2e-10; was 5e-3).
+- **Michie-King density to rounding, and Michie requalified against an independent
+  moment oracle.** `michie_density(W, s)` now closes the angle integral in Dawson's
+  function, T(b) = 2F(sqrt b)/sqrt b, and integrates the speed by 32-point
+  Gauss-Legendre in two panels split at u = 1/s (linear, then in ln u). Against a
+  40-digit quadrature: <= 4e-16 for s sqrt(W) <= 30, 1e-10 at 100 (the 256-point
+  trapezoid in u_t was 2e-5 to 2e-3 off, limited by its sqrt endpoint); gradient 2e-9.
+  The `n_u` argument and `_michie_radial_integral` are removed. Michie now agrees with
+  the independent LIMEPY g=1 solver to 1e-14 in r_t (new unit test). Sampled <v_r^2>,
+  <v_t^2> and beta are compared per bin with the per-star DF moments from a new
+  quadrature oracle (`tests/validation/michie_oracle.py`) at 4 standard errors
+  (measured max 2.1; was |d beta| < 0.05 against a 400x400 grid sum); Q at 4 standard
+  errors (0.4978 +- 0.0065). The DF beta peaks at 0.51 near 3.6 r_a and returns to zero
+  at r_t (W0 = 7, r_a = 8 r_c).
 
 ### November 2026 numerical and release review
 

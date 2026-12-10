@@ -42,7 +42,13 @@ from progenax.kinematics import MichieVelocityDF
 from progenax.profiles import KingProfile, MichieProfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _plotstyle import OI, apply_pub_style, panel_label, save_fig
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from _plotstyle import OI, apply_pub_style, panel_label, save_fig  # noqa: E402
+from tests.validation.michie_oracle import (  # noqa: E402
+    binned_comparison,
+    michie_velocity_moments,
+    moment_splines,
+)
 
 apply_pub_style()
 
@@ -56,17 +62,32 @@ N_VIRIAL = 5_000
 SEED = 42
 
 
-def _beta_oracle(W, s, n=400):
-    """Analytic beta(W,s) from 2nd moments of the exact sampled density."""
-    if W <= 0:
-        return 0.0
-    umax = np.sqrt(2.0 * W)
-    UR, UT = np.meshgrid(np.linspace(-umax, umax, n), np.linspace(0.0, umax, n))
-    bound = UR**2 + UT**2 < 2.0 * W
-    w = UT * np.exp(-(s**2) * UT**2 / 2.0) * (np.exp(W - (UR**2 + UT**2) / 2.0) - 1.0)
-    w = np.where(bound, np.maximum(w, 0.0), 0.0)
-    norm = w.sum()
-    return 1.0 - (w * UT**2).sum() / norm / (2.0 * (w * UR**2).sum() / norm)
+# Bins as fractions of r_t, from the core to 0.75 r_t (as in the validation tests).
+EDGES_FRAC = [
+    (0.0, 0.05),
+    (0.05, 0.1),
+    (0.1, 0.15),
+    (0.15, 0.22),
+    (0.22, 0.32),
+    (0.32, 0.5),
+    (0.5, 0.75),
+]
+
+
+def _oracle_rows(prof, df, pos, vel, n_stars):
+    """Binned sampled moments vs the independent DF oracle, with standard errors."""
+    radii, v_r, v_t = _radial_tangential(pos, vel)
+    r_t = float(prof.r_t)
+    splines = moment_splines(
+        lambda r: np.asarray(df.potential(jnp.asarray(r) / RC)), r_t, RA_ANISO
+    )
+    sigma2 = float(G * n_stars / (9.0 * df.r_c * df.mu))
+    edges = [(lo * r_t, hi * r_t) for lo, hi in EDGES_FRAC]
+    return binned_comparison(radii, v_r, v_t, sigma2, splines, edges), splines, sigma2
+
+
+def _z(rows, key):
+    return np.array([(r[key] - r[key + "_pred"]) / r[key + "_se"] for r in rows])
 
 
 def _radial_tangential(pos, vel):
@@ -154,38 +175,29 @@ def fig_beta_profile(output_dir):
     kp, kv = jax.random.split(jax.random.PRNGKey(SEED))
     pos = prof.sample_positions(m, kp)
     vel = df.sample_velocities(pos, m, kv, G=G)
-    radii, v_r, v_t = _radial_tangential(pos, vel)
-
-    edges = [(1, 3), (3, 5), (5, 8), (8, 12), (12, 18), (18, 28), (28, 42)]
-    mids, beta_s, oracle = [], [], []
-    for lo, hi in edges:
-        msk = (radii >= lo) & (radii < hi)
-        if int(msk.sum()) < 200:
-            continue
-        rmid = float(np.mean(radii[msk]))
-        sr2 = float(np.mean(v_r[msk] ** 2))
-        st2 = float(np.mean(v_t[msk] ** 2))
-        mids.append(rmid)
-        beta_s.append(1.0 - st2 / (2.0 * sr2))
-        W_mid = float(df.potential(rmid / RC))
-        oracle.append(_beta_oracle(W_mid, rmid / RA_ANISO))
-    mids, beta_s, oracle = np.array(mids), np.array(beta_s), np.array(oracle)
-    rr = np.linspace(0.1, float(prof.r_t), 200)
+    rows, _, _ = _oracle_rows(prof, df, pos, vel, N_SAMPLES)
+    mids = np.array([r["r"] for r in rows])
+    beta_s = np.array([r["beta"] for r in rows])
+    beta_e = np.array([r["beta_se"] for r in rows])
+    beta_p = np.array([r["beta_pred"] for r in rows])
+    rr = np.linspace(0.1, 0.999 * float(prof.r_t), 200)  # W(r_t) = 0: beta undefined
     Wc = np.asarray(df.potential(rr / RC))
-    oracle_curve = np.array(
-        [_beta_oracle(float(w), float(r) / RA_ANISO) for w, r in zip(Wc, rr)]
+    mom = np.array(
+        [michie_velocity_moments(float(w), float(r) / RA_ANISO) for w, r in zip(Wc, rr)]
     )
+    oracle_curve = 1.0 - mom[:, 1] / (2.0 * mom[:, 0])
     om_curve = rr**2 / (rr**2 + RA_ANISO**2)
 
-    max_dev = float(np.max(np.abs(beta_s - oracle)))
-    below_om = bool(np.all(beta_s <= mids**2 / (mids**2 + RA_ANISO**2) + 1e-9))
-    passed = max_dev < 0.05 and below_om
+    z = (beta_s - beta_p) / beta_e
+    max_z = float(np.max(np.abs(z)))
+    below_om = bool(np.all(oracle_curve < om_curve))
+    passed = max_z < 4.0 and below_om
     print(
-        f"  sampled beta vs DF oracle: max dev = {max_dev:.3f} (tol 0.05)  "
-        f"-> {'PASS' if max_dev < 0.05 else 'FAIL'}"
+        f"  sampled beta vs DF oracle in {len(rows)} bins: max |z| = {max_z:.2f} "
+        f"(gate 4 standard errors)  -> {'PASS' if max_z < 4.0 else 'FAIL'}"
     )
     print(
-        f"  beta below Osipkov-Merritt ceiling: {below_om}  "
+        f"  DF beta below Osipkov-Merritt ceiling at all r: {below_om}  "
         f"-> {'PASS' if below_om else 'FAIL'}"
     )
 
@@ -206,15 +218,27 @@ def fig_beta_profile(output_dir):
         lw=2.0,
         label="Michie-King DF oracle",
     )
-    ax.plot(
+    ax.errorbar(
         mids / RA_ANISO,
         beta_s,
-        "o",
+        yerr=beta_e,
+        fmt="o",
         color=OI["vermilion"],
         ms=5,
         mec="white",
         mew=0.5,
-        label=rf"sampled ($N={N_SAMPLES:,}$)",
+        capsize=2,
+        lw=1.0,
+        label=rf"sampled ($N={N_SAMPLES:,}$), $\pm1$ s.e.",
+    )
+    ax.plot(
+        mids / RA_ANISO,
+        beta_p,
+        "x",
+        color=OI["black"],
+        ms=5,
+        mew=1.2,
+        label="DF prediction for each bin",
     )
     ax.axhline(0.0, color="0.7", lw=0.6)
     ax.set_xlabel(r"$r / r_a$")
@@ -223,9 +247,9 @@ def fig_beta_profile(output_dir):
     ax.set_ylim(-0.05, 1.0)
     ax.legend(loc="lower right")
     ax.text(
-        0.04,
-        0.95,
-        "isotropic core\n→ radial outward",
+        0.55,
+        0.82,
+        "isotropic core, radial halo;\nthe energy cutoff restores\nisotropy at $r_t$",
         transform=ax.transAxes,
         fontsize=8,
         va="top",
@@ -250,19 +274,20 @@ def fig_velocity_equilibrium(output_dir):
     kp, kv = jax.random.split(jax.random.PRNGKey(SEED))
     pos = prof.sample_positions(m, kp)
     vel = df.sample_velocities(pos, m, kv, G=G)
-    radii, v_r, v_t = _radial_tangential(pos, vel)
-
-    edges = [(1, 3), (3, 6), (6, 10), (10, 16), (16, 26), (26, 42)]
-    mids, sr, st, sr_e = [], [], [], []
-    for lo, hi in edges:
-        msk = (radii >= lo) & (radii < hi)
-        n = int(msk.sum())
-        if n < 200:
-            continue
-        mids.append(float(np.mean(radii[msk])))
-        sr.append(float(np.std(v_r[msk])))
-        st.append(float(np.std(v_t[msk] / np.sqrt(2.0))))  # per-component tangential
-        sr_e.append(sr[-1] / np.sqrt(2.0 * max(n - 1, 1)))
+    rows, (s_r, s_t), sigma2 = _oracle_rows(prof, df, pos, vel, N_SAMPLES)
+    mids = np.array([r["r"] for r in rows])
+    # sigma_r = <v_r^2>^{1/2}; sigma_t per component = (<v_t^2>/2)^{1/2}
+    sr = np.sqrt([r["vr2"] for r in rows])
+    st = np.sqrt([r["vt2"] / 2.0 for r in rows])
+    sr_e = np.array([r["vr2_se"] for r in rows]) / (2.0 * sr)
+    st_e = np.array([r["vt2_se"] / 2.0 for r in rows]) / (2.0 * st)
+    sr_p = np.sqrt([r["vr2_pred"] for r in rows])
+    st_p = np.sqrt([r["vt2_pred"] / 2.0 for r in rows])
+    z_max = float(max(np.max(np.abs(_z(rows, "vr2"))), np.max(np.abs(_z(rows, "vt2")))))
+    disp_pass = z_max < 4.0
+    rr = np.linspace(0.3, 0.8 * float(prof.r_t), 200)
+    sr_curve = np.sqrt(sigma2 * s_r(rr))
+    st_curve = np.sqrt(sigma2 * s_t(rr) / 2.0)
 
     # boundedness + virial (separate seed)
     mv = jnp.ones(N_VIRIAL)
@@ -275,21 +300,29 @@ def fig_velocity_equilibrium(output_dir):
     v_esc = sigma * jnp.sqrt(2.0 * Wv)
     ratio = np.asarray(jnp.linalg.norm(vv, axis=1) / (v_esc + 1e-30))
     bound_frac = float(jnp.mean(jnp.linalg.norm(vv, axis=1) <= v_esc + 1e-9))
-    Q = float(
-        compute_kinetic_energy(vv, mv) / jnp.abs(compute_potential_energy(pv, mv, G=G))
-    )
+    V = float(jnp.abs(compute_potential_energy(pv, mv, G=G)))
+    Q = float(compute_kinetic_energy(vv, mv)) / V
+    # rho(r_t) = 0, so the self-consistent Michie DF is exactly virial: Q = 1/2.
+    Q_sem = 0.5 * float(jnp.std(jnp.sum(vv**2, axis=1))) * np.sqrt(N_VIRIAL) / V
     bound_pass = bound_frac == 1.0
-    q_pass = abs(Q - 0.5) < 0.05
-    passed = bound_pass and q_pass
+    q_pass = abs(Q - 0.5) < 4.0 * Q_sem
+    passed = bound_pass and q_pass and disp_pass
+    print(
+        f"  sigma_r, sigma_t vs DF oracle in {len(rows)} bins: max |z| = {z_max:.2f} "
+        f"(gate 4 standard errors)  -> {'PASS' if disp_pass else 'FAIL'}"
+    )
     print(
         f"  bound fraction: {bound_frac * 100:.2f}%  -> {'PASS' if bound_pass else 'FAIL'}"
     )
     print(
-        f"  virial Q=T/|V|: {Q:.3f} (expect 0.5+-0.05)  -> {'PASS' if q_pass else 'FAIL'}"
+        f"  virial Q=T/|V|: {Q:.4f} +- {Q_sem:.4f} (expect 1/2 within 4 SE)  "
+        f"-> {'PASS' if q_pass else 'FAIL'}"
     )
 
     fig, (axA, axB, axC) = plt.subplots(1, 3, figsize=(7.2, 2.7))
 
+    axA.plot(rr, sr_curve, "-", color=OI["vermilion"], lw=1.2, alpha=0.7)
+    axA.plot(rr, st_curve, "-", color=OI["blue"], lw=1.2, alpha=0.7)
     axA.errorbar(
         mids,
         sr,
@@ -301,15 +334,24 @@ def fig_velocity_equilibrium(output_dir):
         lw=1.0,
         label=r"$\sigma_r$ (radial)",
     )
-    axA.plot(mids, st, "s", color=OI["blue"], ms=5, label=r"$\sigma_t$ (per comp.)")
+    axA.errorbar(
+        mids,
+        st,
+        yerr=st_e,
+        fmt="s",
+        color=OI["blue"],
+        ms=5,
+        capsize=2,
+        lw=1.0,
+        label=r"$\sigma_t$ (per comp.)",
+    )
+    axA.plot(mids, sr_p, "x", color=OI["black"], ms=5, mew=1.1, label="DF prediction")
+    axA.plot(mids, st_p, "x", color=OI["black"], ms=5, mew=1.1)
     axA.set_xlabel(r"$r$ [$r_c$]")
     axA.set_ylabel(r"$\sigma$ [code units, $G{=}1$]")
     axA.set_xscale("log")
-    axA.legend(loc="upper right")
-    axA.text(
-        0.04, 0.1, r"$\sigma_r>\sigma_t$ outward", transform=axA.transAxes, fontsize=8
-    )
-    panel_label(axA, "(a)", loc="upper left")
+    axA.legend(loc="lower left", fontsize=7)
+    panel_label(axA, "(a)", loc="upper right")
 
     axB.hist(ratio, bins=40, color=OI["sky"], edgecolor="white", linewidth=0.3)
     axB.axvline(1.0, color=OI["vermilion"], ls="--", lw=1.4)
@@ -327,13 +369,21 @@ def fig_velocity_equilibrium(output_dir):
     axB.set_xlim(0, 1.05)
     panel_label(axB, "(b)", loc="upper left")
 
-    axC.axhspan(0.45, 0.55, color=OI["green"], alpha=0.18, label=r"equilib. $\pm0.05$")
-    axC.axhline(0.5, color=OI["black"], ls="--", label=r"$Q=0.5$")
-    axC.plot([0], [Q], "o", color=OI["vermilion"], ms=8, zorder=5)
+    axC.axhline(0.5, color=OI["black"], ls="--", label=r"$Q=1/2$ (exact)")
+    axC.errorbar(
+        [0],
+        [Q],
+        yerr=[Q_sem],
+        fmt="o",
+        color=OI["vermilion"],
+        ms=8,
+        capsize=3,
+        zorder=5,
+    )
     axC.text(
         0.5,
         0.84,
-        rf"$Q={Q:.3f}$",
+        rf"$Q={Q:.4f}\pm{Q_sem:.4f}$",
         transform=axC.transAxes,
         ha="center",
         va="center",
@@ -343,10 +393,10 @@ def fig_velocity_equilibrium(output_dir):
     )
     axC.set_xticks([])
     axC.set_xlim(-0.6, 0.6)
-    axC.set_ylim(0.40, 0.60)
+    axC.set_ylim(0.48, 0.52)
     axC.set_xlabel("unscaled IC")
     axC.set_ylabel(r"virial ratio $Q = T/|V|$")
-    axC.legend(loc="lower center", fontsize=7)
+    axC.legend(loc="lower center")
     panel_label(axC, "(c)", loc="upper left")
 
     fig.tight_layout(pad=0.4, w_pad=0.8)

@@ -14,6 +14,7 @@ import diffrax
 import equinox as eqx
 import jax
 import jax.numpy as jnp
+from jaxstro.quad import gauss_legendre_nodes
 from jaxtyping import Array, ArrayLike, Float, PRNGKeyArray
 
 from progenax.profiles._spherical_poisson import (
@@ -24,68 +25,62 @@ from progenax.profiles._spherical_poisson import (
 )
 from progenax.profiles.king import _find_tidal_radius, _require_tidal_crossing
 
-_N_U = 256  # tangential-velocity quadrature resolution for the density integral
+# Gauss-Legendre rule for each of the two speed panels of the density integral.
+_PANEL_NODES, _PANEL_WEIGHTS = gauss_legendre_nodes(32)
+_PANEL_T = (_PANEL_NODES + 1.0) / 2.0
+_PANEL_WEIGHTS = _PANEL_WEIGHTS / 2.0
 
 
-def _michie_radial_integral(a):
-    """Integral of the lowered Maxwellian over the bounded radial velocity.
+def _michie_speed_integrand(u, W, s):
+    """u^2 [exp(W - u^2/2) - 1] T(s^2 u^2 / 2), with the angle integral in closed form.
 
-    I(a) = sqrt(2*pi)*exp(a^2/2)*erf(a/sqrt(2)) - 2*a obeys
-    I' = a*I + 2*a^2. Its positive series starts at (2/3)*a^3,
-    with successive terms multiplied by a^2/(2*k+3), k=1,2,... .
-    Thirteen terms at a<=0.5 leave a relative tail below 7e-24.
+    T(beta) = int_{-1}^{1} exp[-beta (1 - c^2)] dc = 2 F(x) / x, x = sqrt(beta) and F
+    Dawson's function; F(x)/x -> 1 at x = 0 (the isotropic limit, T = 2).
     """
-    small = a <= 0.5
-    a_small = jnp.where(small, a, 0.0)
-    term = (2.0 / 3.0) * a_small**3
-    series = term
-    for k in range(1, 13):
-        term = term * a_small**2 / (2 * k + 3)
-        series = series + term
-    a_large = jnp.where(small, 1.0, a)
-    direct = (
-        jnp.sqrt(2.0 * jnp.pi)
-        * jnp.exp(a_large**2 / 2.0)
-        * jax.scipy.special.erf(a_large / jnp.sqrt(2.0))
-        - 2.0 * a_large
-    )
-    return jnp.where(small, series, direct)
+    x = s * u / jnp.sqrt(2.0)
+    positive = x > 0.0
+    x_safe = jnp.where(positive, x, 1.0)
+    f_over_x = jnp.where(positive, jax.scipy.special.dawsn(x_safe) / x_safe, 1.0)
+    return u**2 * jnp.expm1(W - u**2 / 2.0) * 2.0 * f_over_x
 
 
-def michie_density(W, s, n_u: int = _N_U):
+def michie_density(W, s):
     """Dimensionless Michie-King volume density rho_hat(W, s), s = r / r_a.
 
     The velocity-space integral of f ∝ exp(-s^2 u_t^2/2) [exp(W - u^2/2) - 1] over the
-    bound region u^2 < 2W (u = v/sigma). The radial (u_r) integral is closed-form, leaving
-    a 1-D tangential (u_t) quadrature:
+    bound region u^2 < 2W (u = v/sigma), divided by 2 pi. In speed and direction cosine
+    the angle integral is closed form (Dawson's function, see
+    ``_michie_speed_integrand``), leaving
 
-        rho_hat(W, s) = int_0^{sqrt(2W)} u_t e^{-s^2 u_t^2/2}
-                        [ e^{W - u_t^2/2} sqrt(2 pi) erf(a/sqrt 2) - 2 a ] du_t,
-        a = sqrt(2W - u_t^2).
+        rho_hat(W, s) = int_0^{sqrt(2W)} u^2 [e^{W - u^2/2} - 1] T(s^2 u^2/2) du,
 
-    At s=0 the continuum integral equals sqrt(2 pi) times the King density.
-    The finite tangential trapezoid approximates that identity. The radial
-    integral uses a positive small-a series to avoid cancellation. W <= 0
-    returns zero with a finite inactive branch; positive W is not floored.
+    an analytic integrand with no endpoint singularity. T changes from 2 to ~2/(s^2 u^2)
+    across u ~ 1/s, so the speed range is split there: Gauss-Legendre on [0, min(1/s,
+    sqrt(2W))] and in ln u above it, 32 nodes each. Against a 40-digit quadrature the
+    relative error is <= 1e-15 for s sqrt(W) <= 30, 1e-10 at 100 and 1e-9 at 2600 (the
+    former 256-point trapezoid in u_t was 2e-5 to 2e-3 off). At s = 0 this is
+    sqrt(2 pi) times the King density. W <= 0 returns zero.
 
     Args:
         W: Dimensionless potential (scalar). s: Dimensionless radius r/r_a (scalar).
-        n_u: Tangential quadrature points.
 
     Returns:
         rho_hat(W, s), unnormalized (consistent constant across W, s).
     """
     W = jnp.asarray(W)
+    s = jnp.asarray(s)
     W_pos = jnp.where(W > 0.0, W, 1.0)
-    u_t = jnp.linspace(0.0, jnp.sqrt(2.0 * W_pos), n_u)
-    # a = sqrt(2W - u_t^2) hits 0 at the endpoint; sqrt has infinite derivative there,
-    # so guard with the double-where pattern (no sqrt(0) reaches the backward pass).
-    arg = 2.0 * W_pos - u_t**2
-    a = jnp.where(arg > 0.0, jnp.sqrt(jnp.where(arg > 0.0, arg, 1.0)), 0.0)
-    inner = _michie_radial_integral(a)
-    integrand = u_t * jnp.exp(-(s**2) * u_t**2 / 2.0) * inner
-    rho = jnp.trapezoid(integrand, u_t)
-    return jnp.where(W > 0.0, rho, 0.0)
+    u_max = jnp.sqrt(2.0 * W_pos)
+    s_pos = s > 0.0
+    split = jnp.where(s_pos, jnp.minimum(u_max, 1.0 / jnp.where(s_pos, s, 1.0)), u_max)
+    u_lin = split * _PANEL_T
+    inner = split * jnp.sum(_PANEL_WEIGHTS * _michie_speed_integrand(u_lin, W_pos, s))
+    log_span = jnp.log(u_max / split)
+    u_log = split * jnp.exp(log_span * _PANEL_T)
+    outer = log_span * jnp.sum(
+        _PANEL_WEIGHTS * u_log * _michie_speed_integrand(u_log, W_pos, s)
+    )
+    return jnp.where(W > 0.0, inner + outer, 0.0)
 
 
 def _michie_poisson_rhs(xi, y, args):

@@ -20,6 +20,11 @@ import pytest
 from progenax.builders import compute_kinetic_energy, compute_potential_energy
 from progenax.kinematics import MichieVelocityDF
 from progenax.profiles import KingProfile, MichieProfile
+from tests.validation.michie_oracle import (
+    binned_comparison,
+    michie_velocity_moments,
+    moment_splines,
+)
 
 G = 1.0
 W0, RC = 7.0, 1.0
@@ -36,25 +41,29 @@ def _radial_tangential(positions, velocities):
     return radii, v_r, v_t
 
 
-def _michie_beta_oracle(W, s, n=400):
-    """Analytic anisotropy beta(W,s) from the 2nd moments of the *exact* sampled
-    density p(u_r,u_t) proportional to u_t exp(-s^2 u_t^2/2)[exp(W-(u_r^2+u_t^2)/2)-1]
-    on u_r^2+u_t^2 < 2W. This is the model's own beta -- the lowering term breaks the
-    pure f(Q) form, so it sits *below* the Osipkov-Merritt ceiling r^2/(r^2+r_a^2).
-    """
-    if W <= 0:
-        return 0.0
-    umax = np.sqrt(2.0 * W)
-    ur = np.linspace(-umax, umax, n)
-    ut = np.linspace(0.0, umax, n)
-    UR, UT = np.meshgrid(ur, ut)
-    bound = UR**2 + UT**2 < 2.0 * W
-    w = UT * np.exp(-(s**2) * UT**2 / 2.0) * (np.exp(W - (UR**2 + UT**2) / 2.0) - 1.0)
-    w = np.where(bound, np.maximum(w, 0.0), 0.0)
-    norm = w.sum()
-    ur2 = (w * UR**2).sum() / norm
-    ut2 = (w * UT**2).sum() / norm
-    return 1.0 - ut2 / (2.0 * ur2)
+def _sampled_vs_oracle(r_a, n_stars, seed, edges):
+    """Binned sampled <v_r^2>, <v_t^2>, beta against the independent DF oracle."""
+    prof = MichieProfile.from_W0_rc(W0, RC, r_a)
+    df = MichieVelocityDF(W0=W0, r_c=RC, r_a=r_a)
+    m = jnp.ones(n_stars)
+    kp, kv = jax.random.split(jax.random.PRNGKey(seed))
+    pos = prof.sample_positions(m, kp)
+    vel = df.sample_velocities(pos, m, kv, G=G)
+    radii, v_r, v_t = map(np.asarray, _radial_tangential(pos, vel))
+    sigma2 = float(G * n_stars / (9.0 * df.r_c * df.mu))
+    splines = moment_splines(
+        lambda r: np.asarray(df.potential(jnp.asarray(r) / RC)), float(prof.r_t), r_a
+    )
+    edges = [(f_lo * float(prof.r_t), f_hi * float(prof.r_t)) for f_lo, f_hi in edges]
+    return binned_comparison(radii, v_r, v_t, sigma2, splines, edges)
+
+
+def _assert_within_4_se(rows):
+    """Each binned moment and beta lies within 4 standard errors of the oracle."""
+    for row in rows:
+        for key in ("vr2", "vt2", "beta"):
+            z = (row[key] - row[key + "_pred"]) / row[key + "_se"]
+            assert abs(z) < 4.0, f"{key} at r={row['r']:.2f}: z={z:+.2f} ({row})"
 
 
 def _beta_binned(positions, velocities, edges):
@@ -83,56 +92,42 @@ class TestMichieIsotropicLimit:
         rel = np.max(np.abs(rm / rm[0] - rk / rk[0]))
         assert rel < 1e-2, f"Michie(r_a=1e4) vs King max rel = {rel:.2e}"
 
-    def test_beta_near_zero_at_large_ra(self):
-        """The isotropic limit has beta(r) ~ 0 everywhere."""
-        prof = MichieProfile.from_W0_rc(W0, RC, RA_ISO)
-        df = MichieVelocityDF(W0=W0, r_c=RC, r_a=RA_ISO)
-        m = jnp.ones(40_000)
-        kp, kv = jax.random.split(jax.random.PRNGKey(0))
-        pos = prof.sample_positions(m, kp)
-        vel = df.sample_velocities(pos, m, kv, G=G)
-        r_t = float(prof.r_t)
-        edges = [(0.2 * r_t, 0.4 * r_t), (0.4 * r_t, 0.6 * r_t), (0.6 * r_t, 0.8 * r_t)]
-        _, beta = _beta_binned(pos, vel, edges)
-        assert np.all(np.abs(beta) < 0.05), f"isotropic-limit beta = {beta}"
+    def test_isotropic_limit_moments_match_oracle(self):
+        """At r_a = 1e4 r_c the sampled <v_r^2>, <v_t^2> and beta (oracle |beta| <
+        1e-5) match the DF within 4 standard errors (measured max |z| = 1.0)."""
+        rows = _sampled_vs_oracle(
+            RA_ISO, 40_000, 0, [(0.05, 0.2), (0.2, 0.4), (0.4, 0.6), (0.6, 0.8)]
+        )
+        assert len(rows) == 4
+        _assert_within_4_se(rows)
 
 
 class TestMichieAnisotropyProfile:
-    def test_beta_matches_df_oracle(self):
-        """Sampled beta(r) matches the Michie-King DF's own analytic beta (2nd-moment
-        oracle). This validates the sampler faithfully reproduces the model anisotropy.
-        """
-        prof = MichieProfile.from_W0_rc(W0, RC, RA_ANISO)
-        df = MichieVelocityDF(W0=W0, r_c=RC, r_a=RA_ANISO)
-        m = jnp.ones(60_000)
-        kp, kv = jax.random.split(jax.random.PRNGKey(1))
-        pos = prof.sample_positions(m, kp)
-        vel = df.sample_velocities(pos, m, kv, G=G)
-        edges = [(1.0, 3.0), (4.0, 7.0), (9.0, 15.0), (18.0, 30.0)]
-        mids, beta = _beta_binned(pos, vel, edges)
-        # oracle at each bin midpoint: interpolate W(r) from the ODE, s = r/r_a
-        W_mid = np.asarray(df.potential(jnp.asarray(mids) / RC))
-        beta_oracle = np.array(
-            [
-                _michie_beta_oracle(float(w), float(r) / RA_ANISO)
-                for w, r in zip(W_mid, mids)
-            ]
-        )
-        assert np.all(np.abs(beta - beta_oracle) < 0.05), (
-            f"sampled beta={beta} vs DF oracle={beta_oracle}"
-        )
+    def test_moments_and_beta_match_df_oracle(self):
+        """Sampled <v_r^2>, <v_t^2> and beta(r) at r_a = 8 r_c match the DF's own
+        moments (independent quadrature oracle; per-star prediction averaged over each
+        bin) within 4 standard errors, in seven bins from the core to 0.75 r_t
+        (measured max |z| = 2.1). This validates that the sampler reproduces the
+        model's anisotropy and both dispersions."""
+        edges = [(0.0, 0.05), (0.05, 0.1), (0.1, 0.15), (0.15, 0.22)]
+        edges += [(0.22, 0.32), (0.32, 0.5), (0.5, 0.75)]
+        rows = _sampled_vs_oracle(RA_ANISO, 60_000, 1, edges)
+        assert len(rows) == 7
+        _assert_within_4_se(rows)
 
     def test_beta_below_osipkov_merritt_ceiling(self):
         """The King energy cutoff suppresses beta below the pure Osipkov-Merritt
-        ceiling r^2/(r^2+r_a^2) -- a defining property of the *lowered* Michie model."""
-        prof = MichieProfile.from_W0_rc(W0, RC, RA_ANISO)
+        ceiling r^2/(r^2+r_a^2) -- a defining property of the *lowered* Michie model.
+        A property of the DF, checked on its moments from the centre to the edge."""
         df = MichieVelocityDF(W0=W0, r_c=RC, r_a=RA_ANISO)
-        m = jnp.ones(60_000)
-        kp, kv = jax.random.split(jax.random.PRNGKey(1))
-        pos = prof.sample_positions(m, kp)
-        vel = df.sample_velocities(pos, m, kv, G=G)
-        mids, beta = _beta_binned(pos, vel, [(4.0, 7.0), (9.0, 15.0), (18.0, 30.0)])
-        beta_om = mids**2 / (mids**2 + RA_ANISO**2)
+        r_t = float(MichieProfile.from_W0_rc(W0, RC, RA_ANISO).r_t)
+        r = np.linspace(0.02, 0.98, 49) * r_t
+        W = np.asarray(df.potential(jnp.asarray(r) / RC))
+        mom = np.array(
+            [michie_velocity_moments(float(w), x / RA_ANISO) for w, x in zip(W, r)]
+        )
+        beta = 1.0 - mom[:, 1] / (2.0 * mom[:, 0])
+        beta_om = r**2 / (r**2 + RA_ANISO**2)
         assert np.all(beta < beta_om), (
             f"beta={beta} should be below OM ceiling {beta_om}"
         )
@@ -151,18 +146,20 @@ class TestMichieAnisotropyProfile:
 
 class TestMichieEquilibrium:
     def test_virial_ratio_half_unscaled(self):
-        """Unscaled virial Q = T/|V| ~ 0.5 (no external rescale)."""
+        """Unscaled virial Q = T/|V| = 1/2 within 4 standard errors (no rescale).
+
+        rho(r_t) = 0, so the self-consistent Michie DF satisfies the virial theorem
+        exactly; the standard error is that of T from the spread of v^2."""
         prof = MichieProfile.from_W0_rc(W0, RC, RA_ANISO)
         df = MichieVelocityDF(W0=W0, r_c=RC, r_a=RA_ANISO)
         m = jnp.ones(5_000)
         kp, kv = jax.random.split(jax.random.PRNGKey(3))
         pos = prof.sample_positions(m, kp)
         vel = df.sample_velocities(pos, m, kv, G=G)
-        Q = float(
-            compute_kinetic_energy(vel, m)
-            / jnp.abs(compute_potential_energy(pos, m, G=G))
-        )
-        assert abs(Q - 0.5) < 0.05, f"unscaled Q = {Q:.3f}"
+        V = float(jnp.abs(compute_potential_energy(pos, m, G=G)))
+        Q = float(compute_kinetic_energy(vel, m)) / V
+        Q_se = 0.5 * float(jnp.std(jnp.sum(vel**2, axis=1))) * np.sqrt(5_000) / V
+        assert abs(Q - 0.5) < 4.0 * Q_se, f"unscaled Q = {Q:.4f} +- {Q_se:.4f}"
 
     def test_all_particles_bound(self):
         """100% of velocities satisfy v <= v_esc(r) = sigma sqrt(2 W(r))."""

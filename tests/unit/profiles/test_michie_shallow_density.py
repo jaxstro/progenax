@@ -1,4 +1,4 @@
-"""Shallow Michie density/normalization; three shared compiled configurations."""
+"""Shallow Michie density/normalization; two shared compiled configurations."""
 
 import jax
 import jax.numpy as jnp
@@ -11,18 +11,7 @@ from progenax.kinematics.michie_df import MichieVelocityDF
 from progenax.profiles.michie import (
     MichieProfile,
     _michie_poisson_rhs,
-    _michie_radial_integral,
     michie_density,
-)
-
-_radial_values = jax.jit(
-    jax.vmap(
-        lambda a: (
-            _michie_radial_integral(a),
-            jax.jacfwd(_michie_radial_integral)(a),
-            jax.jacrev(_michie_radial_integral)(a),
-        )
-    )
 )
 
 
@@ -108,32 +97,17 @@ def _king_reference(w):
     return tidal, mu
 
 
-def test_radial_integral_retains_small_velocity_value_and_derivative():
-    """Catch cancellation in the radial lowered-Maxwellian integral and its series join."""
-    a = np.array([0.0, 1e-8, 1e-4, 0.5 - 1e-10, 0.5, 0.5 + 1e-10, 1.0, 3.0])
-    value, forward, reverse = map(np.asarray, _radial_values(jnp.asarray(a)))
-    nodes, weights = np.polynomial.legendre.leggauss(128)
-    # Substitute u=a*z in integral_-a^a expm1((a²-u²)/2)du.
-    reference = a * np.sum(
-        weights * np.expm1(a[:, None] ** 2 * (1 - nodes**2) / 2), axis=1
-    )
-    slope = a * reference + 2 * a**2
-    np.testing.assert_allclose(value, reference, rtol=3e-14, atol=0)
-    np.testing.assert_allclose(forward, slope, rtol=3e-14, atol=0)
-    np.testing.assert_allclose(reverse, slope, rtol=3e-14, atol=0)
-
-
 def test_positive_shallow_density_keeps_king_limit_and_normalized_center():
     """Catch positive-W floors, absolute rho0 cutoffs and lost shallow-density gradients."""
     w = np.array([1e-15, 1e-10, 1e-4, 0.125, 0.126, 5.0])
     value, forward, reverse = map(np.asarray, _density_values(jnp.log(jnp.asarray(w))))
     rho = np.sqrt(2 * np.pi) * np.exp(w) * gammainc(2.5, w)
     log_slope = w * gammainc(1.5, w) / gammainc(2.5, w)
-    # The unchanged 256-point tangential trapezoid has measured continuum
-    # errors up to 1.37e-5 in density and 1.57e-5 in its slope at W=5.
-    np.testing.assert_allclose(np.exp(value[:, 0]), rho, rtol=4.2e-5, atol=0)
-    np.testing.assert_allclose(forward[:, 0], log_slope, rtol=1e-5, atol=0)
-    np.testing.assert_allclose(reverse[:, 0], log_slope, rtol=1e-5, atol=0)
+    # The closed-angle Gauss-Legendre density: measured 6.4e-15 in density and
+    # 2.3e-15 in its slope (the former 256-point trapezoid: 1.4e-5 and 1.6e-5).
+    np.testing.assert_allclose(np.exp(value[:, 0]), rho, rtol=3e-14, atol=0)
+    np.testing.assert_allclose(forward[:, 0], log_slope, rtol=1e-14, atol=0)
+    np.testing.assert_allclose(reverse[:, 0], log_slope, rtol=1e-14, atol=0)
     np.testing.assert_allclose(value[:, 1], -3.0, atol=2e-15, rtol=0)
     # Normalize the derivative to logW; exact central rho/rho0=1 is constant.
     np.testing.assert_allclose(
@@ -174,9 +148,10 @@ def test_resolved_shallow_michie_profile_and_df_scale_recover_isotropic_limit():
     # W0 = 1e-4 the value error falls 2.3e-7 -> 3.7e-9 -> 1e-11 and the
     # dlnmu/dlnW0 error 2.7e-5 -> 1.9e-7 at rtol 1e-8 -> 1e-10 -> 1e-12; the
     # trapezoid mass's derivative error is ~1e-5 at W0 = 3 and 9.4e-6 at any rtol.
-    # Measured at the default rtol 1e-10: 8.5e-13 (tidal), 6.0e-11 (profile mu),
-    # 3.7e-9 (DF mu), 1.9e-7 (derivative); bounds allow about 4 times.
-    np.testing.assert_allclose(tidal, expected_tidal, rtol=4e-12, atol=0)
+    # Measured at the default rtol 1e-10 with the closed-angle density: 2.0e-11
+    # (tidal; the King chain's ODE level), 5.7e-11 (profile mu), 3.7e-9 (DF mu),
+    # 1.9e-7 (derivative); bounds allow about 4 times.
+    np.testing.assert_allclose(tidal, expected_tidal, rtol=8e-11, atol=0)
     np.testing.assert_allclose(profile_mu, expected_mu, rtol=2.5e-10, atol=0)
     np.testing.assert_allclose(df_mu, expected_mu, rtol=1.5e-8, atol=0)
     np.testing.assert_allclose(derivative, expected_derivative, rtol=0, atol=8e-7)
