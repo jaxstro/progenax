@@ -17,6 +17,7 @@ import jax.numpy as jnp
 from jaxstro.numerics.rootfinding import certified_ppf
 from jaxtyping import Array, ArrayLike, Float, PRNGKeyArray
 
+from progenax.numerics import ln_mass_expectation
 from progenax.protocols import IMFProtocol as IMFProtocol
 
 # ============================================================================
@@ -134,17 +135,20 @@ class BaseIMF(eqx.Module):
         u = jax.random.uniform(key, (n,))
         return self.ppf(u)
 
-    def mean_mass(self) -> Float[Array, ""]:
-        """Expected mass E[m] via a LOG-spaced trapezoid (override for analytic forms).
+    # Masses [Msun] where the density has a kink or jump (none for smooth IMFs); a
+    # class constant, not a field.
+    mass_breaks = ()
 
-        Log-spacing concentrates nodes on the steep low-mass region; a linear grid of
-        the same size badly under-resolves an m^-alpha spike near m_min (e.g. Schechter
-        with m_min=0.01 was ~5x off on a linear grid). 4000 log-nodes converge to <<1%.
-        """
-        m_grid = jnp.exp(jnp.linspace(jnp.log(self.m_min), jnp.log(self.m_max), 4000))
-        m_grid = m_grid.at[0].set(self.m_min).at[-1].set(self.m_max)
-        pdf_grid = jnp.exp(self.logpdf(m_grid))
-        return jnp.trapezoid(m_grid * pdf_grid, m_grid)
+    def mean_mass(self) -> Float[Array, ""]:
+        """Expected mass E[m] [Msun], Gauss-Legendre in ln m on panels split at
+        ``mass_breaks`` (exact to rounding for densities smooth between breaks)."""
+        return ln_mass_expectation(
+            lambda m: jnp.exp(self.logpdf(m)),
+            lambda m: m,
+            self.m_min,
+            self.m_max,
+            self.mass_breaks,
+        )
 
     # ========================================================================
     # Sampling Modes

@@ -10,7 +10,7 @@ import jax.numpy as jnp
 import numpy as np
 from jaxtyping import Array, Bool, Float, PRNGKeyArray
 
-from ...numerics import power_integral_stable
+from ...numerics import ln_mass_expectation, power_integral_stable
 from ..base import BaseIMF
 from .binary_fraction import (
     ConstantBinaryFraction,
@@ -22,7 +22,7 @@ from .mass_ratio import (
     PowerLawMassRatio,
     TwinPeakedMassRatio,
 )
-from .stellar_companions import StellarCompanionMassRatio
+from .stellar_companions import COMPANION_LAW_MASS_BREAKS, StellarCompanionMassRatio
 
 # Type aliases
 BinaryFractionCallable = Callable[[Float[Array, "..."]], Float[Array, "..."]]
@@ -234,21 +234,28 @@ class BinaryIMF(eqx.Module):
         return all_masses, is_binary
 
     def _imf_expectation(self, g) -> Float[Array, ""]:
-        """E[g(m1)] over the primary IMF: trapezoid in ln m on [m_min, m_max].
+        """E[g(m1)] over the primary IMF, Gauss-Legendre in ln m on panels.
 
-        ``g`` maps a (K,) mass grid [Msun] to (K,) values. 2049 points; the measured
-        change against 8193 points is below 1e-6 relative for the Kroupa IMF
-        (tests/unit/imf/test_binary.py).
+        ``g`` maps a 1-D array of masses [Msun] to values of the same shape. Panels
+        are split at the IMF's own breaks and at every mass where the stellar-
+        companion law has a kink (its table nodes, the 0.8 Msun bridge edge and the
+        0.08 Msun companion floor), so the rule converges to rounding.
         """
         imf = self.primary_imf
         if not (jnp.isfinite(imf.m_max) and imf.m_min > 0):
             raise ValueError("IMF expectations need a finite mass range with m_min > 0")
-        ln_m = jnp.linspace(jnp.log(imf.m_min), jnp.log(imf.m_max), self._N_IMF_GRID)
-        m = jnp.exp(ln_m)
-        integrand = jnp.exp(imf.logpdf(m)) * m * g(m)
-        return jnp.trapezoid(integrand, ln_m)
+        breaks = (
+            tuple(getattr(imf, "mass_breaks", ()))
+            + tuple(getattr(imf, "breakpoints", ()))
+            + COMPANION_LAW_MASS_BREAKS
+        )
 
-    _N_IMF_GRID = 2049
+        def g_flat(m):
+            return g(m.ravel()).reshape(m.shape)
+
+        return ln_mass_expectation(
+            lambda m: jnp.exp(imf.logpdf(m)), g_flat, imf.m_min, imf.m_max, breaks
+        )
 
     def _mean_q(self, m: Float[Array, "K"]) -> Float[Array, "K"]:
         """Mean mass ratio E[q | m1] of the companion law at primary masses m [Msun]."""

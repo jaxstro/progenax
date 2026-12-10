@@ -326,19 +326,33 @@ class TestIMFMassiveStars:
 
 
 class TestMeanMassAccuracy:
-    """mean_mass() must be resolution-converged, not a coarse-grid approximation.
-
-    A steep low-mass spike (e.g. m^-alpha at small m_min) is badly under-resolved by a
-    LINEAR grid; mean_mass must use an exact analytic form (power laws) or a log-spaced
-    grid (smooth IMFs). Each production mean_mass is checked against a fine 200k-point
-    log-grid reference integral (independent of the implementation's own grid).
-    """
+    """mean_mass() is exact to rounding: closed form for power laws, Gauss-Legendre in
+    ln m on panels split at the density's breaks for smooth IMFs. The reference is
+    scipy adaptive quadrature in ln m (epsrel 1e-13), split at the same breaks and
+    independent of the implementation's rule (measured agreement <= 1.6e-15)."""
 
     @staticmethod
-    def _fine_loggrid_mean(imf, n=200000):
-        g = jnp.exp(jnp.linspace(jnp.log(imf.m_min), jnp.log(imf.m_max), n))
-        p = jnp.exp(imf.logpdf(g))
-        return float(jnp.trapezoid(g * p, g))
+    def _quad_mean(imf):
+        import numpy as np
+        from scipy.integrate import quad
+
+        lo, hi = np.log(float(imf.m_min)), np.log(float(imf.m_max))
+        brk = [
+            np.log(b)
+            for b in tuple(getattr(imf, "mass_breaks", ()))
+            + tuple(getattr(imf, "breakpoints", ()))
+            if lo < np.log(b) < hi
+        ]
+
+        def integrand(lm, power):
+            m = np.exp(lm)
+            return float(jnp.exp(imf.logpdf(jnp.asarray(m)))) * m**power
+
+        kw = dict(points=brk or None, epsabs=0.0, epsrel=1e-13, limit=400)
+        return (
+            quad(integrand, lo, hi, args=(2,), **kw)[0]
+            / quad(integrand, lo, hi, args=(1,), **kw)[0]
+        )
 
     @pytest.mark.parametrize(
         "imf",
@@ -351,12 +365,11 @@ class TestMeanMassAccuracy:
             PowerLawIMF(exponents=[2.35], breakpoints=[], m_min=0.1, m_max=100.0),
         ],
     )
-    def test_mean_mass_resolution_converged(self, imf):
-        ref = self._fine_loggrid_mean(imf)
+    def test_mean_mass_exact(self, imf):
+        ref = self._quad_mean(imf)
         got = float(imf.mean_mass())
-        rel = abs(got - ref) / ref
-        assert rel < 0.01, (
-            f"{type(imf).__name__}.mean_mass()={got:.5f} vs fine-grid {ref:.5f} (rel {rel:.2%})"
+        assert abs(got / ref - 1.0) < 1e-13, (
+            f"{type(imf).__name__}.mean_mass()={got!r} vs quadrature {ref!r}"
         )
 
 

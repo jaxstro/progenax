@@ -46,13 +46,20 @@ from jaxtyping import Array, Float, PRNGKeyArray
 
 from .moe_di_stefano import (
     _MASS_NODES_LOG,
+    _MOE_EVAL_MASSES,
     _MULTIPLICITY_FRACTION,
+    _Q_TWIN,
     MoeDiStefano2017Full,
     MoePeriod,
     _panel_integral,
 )
 
-__all__ = ["StellarCompanionJoint", "StellarCompanionMassRatio", "M2_MIN_STELLAR"]
+__all__ = [
+    "StellarCompanionJoint",
+    "StellarCompanionMassRatio",
+    "M2_MIN_STELLAR",
+    "COMPANION_LAW_MASS_BREAKS",
+]
 
 #: Hydrogen-burning limit [Msun]: smallest companion mass drawn.
 # provenance: Anna's decision 2026-12-09/10, stellar companions only (no brown dwarfs).
@@ -70,6 +77,18 @@ _DK_SIGMA_LOGP = np.array([0.5, 1.3])
 # provenance: Moe & Di Stefano (2017) Table 13 solar-type bin M1 = 0.8-1.2 Msun; their
 # statistics hold from this edge up.
 _MDS_LOWER_EDGE = 0.8
+
+#: Primary masses [Msun] where the companion law has a kink: the companion floor, the
+#: Duchene & Kraus nodes, the bridge edge, the Moe & Di Stefano evaluation masses, and
+#: the masses where the floor q = 0.08/M1 crosses the q-law breaks 0.3 and 0.95.
+COMPANION_LAW_MASS_BREAKS = (
+    M2_MIN_STELLAR,
+    M2_MIN_STELLAR / MoeDiStefano2017Full.q_break,
+    M2_MIN_STELLAR / _Q_TWIN,
+    *(float(10.0**x) for x in _DK_NODES_LOG),
+    _MDS_LOWER_EDGE,
+    *_MOE_EVAL_MASSES,
+)
 
 # provenance: IAU day = 86400 s (SI definition).
 _DAY_S = 86400.0
@@ -267,9 +286,7 @@ class StellarCompanionJoint(eqx.Module):
             law, m, x, tot = p
             return law._q_density(law._star(m), q, x) / tot
 
-        q = certified_ppf(
-            cdf_q, (self, m1, log_p, tot_q), u_q, st.q_lo, 1.0, pdf=pdf_q
-        )
+        q = certified_ppf(cdf_q, (self, m1, log_p, tot_q), u_q, st.q_lo, 1.0, pdf=pdf_q)
         return log_p, q
 
     def sample(self, key: PRNGKeyArray, masses: Float[Array, "N"]):
@@ -312,8 +329,9 @@ class StellarCompanionJoint(eqx.Module):
 
         def mds_one(qv):
             return _panel_integral(
-                lambda t: self.period.shape(t, st.m1)
-                * self.massratio.pdf(qv, st.m1, 10.0**t),
+                lambda t: (
+                    self.period.shape(t, st.m1) * self.massratio.pdf(qv, st.m1, 10.0**t)
+                ),
                 lo,
                 hi,
                 hi,
@@ -336,8 +354,10 @@ class StellarCompanionJoint(eqx.Module):
                 wq * (st.g + 1.0) * q ** (st.g + 1.0) * self._dk_logp_window(st, q, hi)
             )
             mds = st.c_mds * _panel_integral(
-                lambda t: self.period.shape(t, st.m1)
-                * self.massratio.partial_mean(st.q_lo, st.m1, 10.0**t),
+                lambda t: (
+                    self.period.shape(t, st.m1)
+                    * self.massratio.partial_mean(st.q_lo, st.m1, 10.0**t)
+                ),
                 lo,
                 hi,
                 hi,

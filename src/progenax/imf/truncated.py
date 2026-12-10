@@ -9,6 +9,8 @@ import jax
 import jax.numpy as jnp
 from jaxtyping import Array, Float, PRNGKeyArray
 
+from progenax.numerics import ln_mass_expectation
+
 from .base import IMFProtocol
 
 
@@ -125,15 +127,23 @@ class TruncatedIMF(eqx.Module):
         u = jax.random.uniform(key, (n,))
         return self.ppf(u)
 
-    def mean_mass(self) -> Float[Array, ""]:
-        """Mean mass over the truncated domain via a LOG-spaced trapezoid.
+    @property
+    def mass_breaks(self) -> tuple:
+        """Break masses of the wrapped IMF [Msun]."""
+        return tuple(getattr(self.inner, "mass_breaks", ())) + tuple(
+            getattr(self.inner, "breakpoints", ())
+        )
 
-        Log-spacing resolves a steep low-mass spike that a linear grid of the same size
-        under-resolves (see BaseIMF.mean_mass).
-        """
-        m_grid = jnp.exp(jnp.linspace(jnp.log(self.m_min), jnp.log(self.m_max), 4000))
-        pdf_grid = jnp.exp(self.logpdf(m_grid))
-        return jnp.trapezoid(m_grid * pdf_grid, m_grid)
+    def mean_mass(self) -> Float[Array, ""]:
+        """Mean mass over the truncated domain [Msun], Gauss-Legendre in ln m on panels
+        split at the wrapped IMF's breaks (exact to rounding)."""
+        return ln_mass_expectation(
+            lambda m: jnp.exp(self.logpdf(m)),
+            lambda m: m,
+            self.m_min,
+            self.m_max,
+            self.mass_breaks,
+        )
 
 
 __all__ = ["TruncatedIMF"]

@@ -179,7 +179,7 @@ The base class handles normalization automatically via _log_norm property.
 | `m_min` | Minimum mass [M_sun] (default: 0.0) |
 | `m_max` | Maximum mass [M_sun] (default: inf) |
 
-*Source: [`src/progenax/imf/base.py#L64`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/base.py#L64)*
+*Source: [`src/progenax/imf/base.py#L65`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/base.py#L65)*
 
 (api-imf-baseimf-cdf)=
 ### `BaseIMF.cdf`
@@ -192,7 +192,7 @@ cdf(self, m: Float[Array, '...']) -> Float[Array, '...']
 
 Normalized CDF, zero below the support and one above it.
 
-*Source: [`src/progenax/imf/base.py#L118`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/base.py#L118)*
+*Source: [`src/progenax/imf/base.py#L119`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/base.py#L119)*
 
 (api-imf-baseimf-logpdf)=
 ### `BaseIMF.logpdf`
@@ -208,7 +208,7 @@ Normalized log-PDF, with negative infinity outside the mass support.
 Support endpoints can be nonsmooth. Outside values are evaluated at a
 valid interior mass before masking, keeping inactive logarithms finite.
 
-*Source: [`src/progenax/imf/base.py#L102`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/base.py#L102)*
+*Source: [`src/progenax/imf/base.py#L103`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/base.py#L103)*
 
 (api-imf-baseimf-mean_mass)=
 ### `BaseIMF.mean_mass`
@@ -219,13 +219,10 @@ valid interior mass before masking, keeping inactive logarithms finite.
 mean_mass(self) -> Float[Array, '']
 ```
 
-Expected mass E[m] via a LOG-spaced trapezoid (override for analytic forms).
+Expected mass E[m] [Msun], Gauss-Legendre in ln m on panels split at
+`mass_breaks` (exact to rounding for densities smooth between breaks).
 
-Log-spacing concentrates nodes on the steep low-mass region; a linear grid of
-the same size badly under-resolves an m^-alpha spike near m_min (e.g. Schechter
-with m_min=0.01 was ~5x off on a linear grid). 4000 log-nodes converge to <<1%.
-
-*Source: [`src/progenax/imf/base.py#L137`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/base.py#L137)*
+*Source: [`src/progenax/imf/base.py#L142`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/base.py#L142)*
 
 (api-imf-baseimf-ppf)=
 ### `BaseIMF.ppf`
@@ -238,7 +235,7 @@ ppf(self, u: Float[Array, '...']) -> Float[Array, '...']
 
 Inverse CDF via the certified bracketed solver (implicit derivative).
 
-*Source: [`src/progenax/imf/base.py#L128`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/base.py#L128)*
+*Source: [`src/progenax/imf/base.py#L129`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/base.py#L129)*
 
 (api-imf-baseimf-sample)=
 ### `BaseIMF.sample`
@@ -251,7 +248,7 @@ sample(self, key: PRNGKeyArray, n: int) -> Float[Array, 'n']
 
 Sample n masses via reparameterization trick.
 
-*Source: [`src/progenax/imf/base.py#L132`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/base.py#L132)*
+*Source: [`src/progenax/imf/base.py#L133`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/base.py#L133)*
 
 (api-imf-baseimf-sample_fixed_n)=
 ### `BaseIMF.sample_fixed_n`
@@ -276,7 +273,7 @@ target 500 Msun, n=1000 used to return ~349 Msun with no warning). Traced
 m_total cannot be checked under jit/grad — the caller owns reachability.
 Differentiable w.r.t. m_total.
 
-*Source: [`src/progenax/imf/base.py#L225`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/base.py#L225)*
+*Source: [`src/progenax/imf/base.py#L229`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/base.py#L229)*
 
 (api-imf-baseimf-sample_m_total)=
 ### `BaseIMF.sample_m_total`
@@ -304,7 +301,7 @@ Samples masses until cumulative sum exceeds m_total, then pads with zeros.
 masses_padded: Padded mass array of length n_max
 n_live: Number of live particles (JAX scalar array, not Python int)
 
-*Source: [`src/progenax/imf/base.py#L157`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/base.py#L157)*
+*Source: [`src/progenax/imf/base.py#L161`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/base.py#L161)*
 
 (api-imf-baseimf-sample_m_total_packed)=
 ### `BaseIMF.sample_m_total_packed`
@@ -319,7 +316,7 @@ M_total mode (packed): differentiable via fractional boundary mass.
 
 Uses fractional mass for boundary particle to hit m_total exactly.
 
-*Source: [`src/progenax/imf/base.py#L191`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/base.py#L191)*
+*Source: [`src/progenax/imf/base.py#L195`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/base.py#L195)*
 
 (api-imf-baseimf-sample_n)=
 ### `BaseIMF.sample_n`
@@ -332,7 +329,7 @@ sample_n(self, key: PRNGKeyArray, n: int) -> Float[Array, 'n']
 
 N mode: exactly n masses, M_total varies.
 
-*Source: [`src/progenax/imf/base.py#L153`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/base.py#L153)*
+*Source: [`src/progenax/imf/base.py#L157`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/base.py#L157)*
 
 (api-imf-_ppf_certified)=
 ## `imf._ppf_certified`
@@ -363,7 +360,7 @@ only when `m_min > 0`; otherwise the solver starts at the bracket midpoint.
 
 Mass values m with CDF(m) = u
 
-*Source: [`src/progenax/imf/base.py#L27`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/base.py#L27)*
+*Source: [`src/progenax/imf/base.py#L28`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/base.py#L28)*
 
 (api-imf-truncatedimf)=
 ## `imf.TruncatedIMF`
@@ -398,7 +395,7 @@ Renormalizes the PDF over the truncated domain.
 >>> masses = truncated.sample(key, 1000)
 ```
 
-*Source: [`src/progenax/imf/truncated.py#L15`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/truncated.py#L15)*
+*Source: [`src/progenax/imf/truncated.py#L17`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/truncated.py#L17)*
 
 (api-imf-truncatedimf-cdf)=
 ### `TruncatedIMF.cdf`
@@ -411,7 +408,7 @@ cdf(self, m: Float[Array, '...']) -> Float[Array, '...']
 
 CDF rescaled to [0, 1]. Returns 0 below m_min, 1 above m_max.
 
-*Source: [`src/progenax/imf/truncated.py#L93`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/truncated.py#L93)*
+*Source: [`src/progenax/imf/truncated.py#L95`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/truncated.py#L95)*
 
 (api-imf-truncatedimf-logpdf)=
 ### `TruncatedIMF.logpdf`
@@ -424,7 +421,16 @@ logpdf(self, m: Float[Array, '...']) -> Float[Array, '...']
 
 Normalized log-PDF. Returns -inf outside [m_min, m_max].
 
-*Source: [`src/progenax/imf/truncated.py#L85`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/truncated.py#L85)*
+*Source: [`src/progenax/imf/truncated.py#L87`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/truncated.py#L87)*
+
+(api-imf-truncatedimf-mass_breaks)=
+### `TruncatedIMF.mass_breaks`
+
+*property*
+
+Break masses of the wrapped IMF [Msun].
+
+*Source: [`src/progenax/imf/truncated.py#L130`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/truncated.py#L130)*
 
 (api-imf-truncatedimf-mean_mass)=
 ### `TruncatedIMF.mean_mass`
@@ -435,12 +441,10 @@ Normalized log-PDF. Returns -inf outside [m_min, m_max].
 mean_mass(self) -> Float[Array, '']
 ```
 
-Mean mass over the truncated domain via a LOG-spaced trapezoid.
+Mean mass over the truncated domain [Msun], Gauss-Legendre in ln m on panels
+split at the wrapped IMF's breaks (exact to rounding).
 
-Log-spacing resolves a steep low-mass spike that a linear grid of the same size
-under-resolves (see BaseIMF.mean_mass).
-
-*Source: [`src/progenax/imf/truncated.py#L128`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/truncated.py#L128)*
+*Source: [`src/progenax/imf/truncated.py#L137`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/truncated.py#L137)*
 
 (api-imf-truncatedimf-ppf)=
 ### `TruncatedIMF.ppf`
@@ -470,7 +474,7 @@ Differentiability:
     Reverse-mode differentiable on (0, 1) (the affine rescale plus the inner
     IMF's differentiable ``ppf``).
 
-*Source: [`src/progenax/imf/truncated.py#L104`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/truncated.py#L104)*
+*Source: [`src/progenax/imf/truncated.py#L106`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/truncated.py#L106)*
 
 (api-imf-truncatedimf-sample)=
 ### `TruncatedIMF.sample`
@@ -483,7 +487,7 @@ sample(self, key: PRNGKeyArray, n: int) -> Float[Array, 'n']
 
 Sample from truncated distribution.
 
-*Source: [`src/progenax/imf/truncated.py#L123`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/truncated.py#L123)*
+*Source: [`src/progenax/imf/truncated.py#L125`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/truncated.py#L125)*
 
 (api-imf-powerlawimf)=
 ## `imf.PowerLawIMF`
@@ -1088,7 +1092,7 @@ Implements IMFProtocol for compatibility with BaseIMF framework.
 Chabrier (2003), PASP, 115, 763 - Table 1: single-star disk IMF coefficients
 Chabrier (2005), ASSL, 327, 41 - Review of IMF determinations
 
-*Source: [`src/progenax/imf/chabrier.py#L31`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/chabrier.py#L31)*
+*Source: [`src/progenax/imf/chabrier.py#L36`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/chabrier.py#L36)*
 
 (api-imf-chabrierimf-a_pl)=
 ### `ChabrierIMF.A_pl`
@@ -1102,7 +1106,7 @@ For continuity: ξ_ln(m_trans) = ξ_pl(m_trans)
 Using log₁₀-based lognormal:
     A_pl = ξ_ln(m_trans) × m_trans^α
 
-*Source: [`src/progenax/imf/chabrier.py#L76`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/chabrier.py#L76)*
+*Source: [`src/progenax/imf/chabrier.py#L81`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/chabrier.py#L81)*
 
 (api-imf-chabrierimf-cdf)=
 ### `ChabrierIMF.cdf`
@@ -1125,7 +1129,7 @@ Normalized CDF. Returns 0 below m_min, 1 above m_max.
 
 CDF values in [0, 1]
 
-*Source: [`src/progenax/imf/chabrier.py#L293`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/chabrier.py#L293)*
+*Source: [`src/progenax/imf/chabrier.py#L298`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/chabrier.py#L298)*
 
 (api-imf-chabrierimf-logpdf)=
 ### `ChabrierIMF.logpdf`
@@ -1148,7 +1152,16 @@ Normalized log-PDF. Returns -inf outside [m_min, m_max].
 
 Normalized log-PDF values
 
-*Source: [`src/progenax/imf/chabrier.py#L278`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/chabrier.py#L278)*
+*Source: [`src/progenax/imf/chabrier.py#L283`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/chabrier.py#L283)*
+
+(api-imf-chabrierimf-mass_breaks)=
+### `ChabrierIMF.mass_breaks`
+
+*property*
+
+The lognormal joins the power law at m_trans [Msun] (a slope break).
+
+*Source: [`src/progenax/imf/chabrier.py#L403`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/chabrier.py#L403)*
 
 (api-imf-chabrierimf-mean_mass)=
 ### `ChabrierIMF.mean_mass`
@@ -1159,13 +1172,10 @@ Normalized log-PDF values
 mean_mass(self) -> Float[Array, '']
 ```
 
-Expected mass E[m] via a LOG-spaced trapezoid.
+Expected mass E[m] [Msun], Gauss-Legendre in ln m on panels split at
+m_trans (exact to rounding).
 
-Log-spacing is robust to a steep low-mass spike if m_min is lowered into the
-power-law-divergent regime; for the default lognormal (which turns over below
-m_c) it gives the same value as the old linear grid. Returns mean mass [M☉].
-
-*Source: [`src/progenax/imf/chabrier.py#L398`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/chabrier.py#L398)*
+*Source: [`src/progenax/imf/chabrier.py#L408`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/chabrier.py#L408)*
 
 (api-imf-chabrierimf-ppf)=
 ### `ChabrierIMF.ppf`
@@ -1190,7 +1200,7 @@ Uses custom initial guess optimized for lognormal+power-law shape.
 
 Mass values [M☉]
 
-*Source: [`src/progenax/imf/chabrier.py#L311`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/chabrier.py#L311)*
+*Source: [`src/progenax/imf/chabrier.py#L316`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/chabrier.py#L316)*
 
 (api-imf-chabrierimf-sample)=
 ### `ChabrierIMF.sample`
@@ -1214,7 +1224,7 @@ Sample n masses via reparameterization trick.
 
 n mass samples [M☉]
 
-*Source: [`src/progenax/imf/chabrier.py#L385`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/chabrier.py#L385)*
+*Source: [`src/progenax/imf/chabrier.py#L390`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/chabrier.py#L390)*
 
 (api-imf-massratioprotocol)=
 ## `imf.MassRatioProtocol`
@@ -1642,7 +1652,7 @@ The q marginal of `StellarCompanionJoint` (Moe & Di Stefano 2017 from
 0.8 Msun up, Duchene & Kraus 2013 below, m2 >= 0.08 Msun). The default mass-ratio
 law of `progenax.imf.binary.BinaryIMF`.
 
-*Source: [`src/progenax/imf/binary/stellar_companions.py#L351`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/stellar_companions.py#L351)*
+*Source: [`src/progenax/imf/binary/stellar_companions.py#L371`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/stellar_companions.py#L371)*
 
 (api-imf-stellarcompanionmassratio-mean_given_primary)=
 ### `StellarCompanionMassRatio.mean_given_primary`
@@ -1655,7 +1665,7 @@ mean_given_primary(self, m1: "Float[Array, 'K']") -> "Float[Array, 'K']"
 
 E[q | M1] for primaries m1 [Msun] (exact to rounding).
 
-*Source: [`src/progenax/imf/binary/stellar_companions.py#L375`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/stellar_companions.py#L375)*
+*Source: [`src/progenax/imf/binary/stellar_companions.py#L395`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/stellar_companions.py#L395)*
 
 (api-imf-stellarcompanionmassratio-pdf_given_primary)=
 ### `StellarCompanionMassRatio.pdf_given_primary`
@@ -1668,7 +1678,7 @@ pdf_given_primary(self, q: "Float[Array, 'Q']", m1: 'float') -> "Float[Array, 'Q
 
 Density p(q | M1) for one primary mass [Msun].
 
-*Source: [`src/progenax/imf/binary/stellar_companions.py#L371`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/stellar_companions.py#L371)*
+*Source: [`src/progenax/imf/binary/stellar_companions.py#L391`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/stellar_companions.py#L391)*
 
 (api-imf-stellarcompanionmassratio-sample_given_primary)=
 ### `StellarCompanionMassRatio.sample_given_primary`
@@ -1681,7 +1691,7 @@ sample_given_primary(self, key: 'PRNGKeyArray', m1: "Float[Array, 'n']") -> "Flo
 
 Mass ratios q for primaries m1 [Msun] (q drawn jointly with P, P discarded).
 
-*Source: [`src/progenax/imf/binary/stellar_companions.py#L365`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/stellar_companions.py#L365)*
+*Source: [`src/progenax/imf/binary/stellar_companions.py#L385`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/stellar_companions.py#L385)*
 
 (api-imf-moedistefano2017full)=
 ## `imf.MoeDiStefano2017Full`
@@ -2138,7 +2148,7 @@ binary_fraction_overall(self) -> "Float[Array, '']"
 
 IMF-weighted fraction of primaries with a companion, E[f(M1)].
 
-*Source: [`src/progenax/imf/binary/imf.py#L307`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/imf.py#L307)*
+*Source: [`src/progenax/imf/binary/imf.py#L314`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/imf.py#L314)*
 
 (api-imf-binaryimf-massive_stars)=
 ### `BinaryIMF.massive_stars`
@@ -2168,7 +2178,7 @@ Reference:
 
 BinaryIMF configured for OB star populations
 
-*Source: [`src/progenax/imf/binary/imf.py#L369`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/imf.py#L369)*
+*Source: [`src/progenax/imf/binary/imf.py#L376`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/imf.py#L376)*
 
 (api-imf-binaryimf-mean_system_mass)=
 ### `BinaryIMF.mean_system_mass`
@@ -2185,7 +2195,7 @@ E[M_tot] = E[M1] + E[f(M1) M1 E[q | M1]], the second term integrated over the
 primary IMF. For a constant binary fraction and a mass-independent q law this
 is E[M1] (1 + f E[q]), using the IMF's own analytic mean.
 
-*Source: [`src/progenax/imf/binary/imf.py#L288`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/imf.py#L288)*
+*Source: [`src/progenax/imf/binary/imf.py#L295`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/imf.py#L295)*
 
 (api-imf-binaryimf-moe2017)=
 ### `BinaryIMF.moe2017`
@@ -2212,7 +2222,7 @@ Moe & Di Stefano (2017) ApJS 230, 15 for M1 >= 0.8 Msun, Duchene & Kraus
 
 BinaryIMF with mass-dependent q and f_bin
 
-*Source: [`src/progenax/imf/binary/imf.py#L320`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/imf.py#L320)*
+*Source: [`src/progenax/imf/binary/imf.py#L327`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/imf.py#L327)*
 
 (api-imf-binaryimf-sample_all_masses)=
 ### `BinaryIMF.sample_all_masses`
@@ -2315,7 +2325,7 @@ Reference:
 
 BinaryIMF with flat q distribution and constant f_bin
 
-*Source: [`src/progenax/imf/binary/imf.py#L340`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/imf.py#L340)*
+*Source: [`src/progenax/imf/binary/imf.py#L347`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/imf.py#L347)*
 
 (api-imf-imfparams)=
 ## `imf.IMFParams`

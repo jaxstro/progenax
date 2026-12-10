@@ -196,12 +196,13 @@ plotted points. This comparison does not establish HMC convergence.
 ## Differentiability
 
 For a fixed random key, inverse-CDF sampling exposes pathwise derivatives of
-the implemented quantile map. Analytic power-law and Maschberger inverses,
-Chabrier's 30-step Newton solve, and the inherited 20-step smooth-family solve
-are different numerical contracts. TaperedPowerLaw and Schechter interpolate a
-4000-node log-grid CDF. Endpoints, density joins, singular parameters and moving
-hard support require their own checks; neither a fixed loop nor a finite AD
-value establishes derivative accuracy.
+the implemented quantile map. Power-law and Maschberger quantiles are closed
+form; Chabrier, TaperedPowerLaw and Schechter use jaxstro's certified bracketed
+solve of their exact CDFs, converged to a few ulp in mass, with the derivative
+from the implicit function theorem. Mean masses are closed form for power laws
+and Gauss–Legendre in $\ln m$ on panels split at the density's breaks otherwise,
+equal to adaptive quadrature to $1.6\times10^{-15}$. Endpoints, density joins,
+singular parameters and moving hard support require their own checks.
 The `progenax.imf.differentiable` layer (`log_prob_masses`,
 `sample_masses_from_params`, `individual_mass_nll` over `IMFParams`) is the
 gradient-based inference target validated in @val-imf-gradient.

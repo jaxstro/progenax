@@ -7,7 +7,7 @@ description: Alphabetical index of every public progenax symbol with classificat
 
 *Auto-generated alphabetical index of every public progenax symbol. Click the symbol name to jump to its per-module page entry.*
 
-Total API entries: **432**, including public methods and documented properties.
+Total API entries: **434**, including public methods and documented properties.
 
 > Entries include each submodule export, public class members and `DEFAULT_UNITS`. The top-level `progenax` package re-exports a curated subset for convenience (e.g. `from progenax import PlummerProfile`); import the submodule (e.g. `from progenax.imf import ...`) to reach the rest.
 
@@ -85,6 +85,7 @@ Total API entries: **432**, including public methods and documented properties.
 | [`ChabrierIMF.A_pl`](imf.md#api-imf-chabrierimf-a_pl) | property | `progenax.imf` |
 | [`ChabrierIMF.cdf`](imf.md#api-imf-chabrierimf-cdf) | method | `progenax.imf` |
 | [`ChabrierIMF.logpdf`](imf.md#api-imf-chabrierimf-logpdf) | method | `progenax.imf` |
+| [`ChabrierIMF.mass_breaks`](imf.md#api-imf-chabrierimf-mass_breaks) | property | `progenax.imf` |
 | [`ChabrierIMF.mean_mass`](imf.md#api-imf-chabrierimf-mean_mass) | method | `progenax.imf` |
 | [`ChabrierIMF.ppf`](imf.md#api-imf-chabrierimf-ppf) | method | `progenax.imf` |
 | [`ChabrierIMF.sample`](imf.md#api-imf-chabrierimf-sample) | method | `progenax.imf` |
@@ -409,6 +410,7 @@ Total API entries: **432**, including public methods and documented properties.
 | [`TruncatedIMF`](imf.md#api-imf-truncatedimf) | class | `progenax.imf` |
 | [`TruncatedIMF.cdf`](imf.md#api-imf-truncatedimf-cdf) | method | `progenax.imf` |
 | [`TruncatedIMF.logpdf`](imf.md#api-imf-truncatedimf-logpdf) | method | `progenax.imf` |
+| [`TruncatedIMF.mass_breaks`](imf.md#api-imf-truncatedimf-mass_breaks) | property | `progenax.imf` |
 | [`TruncatedIMF.mean_mass`](imf.md#api-imf-truncatedimf-mean_mass) | method | `progenax.imf` |
 | [`TruncatedIMF.ppf`](imf.md#api-imf-truncatedimf-ppf) | method | `progenax.imf` |
 | [`TruncatedIMF.sample`](imf.md#api-imf-truncatedimf-sample) | method | `progenax.imf` |

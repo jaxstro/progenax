@@ -16,8 +16,10 @@ form they agree only to ~1 ulp (measured: 124/257 elements differ, max rel. diff
 import math
 
 import jax.numpy as jnp
+import numpy as np
 
 __all__ = [
+    "ln_mass_expectation",
     "power_integral_stable",
     "power_ppf_stable",
     "require_positive",
@@ -103,3 +105,30 @@ def require_positive(value, name: str) -> None:
         return  # traced: cannot check at trace time
     if math.isfinite(v) and v <= 0.0:
         raise ValueError(f"{name} must be > 0 (got {v:g}).")
+
+
+# provenance: numerical method; Gauss-Legendre nodes per ln m panel. Between the panel
+# edges (uniform in ln m plus every break mass of the integrand) the integrand is
+# smooth, so the rule converges exponentially; tests/unit/imf/test_mean_mass_exact.py
+# measures the change under doubling of nodes and panels.
+_LN_M_X, _LN_M_W = (jnp.asarray(a) for a in np.polynomial.legendre.leggauss(16))
+
+
+def ln_mass_expectation(density, g, m_min, m_max, breaks=(), n_panels=16):
+    """∫_{m_min}^{m_max} g(m) density(m) dm by Gauss-Legendre in ln m on panels.
+
+    ``density`` and ``g`` map an array of masses to values of the same shape. The
+    panel edges are ``n_panels`` uniform steps in ln m plus the logarithms of
+    ``breaks`` (masses where the integrand has a kink or jump), clipped to the
+    range; a break outside the range becomes a zero-width panel.
+    """
+    lo, hi = jnp.log(m_min), jnp.log(m_max)
+    edges = lo + (hi - lo) * jnp.arange(n_panels + 1) / n_panels
+    if len(breaks):
+        edges = jnp.concatenate(
+            [edges, jnp.clip(jnp.log(jnp.asarray(breaks, dtype=edges.dtype)), lo, hi)]
+        )
+    edges = jnp.sort(edges)
+    a, b = edges[:-1, None], edges[1:, None]
+    m = jnp.exp(a + 0.5 * (b - a) * (_LN_M_X[None] + 1.0))
+    return jnp.sum(0.5 * (b - a) * _LN_M_W[None] * density(m) * m * g(m))

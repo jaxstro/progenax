@@ -176,7 +176,6 @@ ALLOWLIST_NON_COEFFICIENT: dict[str, dict[float, str]] = {
     },
     "src/progenax/imf/chabrier.py": {
         100.0: "default m_max [Msun] (range default)",
-        4000.0: "shared-grid CDF n_points (numerical-method literal)",
         10.0: "log base / decade arithmetic (jnp.log(10.0)); not a coefficient",
     },
     "src/progenax/imf/smooth.py": {

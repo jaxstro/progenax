@@ -25,7 +25,12 @@ import jax.numpy as jnp
 from jaxstro.numerics.rootfinding import certified_ppf
 from jaxtyping import Array, ArrayLike, Float, PRNGKeyArray
 
-from progenax.numerics import power_integral_stable, power_ppf_stable, require_positive
+from progenax.numerics import (
+    ln_mass_expectation,
+    power_integral_stable,
+    power_ppf_stable,
+    require_positive,
+)
 
 
 class ChabrierIMF(eqx.Module):
@@ -395,14 +400,18 @@ class ChabrierIMF(eqx.Module):
         u = jax.random.uniform(key, (n,))
         return self.ppf(u)
 
-    def mean_mass(self) -> Float[Array, ""]:
-        """Expected mass E[m] via a LOG-spaced trapezoid.
+    @property
+    def mass_breaks(self) -> tuple:
+        """The lognormal joins the power law at m_trans [Msun] (a slope break)."""
+        return (self.m_trans,)
 
-        Log-spacing is robust to a steep low-mass spike if m_min is lowered into the
-        power-law-divergent regime; for the default lognormal (which turns over below
-        m_c) it gives the same value as the old linear grid. Returns mean mass [M☉].
-        """
-        m_grid = jnp.exp(jnp.linspace(jnp.log(self.m_min), jnp.log(self.m_max), 4000))
-        m_grid = m_grid.at[0].set(self.m_min).at[-1].set(self.m_max)
-        pdf_grid = jnp.exp(self.logpdf(m_grid))
-        return jnp.trapezoid(m_grid * pdf_grid, m_grid)
+    def mean_mass(self) -> Float[Array, ""]:
+        """Expected mass E[m] [Msun], Gauss-Legendre in ln m on panels split at
+        m_trans (exact to rounding)."""
+        return ln_mass_expectation(
+            lambda m: jnp.exp(self.logpdf(m)),
+            lambda m: m,
+            self.m_min,
+            self.m_max,
+            self.mass_breaks,
+        )
