@@ -60,7 +60,7 @@ def _sample_cluster_arrays(
     """
     k_assign = jax.random.split(key, 5)[0]
     c = jax.random.categorical(
-        k_assign, jnp.log(model.N_frac_j + 1e-30), shape=(n_stars,)
+        k_assign, jnp.log(model.N_frac_j), shape=(n_stars,)
     )
     return _sample_cluster_arrays_given_components(
         model, key, c, G, _speed_table=_speed_table
@@ -95,7 +95,8 @@ def _sample_cluster_arrays_given_components(
         radii = jax.vmap(
             lambda uu, cc: jnp.interp(uu, model._cdf_j[cc], model._r_grid)
         )(u, c)
-    pos = radii[:, None] * _isotropic_dirs(k_pdir, n_stars)
+    p_dirs = _isotropic_dirs(k_pdir, n_stars)
+    pos = radii[:, None] * p_dirs
     speed_keys = jax.random.split(k_speed, n_stars)
 
     if model.engine == "B":
@@ -139,13 +140,15 @@ def _sample_cluster_arrays_given_components(
             ku_kc[:, 1], u_sp, p_i
         )
         u_r = u_sp * cos_t
-        u_t = u_sp * jnp.sqrt(jnp.maximum(1.0 - cos_t**2, 0.0))
+        u_t = u_sp * jnp.sqrt((1.0 - cos_t) * (1.0 + cos_t))
         v_r, v_t = s_i * u_r, s_i * u_t
         # v_r along r_hat (signed); v_t in a random azimuth perpendicular to r_hat.
-        r_hat = pos / (radii[:, None] + 1e-30)
+        # r_hat is the position direction itself (defined at r = 0 too); t_hat is
+        # a Gaussian vector's part normal to it, nonzero with probability one.
+        r_hat = p_dirs
         rand = jax.random.normal(k_vdir, (n_stars, 3))
         rand = rand - jnp.sum(rand * r_hat, axis=1, keepdims=True) * r_hat
-        t_hat = rand / (jnp.linalg.norm(rand, axis=1, keepdims=True) + 1e-30)
+        t_hat = rand / jnp.linalg.norm(rand, axis=1, keepdims=True)
         vel = v_r[:, None] * r_hat + v_t[:, None] * t_hat
     else:
         # Isotropic: ONE precomputed speed-CDF table replaces per-star quadrature.
@@ -171,7 +174,7 @@ def _sample_cluster_arrays_from_uniforms(
 ):
     """Sample one cluster realization from explicit unit uniforms in ``(0, 1)``."""
     n_stars = u_cat.shape[0]
-    pi = jax.nn.softmax(jnp.log(model.N_frac_j + 1e-30))
+    pi = model.N_frac_j / jnp.sum(model.N_frac_j)
     order = jnp.argsort(model.m_j)
     cdf_sorted = jnp.cumsum(pi[order])
     c = order[
@@ -238,11 +241,13 @@ def _sample_cluster_arrays_from_uniforms(
             lambda ua, uu, pp: _sample_costheta_given_u_uniform(ua, uu, pp, _N_C)
         )(u_ang, u_sp, p_i)
         v_r = s_i * u_sp * cos_t
-        v_t = s_i * u_sp * jnp.sqrt(jnp.maximum(1.0 - cos_t**2, 0.0))
-        r_hat = pos / (radii[:, None] + 1e-30)
+        v_t = s_i * u_sp * jnp.sqrt((1.0 - cos_t) * (1.0 + cos_t))
+        # r_hat is the position direction itself (defined at r = 0 too); t_hat is
+        # a Gaussian vector's part normal to it, nonzero with probability one.
+        r_hat = p_dirs
         rand = jax.random.normal(k_vdir, (n_stars, 3))
         rand = rand - jnp.sum(rand * r_hat, axis=1, keepdims=True) * r_hat
-        t_hat = rand / (jnp.linalg.norm(rand, axis=1, keepdims=True) + 1e-30)
+        t_hat = rand / jnp.linalg.norm(rand, axis=1, keepdims=True)
         vel = v_r[:, None] * r_hat + v_t[:, None] * t_hat
     else:
         u_sp = jax.vmap(table.inverse)(W_i, u_speed)
@@ -268,7 +273,7 @@ def _phase_space_from_uniforms(model, comp, u6, G, speed_table):
     u_phi_v, u_cos_r, u_phi_r = u6[:, 3], u6[:, 4], u6[:, 5]
 
     cos_tr = 2.0 * u_cos_r - 1.0
-    sin_tr = jnp.sqrt(jnp.maximum(1.0 - cos_tr**2, 0.0))
+    sin_tr = jnp.sqrt((1.0 - cos_tr) * (1.0 + cos_tr))
     phi_r = 2.0 * jnp.pi * u_phi_r
     cos_pr = jnp.cos(phi_r)
     sin_pr = jnp.sin(phi_r)
@@ -302,7 +307,7 @@ def _phase_space_from_uniforms(model, comp, u6, G, speed_table):
         ra_safe = jnp.where(finite, ra, 1.0)
         h = jnp.where(finite, jnp.sqrt(1.0 + (r / ra_safe) ** 2), 1.0)
         mu_v = 2.0 * u_ang - 1.0
-        sin_v = jnp.sqrt(jnp.maximum(1.0 - mu_v**2, 0.0))
+        sin_v = jnp.sqrt((1.0 - mu_v) * (1.0 + mu_v))
         dirs = mu_v[:, None] * r_hat + (sin_v / h)[:, None] * t_hat
         return r[:, None] * r_hat, s_unit[:, None] * dirs
 
@@ -328,12 +333,12 @@ def _phase_space_from_uniforms(model, comp, u6, G, speed_table):
             lambda ua, uu, pp: _sample_costheta_given_u_uniform(ua, uu, pp, _N_C)
         )(u_ang, u_sp, p)
         u_r = u_sp * cos_t
-        u_t = u_sp * jnp.sqrt(jnp.maximum(1.0 - cos_t**2, 0.0))
+        u_t = u_sp * jnp.sqrt((1.0 - cos_t) * (1.0 + cos_t))
         v_unit = s_unit[:, None] * (u_r[:, None] * r_hat + u_t[:, None] * t_hat)
         return r[:, None] * r_hat, v_unit
     u_sp = jax.vmap(table.inverse)(W, u_speed)
     mu_v = 2.0 * u_ang - 1.0
-    sin_v = jnp.sqrt(jnp.maximum(1.0 - mu_v**2, 0.0))
+    sin_v = jnp.sqrt((1.0 - mu_v) * (1.0 + mu_v))
     dirs = mu_v[:, None] * r_hat + sin_v[:, None] * t_hat
     return r[:, None] * r_hat, (s_unit * u_sp)[:, None] * dirs
 
@@ -355,7 +360,7 @@ def _sample_probe_stars(model, u_probes, G, speed_table):
 
 def _labels_from_uniforms(model, u_cat):
     """Inverse categorical CDF over components ordered by mass."""
-    pi = jax.nn.softmax(jnp.log(model.N_frac_j + 1e-30))
+    pi = model.N_frac_j / jnp.sum(model.N_frac_j)
     order = jnp.argsort(model.m_j)
     cdf_sorted = jnp.cumsum(pi[order])
     return order[
@@ -517,8 +522,8 @@ def _estimate_expectation(
     antithetic=False,
 ):
     """Apply the scalar observable to independent (default) or antithetically paired draws."""
-    pi = jax.nn.softmax(jnp.log(model.N_frac_j + 1e-30))
-    log_pi = jax.nn.log_softmax(jnp.log(model.N_frac_j + 1e-30))
+    pi = model.N_frac_j / jnp.sum(model.N_frac_j)
+    log_pi = jnp.log(model.N_frac_j) - jnp.log(jnp.sum(model.N_frac_j))
     speed_table = _build_engine_a_speed_table(model)
     use_antithetic = antithetic
 
@@ -687,7 +692,7 @@ def _engine_b_component_speed_moments(model):
 def _engine_b_population_speed_moment(model, n_stars, G):
     """Integrate conditional DF moments over the sampler's radial distribution."""
     components = _engine_b_component_speed_moments(model)
-    pi = jax.nn.softmax(jnp.log(model.N_frac_j + 1e-30))
+    pi = model.N_frac_j / jnp.sum(model.N_frac_j)
     total_mass_given_component = model.m_j + (n_stars - 1) * (pi @ model.m_j)
     return (
         G
@@ -701,7 +706,7 @@ def _estimate_population_moments(
 ):
     """Analytic mass/radius moments and conditionally averaged speed moment."""
     n_components = model.m_j.shape[0]
-    pi = jax.nn.softmax(jnp.log(model.N_frac_j + 1e-30))
+    pi = model.N_frac_j / jnp.sum(model.N_frac_j)
     mean_mass = pi @ model.m_j
     component_radius_squared = (
         radial_second_moments(model._r_grid, model.engine_a.radial_pdf_j)
@@ -748,7 +753,7 @@ def _estimate_mass_squared_and_kinetic(
     and the catalogue mass setting velocity normalization. Engine B integrates
     the clipped Eddington speed moments deterministically.
     """
-    pi = jax.nn.softmax(jnp.log(model.N_frac_j + 1e-30))
+    pi = model.N_frac_j / jnp.sum(model.N_frac_j)
     mean_mass = pi @ model.m_j
     mass_squared = (
         n_stars * (pi @ model.m_j**2) + n_stars * (n_stars - 1) * mean_mass**2

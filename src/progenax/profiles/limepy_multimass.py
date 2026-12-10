@@ -469,7 +469,7 @@ def _realized_fractions(
     )
     nu_j = jnp.trapezoid(rho_j * xi**2, xi, axis=1)
     M_real = alpha_j * nu_j
-    return M_real / (jnp.sum(M_real) + 1e-300)
+    return M_real / jnp.sum(M_real)  # alpha_j > 0 and nu_j > 0
 
 
 # ------------------------------------------------------------------------------
@@ -506,7 +506,7 @@ def _alpha_map(
         rtol=rtol,
         atol=atol,
     )
-    a = alpha * jnp.sqrt(f_target / (f_real + 1e-300))
+    a = alpha * jnp.sqrt(f_target / f_real)  # f_real > 0 for alpha > 0
     return a / jnp.sum(a)
 
 
@@ -962,7 +962,7 @@ _N_SPEED = 256  # per-particle speed inverse-CDF resolution
 def _isotropic_dirs(key: PRNGKeyArray, n: int) -> Float[Array, "n 3"]:
     """n random unit vectors (isotropic)."""
     v = jax.random.normal(key, (n, 3))
-    return v / (jnp.linalg.norm(v, axis=1, keepdims=True) + 1e-30)
+    return v / jnp.linalg.norm(v, axis=1, keepdims=True)  # |v| > 0 almost surely
 
 
 def _bin_imf(imf, n_comp: int, m_range):

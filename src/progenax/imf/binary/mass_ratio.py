@@ -12,6 +12,7 @@ from typing import Protocol, runtime_checkable
 import equinox as eqx
 import jax
 import jax.numpy as jnp
+from jaxstro.numerics.rootfinding import certified_ppf
 from jaxtyping import Array, Float, PRNGKeyArray
 
 from ...numerics import power_integral_stable, power_ppf_stable
@@ -283,7 +284,7 @@ class TwinPeakedMassRatio(eqx.Module):
 
     def cdf(self, q: Float[Array, "..."]) -> Float[Array, "..."]:
         """Twin-peaked CDF: the f_twin mixture of the power-law and truncated-Gaussian
-        CDFs, clipped to [0, 1].
+        CDFs on [q_min, 1]; 0 below q_min and 1 above 1.
 
         Args:
             q: Mass ratio (scalar or array).
@@ -306,18 +307,19 @@ class TwinPeakedMassRatio(eqx.Module):
             gauss_cdf = (cdf_val - cdf_min) / gauss_norm
 
             combined = (1.0 - self.f_twin) * pl_cdf + self.f_twin * gauss_cdf
-            return jnp.clip(combined, 0.0, 1.0)
+            return jnp.where(q_val <= q0, 0.0, jnp.where(q_val >= 1.0, 1.0, combined))
 
         if jnp.ndim(q) == 0:
             return cdf_scalar(q)
         return jax.vmap(cdf_scalar)(q.ravel()).reshape(q.shape)
 
     def ppf(self, u: Float[Array, "..."]) -> Float[Array, "..."]:
-        """Inverse CDF (percent point function) via fixed-count Newton iteration.
+        """Inverse CDF by jaxstro's certified bracketed Newton-bisection solve.
 
-        The twin-peaked CDF has no closed-form inverse, so :meth:`cdf` is inverted by a
-        fixed 20-step Newton iteration (:func:`jax.lax.fori_loop`, clamped to
-        [q_min, 1]), keeping the map differentiable.
+        The twin-peaked CDF has no closed-form inverse. ``certified_ppf`` solves
+        F(q) = u on [q_min, 1] to a few ulp in q, returns NaN for u outside [0, 1] or
+        a failed solve, and differentiates by the implicit function theorem,
+        dq = (du - dF/dtheta . dtheta) / p(q), in (gamma, f_twin, sigma_twin, q_min).
 
         Args:
             u: Quantiles in [0, 1] (scalar or array).
@@ -325,23 +327,14 @@ class TwinPeakedMassRatio(eqx.Module):
         Returns:
             Mass ratios q in [q_min, 1], same shape as ``u``.
         """
-
-        def ppf_scalar(u_val):
-            # Initial guess: linear interpolation
-            m0 = self.q_min + u_val * (1.0 - self.q_min)
-
-            def newton_step(_, m):
-                f_m = self.cdf(m) - u_val
-                df_m = self.pdf(m)
-                df_m = jnp.maximum(df_m, 1e-10)  # Avoid division by zero
-                m_new = m - f_m / df_m
-                return jnp.clip(m_new, self.q_min, 1.0)
-
-            return jax.lax.fori_loop(0, 20, newton_step, m0)
-
-        if jnp.ndim(u) == 0:
-            return ppf_scalar(u)
-        return jax.vmap(ppf_scalar)(u.ravel()).reshape(u.shape)
+        return certified_ppf(
+            lambda q, law: law.cdf(q),
+            self,
+            jnp.asarray(u),
+            self.q_min,
+            1.0,
+            pdf=lambda q, law: law.pdf(q),
+        )
 
     def sample(self, key: PRNGKeyArray, n: int) -> Float[Array, "n"]:
         """Sample via inverse transform."""

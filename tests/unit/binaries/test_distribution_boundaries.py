@@ -92,3 +92,18 @@ def test_circular_moe_density_has_zero_regular_parameter_derivative():
     # continuous density at e=.1 is identically zero in a neighborhood.
     assert float(value) == 0.0
     assert float(derivative) == 0.0
+
+
+def test_moe_eccentricity_circular_exactly_where_slope_is_not_normalizable():
+    """Below logP = 0.5 the Eqs. 17-18 fits do not apply and e = 0 exactly; just
+    above, eta <= -1 (e^eta not normalizable) is also circular; once eta > -1 the
+    draw is the power law. Boundaries: late type eta = -1 at logP = 0.9375, early
+    type at logP = 0.6053 (0.2 / 1.9 + 0.5)."""
+    law = MoeEccentricity()
+    log_p = jnp.array([0.2, 0.5, 0.55, 0.9, 0.95, 1.5, 0.62])
+    masses = jnp.array([1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 10.0])
+    eta = law.eta(10.0**log_p, masses)
+    assert bool(jnp.all(jnp.isneginf(eta[:2])))
+    e = law.sample(jax.random.PRNGKey(0), 10.0**log_p, masses)
+    assert bool(jnp.all(e[:4] == 0.0))
+    assert bool(jnp.all(e[4:] > 0.0))

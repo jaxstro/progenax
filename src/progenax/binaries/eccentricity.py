@@ -188,7 +188,7 @@ class MoeEccentricity(eqx.Module):
     drive short-period (logP ≲ 1) massive binaries to η < 0 (tidal
     circularization); solar-type binaries asymptote to η ≈ 0.5 at long P;
     intermediate-period massive binaries reach η ≈ 0.8 (near-thermal). For short periods where η <= -1 (e^η non-normalizable),
-    the orbit is tidally circularized and this returns e ≈ 0 (Moe notes η is "not
+    the orbit is tidally circularized and this returns e = 0 (Moe notes η is "not
     well defined" for logP ≲ 1).
 
     Sampling uses the inverse CDF e = e_max(P) * u^(1/(η+1)); as η -> -1+ the
@@ -242,17 +242,25 @@ class MoeEccentricity(eqx.Module):
         periods: Float[Array, "N"],
         masses: Float[Array, "N"],
     ) -> Float[Array, "N"]:
-        """Power-law slope η(logP, M1) (Moe & Di Stefano 2017 Eqs. 17-18)."""
+        """Power-law slope η(logP, M1) (Moe & Di Stefano 2017 Eqs. 17-18).
+
+        Defined for logP > 0.5, where both fits are finite; η -> -inf as
+        logP -> 0.5+. At and below logP = 0.5 the fits do not apply and the orbit
+        is circular (see :meth:`_is_circular`); η is returned as -inf there.
+        """
         log_P = jnp.log10(periods)
-        # logP - 0.5 -> 0 at logP = 0.5 (P ~ 3.16 d); below that the orbit is
-        # tidally circularized. Floor the denominator so η -> very negative
-        # (=> circular) there rather than blowing up with the wrong sign.
-        denom = jnp.maximum(log_P - 0.5, 1e-3)
+        defined = log_P > 0.5
+        denom = jnp.where(defined, log_P - 0.5, 1.0)
         eta_late = 0.6 - 0.7 / denom  # Eq. 17 (0.8 < M1 < 3 Msun)
         eta_early = 0.9 - 0.2 / denom  # Eq. 18 (M1 > 7 Msun)
         # Linear interpolation in M1 across 3-7 Msun (w=0 late, w=1 early).
         w = jnp.clip((masses - 3.0) / (7.0 - 3.0), 0.0, 1.0)
-        return (1.0 - w) * eta_late + w * eta_early
+        return jnp.where(defined, (1.0 - w) * eta_late + w * eta_early, -jnp.inf)
+
+    def _is_circular(self, eta, cap):
+        """Circular orbit: e^η is not normalizable on [0, e_max] (η <= -1, which
+        includes logP <= 0.5 where η = -inf), or the Roche ceiling is zero."""
+        return ~(eta > -1.0) | ~(cap > 0.0)
 
     def sample(
         self,
@@ -275,10 +283,9 @@ class MoeEccentricity(eqx.Module):
         # F(e) = (e/e_max(P))^(η+1) -> e = e_max(P) u^(1/(η+1)) for η > -1;
         # double-where guards η <= -1 (degenerate -> circular) so neither branch
         # produces NaN. e_max(P) is the Roche-lobe ceiling (Eq. 3).
-        etap1 = eta + 1.0
-        is_circular = etap1 <= 1e-6
-        etap1_safe = jnp.where(is_circular, 1.0, etap1)
         e_max_eff = self.e_max_of_period(periods)
+        is_circular = self._is_circular(eta, e_max_eff)
+        etap1_safe = jnp.where(is_circular, 1.0, eta + 1.0)
         e = e_max_eff * u ** (1.0 / etap1_safe)
         return jnp.where(is_circular, 0.0, e)
 
@@ -296,9 +303,9 @@ class MoeEccentricity(eqx.Module):
         method returns zero there and does not encode that atom.
         """
         eta = self.eta(periods, masses)
-        etap1 = eta + 1.0
         cap = self.e_max_of_period(periods)
-        active = (etap1 > 1e-6) & (cap > 0.0)
+        active = ~self._is_circular(eta, cap)
+        etap1 = eta + 1.0
         # Circular systems have an atom at zero, not a continuous density.
         # Keep every inactive power/division finite before selecting zero.
         safe_eta = jnp.where(active, eta, 0.0)

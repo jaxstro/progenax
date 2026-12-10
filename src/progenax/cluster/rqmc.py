@@ -59,7 +59,7 @@ _PROBE_COORDS = 7  # six digital-shift coordinates of the probe net, one slot of
 
 
 def _component_weights(model):
-    return jax.nn.softmax(jnp.log(model.N_frac_j + 1e-30))
+    return model.N_frac_j / jnp.sum(model.N_frac_j)
 
 
 def exact_control_means(model):

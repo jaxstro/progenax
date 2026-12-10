@@ -142,14 +142,10 @@ class TestPowerLawMassRatioArrayBranches:
 
 
 class TestTwinPeakedMassRatioArrayBranches:
-    """Cover TwinPeakedMassRatio cdf array branch and ppf Newton convergence.
-
-    Targets the vmapped cdf (line ~320) and the fori_loop Newton ppf
-    (lines ~325-340) for both scalar and array inputs.
-    """
+    """TwinPeakedMassRatio CDF and its certified inverse (scalar and array)."""
 
     def test_cdf_array_monotonic_and_boundaries(self):
-        """cdf(array): monotonic, cdf(q_min)~=0, cdf(1)~=1."""
+        """cdf(array): exactly 0 at q_min and below, 1 at q = 1 and above, monotone."""
         q_min = 0.1
         q_dist = TwinPeakedMassRatio(
             gamma=0.0, f_twin=0.2, sigma_twin=0.03, q_min=q_min
@@ -158,33 +154,52 @@ class TestTwinPeakedMassRatioArrayBranches:
         F = q_dist.cdf(q)
 
         assert F.shape == q.shape
-        assert jnp.abs(F[0] - 0.0) < 1e-5, "cdf(q_min) should be ~0"
-        assert jnp.abs(F[-1] - 1.0) < 1e-5, "cdf(1) should be ~1"
-        # Non-decreasing (twin peak makes CDF steep near q=1, but never decreasing)
-        assert jnp.all(jnp.diff(F) >= -1e-9), "twin-peaked cdf must be non-decreasing"
+        assert float(F[0]) == 0.0 and float(F[-1]) == 1.0
+        assert float(q_dist.cdf(jnp.array(0.05))) == 0.0
+        assert float(q_dist.cdf(jnp.array(1.2))) == 1.0
+        assert jnp.all(jnp.diff(F) >= 0.0), "twin-peaked cdf must be non-decreasing"
 
-    def test_ppf_scalar_newton_converges(self):
-        """ppf scalar: Newton iteration converges so |cdf(ppf(u)) - u| < 1e-5."""
-        q_dist = TwinPeakedMassRatio(gamma=0.0, f_twin=0.2, sigma_twin=0.03, q_min=0.1)
-        for u_val in [0.1, 0.3, 0.5, 0.7, 0.85]:
-            u = jnp.array(u_val)
-            q = q_dist.ppf(u)
-            assert jnp.ndim(q) == 0, "scalar ppf should return scalar"
-            assert 0.1 - 1e-6 <= float(q) <= 1.0 + 1e-6
-            residual = jnp.abs(q_dist.cdf(q) - u)
-            assert residual < 1e-5, f"Newton ppf residual {residual:.2e} at u={u_val}"
+    @pytest.mark.parametrize("u_val", [1e-12, 0.1, 0.5, 0.85, 0.97, 1.0 - 1e-12])
+    def test_ppf_scalar_inverts_cdf_to_rounding(self, u_val):
+        """Scalar ppf: |cdf(ppf(u)) - u| at rounding (measured <= 5.6e-16)."""
+        q_dist = TwinPeakedMassRatio(gamma=0.3, f_twin=0.1, sigma_twin=0.03, q_min=0.1)
+        q = q_dist.ppf(jnp.array(u_val))
+        assert jnp.ndim(q) == 0, "scalar ppf should return scalar"
+        assert 0.1 <= float(q) <= 1.0
+        assert abs(float(q_dist.cdf(q)) - u_val) < 4e-15
 
-    def test_ppf_array_newton_converges(self):
-        """ppf array: vmapped Newton converges for all u, shape preserved."""
+    def test_ppf_array_and_outside_unit_interval(self):
+        """Array ppf keeps shape; u outside [0, 1] returns NaN (no bracket)."""
         q_dist = TwinPeakedMassRatio(gamma=0.0, f_twin=0.2, sigma_twin=0.03, q_min=0.1)
         u = jnp.array([0.05, 0.25, 0.5, 0.75, 0.95])
         q = q_dist.ppf(u)
-
         assert q.shape == u.shape
-        assert jnp.all(q >= 0.1 - 1e-6)
-        assert jnp.all(q <= 1.0 + 1e-6)
-        residuals = jnp.abs(q_dist.cdf(q) - u)
-        assert jnp.all(residuals < 1e-5), f"max residual {jnp.max(residuals):.2e}"
+        assert float(jnp.max(jnp.abs(q_dist.cdf(q) - u))) < 4e-15
+        assert bool(jnp.all(jnp.isnan(q_dist.ppf(jnp.array([-0.1, 1.1])))))
+
+    @pytest.mark.parametrize("u_val", [0.3, 0.95, 0.99])
+    def test_ppf_implicit_derivative_in_twin_fraction(self, u_val):
+        """dq/df_twin by the implicit function theorem vs a 4th-order central
+        difference (h = 1e-4; measured agreement 1e-10 to 2e-9 with h = 1e-6)."""
+
+        def q_of(f_twin):
+            law = TwinPeakedMassRatio(
+                gamma=0.3, f_twin=f_twin, sigma_twin=0.03, q_min=0.1
+            )
+            return law.ppf(jnp.array(u_val))
+
+        ad = float(jax.grad(q_of)(0.1))
+        h = 1e-4
+        fd = float(
+            (
+                -q_of(0.1 + 2 * h)
+                + 8 * q_of(0.1 + h)
+                - 8 * q_of(0.1 - h)
+                + q_of(0.1 - 2 * h)
+            )
+            / (12 * h)
+        )
+        assert abs(ad - fd) <= 1e-9 * abs(fd)
 
 
 class TestStellarCompanionMassRatio:
@@ -400,7 +415,9 @@ class TestBinaryIMFHelpers:
             m2.append(mm2)
         isb, m2 = jnp.concatenate(isb), jnp.concatenate(m2)
         n = isb.shape[0]
-        assert abs(float(jnp.mean(isb)) - f_exact) < 4 * np.sqrt(f_exact * (1 - f_exact) / n)
+        assert abs(float(jnp.mean(isb)) - f_exact) < 4 * np.sqrt(
+            f_exact * (1 - f_exact) / n
+        )
         assert abs(float(jnp.mean(m2)) - m2_exact) < 4 * float(jnp.std(m2)) / np.sqrt(n)
 
     def test_factory_moe2017_component_types(self):
@@ -534,6 +551,10 @@ class TestStellarCompanionPDF:
     def test_pdf_normalized(self, m1):
         lo = max(0.1, 0.08 / m1)
         qg = jnp.linspace(lo, 1.0, 8001)
-        integral = float(jnp.trapezoid(StellarCompanionMassRatio().pdf_given_primary(qg, m1), qg))
+        integral = float(
+            jnp.trapezoid(StellarCompanionMassRatio().pdf_given_primary(qg, m1), qg)
+        )
         # trapezoid across the twin step at q = 0.95 on this grid: measured <= 1.2e-4
-        assert integral == pytest.approx(1.0, abs=3e-4), f"integral={integral} at m1={m1}"
+        assert integral == pytest.approx(1.0, abs=3e-4), (
+            f"integral={integral} at m1={m1}"
+        )
