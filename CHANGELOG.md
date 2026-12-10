@@ -12,6 +12,14 @@ toward Release Candidate. Finding IDs (R*, J*, S*, A*, T*, D*, M*) refer to that
 
 ### December 2026 submission-readiness fixes
 
+- **Population expectations and gradients.** `progenax.cluster.rqmc_expectation_and_gradient`
+  returns the expectation of a catalogue observable and its parameter gradient, each with a
+  standard error: pathwise derivatives of the continuous draws, single-star label replacement
+  for the component weights, randomized QMC across catalogues (one catalogue is one scrambled
+  Sobol point; errors from independent scramblings), and control variates with exact means
+  (`exact_control_means`: mean stellar mass, mean squared radius). A catalogue is now a
+  deterministic function of its uniforms; probe stars use the same map (identical to the
+  previous probe sampler to 7e-16).
 - **Kepler's equation.** `KeplerElements._solve_kepler_equation` solves to convergence
   with the certified bracketed solver and differentiates by the implicit function
   theorem, `dE = (dM + sin E de)/(1 - e cos E)`, replacing 50 unrolled Newton steps
