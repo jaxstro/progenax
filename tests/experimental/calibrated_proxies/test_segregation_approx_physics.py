@@ -20,12 +20,12 @@ from scipy.spatial import cKDTree
 
 from progenax.diagnostics import compute_lambda_msr
 from calibrated_proxies.segregation_approx import (
-
-pytestmark = pytest.mark.experimental
     lambda_msr_approx,
     radial_concentration_approx,
     sigma_m_approx,
 )
+
+pytestmark = pytest.mark.experimental
 
 
 # ----------------------------------------------------------------------------
