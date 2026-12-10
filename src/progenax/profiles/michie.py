@@ -127,7 +127,7 @@ def solve_michie_profile(
         Michie (1963), MNRAS 125, 127 (Eq. 5.8); King (1966), AJ 71, 64.
 
     Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode()
-    for forward AD, or diffrax.DirectAdjoint() for both. Keep this choice
+    for forward AD. Keep this choice
     static under JIT; it does not change the physical equations or tolerances.
     """
     xi_start = 1e-6
@@ -188,7 +188,7 @@ class MichieProfile(eqx.Module):
         under JIT, when the model has no finite tidal radius.
 
         Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode()
-        for forward AD, or diffrax.DirectAdjoint() for both. Keep this choice
+        for forward AD. Keep this choice
         static under JIT; it does not change the physical equations or tolerances.
         """
         return cls(W0, r_c, r_a, solve_michie_profile(W0, r_a / r_c, adjoint=adjoint))

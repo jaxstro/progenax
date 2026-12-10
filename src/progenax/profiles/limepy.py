@@ -300,7 +300,7 @@ def solve_limepy_profile(
     adaptive steps (W0 = 9, g = 2: xi_t = 2132).
 
     Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode()
-    for forward AD, or diffrax.DirectAdjoint() for both. Keep this choice
+    for forward AD. Keep this choice
     static under JIT; it does not change the physical equations or tolerances.
     """
     isotropic = ra_hat is None  # static (Python) -> picks the RHS at trace time
@@ -380,7 +380,7 @@ class LIMEPYProfile(eqx.Module):
         finite truncation radius.
 
         Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode()
-        for forward AD, or diffrax.DirectAdjoint() for both. Keep this choice
+        for forward AD. Keep this choice
         static under JIT; it does not change the physical equations or tolerances.
         """
         ra_hat = None if r_a is None else r_a / r_c

@@ -196,6 +196,14 @@ class MultiComponentSolution(eqx.Module):
         """nu_j(<xi), shape xi.shape + (n_comp,); frozen at nu_j beyond xi_t."""
         return self._block(self.poisson.state(xi), 0)
 
+    def component_kinetic(self, xi):
+        """tau_j(<xi) = int_0^xi rho_j <u^2>_j xi'^2 dxi', shape xi.shape + (n_comp,).
+
+        With component_mass, the mean square speed of the stars of component j
+        between two radii is s_j^2 [tau_j]/[nu_j] (exact to the ODE tolerance).
+        """
+        return self._block(self.poisson.state(xi), 2)
+
     def density_components(self, xi):
         """Normalized component densities rho_j(xi), shape xi.shape + (n_comp,)."""
         xi = jnp.asarray(xi, dtype=self.xi_t.dtype)
@@ -207,6 +215,25 @@ class MultiComponentSolution(eqx.Module):
             )[0]
         )(flat_xi, flat_W)
         return (rho / self.rho0_j).reshape(xi.shape + (self.n_comp,))
+
+    def mean_square_speed_components(self, xi):
+        """Local <u^2>_j(xi) in units of s_j^2, shape xi.shape + (n_comp,).
+
+        The ratio of the kinetic and density sources of the ODE at the solved
+        potential (isotropic: 3 E_gamma(g+5/2, W_j)/E_gamma(g+3/2, W_j)); zero
+        beyond the tidal radius, where there are no stars.
+        """
+        xi = jnp.asarray(xi, dtype=self.xi_t.dtype)
+        W = self.potential(xi)
+        flat_xi, flat_W = xi.reshape(-1), W.reshape(-1)
+        rho, rho_u2 = jax.vmap(
+            lambda x, w: _unnormalized_sources(
+                w, x, self.rescale_j, self.ra_hat_j, self.g, self.is_aniso
+            )
+        )(flat_xi, flat_W)
+        inside = rho > 0.0
+        u2 = jnp.where(inside, rho_u2 / jnp.where(inside, rho, 1.0), 0.0)
+        return u2.reshape(xi.shape + (self.n_comp,))
 
     def realized_fractions(self):
         """Mass fractions alpha_j nu_j / sum_k alpha_k nu_k."""
@@ -260,8 +287,8 @@ def solve_multicomponent_limepy(
 
     ``rtol`` is the relative tolerance of the adaptive integration (absolute
     1e-4 rtol W0). Use adjoint=None for checkpointed reverse AD (default),
-    diffrax.ForwardMode() for forward AD, or diffrax.DirectAdjoint() for both; keep
-    it static under JIT.
+    diffrax.ForwardMode() for forward AD; keep it
+    static under JIT.
     """
     alpha_j = jnp.asarray(alpha_j, dtype=jnp.result_type(float))
     rescale = jnp.asarray(rescale_j, dtype=alpha_j.dtype)

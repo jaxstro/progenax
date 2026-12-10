@@ -238,8 +238,8 @@ def _michie_dimensionless_table(prof, r_a, n_r=_N_R, n_e=_N_E):
     # rho(r): the self-consistent Michie volume density (rho_0 = 1 at centre).
     rho = prof.density(r)
 
-    # Smooth interpolated potential W = psi(r) (clamped >= 0 by the profile grid).
-    psi = jnp.interp(xi, prof.xi_grid, prof.psi_grid, left=prof.W0, right=0.0)
+    # Potential W = psi(r) >= 0 on the solve's continuous solution.
+    psi = prof.potential(xi)
     s_arg = r / prof.r_a  # dimensionless radius r/r_a entering the Michie density
 
     # d rho_dimless/dW from the CLOSED-FORM michie_density (smooth in W; no

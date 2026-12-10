@@ -116,6 +116,78 @@ class TestCoupledSolveAgainstIndependentSolve:
         )
 
 
+class TestKineticProfile:
+    """Kinetic state tau_j(<xi) and the local mean square speed <u^2>_j(xi)."""
+
+    def test_bin_mean_square_speed_against_quadrature(self):
+        """[tau_j]/[nu_j] over a radial bin equals the quadrature of the closed form.
+
+        Bins holding at least 1% of a component's mass; the states carry an absolute
+        error ~1e-10 of their totals, so a bin average is good to ~1e-10 / (bin
+        fraction). The quadrature uses the solved potential, whose relative error
+        grows toward the tidal radius (W -> 0).
+        """
+        from scipy.integrate import quad
+
+        alpha, rescale, W0, g = _ALPHA, _rescale(_ALPHA, _M, 0.4), 5.0, 1.0
+        sol = solve_multicomponent_limepy(
+            jnp.asarray(alpha), jnp.asarray(rescale), W0, g
+        )
+        np.testing.assert_allclose(
+            np.asarray(sol.component_kinetic(sol.xi_t)),
+            np.asarray(sol.tau_j),
+            rtol=1e-13,
+        )
+        xi_t = float(sol.xi_t)
+        edges = np.array([0.0, 0.3, 2.0, 0.6 * xi_t, xi_t])
+        d_nu = np.diff(np.asarray(sol.component_mass(jnp.asarray(edges))), axis=0)
+        d_tau = np.diff(np.asarray(sol.component_kinetic(jnp.asarray(edges))), axis=0)
+
+        def lowered(a, w):
+            return np.exp(w) * gammainc(a, w) if w > 0 else 0.0
+
+        W = lambda x: float(sol.potential(jnp.asarray(x)))  # noqa: E731
+        nu = np.asarray(sol.nu_j)
+        for j in range(6):
+            for k in range(len(edges) - 1):
+                if d_nu[k, j] < 0.01 * nu[j]:
+                    continue
+                lo, hi = edges[k], edges[k + 1]
+                rho = quad(
+                    lambda x: lowered(g + 1.5, rescale[j] * W(x)) * x * x,
+                    lo,
+                    hi,
+                    epsabs=0,
+                    epsrel=1e-13,
+                    limit=200,
+                )[0]
+                ku2 = quad(
+                    lambda x: 3 * lowered(g + 2.5, rescale[j] * W(x)) * x * x,
+                    lo,
+                    hi,
+                    epsabs=0,
+                    epsrel=1e-13,
+                    limit=200,
+                )[0]
+                # measured 2026-12-10: <= 2.2e-9 (outermost bin, 2.5% of the mass)
+                assert d_tau[k, j] / d_nu[k, j] == pytest.approx(ku2 / rho, rel=5e-9)
+
+    def test_local_mean_square_speed_closed_form(self):
+        rescale, g = _rescale(_ALPHA, _M, 0.4), 1.0
+        sol = solve_multicomponent_limepy(
+            jnp.asarray(_ALPHA), jnp.asarray(rescale), 5.0, g
+        )
+        xi = jnp.geomspace(1e-2, 0.95 * sol.xi_t, 25)
+        W_j = np.asarray(sol.potential(xi))[:, None] * rescale
+        # <u^2>_j = 3 E_gamma(g+5/2, W_j) / E_gamma(g+3/2, W_j), E_gamma(s, w) = e^w P(s, w)
+        exact = 3.0 * gammainc(g + 2.5, W_j) / gammainc(g + 1.5, W_j)
+        u2 = np.asarray(sol.mean_square_speed_components(xi))
+        np.testing.assert_allclose(u2, exact, rtol=1e-12)
+        assert np.all(
+            np.asarray(sol.mean_square_speed_components(1.01 * sol.xi_t)) == 0
+        )
+
+
 class TestVirialEquilibrium:
     """Each component of a self-consistent model has 2 T_j + W_j = 0 exactly."""
 

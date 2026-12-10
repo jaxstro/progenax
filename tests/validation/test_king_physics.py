@@ -49,7 +49,10 @@ class TestKingODESolution:
         assert float(y0[0]) == W0 and float(y0[1]) == 0.0
         xi = jnp.linspace(1e-3, 1.0, 400) * sol.xi_t
         assert bool(jnp.all(sol.state(xi)[:, 1] < 0.0)), "W must decrease outward"
-        assert abs(float(sol.raw_potential(sol.xi_t))) < 1e-13 * W0
+        assert float(sol.raw_potential(sol.xi_t)) == 0.0
+        # the root located on the first pass is the zero of the re-integrated final
+        # step to that step's integration error (measured 2026-12-10: <= 1.4e-13 W0)
+        assert abs(float(sol.tail.evaluate(sol.xi_t)[0])) < 1e-12 * W0
         assert float(sol.potential(1.01 * sol.xi_t)) == 0.0
 
 

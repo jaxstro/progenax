@@ -25,7 +25,6 @@ Notes:
       model approaches the singular isothermal sphere (Binney & Tremaine 2008).
 """
 
-
 import equinox as eqx
 import jax
 import jax.numpy as jnp
@@ -189,7 +188,7 @@ def solve_king_profile(W0: ArrayLike, *, adjoint=None) -> TidalPoissonSolution:
         Binney & Tremaine (2008), Section 4.3.2
 
     Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode()
-    for forward AD, or diffrax.DirectAdjoint() for both. Keep this choice
+    for forward AD. Keep this choice
     static under JIT; it does not change the physical equations or tolerances.
     """
     xi_start = 1e-6
@@ -277,7 +276,7 @@ class KingProfile(eqx.Module):
             >>> print(f"Tidal radius: {profile.r_t:.2f}")
 
         Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode()
-        for forward AD, or diffrax.DirectAdjoint() for both. Keep this choice
+        for forward AD. Keep this choice
         static under JIT; it does not change the physical equations or tolerances.
         """
         require_positive(W0, "KingProfile W0")

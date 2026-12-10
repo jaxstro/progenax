@@ -27,16 +27,7 @@ if __name__ == "__main__":
             elif family == "eff":
                 profiles = [EFFProfile(a=scale, gamma=5.0, r_t=10 * scale)]
             elif family == "king":
-                profiles = [
-                    KingProfile(
-                        W0=king.W0,
-                        r_c=scale,
-                        r_t=scale * king.r_t,
-                        xi_grid=king.xi_grid,
-                        psi_raw_grid=king.psi_raw_grid,
-                        dpsi_grid=king.dpsi_grid,
-                    )
-                ]
+                profiles = [KingProfile(W0=king.W0, r_c=scale, solution=king.solution)]
             else:
                 profiles = [PlummerProfile(r_h=scale) for _ in range(3)]
                 anisotropy = jnp.array([2 * scale, jnp.inf, jnp.inf])

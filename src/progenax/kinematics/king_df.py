@@ -113,7 +113,7 @@ class KingVelocityDF(eqx.Module):
         adjoint=None,
     ):
         """Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode()
-        for forward AD, or diffrax.DirectAdjoint() for both. Keep this choice
+        for forward AD. Keep this choice
         static under JIT; it does not change the physical equations or tolerances.
 
         The Poisson solve raises if the potential has no zero (no tidal radius),

@@ -19,11 +19,10 @@ A King (1966) lowered-isothermal model is fixed by two structural parameters:
 
 So binned radial counts $N_k$ constrain BOTH: the shape pins ``W0`` and the
 physical break radius pins ``r_c``. The forward model is Engine A (a single
-King-limit LIMEPY component, ``g=1``): the coupled Poisson ODE gives psi(r/r_c),
-and the King volume density is the closed form
-``n_hat(r) = E_gamma(g + 3/2, W(r))`` (``limepy_density_hat``), differentiable in
-(W0, r_c) through ``psi_grid``. Beyond r_t the potential W <= 0 and the density is
-exactly 0 -- the hard truncation that pins the outer profile.
+King-limit LIMEPY component, ``g=1``): the Poisson ODE carries the enclosed
+number of stars as a state, so binned counts are differences of that state,
+differentiable in (W0, r_c) through the solve. Beyond r_t the density is exactly
+0 -- the hard truncation that pins the outer profile.
 
 Likelihood
 ----------
@@ -75,9 +74,7 @@ jax.config.update("jax_enable_x64", True)
 from jaxstro.units import STELLAR
 
 from progenax import KingProfile
-from progenax.cluster._radial_cdf import potential_interp
 from progenax.cluster.multicomponent import MultiComponentCluster
-from progenax.profiles.limepy import limepy_density_hat
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _demo_inference import (
@@ -102,7 +99,6 @@ SEED = 0
 
 K_BINS = 20  # log-spaced radial bins
 R_LO = 0.10  # inner edge [pc] (excludes the flat-core centre, ~0.1% mass)
-N_FINE = 3000  # predict-side radial integration grid
 
 W0_BOX = (3.5, 7.5)  # from_components diffrax ODE hits max_steps above ~8
 RC_BOX = (0.3, 3.0)  # (B2 used (3,8) for W0_true=5; truth 6 here, capped at 7.5)
@@ -143,23 +139,15 @@ def _dtheta_dz(z):
 def make_predict_counts(r_edges, n_obs):
     """Differentiable expected-count predictor on FIXED bin edges.
 
-    p_k = (enclosed number in bin k) / (enclosed over the binned range); the
-    enclosed profile is the cumulative trapezoid of 4 pi r^2 n_hat(r) on a fixed
-    fine grid. Differentiable in z through the Engine A psi_grid."""
-    r_grid = jnp.linspace(float(r_edges[0]), float(r_edges[-1]), N_FINE)
+    p_k = (enclosed number in bin k) / (enclosed over the binned range), with
+    the enclosed number the solve's own mass state (exact to the ODE tolerance).
+    Differentiable in z through the solve."""
 
     def predict_mu(z):
         W0, r_c = _theta_of_z(z)
         m = _king_model(W0, r_c)
-        W_r = potential_interp(
-            r_grid / r_c, m.xi_grid, m.engine_a.psi_raw, left=W0, right=0.0
-        )
-        n_hat = limepy_density_hat(W_r, 1.0)  # King volume density (g=1)
-        integrand = 4.0 * jnp.pi * r_grid**2 * n_hat
-        incr = 0.5 * (integrand[1:] + integrand[:-1]) * jnp.diff(r_grid)
-        cum = jnp.concatenate([jnp.zeros(1), jnp.cumsum(incr)])  # enclosed(r) on r_grid
-        enc_edges = jnp.interp(r_edges, r_grid, cum)
-        p_k = (enc_edges[1:] - enc_edges[:-1]) / cum[-1]
+        enc_edges = m.component_cdf(r_edges)[:, 0]
+        p_k = jnp.diff(enc_edges) / (enc_edges[-1] - enc_edges[0])
         return n_obs * p_k
 
     return predict_mu
@@ -173,7 +161,7 @@ def build_truth_data():
     model = _king_model(W0_TRUE, RC_TRUE)
     ic = model.sample_cluster(jax.random.PRNGKey(SEED), n_stars=N_STARS, G=G)
     radii = jnp.linalg.norm(ic.positions, axis=1)
-    r_t = float(model.xi_grid[-1] * RC_TRUE)  # outer ODE radius (psi -> 0 at r_t)
+    r_t = float(model.r_t)
     r_hi = float(jnp.max(radii))
     r_edges = jnp.geomspace(R_LO, min(r_hi, r_t) * 1.001, K_BINS + 1)
     counts = binned_number_density(ic.positions, r_edges)

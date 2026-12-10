@@ -148,7 +148,7 @@ class LIMEPYVelocityDF(eqx.Module):
         adjoint=None,
     ):
         """Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode()
-        for forward AD, or diffrax.DirectAdjoint() for both. Keep this choice
+        for forward AD. Keep this choice
         static under JIT; it does not change the physical equations or tolerances.
 
         A model with no finite truncation radius is rejected before velocity

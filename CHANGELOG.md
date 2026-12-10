@@ -29,25 +29,32 @@ toward Release Candidate. Finding IDs (R*, J*, S*, A*, T*, D*, M*) refer to that
   clipped. `ftable_sigma_r_isotropic(E_grid, F_grid, Psi_r)` uses the same moments. The
   isotropic EFF (gamma = 5) Jeans/DF dispersion gap of 3.6e-4 is the hard-truncation edge
   density, which no ergodic DF carries; against that prediction the gap is 5e-6.
-- **Lowered-isothermal potentials interpolated at fourth order; exact model mass.** King,
-  LIMEPY and Michie saved W(xi) every 0.15-0.27 r_c and interpolated it linearly, so the
-  density between nodes was off by 0.8-2.9% (King W0 = 3-9), 0.9% (LIMEPY W0 = 5) and
-  2.6% (Michie W0 = 5, r_a = 5 r_c). The solvers now also return the ODE's own slope
-  (`solve_king_profile`, `solve_limepy_profile`, `solve_michie_profile` return
-  `(xi, max(W, 0), W, dW/dxi)`), and W between nodes is the cubic Hermite through (W, W')
-  at both cell ends (`potential(xi)` on the profiles and DFs; `hermite_potential`). Density
-  error at the default grids: King 2e-5, LIMEPY 2.3e-5, Michie 2.0e-4, falling 16x per
-  doubling (fourth order). The tidal radius is the zero of that cubic. The dimensionless
-  mass mu that sets sigma^2 = GM/(9 r_c mu) is -xi^2 W'/9 at the last ODE point (Gauss's
-  law in the vacuum beyond r_t; `king_mu`, `total_mass_from_exterior`, `.mu()`), exact to
-  the ODE tolerance: against an independent DOP853 solve 1e-8-8e-8 for W0 = 1-12 (2e-7 at
-  W0 = 1e-4), converging with the Tsit5 tolerance (4e-9 at rtol 1e-10). Constructors take
-  `(xi_grid, psi_raw_grid, dpsi_grid)`; `KingVelocityDF`, `LIMEPYVelocityDF` and
-  `MichieVelocityDF` store `psi_raw_grid`/`dpsi_grid` in place of `psi_grid`. Engine A
-  (`MultiComponentCluster`) already used a monotone cubic on a core-refined grid (potential
-  error 1e-7) and its component masses converge to 1e-12; `total_density` and
-  `component_virial_ratios` now use that same cubic instead of linear interpolation
-  (density error 3e-4 -> 1.5e-7).
+- **Lowered-isothermal profiles from the Poisson ODE's continuous solution.** King, LIMEPY,
+  Michie and the multimass LIMEPY (Engine A) models saved W(xi) on a fixed output grid and
+  interpolated it linearly, so the density between nodes was off by 0.8-2.9% (King W0 =
+  3-9), 0.9% (LIMEPY W0 = 5) and 2.6% (Michie W0 = 5, r_a = 5 r_c); the mass CDF was a
+  1000-point trapezoid and the tidal radius a grid crossing. Now `solve_to_tidal_radius`
+  integrates from the regular centre with Tsit5 (rtol 1e-10, absolute 1e-14 W0) until
+  W = 0, locating the root on the solver's dense solution (diffrax event plus Newton), with
+  d xi_t/d theta from the implicit-function theorem. The returned `TidalPoissonSolution`
+  gives W, W' and the enclosed mass mu(<xi) = -xi^2 W'/9 (Gauss) at any radius;
+  `MultiComponentSolution` adds the per-component mass, second-radial-moment, kinetic and
+  potential-energy states (`component_mass`, `component_kinetic`, `nu_j`, `kappa_j`,
+  `tau_j`, `omega_j`). Radii are drawn by jaxstro's certified inverse of mu(<xi)/mu. Against
+  an independent DOP853 solve at rtol 1e-13: King W0 = 1e-4 to 16, xi_t 8e-11, density
+  2.5e-11, mu 4e-10; multimass xi_t 8e-11, component masses 2e-10, potential 1.4e-11 W0,
+  component virial ratios Q_j = 1/2 to 1.3e-10. Radial derivatives equal central
+  differences to 2e-8. A potential that never
+  reaches zero raises, eagerly and under JIT. The solver step that crosses the root
+  is re-integrated from its start to exactly xi_t (2-4 extra steps): the density sources
+  vanish at W = 0, and a step across that kink left component masses off by up to 1.7e-9
+  (17x the tolerance) and made forward and reverse derivatives disagree by 8.5e-8; now
+  3e-11 to 1.3e-10 and 2e-13 (isotropic) / 1e-11 (anisotropic). `DirectAdjoint` is no
+  longer recommended (its reverse pass differs by up to 2e-7 on anisotropic models).
+  `MultiComponentSolution.mean_square_speed_components` gives the local <u^2>_j from the
+  ODE sources at the solved potential. Removed: `xi_max`, `n_ode_points`, `n_grid`,
+  the saved-grid constructor fields (`xi_grid`, `psi_raw_grid`, `dpsi_grid`), the cubic
+  Hermite interpolant, the grid tidal-root finder, and `AnisoDensityTable`.
 - **RQMC replacement probes form a Sobol net within each catalogue.** The P probes of the
   label-replacement gradient term are the first P points of a 6-D Sobol net, digitally
   shifted by six catalogue uniforms (catalogue dimension 7N+6P+1 -> 7N+7; P must be a power

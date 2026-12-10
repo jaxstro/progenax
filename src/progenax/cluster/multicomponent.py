@@ -150,8 +150,8 @@ class MultiComponentCluster(eqx.Module):
     qualification and higher derivatives remain open.
 
     Engine A constructors accept ``adjoint=None`` for checkpointed reverse AD,
-    ``diffrax.ForwardMode()`` for forward AD, or ``diffrax.DirectAdjoint()``
-    for both. Keep this choice static under JIT. ``from_imf`` differentiates
+    ``diffrax.ForwardMode()`` for forward AD.
+    Keep this choice static under JIT. ``from_imf`` differentiates
     its central-fraction constraint implicitly in either mode and requires
     ``residual <= fit_tol`` at construction. This value-convergence check does
     not certify derivative precision; small FD steps can require tighter fits.
@@ -331,7 +331,7 @@ class MultiComponentCluster(eqx.Module):
         (no finite tidal radius) raises.
 
         Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode()
-        for forward AD, or diffrax.DirectAdjoint() for both. Keep this choice
+        for forward AD. Keep this choice
         static under JIT; it does not change the physical equations or tolerances.
         """
         _validate_component_shapes(
@@ -370,7 +370,7 @@ class MultiComponentCluster(eqx.Module):
         ``rtol`` is the Poisson solve's relative tolerance.
 
         Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode()
-        for forward AD, or diffrax.DirectAdjoint() for both. Keep this choice
+        for forward AD. Keep this choice
         static under JIT; it does not change the physical equations or tolerances.
         """
         _validate_component_shapes(alpha_j=alpha_j, m_j=m_j)
@@ -429,7 +429,7 @@ class MultiComponentCluster(eqx.Module):
         derivative, residual check and final solve. Keep it static under JIT; it
         does not replace fit_tol, which controls the mass-fraction residual.
         The adjoint keyword selects the ODE mode: None for checkpointed reverse (default),
-        diffrax.ForwardMode() for forward, or diffrax.DirectAdjoint() for both.
+        diffrax.ForwardMode() for forward.
         """
         fit_tol_array = jnp.asarray(fit_tol)
         fit_tol_array = eqx.error_if(

@@ -14,10 +14,8 @@ import jax
 import jax.numpy as jnp
 
 import progenax  # noqa: F401  -- enables float64 at import
-from progenax.cluster._radial_cdf import potential_interp
 from progenax.cluster.multicomponent import MultiComponentCluster
 from progenax.imf.smooth import Maschberger
-from progenax.profiles.limepy import lowered_exponential
 
 sys.path.insert(0, os.path.dirname(__file__))
 import _demo_inference as di  # noqa: E402
@@ -38,53 +36,6 @@ ALPHA_BOX = (1.5, 3.2)
 # Retained demo inference bounds; not a universal stability criterion.
 DELTA_BOX = (0.0, 0.7)
 W0_BOX = (3.0, 8.0)
-
-# Quadrature resolution for the I_p moment integrals (fixed-length -> grad-safe).
-N_QUAD = 256
-# Resolution of the precomputed g(W) = I4(W)/I2(W)/3 table (built once per eval).
-N_WTAB = 256
-_TINY = 1e-30
-
-
-# --------------------------------------------------------------------------- #
-# g(W) = I4(W)/I2(W)/3 table (Engine A 1-D moment ratio; built once per eval)
-# --------------------------------------------------------------------------- #
-def _moment_ratio(W, g):
-    r"""g(W) = I4(W) / I2(W) / 3 for one potential value W (= sigma^2 / s_j^2).
-
-    I_p(W) = int_0^{sqrt(2 W)} u^p lowered_exponential(g, W - u^2/2) du, on a
-    shared normalized grid t in [0, 1] scaled per W by u_max = sqrt(2 W). The
-    Jacobian u_max cancels in the I4/I2 ratio but is carried explicitly. This is
-    the VERBATIM Engine A oracle of
-    ``tests/validation/test_multimass_equilibrium_physics.py:70-86`` (same
-    lowered_exponential, same I4 / I2 / 3).
-
-    ``W <= 0`` returns 0 with a FINITE gradient via the double-``where`` safe
-    pattern: ``W`` is clamped to a safe positive value BEFORE ``sqrt`` (whose
-    derivative is +inf at 0), and the ``I4/I2`` denominator is clamped BEFORE
-    the divide (0/0 -> NaN at W=0 would otherwise poison the cotangent even in
-    the dead branch). A single ``where(I2>0, ..., 0)`` is NOT enough -- the
-    ratio is still differentiated at W=0. (This boundary node only ever feeds
-    ``jnp.interp`` as an endpoint of the g-table; psi>0 strictly inside r_t, so
-    physical on-grid W values are positive.)
-    """
-    W_safe = jnp.where(W > 0.0, W, 1.0)  # clamp BEFORE sqrt (deriv +inf at 0)
-    u_max = jnp.sqrt(2.0 * W_safe)
-    t = jnp.linspace(0.0, 1.0, N_QUAD)
-    u = u_max * t
-    E = lowered_exponential(g, W_safe - u * u / 2.0)
-    I2 = jnp.trapezoid(u**2 * E, u)
-    I4 = jnp.trapezoid(u**4 * E, u)
-    I2_safe = jnp.where(I2 > 0.0, I2, 1.0)  # clamp BEFORE divide (0/0 -> NaN)
-    ratio = I4 / (I2_safe * 3.0)
-    return jnp.where(W > 0.0, ratio, 0.0)
-
-
-def _build_g_table(W_max, g):
-    """Tabulate g(W) on a fixed [0, W_max] grid (vmap over the W-table)."""
-    W_tab = jnp.linspace(0.0, W_max, N_WTAB)
-    g_tab = jax.vmap(lambda w: _moment_ratio(w, g))(W_tab)
-    return W_tab, g_tab
 
 
 # --------------------------------------------------------------------------- #
@@ -130,75 +81,34 @@ def predict_binned(theta, r_edges, component_counts):
     Counts are observed and fixed; representative masses change with the IMF.
     The Gaussian summary likelihood remains an approximation.
     """
-    alpha, delta, W0 = theta
     m = build_model(theta)
+    sol = m.solution
     s = jnp.sqrt(
         G_MODEL * jnp.dot(component_counts, m.m_j) / (9.0 * m.r_c * m.mu_tot)
     )  # component_counts constant
-
-    # g(W) table built ONCE per eval (W spans 0 .. max(rescale_j) * W0).
-    W_max = jnp.max(m.rescale_j) * W0
-    W_tab, g_tab = _build_g_table(W_max, m.g)
-
-    # psi on the model's own r-grid: psi(r/r_c), left=W0 (r->0), right=0 (r>r_t).
-    psi_grid = potential_interp(
-        m._r_grid / m.r_c, m.xi_grid, m.engine_a.psi_raw, left=W0, right=0.0
-    )  # (n_grid,)
-    r_grid = m._r_grid
-    edges_lo = r_edges[:-1]
-    edges_hi = r_edges[1:]
-
-    def _per_group(j):
-        W_grid_j = m.rescale_j[j] * jnp.maximum(psi_grid, 0.0)  # (n_grid,)
-        g_grid_j = jnp.interp(W_grid_j, W_tab, g_tab)  # sigma^2/s_j^2 on grid
-        cdf_j = m._cdf_j[j]  # cumulative number 0..1
-        # cumulative int_0^r g dN along the grid (trapezoid in dN = d cdf):
-        dN = jnp.diff(cdf_j)  # >= 0
-        gmid = 0.5 * (g_grid_j[1:] + g_grid_j[:-1])
-        C2 = jnp.concatenate([jnp.zeros(1), jnp.cumsum(gmid * dN)])  # (n_grid,)
-        # number-weighted <g> per bin via the cumulative ratio at the bin edges:
-        C2_lo = jnp.interp(edges_lo, r_grid, C2)
-        C2_hi = jnp.interp(edges_hi, r_grid, C2)
-        N_lo = jnp.interp(edges_lo, r_grid, cdf_j)
-        N_hi = jnp.interp(edges_hi, r_grid, cdf_j)
-        gbar_jk = (C2_hi - C2_lo) / ((N_hi - N_lo) + _TINY)  # <g> per bin
-        s_j = s * m.w_j[j]
-        # double-where: clamp BEFORE sqrt (deriv +inf at 0) so empty/zero-g bins
-        # (which carry data weight=0) keep a finite gradient through the model.
-        gbar_safe = jnp.where(gbar_jk > 0.0, gbar_jk, 1.0)
-        sig = s_j * jnp.sqrt(gbar_safe)
-        return jnp.where(gbar_jk > 0.0, sig, 0.0)  # sqrt(E[sigma_hat^2])
-
-    return jax.vmap(_per_group)(jnp.arange(N_COMP))  # (N_COMP, K)
+    # Bin-averaged mean square speed per component from the solve's mass and
+    # kinetic states: <u^2>_jk = [tau_j]_k / [nu_j]_k, exact to the ODE tolerance.
+    xi_edges = r_edges / m.r_c
+    d_nu = jnp.diff(sol.component_mass(xi_edges), axis=0).T  # (N_COMP, K)
+    d_tau = jnp.diff(sol.component_kinetic(xi_edges), axis=0).T
+    occupied = d_nu > 0.0  # a bin wholly beyond r_t(theta) holds no stars
+    u2 = d_tau / jnp.where(occupied, d_nu, 1.0)
+    s_j = (s * m.w_j)[:, None]
+    return jnp.where(occupied, s_j * jnp.sqrt(u2 / 3.0), 0.0)  # sqrt(E[sigma^2])
 
 
 def sigma_oracle(theta, r_eval, component_counts):
-    r"""Per-group 1-D dispersion sigma_j(r) at theta on radii r_eval (FOR PLOTTING).
+    r"""Per-group 1-D dispersion sigma_j(r) at radii r_eval < r_t (FOR PLOTTING).
 
-    Evaluates the SAME Engine A oracle predict_binned integrates, but pointwise:
-    sigma_j(r) = s * w_j * sqrt(g(W_j(r))), W_j(r) = rescale_j * psi(r). Returns
-    shape (N_COMP, len(r_eval)). This is a smooth-curve helper for the fit figure,
-    NOT used in the likelihood (the likelihood uses the bin-averaged
-    EXPECTATION predict_binned).
+    sigma_j(r)^2 = s_j^2 <u^2>_j(r) / 3 with <u^2>_j the ratio of the solve's
+    kinetic and density sources at the solved potential. Shape (N_COMP, len(r_eval)). Not used in
+    the likelihood (which uses the bin-averaged expectation predict_binned).
     """
-    alpha, delta, W0 = theta
     m = build_model(theta)
+    sol = m.solution
     s = jnp.sqrt(G_MODEL * jnp.dot(component_counts, m.m_j) / (9.0 * m.r_c * m.mu_tot))
-    W_max = jnp.max(m.rescale_j) * W0
-    W_tab, g_tab = _build_g_table(W_max, m.g)
-    psi_eval = potential_interp(
-        r_eval / m.r_c, m.xi_grid, m.engine_a.psi_raw, left=W0, right=0.0
-    )
-
-    def _per_group(j):
-        W_j = m.rescale_j[j] * jnp.maximum(psi_eval, 0.0)
-        g_j = jnp.interp(W_j, W_tab, g_tab)
-        s_j = s * m.w_j[j]
-        g_safe = jnp.where(g_j > 0.0, g_j, 1.0)
-        sig = s_j * jnp.sqrt(g_safe)
-        return jnp.where(g_j > 0.0, sig, 0.0)
-
-    return jax.vmap(_per_group)(jnp.arange(N_COMP))
+    u2 = sol.mean_square_speed_components(jnp.asarray(r_eval) / m.r_c).T
+    return (s * m.w_j)[:, None] * jnp.sqrt(u2 / 3.0)  # zero beyond r_t(theta)
 
 
 # --------------------------------------------------------------------------- #

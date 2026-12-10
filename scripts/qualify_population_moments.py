@@ -52,11 +52,9 @@ def main():
         if args.case == "delta-0-tight":
             OUT = OUT.with_name("population-moment-delta-0-tight-identity.json")
 
-    def reference_case(t, subdivisions):
+    def reference_case(t):
         return reference(
             t,
-            analytic=True,
-            subdivisions=subdivisions,
             g=g,
             n_components=n_components,
             fit_tol=fit_tol,
@@ -89,14 +87,14 @@ def main():
             "target_stars": 100000,
             "realizations_per_batch": 4,
             "batch_seeds": list(range(1, 9)),
-            "reference_subdivisions": [1, 2, 4],
+            "reference": "ODE states of the coupled solve (rtol 1e-10)",
             "fd_steps": [1e-4, 1e-5],
             "deterministic_relative_gate": 0.003,
             "zero_radius_identity_gate": 1e-8 if args.case == "delta-0-tight" else None,
             "relative_discrepancy_gate": 0.01,
             "relative_standard_error_gate": 0.0025,
             "consistency_standard_errors": 3,
-            "reference_error_estimate": "maximum of last refinement difference and both AD/FD differences; empirical, not a rigorous bound",
+            "reference_error_estimate": "maximum of both AD/FD differences; empirical, not a rigorous bound",
             "scope": "one isotropic Engine A case; first derivatives in alpha, delta, W0; no derivative in g",
         },
         "references": [],
@@ -124,7 +122,7 @@ def main():
                     str(p): hashlib.sha256(p.read_bytes()).hexdigest()
                     for p in (
                         Path(__file__),
-                        Path("src/progenax/cluster/_radial_cdf.py"),
+                        Path("src/progenax/profiles/limepy_multimass.py"),
                         Path("src/progenax/cluster/sampling.py"),
                     )
                 },
@@ -136,24 +134,20 @@ def main():
         error = np.asarray(report["reference_error_estimate"])
     else:
         save()
-        for level in (1, 2, 4):
-            fn = lambda theta: reference_case(theta, level)
-            evaluate = jax.jit(lambda theta: (fn(theta), jax.jacfwd(fn)(theta)))
-            (value, derivative), seconds = timed(
-                f"reference refinement {level}", lambda: evaluate(theta)
-            )
-            report["references"].append(
-                {
-                    "subdivisions": level,
-                    "values": value.tolist(),
-                    "derivatives": derivative.tolist(),
-                    "seconds": seconds,
-                }
-            )
-            save()
-        ref = jax.jit(lambda theta: reference_case(theta, 4))
+        fn = reference_case
+        evaluate = jax.jit(lambda theta: (fn(theta), jax.jacfwd(fn)(theta)))
+        (value, derivative), seconds = timed("reference", lambda: evaluate(theta))
+        report["references"].append(
+            {
+                "values": value.tolist(),
+                "derivatives": derivative.tolist(),
+                "seconds": seconds,
+            }
+        )
+        save()
+        ref = jax.jit(reference_case)
         rd = np.asarray(derivative)
-        errors = [np.abs(rd - np.asarray(report["references"][-2]["derivatives"]))]
+        errors = []
         for step in (1e-4, 1e-5):
             fd = np.asarray(
                 jnp.stack(

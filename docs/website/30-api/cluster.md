@@ -115,8 +115,8 @@ Statistical precision is observable-dependent; full population-gradient
 qualification and higher derivatives remain open.
 
 Engine A constructors accept `adjoint=None` for checkpointed reverse AD,
-`diffrax.ForwardMode()` for forward AD, or `diffrax.DirectAdjoint()`
-for both. Keep this choice static under JIT. `from_imf` differentiates
+`diffrax.ForwardMode()` for forward AD.
+Keep this choice static under JIT. `from_imf` differentiates
 its central-fraction constraint implicitly in either mode and requires
 `residual <= fit_tol` at construction. This value-convergence check does
 not certify derivative precision; small FD steps can require tighter fits.
@@ -364,7 +364,7 @@ solve's relative tolerance. A model whose potential never reaches zero
 (no finite tidal radius) raises.
 
 Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode()
-for forward AD, or diffrax.DirectAdjoint() for both. Keep this choice
+for forward AD. Keep this choice
 static under JIT; it does not change the physical equations or tolerances.
 
 *Source: [`src/progenax/cluster/multicomponent.py#L310`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L310)*
@@ -432,7 +432,7 @@ The keyword-only rtol is the Poisson tolerance of the fit, its implicit
 derivative, residual check and final solve. Keep it static under JIT; it
 does not replace fit_tol, which controls the mass-fraction residual.
 The adjoint keyword selects the ODE mode: None for checkpointed reverse (default),
-diffrax.ForwardMode() for forward, or diffrax.DirectAdjoint() for both.
+diffrax.ForwardMode() for forward.
 
 *Source: [`src/progenax/cluster/multicomponent.py#L394`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L394)*
 
@@ -454,7 +454,7 @@ default). delta=0 is the unsegregated single-mass corner.
 `rtol` is the Poisson solve's relative tolerance.
 
 Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode()
-for forward AD, or diffrax.DirectAdjoint() for both. Keep this choice
+for forward AD. Keep this choice
 static under JIT; it does not change the physical equations or tolerances.
 
 *Source: [`src/progenax/cluster/multicomponent.py#L349`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L349)*

@@ -11,11 +11,9 @@ import jax.numpy as jnp
 import numpy as np
 from diagnose_population_moments import timed
 
-from progenax.cluster._radial_cdf import potential_interp
 from progenax.cluster.multicomponent import MultiComponentCluster
 from progenax.cluster.sampling import _estimate_population_moments
 from progenax.imf.smooth import Maschberger
-from progenax.profiles.limepy_multimass import _aniso_v2hat_scalar
 
 OUT = Path(
     "docs/reviews/plummer-om-artifacts/population-moment-anisotropic-mapped-pilot.json"
@@ -40,29 +38,17 @@ def model(t, *, adjoint=diffrax.ForwardMode()):
     )
 
 
-def reference(t, subdivisions, *, batch_size=32):
+def reference(t):
+    """Mean squared speed of a 100,000-star population from the solve's states.
+
+    q_j = w_j^2 tau_j / nu_j is exact to the ODE tolerance (the anisotropic
+    kinetic source is the speed-angle quadrature of the DF); independent of the
+    speed-CDF table used by the sampler.
+    """
     m = model(t)
-    r = m._r_grid
-    pdf = m.engine_a.radial_pdf_j
-    norm = jnp.trapezoid(pdf, r, axis=1)
-    if subdivisions > 1:
-        f = jnp.arange(subdivisions) / subdivisions
-        rr = (r[:-1, None] + jnp.diff(r)[:, None] * f).reshape(-1)
-        pp = (pdf[:, :-1, None] + jnp.diff(pdf, axis=1)[:, :, None] * f).reshape(4, -1)
-        r = jnp.concatenate((rr, r[-1:]))
-        pdf = jnp.concatenate((pp, pdf[:, -1:]), axis=1)
-    psi = potential_interp(
-        r / m.r_c, m.xi_grid, m.engine_a.psi_raw, left=m.W0, right=0.0
-    )
-    W = m.rescale_j[:, None] * jnp.maximum(psi, 0.0)
-    p = r[None, :] / m.r_c / m.ra_hat_j[:, None]
-    v2 = jax.lax.map(
-        lambda wp: _aniso_v2hat_scalar(wp[0], wp[1], m.g),
-        (W.reshape(-1), p.reshape(-1)),
-        batch_size=batch_size,
-    ).reshape(W.shape)
-    q = m.w_j**2 * jnp.trapezoid(pdf * v2, r, axis=1) / norm
-    pi = jax.nn.softmax(jnp.log(m.N_frac_j + 1e-30))
+    sol = m.solution
+    q = m.w_j**2 * sol.tau_j / sol.nu_j
+    pi = m.N_frac_j / jnp.sum(m.N_frac_j)
     mean_mass = pi @ m.m_j
     return jnp.sum(pi * q * (m.m_j + 99999 * mean_mass)) / (
         9 * m.r_c * m.mu_tot
@@ -89,10 +75,9 @@ def main():
             draws_per_component=25000,
             realizations=4,
             seed=0,
-            subdivisions=[1, 2, 4],
             fd_steps=[1e-4, 1e-5],
             relative_gate=0.003,
-            reference="existing direct anisotropic speed quadrature; independent of speed-CDF table; shared density/ODE model",
+            reference="kinetic and mass ODE states of the coupled solve; independent of speed-CDF table",
             scope="diagnostic pilot; no stochastic precision verdict",
         ),
         references=[],
@@ -102,33 +87,28 @@ def main():
         OUT.write_text(json.dumps(record, indent=2, allow_nan=False) + "\n")
 
     save()
-    for level in [1, 2, 4]:
-        fn = lambda t: reference(t, level)[0]
-        evaluate = jax.jit(lambda t, e: jax.jvp(fn, (t,), (e,)))
-        columns, durations = [], []
-        for direction in jnp.eye(4):
-            (value, column), seconds = timed(
-                f"reference {level} direction", lambda: evaluate(THETA, direction)
-            )
-            columns.append(column)
-            durations.append(seconds)
-        derivative = jnp.stack(columns)
-        residual = jax.jit(lambda t: model(t).residual)(THETA)
-        seconds = sum(durations)
-        record["references"].append(
-            dict(
-                value=float(value),
-                residual=float(residual),
-                derivative=derivative.tolist(),
-                seconds=seconds,
-            )
+    fn = lambda t: reference(t)[0]
+    evaluate = jax.jit(lambda t, e: jax.jvp(fn, (t,), (e,)))
+    columns, durations = [], []
+    for direction in jnp.eye(4):
+        (value, column), seconds = timed(
+            "reference direction", lambda: evaluate(THETA, direction)
         )
-        save()
-        jax.clear_caches()
-    fn = jax.jit(lambda t: reference(t, 4)[0])
-    errors = [
-        abs(np.array(record["references"][-2]["derivative"]) - np.array(derivative))
-    ]
+        columns.append(column)
+        durations.append(seconds)
+    derivative = jnp.stack(columns)
+    residual = jax.jit(lambda t: model(t).residual)(THETA)
+    record["references"].append(
+        dict(
+            value=float(value),
+            residual=float(residual),
+            derivative=derivative.tolist(),
+            seconds=sum(durations),
+        )
+    )
+    save()
+    fn = jax.jit(fn)
+    errors = []
     for h in [1e-4, 1e-5]:
         fd = jnp.stack(
             [(fn(THETA + h * e) - fn(THETA - h * e)) / (2 * h) for e in jnp.eye(4)]

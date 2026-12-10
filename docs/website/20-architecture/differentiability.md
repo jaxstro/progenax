@@ -18,9 +18,13 @@ accuracy belongs to the relevant validation page.
 
 All three Engine A constructors accept a static `adjoint` choice. The default
 supports checkpointed reverse AD (`jax.grad`, `jax.jacrev`). Select
-`diffrax.ForwardMode()` for forward AD (`jax.jvp`, `jax.jacfwd`), or
-`diffrax.DirectAdjoint()` when both modes are needed. These choices concern the
-ODE solve; the complete observable still needs a derivative check.
+`diffrax.ForwardMode()` for forward AD (`jax.jvp`, `jax.jacfwd`). The two modes agree to $10^{-11}$ on an anisotropic
+two-component model and to $2\times10^{-13}$ on isotropic ones. diffrax's
+`DirectAdjoint`, which offers both modes in one solve, is not recommended: its
+reverse pass differs from them by up to $2\times10^{-7}$ on the anisotropic
+model, more than the $2\times10^{-8}$ finite-difference check resolves.
+These choices concern the ODE solve; the complete observable still needs a
+derivative check.
 
 `from_imf` differentiates its converged central-fraction constraint using an
 implicit Jacobian–vector product. Inspect the returned `residual`: differentiating

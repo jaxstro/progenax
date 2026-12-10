@@ -22,7 +22,6 @@ import jax.numpy as jnp
 import numpy as np
 from diagnose_anisotropic_population_moments import THETA as THETA_ANISO
 from diagnose_anisotropic_population_moments import model as build_aniso_model
-from diagnose_engine_b_population_moments import model_at as build_engine_b_model
 from diagnose_population_moments import THETA as THETA_ISO
 from diagnose_population_moments import build_model as build_iso_model
 
@@ -33,6 +32,23 @@ G = 1.0
 R = 4
 N_BATCHES = 8
 THETA_B = jnp.array([0.4, 2.0, 1.0])
+
+
+def build_engine_b_model(theta, *, r_a_j=None):
+    """Plummer halo + EFF core Engine B pair (the retained configuration)."""
+    from progenax.cluster.multicomponent import MultiComponentCluster
+    from progenax.profiles import EFFProfile, PlummerProfile
+
+    fraction, half_mass_radius, core_scale = theta
+    return MultiComponentCluster.from_density_profiles(
+        profiles=[
+            PlummerProfile(r_h=half_mass_radius),
+            EFFProfile(a=core_scale, gamma=5.0, r_t=9.0),
+        ],
+        mass_fractions=jnp.array([fraction, 1 - fraction]),
+        m_j=jnp.array([0.5, 1.0]),
+        r_a_j=r_a_j,
+    )
 
 
 def obs_mass_squared(ic):

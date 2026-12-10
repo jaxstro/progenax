@@ -218,8 +218,7 @@ independently of these tables.
 All three Engine A constructors, including `from_imf`, accept an `adjoint`
 keyword. Omitting it preserves checkpointed reverse-mode derivatives through
 `jax.grad` and `jax.jacrev`. Pass `diffrax.ForwardMode()` for `jax.jvp` or
-`jax.jacfwd`, or `diffrax.DirectAdjoint()` when the same configuration needs
-both modes. Keep this construction choice static under JIT.
+`jax.jacfwd`. Keep this construction choice static under JIT.
 
 At the retained tight ODE tolerances, 36 comparisons of model
 observables at $g=0,0.5,1$ agree with an independent SciPy solver's finite

@@ -338,7 +338,7 @@ KingProfile with self-consistent r_t derived from W0
 
 
 Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode()
-for forward AD, or diffrax.DirectAdjoint() for both. Keep this choice
+for forward AD. Keep this choice
 static under JIT; it does not change the physical equations or tolerances.
 
 *Source: [`src/progenax/profiles/king.py#L263`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/king.py#L263)*
@@ -438,7 +438,7 @@ King (1966), AJ, 71, 64
 Binney & Tremaine (2008), Section 4.3.2
 
 Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode()
-for forward AD, or diffrax.DirectAdjoint() for both. Keep this choice
+for forward AD. Keep this choice
 static under JIT; it does not change the physical equations or tolerances.
 
 *Source: [`src/progenax/profiles/king.py#L169`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/king.py#L169)*
@@ -559,7 +559,7 @@ derivatives by the implicit-function theorem. Raises ValueError, eagerly and
 under JIT, when the model has no finite tidal radius.
 
 Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode()
-for forward AD, or diffrax.DirectAdjoint() for both. Keep this choice
+for forward AD. Keep this choice
 static under JIT; it does not change the physical equations or tolerances.
 
 *Source: [`src/progenax/profiles/michie.py#L179`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L179)*
@@ -651,7 +651,7 @@ output grid or integration domain to choose.
 Michie (1963), MNRAS 125, 127 (Eq. 5.8); King (1966), AJ 71, 64.
 
 Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode()
-for forward AD, or diffrax.DirectAdjoint() for both. Keep this choice
+for forward AD. Keep this choice
 static under JIT; it does not change the physical equations or tolerances.
 
 *Source: [`src/progenax/profiles/michie.py#L105`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L105)*
@@ -746,7 +746,7 @@ theorem. Raises ValueError, eagerly and under JIT, when the model has no
 finite truncation radius.
 
 Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode()
-for forward AD, or diffrax.DirectAdjoint() for both. Keep this choice
+for forward AD. Keep this choice
 static under JIT; it does not change the physical equations or tolerances.
 
 *Source: [`src/progenax/profiles/limepy.py#L364`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L364)*
@@ -846,7 +846,7 @@ Measured: W0 = 3-9, g = 0-2.5 (isotropic and r_a/r_c = 10-20) in 146-388
 adaptive steps (W0 = 9, g = 2: xi_t = 2132).
 
 Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode()
-for forward AD, or diffrax.DirectAdjoint() for both. Keep this choice
+for forward AD. Keep this choice
 static under JIT; it does not change the physical equations or tolerances.
 
 *Source: [`src/progenax/profiles/limepy.py#L267`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L267)*
@@ -869,7 +869,7 @@ hat_r_{a,j} = ra_hat * mu_j^eta (eta=0 = mass-independent, the paper default). A
 delta=0 every rescaling is 1 -- identical to solve_limepy_profile. ra_hat=None is
 the isotropic case. JIT/grad-safe in (alpha_j, m_j, W0, g, delta, ra_hat, eta).
 
-*Source: [`src/progenax/profiles/limepy_multimass.py#L313`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy_multimass.py#L313)*
+*Source: [`src/progenax/profiles/limepy_multimass.py#L340`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy_multimass.py#L340)*
 
 (api-profiles-find_alpha_for_masses)=
 ## `profiles.find_alpha_for_masses`
@@ -915,7 +915,7 @@ returned residual. Higher-order derivatives are not qualified.
 (alpha_j, residual): converged central density fractions (sum to 1, positive)
 and the final fractional residual max_j |f_j' - f_j| (reported, never branched on).
 
-*Source: [`src/progenax/profiles/limepy_multimass.py#L495`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy_multimass.py#L495)*
+*Source: [`src/progenax/profiles/limepy_multimass.py#L522`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy_multimass.py#L522)*
 
 (api-profiles-effprofile)=
 ## `profiles.EFFProfile`

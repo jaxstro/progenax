@@ -189,12 +189,12 @@ higher derivatives or general user-defined observables. The separate physics
 anchors above assess the inversion itself.
 :::
 
-Catalogue sampling uses 4096 speed nodes in checkpointed batches of 32. Its
-inverse-CDF discretization is separate from the continuous interpolated-DF
-moment integral and requires convergence checks. Moment quadrature also uses
-checkpointed batches of 32 to bound reverse-mode storage. Reproduce the retained
-derivative diagnostic with `scripts/check_engine_b_deterministic_candidate.py
---public-defaults`; existing artifacts are protected from overwrite.
+Catalogue sampling draws each speed in the angle variable
+$w = \sqrt{2\Psi}\,\sin\phi$ by the exact inverse of the piecewise-linear
+cumulative distribution of the tabulated $F = \sqrt{E}\,f(E)$, in checkpointed
+batches of 32 stars. The population moments use the closed-form moments of
+exactly that drawn distribution (`speed_moments`), so the sampler and its
+expectation share one discretization: the Eddington table in energy.
 
 ## How to run
 

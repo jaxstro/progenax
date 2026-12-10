@@ -48,7 +48,6 @@ jax.config.update("jax_enable_x64", True)
 from jaxstro.units import STELLAR
 
 from progenax import KingProfile
-from progenax.cluster._radial_cdf import potential_interp
 from progenax.cluster.multicomponent import MultiComponentCluster
 from progenax.kinematics.eddington import speed_moments
 from progenax.profiles.limepy import lowered_exponential
@@ -109,8 +108,8 @@ def sigma_engine_a(mA, r, m_total):
 
     Recipe from test_multimass_equilibrium_physics.py: the velocity scale
     s = sqrt(G M / (9 r_c mu_tot)), s_j = s w_j; W_j(r) = rescale_j psi(r)
-    (psi interpolated on the ODE grid); E = lowered_exponential(g, W_j - u^2/2);
-    sigma_j = s_j sqrt(integral u^4 E / integral u^2 E / 3). Single component
+    (the solve's continuous potential); sigma_j^2 = s_j^2 E_gamma(g+5/2, W_j) /
+    E_gamma(g+3/2, W_j), the closed form of the speed moment. Single component
     here (j=0, w_j=1, rescale_j=1). ``m_total`` is the PHYSICAL total cluster
     mass actually realized by the sample -- sample_cluster sets the velocity
     scale from M = sum_i m_i (not sum_j m_j), so the oracle must use the same M
@@ -121,18 +120,13 @@ def sigma_engine_a(mA, r, m_total):
     rescale0 = float(mA.rescale_j[0])
 
     def sigma_at(rr):
-        W_j = rescale0 * float(
-            potential_interp(
-                rr / mA.r_c, mA.xi_grid, mA.engine_a.psi_raw, left=W0, right=0.0
-            )
-        )
+        W_j = rescale0 * float(mA.solution.potential(rr / mA.r_c))
         if W_j <= 0.0:
             return np.nan
-        u = jnp.linspace(0.0, jnp.sqrt(2.0 * W_j), 400)
-        E = lowered_exponential(mA.g, W_j - u**2 / 2.0)
-        return s_j * float(
-            jnp.sqrt(jnp.trapezoid(u**4 * E, u) / jnp.trapezoid(u**2 * E, u) / 3.0)
+        ratio = lowered_exponential(mA.g + 2.5, W_j) / lowered_exponential(
+            mA.g + 1.5, W_j
         )
+        return s_j * float(jnp.sqrt(ratio))
 
     return np.array([sigma_at(float(rr)) for rr in np.asarray(r)])
 

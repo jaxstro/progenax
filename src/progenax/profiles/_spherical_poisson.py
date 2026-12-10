@@ -50,7 +50,10 @@ class TidalPoissonSolution(eqx.Module):
     The adaptive solver's continuous (dense) solution is stored, so W(xi), W'(xi) and
     any extra ODE states (e.g. component masses) are available at every radius to the
     ODE tolerance; the tidal radius ``xi_t`` is the root of W found on that solution
-    by the solver's event location. Inside ``xi_start`` the regular centre series
+    by the solver's event location. The step that crossed the root is replaced by a
+    re-integration from its start ``xi_a`` to exactly ``xi_t`` (``tail``): the
+    density sources stop at W = 0, so a step across the root carries a kink its
+    error estimate does not see. Inside ``xi_start`` the regular centre series
     holds; beyond ``xi_t`` the vacuum continuation holds: xi^2 W' is constant (Gauss)
     and the extra states are frozen. Extra states are radial integrals
     int_0^xi s(x) x^(p-1) dx of sources regular at the centre; inside ``xi_start``
@@ -59,6 +62,8 @@ class TidalPoissonSolution(eqx.Module):
     """
 
     interpolation: diffrax.DenseInterpolation
+    tail: diffrax.DenseInterpolation
+    xi_a: Float[Array, ""]
     W0: Float[Array, ""]
     xi_start: Float[Array, ""]
     xi_t: Float[Array, ""]
@@ -68,7 +73,11 @@ class TidalPoissonSolution(eqx.Module):
 
     def _state_scalar(self, xi):
         inner = jnp.clip(xi, self.xi_start, self.xi_t)
-        y = self.interpolation.evaluate(inner)
+        y = jnp.where(
+            inner < self.xi_a,
+            self.interpolation.evaluate(jnp.minimum(inner, self.xi_a)),
+            self.tail.evaluate(jnp.maximum(inner, self.xi_a)),
+        )
         n_extra = y.shape[0] - 2
         # centre series (regular): W0 - (3/2) f0 xi^2, W' = -3 f0 xi; extra states
         # y_extra(xi_start) (xi / xi_start)^p
@@ -92,17 +101,20 @@ class TidalPoissonSolution(eqx.Module):
                 extra_centre,
             ]
         )
-        # vacuum continuation: W' = C / xi^2, W = C (1/xi_t - 1/xi), C = xi_t^2 W'_t
-        C = self.xi_t**2 * self.state_t[1]
-        safe = jnp.where(xi > self.xi_t, xi, self.xi_t)
+        # vacuum continuation from the tidal state (Gauss): W' = W'_t (xi_t/xi)^2,
+        # W = xi_t W'_t (1 - xi_t/xi); at xi = xi_t exactly the stored end state, so
+        # the mass profile ends at the total mass to the last bit
+        safe = jnp.where(xi >= self.xi_t, xi, self.xi_t)
+        ratio = self.xi_t / safe
+        dW_t = self.state_t[1]
         exterior = jnp.concatenate(
             [
-                jnp.stack([C * (1.0 / self.xi_t - 1.0 / safe), C / safe**2]),
+                jnp.stack([self.xi_t * dW_t * (1.0 - ratio), dW_t * ratio**2]),
                 self.state_t[2:],
             ]
         )
         y = jnp.where(xi < self.xi_start, centre, y)
-        return jnp.where(xi > self.xi_t, exterior, y)
+        return jnp.where(xi >= self.xi_t, exterior, y)
 
     def state(self, xi):
         """ODE state at radii ``xi`` (any shape); trailing axis is the state."""
@@ -165,8 +177,11 @@ def solve_to_tidal_radius(
     ``extra_powers`` gives, for each state after (W, W'), its leading power in xi at
     the centre (3 for a mass integral int rho xi^2 dxi); one per extra state.
 
-    Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode() for
-    forward AD, or diffrax.DirectAdjoint() for both; keep it static under JIT.
+    Use adjoint=None for checkpointed reverse AD (default) or diffrax.ForwardMode() for
+    forward AD; keep it static under JIT. The two
+    agree to 1e-11 on anisotropic multimass models. diffrax.DirectAdjoint() (both
+    modes at once) is not recommended: its reverse pass differs from them by up to
+    2e-7 there (measured 2026-12-10).
     """
     if len(extra_powers) != jnp.shape(y0)[0] - 2:
         raise ValueError("extra_powers needs one leading power per extra ODE state")
@@ -203,13 +218,37 @@ def solve_to_tidal_radius(
             lambda flag: None,
             no_event,
         )
+    # Re-integrate the crossing step [xi_a, xi_t] so that no stage lies beyond the
+    # root, where the sources vanish. xi_a is a step boundary (a discrete choice of
+    # the controller); the state there is the solver's error-controlled step end.
+    xi_t = sol.ts[-1]
+    ts = sol.interpolation.ts
+    xi_a = jax.lax.stop_gradient(ts[sol.interpolation.ts_size - 2])
+    xi_a = jnp.minimum(xi_a, jax.lax.stop_gradient(xi_t))
+    tail = diffrax.diffeqsolve(
+        diffrax.ODETerm(rhs),
+        diffrax.Tsit5(),
+        t0=xi_a,
+        t1=xi_t,
+        dt0=None,
+        y0=sol.interpolation.evaluate(xi_a),
+        args=args,
+        saveat=diffrax.SaveAt(t1=True, dense=True),
+        stepsize_controller=diffrax.PIDController(
+            rtol=rtol, atol=1e-4 * rtol * W0 if atol is None else atol
+        ),
+        adjoint=diffrax.RecursiveCheckpointAdjoint() if adjoint is None else adjoint,
+        max_steps=max_steps,
+    )
     dtype = jnp.result_type(float)
     return TidalPoissonSolution(
         interpolation=sol.interpolation,
+        tail=tail.interpolation,
+        xi_a=xi_a,
         W0=jnp.asarray(W0, dtype=dtype),
         xi_start=jnp.asarray(xi_start, dtype=dtype),
-        xi_t=sol.ts[-1],
-        state_t=sol.ys[-1],
+        xi_t=xi_t,
+        state_t=tail.ys[-1],
         central_source=jnp.asarray(central_source, dtype=dtype),
         extra_powers=tuple(float(q) for q in extra_powers),
     )

@@ -37,15 +37,10 @@ def test_engine_a_forward_reverse_and_finite_difference(g):
     forward = jax.jit(jax.jacfwd(lambda t: values(t, diffrax.ForwardMode())))(theta)
     reverse = jax.jit(jax.jacrev(values))(theta)
     assert bool(jnp.all(jnp.isfinite(forward)))
-    # Each mode differentiates the adaptive solve its own way; measured
-    # 2026-12-10: modes agree to 8.5e-8 and each equals central differences
-    # (h = 1e-4, truncation 2e-8) to 2e-8.
-    np.testing.assert_allclose(forward, reverse, rtol=2e-7, atol=0.0)
-    both = lambda t: values(t, diffrax.DirectAdjoint())
-    for transform in (jax.jacfwd, jax.jacrev):
-        np.testing.assert_allclose(
-            jax.jit(transform(both))(theta), forward, rtol=2e-7, atol=0.0
-        )
+    # measured 2026-12-10 (final step re-integrated to r_t): forward and reverse
+    # agree to 5.4e-11 (g = 0) and 2.3e-13 (g = 1); was 8.5e-8 when the last step
+    # crossed the tidal radius
+    np.testing.assert_allclose(forward, reverse, rtol=1e-9, atol=0.0)
     evaluate = jax.jit(values)
     for i in range(2):
         h = 1e-4
