@@ -492,10 +492,10 @@ def find_alpha_for_masses(
     W0: ArrayLike,
     g: ArrayLike,
     delta: ArrayLike,
-    n_iter: int = 30,
+    n_iter: int = 200,
     ra_hat=None,
     eta: float = 0.0,
-    tol: float = 1e-6,
+    tol: float = 1e-10,
     *,
     rtol: float = 1e-10,
     adjoint=None,
@@ -510,10 +510,10 @@ def find_alpha_for_masses(
     W0: ArrayLike,
     g: ArrayLike,
     delta: ArrayLike,
-    n_iter: int = 30,
+    n_iter: int = 200,
     ra_hat=None,
     eta: float = 0.0,
-    tol: float = 1e-6,
+    tol: float = 1e-10,
     *,
     rtol: float = 1e-10,
     adjoint=None,
@@ -527,10 +527,10 @@ def find_alpha_for_masses(
     W0: ArrayLike,
     g: ArrayLike,
     delta: ArrayLike,
-    n_iter: int = 30,
+    n_iter: int = 200,
     ra_hat=None,
     eta: float = 0.0,
-    tol: float = 1e-6,
+    tol: float = 1e-10,
     *,
     rtol: float = 1e-10,
     adjoint=None,
@@ -560,9 +560,13 @@ def find_alpha_for_masses(
 
     Args:
         m_j: component representative masses. M_j: target mass per component.
-        W0, g, delta: model parameters. n_iter: forward iteration safety cap.
+        W0, g, delta: model parameters. n_iter: forward iteration safety cap (the
+            fit contracts the residual by about 0.5 per iteration: Kroupa IMF,
+            5-20 bins, W0 = 5-8 took 16-17 iterations to 1e-6 and 29-31 to 1e-10,
+            measured 2026-12-10).
         ra_hat, eta: anisotropy radius r_a/r_c and its mass exponent (None: isotropic).
-        tol: forward residual tolerance for the adaptive while_loop.
+        tol: forward residual tolerance (largest component mass-fraction error);
+            default 1e-10, the Poisson tolerance ``rtol``.
         rtol: Poisson integration tolerance, held static under JIT; the iteration,
             implicit residual Jacobian and reported residual use the same value.
         adjoint: ODE AD mode for the returned residual; None uses checkpointed

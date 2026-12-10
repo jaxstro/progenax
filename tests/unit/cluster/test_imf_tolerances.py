@@ -70,3 +70,22 @@ def test_tighter_tolerances_reach_every_poisson_solve(monkeypatch, r_a, mode):
     value = jax.block_until_ready(jax.jit(transform(evaluate))(jnp.array(2.3)))
     assert jnp.isfinite(value)
     assert calls and set(calls) == {1e-11}
+
+
+def test_default_fit_matches_the_poisson_tolerance():
+    """The central-fraction fit stops at 1e-10 in mass fraction by default (Anna,
+    2026-12-10): component masses as accurate as the potential. Kroupa, 10 bins,
+    W0 = 5 took 30 iterations (2026-12-10), well inside the 200 cap."""
+    from progenax.imf.power_law import PowerLawIMF
+
+    for function, name in (
+        (cluster.MultiComponentCluster.from_imf, "fit_tol"),
+        (solver.find_alpha_for_masses, "tol"),
+    ):
+        parameters = inspect.signature(function).parameters
+        assert parameters[name].default == 1e-10
+        assert parameters["n_iter"].default == 200
+    model = cluster.MultiComponentCluster.from_imf(
+        PowerLawIMF.kroupa(0.08, 100.0), 10, 5.0, 1.0, 0.5, m_range=(0.08, 100.0)
+    )
+    assert float(model.residual) <= 1e-10

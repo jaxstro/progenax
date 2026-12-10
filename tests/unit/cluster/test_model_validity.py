@@ -12,7 +12,7 @@ from progenax.profiles import EFFProfile, PlummerProfile
 from progenax.profiles.limepy_multimass import _bin_imf, find_alpha_for_masses
 
 
-def _imf_model(alpha, *, n_iter, adjoint=None, fit_tol=1e-6):
+def _imf_model(alpha, *, n_iter, adjoint=None, fit_tol=1e-10):
     return MultiComponentCluster.from_imf(
         Maschberger(alpha=alpha, m_min=0.1, m_max=20.0),
         n_comp=2,
@@ -114,9 +114,6 @@ def _density_model(*, fractions=None, ra=None, halo_radius=2.0):
         jnp.array([0.6, 0.4]) if fractions is None else fractions,
         jnp.array([0.5, 1.0]),
         r_a_j=ra,
-        n_r=500,
-        n_e=100,
-        n_grid=100,
     )
 
 
@@ -172,19 +169,17 @@ def test_realizable_density_model_preserves_raw_df(mode):
     from progenax.cluster.eddington_engine import build_engine_b_state
 
     def raw_df(ra):
-        state, _ = build_engine_b_state(
+        state = build_engine_b_state(
             [PlummerProfile(r_h=2.0), EFFProfile(a=0.8, gamma=5.0, r_t=9.0)],
             jnp.array([0.6, 0.4]),
             jnp.stack([ra, jnp.inf]),
             None,
             0.995,
-            500,
-            100,
         )
-        return state.F_j_grid[0]
+        return state.df.coeffs[0]
 
     def model_df(ra):
-        return _density_model(ra=jnp.stack([ra, jnp.inf])).engine_b.F_j_grid[0]
+        return _density_model(ra=jnp.stack([ra, jnp.inf])).engine_b.df.coeffs[0]
 
     transform = {
         "eager": lambda f: f,
@@ -194,6 +189,9 @@ def test_realizable_density_model_preserves_raw_df(mode):
     }[mode]
     actual = transform(model_df)(jnp.array(5.0))
     expected = transform(raw_df)(jnp.array(5.0))
-    # Same table up to XLA fusion order under jit: measured <= 4e-14 relative,
-    # largest at E = Psi0, against a discretization error of ~1e-4 there.
-    np.testing.assert_allclose(actual, expected, rtol=1e-12, atol=0.0)
+    # The same DF up to XLA fusion order under jit (a few ulp of the series
+    # coefficients), far below its certified error DF_RTOL = 1e-9. The highest
+    # coefficients are themselves at rounding level, so the comparison is
+    # absolute against the DF's scale.
+    scale = float(jnp.max(jnp.abs(expected)))
+    np.testing.assert_allclose(actual, expected, rtol=0.0, atol=1e-12 * scale)

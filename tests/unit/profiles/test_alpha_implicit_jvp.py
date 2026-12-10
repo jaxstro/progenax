@@ -18,13 +18,12 @@ def test_unsegregated_fractions_and_mass_tangent():
             5.0,
             1.0,
             0.0,
-            n_iter=30,
             adjoint=adjoint,
         )
 
     value, residual = jax.jit(fit)(masses)
     np.testing.assert_allclose(value, masses / jnp.sum(masses), rtol=1e-10)
-    assert float(residual) < 1e-6
+    assert float(residual) <= 1e-10
     expected = jax.jacfwd(lambda m: m / jnp.sum(m))(masses)
     forward = jax.jit(jax.jacfwd(lambda m: fit(m, diffrax.ForwardMode())[0]))(masses)
     reverse = jax.jit(jax.jacrev(lambda m: fit(m)[0]))(masses)

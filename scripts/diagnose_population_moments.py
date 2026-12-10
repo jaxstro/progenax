@@ -30,8 +30,8 @@ def build_model(
     g=1.0,
     n_components=4,
     adjoint=diffrax.ForwardMode(),
-    fit_tol=1e-6,
-    n_iter=30,
+    fit_tol=1e-10,
+    n_iter=200,
 ):
     alpha, delta, W0 = theta
     return MultiComponentCluster.from_imf(
@@ -98,7 +98,7 @@ def conditional_sampled(theta, key=KEY, *, analytic_radius=False):
     return jnp.mean(values, axis=0), values
 
 
-def reference(theta, *, g=1.0, n_components=4, fit_tol=1e-6, n_iter=30):
+def reference(theta, *, g=1.0, n_components=4, fit_tol=1e-10, n_iter=200):
     """Exact population moments from the coupled solve's ODE states.
 
     Mean square radius r_c^2 kappa_j/nu_j and mean square speed
