@@ -167,13 +167,11 @@ def fig_beta_profile(output_dir):
         st2 = float(np.mean(v_t[msk] ** 2))
         mids.append(rmid)
         beta_s.append(1.0 - st2 / (2.0 * sr2))
-        W_mid = float(
-            jnp.interp(rmid / RC, df.xi_grid, df.psi_grid, left=df.W0, right=0.0)
-        )
+        W_mid = float(df.potential(rmid / RC))
         oracle.append(_beta_oracle(W_mid, rmid / RA_ANISO))
     mids, beta_s, oracle = np.array(mids), np.array(beta_s), np.array(oracle)
     rr = np.linspace(0.1, float(prof.r_t), 200)
-    Wc = np.asarray(jnp.interp(rr / RC, df.xi_grid, df.psi_grid, left=df.W0, right=0.0))
+    Wc = np.asarray(df.potential(rr / RC))
     oracle_curve = np.array(
         [_beta_oracle(float(w), float(r) / RA_ANISO) for w, r in zip(Wc, rr)]
     )
@@ -272,9 +270,7 @@ def fig_velocity_equilibrium(output_dir):
     pv = prof.sample_positions(mv, kp2)
     vv = df.sample_velocities(pv, mv, kv2, G=G)
     rv = jnp.linalg.norm(pv, axis=1)
-    Wv = jnp.maximum(
-        jnp.interp(rv / df.r_c, df.xi_grid, df.psi_grid, left=df.W0, right=0.0), 0.0
-    )
+    Wv = jnp.maximum(df.potential(rv / df.r_c), 0.0)
     sigma = jnp.sqrt(G * jnp.sum(mv) / (9.0 * df.r_c * df.mu))
     v_esc = sigma * jnp.sqrt(2.0 * Wv)
     ratio = np.asarray(jnp.linalg.norm(vv, axis=1) / (v_esc + 1e-30))

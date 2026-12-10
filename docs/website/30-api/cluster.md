@@ -42,7 +42,7 @@ exact_control_means(model)
 
 Exact `E[mean stellar mass]` and `E[mean r^2]` of one catalogue.
 
-*Source: [`src/progenax/cluster/rqmc.py#L57`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/rqmc.py#L57)*
+*Source: [`src/progenax/cluster/rqmc.py#L65`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/rqmc.py#L65)*
 
 (api-cluster-rqmc_expectation_and_gradient)=
 ## `cluster.rqmc_expectation_and_gradient`
@@ -50,7 +50,7 @@ Exact `E[mean stellar mass]` and `E[mean r^2]` of one catalogue.
 *function*
 
 ```python
-rqmc_expectation_and_gradient(build, theta, observable, key, n_stars: 'int', G: 'float', *, level: 'int' = 6, replicates: 'int' = 16, n_probes: 'int' = 32, control_variates: 'bool' = True)
+rqmc_expectation_and_gradient(build, theta, observable, key, n_stars: 'int', G: 'float', *, level: 'int' = 6, replicates: 'int' = 16, n_probes: 'int' = 32, control_variates: 'bool' = False)
 ```
 
 Estimate `E_theta[observable]` and its gradient in `theta` with errors.
@@ -67,15 +67,15 @@ Estimate `E_theta[observable]` and its gradient in `theta` with errors.
 | `G` | Gravitational constant in the model's units. |
 | `level` | `2^level` catalogues per replicate. |
 | `replicates` | Independent scramblings (at least 5 with control variates). |
-| `n_probes` | Replacement probes per catalogue. |
-| `control_variates` | Subtract the exact-mean controls (default True). |
+| `n_probes` | Replacement probes per catalogue, a power of two (a Sobol net). |
+| `control_variates` | Subtract the exact-mean controls (mean mass, mean r^2) with a cross-fitted coefficient (default False). Under RQMC these controls explain R^2 = 0.01-0.15 of the residual scatter of W, 2T, Q and mass-weighted r^2, so the standard error changes by 0.95-1.04x at 64 replicates and rises up to ~1.2x at 16 (paper repo scripts/diagnose_control_variates.py). They make observables built from mass or r^2 alone exact. |
 
 **Returns**
 
 `(value, gradient)`, each an `ExpectationEstimate`; `gradient.mean` has
 the structure of `theta`.
 
-*Source: [`src/progenax/cluster/rqmc.py#L107`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/rqmc.py#L107)*
+*Source: [`src/progenax/cluster/rqmc.py#L127`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/rqmc.py#L127)*
 
 (api-cluster-multicomponentcluster)=
 ## `cluster.MultiComponentCluster`
@@ -243,7 +243,7 @@ example hard spatial cuts) need their own boundary treatment and are
 not made differentiable by this estimator. Constructor AD mode and
 fit-convergence requirements still apply.
 
-*Source: [`src/progenax/cluster/multicomponent.py#L890`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L890)*
+*Source: [`src/progenax/cluster/multicomponent.py#L894`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L894)*
 
 (api-cluster-multicomponentcluster-estimate_mass_squared_and_kinetic)=
 ### `MultiComponentCluster.estimate_mass_squared_and_kinetic`
@@ -276,7 +276,7 @@ and 4-point Gauss-Legendre radial quadrature (deterministic; `key`,
 Higher derivatives are unsupported. Existing constructor AD-mode and
 fit-convergence requirements apply.
 
-*Source: [`src/progenax/cluster/multicomponent.py#L1022`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L1022)*
+*Source: [`src/progenax/cluster/multicomponent.py#L1026`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L1026)*
 
 (api-cluster-multicomponentcluster-estimate_population_moments)=
 ### `MultiComponentCluster.estimate_population_moments`
@@ -326,7 +326,7 @@ radius 3 pc, isotropic core), including first derivatives in the mass
 fraction, both component scales and finite halo anisotropy radius. Broader population-moment coverage remains
 under qualification.
 
-*Source: [`src/progenax/cluster/multicomponent.py#L963`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L963)*
+*Source: [`src/progenax/cluster/multicomponent.py#L967`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L967)*
 
 (api-cluster-multicomponentcluster-from_components)=
 ### `MultiComponentCluster.from_components`
@@ -566,7 +566,7 @@ compiled kernel). ICResult is assembled outside the JIT boundary.
 
 G is REQUIRED (explicit-units policy; e.g. `STELLAR.G`).
 
-*Source: [`src/progenax/cluster/multicomponent.py#L845`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L845)*
+*Source: [`src/progenax/cluster/multicomponent.py#L849`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L849)*
 
 (api-cluster-multicomponentcluster-total_density)=
 ### `MultiComponentCluster.total_density`
@@ -591,7 +591,7 @@ engines' amplitudes are therefore DIFFERENT dimensionless conventions
 (A: unit central density; B: unit total mass) -- shapes are comparable,
 amplitudes are not.
 
-*Source: [`src/progenax/cluster/multicomponent.py#L805`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L805)*
+*Source: [`src/progenax/cluster/multicomponent.py#L809`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L809)*
 
 (api-cluster-multicomponentcluster-w_j)=
 ### `MultiComponentCluster.w_j`

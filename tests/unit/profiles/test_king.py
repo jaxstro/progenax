@@ -53,9 +53,16 @@ class TestRtConsistencyWarning:
     a non-self-consistent, non-equilibrium model. Concrete inputs now warn."""
 
     def test_inconsistent_r_t_warns(self):
-        xi_grid, psi_grid, _ = solve_king_profile(7.0)  # c(7): r_t/r_c ~ 30, not 10
+        xi_grid, _, raw, dpsi = solve_king_profile(7.0)  # c(7): r_t/r_c ~ 30, not 10
         with pytest.warns(UserWarning, match="inconsistent"):
-            KingProfile(W0=7.0, r_c=1.0, r_t=10.0, xi_grid=xi_grid, psi_grid=psi_grid)
+            KingProfile(
+                W0=7.0,
+                r_c=1.0,
+                r_t=10.0,
+                xi_grid=xi_grid,
+                psi_raw_grid=raw,
+                dpsi_grid=dpsi,
+            )
 
     def test_consistent_r_t_no_warning(self, recwarn):
         KingProfile.from_W0_rc(W0=7.0, r_c=1.0)  # derives r_t -> self-consistent
@@ -69,7 +76,7 @@ class TestTidalRadiusVacuumReference:
     def test_root_matches_exterior_vacuum_solution(self, W0):
         from progenax.profiles.king import _find_tidal_radius, solve_king_profile
 
-        xi, _, raw = solve_king_profile(W0, xi_max=400.0, n_points=8000)
+        xi, _, raw, _ = solve_king_profile(W0, xi_max=400.0, n_points=8000)
         # Both samples must be outside the density support for the vacuum relation.
         xa, xb = xi[6000], xi[-1]
         ya, yb = raw[6000], raw[-1]

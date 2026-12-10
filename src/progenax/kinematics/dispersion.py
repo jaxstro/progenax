@@ -567,7 +567,7 @@ def df_moment_dispersion(
     Physics (verified vs ``michie_df.py`` / ``_michie_beta_oracle``; Michie 1963,
     King 1966). With dimensionless speed ``u = v/sigma``, at radius ``r``::
 
-        W(r)  = interp(r/r_c, xi_grid, psi_grid, left=W0, right=0), clamped >= 0
+        W(r)  = df.potential(r/r_c)   (cubic Hermite of the ODE solution; 0 past r_t)
         s     = r/r_a
         sigma = sqrt(G M / (9 r_c mu))     (self-consistent Michie velocity scale)
         f~(u_r, u_t) = exp(-s^2 u_t^2/2) [exp(W - (u_r^2+u_t^2)/2) - 1]
@@ -600,7 +600,7 @@ def df_moment_dispersion(
     Parameters
     ----------
     df : :class:`~progenax.kinematics.MichieVelocityDF` exposing ``W0``, ``r_c``,
-        ``r_a``, ``xi_grid``, ``psi_grid``, ``mu``.
+        ``r_a``, ``potential``, ``mu``.
     r : query radii (array-like; broadcast to at least 1-D).
     M : total mass setting the self-consistent velocity scale ``sigma``.
     G : gravitational constant (sets the velocity units).
@@ -622,8 +622,7 @@ def df_moment_dispersion(
     cos_a = jnp.cos(alpha)
 
     def _moments_at_r(r_i):
-        W = jnp.interp(r_i / df.r_c, df.xi_grid, df.psi_grid, left=df.W0, right=0.0)
-        W = jnp.maximum(W, 0.0)
+        W = df.potential(r_i / df.r_c)
         s = r_i / df.r_a
         # wmax = sqrt(2W); clamp W against 0 so wmax stays finite (the integrand
         # below -> 0 as W -> 0, so the moments tend to 0 outside the system).

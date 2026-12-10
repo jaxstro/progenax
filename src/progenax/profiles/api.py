@@ -31,7 +31,7 @@ from jax import Array
 from jaxtyping import Float, PRNGKeyArray
 
 from progenax.profiles.eff import EFFProfile
-from progenax.profiles.king import KingProfile, king_lowered_maxwellian_density
+from progenax.profiles.king import KingProfile
 from progenax.profiles.plummer import PlummerProfile
 
 # Type alias for supported profile names
@@ -272,28 +272,8 @@ def compute_profile_potential(
         profile_instance = make_profile(profile, R_half, **kwargs)
         # profile_lower == "king" => make_profile returned a KingProfile.
         assert isinstance(profile_instance, KingProfile)
-        rho0 = king_lowered_maxwellian_density(profile_instance.W0)
-        rho_tilde = jnp.where(
-            rho0 > 0.0,
-            king_lowered_maxwellian_density(profile_instance.psi_grid)
-            / jnp.where(rho0 > 0.0, rho0, 1.0),
-            0.0,
-        )
-        mu = jnp.trapezoid(
-            rho_tilde * profile_instance.xi_grid**2, profile_instance.xi_grid
-        )
-        sigma_sq = G * M_total / (9.0 * profile_instance.r_c * mu)
-        xi = r / profile_instance.r_c
-        # Anchor the final positive interpolation interval to the actual root,
-        # rather than the first clipped-zero saved node beyond that root.
-        xi_t = profile_instance.r_t / profile_instance.r_c
-        psi = jnp.interp(
-            xi,
-            jnp.minimum(profile_instance.xi_grid, xi_t),
-            profile_instance.psi_grid,
-            left=profile_instance.W0,
-            right=0.0,
-        )
+        sigma_sq = G * M_total / (9.0 * profile_instance.r_c * profile_instance.mu())
+        psi = profile_instance.potential(r / profile_instance.r_c)
         exterior = r >= profile_instance.r_t
         r_safe = jnp.where(exterior, r, profile_instance.r_t)
         phi_exterior = G * M_total * (1.0 / profile_instance.r_t - 1.0 / r_safe)

@@ -56,6 +56,8 @@ Total Euclidean MST length, differentiable in `x` away from ties.
 
 *function*
 
+[📇 model card](../15-model-reference/tidal_diagnostics.md#card-cw04_q)
+
 ```python
 q_parameter(positions: "Float[Array, 'N D']", *, project: 'bool' = True) -> "Float[Array, '']"
 ```
@@ -83,6 +85,8 @@ Cartwright & Whitworth (2004) Q = m_bar / s_bar, exact MST.
 ## `diagnostics.lambda_msr`
 
 *function*
+
+[📇 model card](../15-model-reference/tidal_diagnostics.md#card-mass_segregation)
 
 ```python
 lambda_msr(positions: "Float[Array, 'N D']", rank_key: "Float[Array, 'N']", n_mst: 'int', key: 'jax.Array', *, n_random: 'int' = 500, project: 'bool' = False)
@@ -114,6 +118,8 @@ from the finite number of random sets.
 ## `diagnostics.compute_lambda_msr`
 
 *function*
+
+[📇 model card](../15-model-reference/tidal_diagnostics.md#card-mass_segregation)
 
 ```python
 compute_lambda_msr(positions: 'np.ndarray', masses: 'np.ndarray', N_massive: 'int' = 10, N_random_samples: 'int' = 50, seed: 'int' = 42) -> 'Tuple[float, float]'

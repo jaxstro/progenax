@@ -75,6 +75,7 @@ jax.config.update("jax_enable_x64", True)
 from jaxstro.units import STELLAR
 
 from progenax import KingProfile
+from progenax.cluster._radial_cdf import potential_interp
 from progenax.cluster.multicomponent import MultiComponentCluster
 from progenax.profiles.limepy import limepy_density_hat
 
@@ -150,7 +151,9 @@ def make_predict_counts(r_edges, n_obs):
     def predict_mu(z):
         W0, r_c = _theta_of_z(z)
         m = _king_model(W0, r_c)
-        W_r = jnp.interp(r_grid, m.xi_grid * r_c, m.psi_grid, left=W0, right=0.0)
+        W_r = potential_interp(
+            r_grid / r_c, m.xi_grid, m.engine_a.psi_raw, left=W0, right=0.0
+        )
         n_hat = limepy_density_hat(W_r, 1.0)  # King volume density (g=1)
         integrand = 4.0 * jnp.pi * r_grid**2 * n_hat
         incr = 0.5 * (integrand[1:] + integrand[:-1]) * jnp.diff(r_grid)

@@ -59,7 +59,7 @@ def test_public_constructor_threads_forward_adjoint(family, kind):
             model = profiles[family].from_W0_rc(**kwargs, n_grid=300)
         else:
             model = dfs[family](**kwargs, speed_method="quadrature")
-        return jnp.sum(model.psi_grid)
+        return jnp.sum(model.psi_raw_grid)
 
     forward = jax.jit(jax.jacfwd(lambda w: value(w, diffrax.ForwardMode())))(5.0)
     reverse = jax.jit(jax.grad(lambda w: value(w, None)))(5.0)

@@ -99,12 +99,12 @@ from .imf import (
     FlatMassRatio,
     Maschberger,
     MassDependentBinaryFraction,
-    StellarCompanionMassRatio,
     MoeDiStefano2017Full,
     MoeJointOrbit,
     MoePeriod,
     PowerLawIMF,
     PowerLawMassRatio,
+    StellarCompanionMassRatio,
     TruncatedIMF,
     TwinPeakedMassRatio,
 )

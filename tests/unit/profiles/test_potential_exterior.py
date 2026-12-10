@@ -62,7 +62,8 @@ def exterior_results():
         ("eff", eff_tidal, eff_last),
     ):
         # First row pins the actual boundary value; the next three are exterior.
-        # The last two probe the final interior interpolation interval.
+        # The last four probe the final interior interval at 1/2, 1/4, 1/8, 1/16
+        # of its remaining width.
         theta = np.array(
             [
                 [tidal, 1.0, _SCALE, 1.1, 13.0, 3.0],
@@ -71,6 +72,8 @@ def exterior_results():
                 [5.0 * tidal, 2.0, _SCALE, 1.7, 13.0, 3.3],
                 [tidal - 0.5 * (tidal - last), 1.0, _SCALE, 1.1, 13.0, 3.0],
                 [tidal - 0.25 * (tidal - last), 1.0, _SCALE, 1.1, 13.0, 3.0],
+                [tidal - 0.125 * (tidal - last), 1.0, _SCALE, 1.1, 13.0, 3.0],
+                [tidal - 0.0625 * (tidal - last), 1.0, _SCALE, 1.1, 13.0, 3.0],
             ]
         )
         outputs, center = _batch(jnp.asarray(theta), profile=profile)
@@ -131,12 +134,15 @@ def test_boundary_cell_continuity_and_inactive_center_denominator(exterior_resul
     """Catch an unanchored King boundary cell and inactive exterior 1/0 poisoning mass AD."""
     for profile, (tidal, theta, values, _, _, center) in exterior_results.items():
         scale = theta[0, 3] * theta[0, 1] / tidal
-        # Both interior interpolants are linear in their last interval. Values
-        # at half and quarter of its remaining width extrapolate to the boundary.
-        endpoint = 2 * values[5] - values[4]
+        # In its last interval the King potential is the cubic Hermite of the ODE
+        # state (the tidal root is that cubic's zero) and the EFF one is linear, so
+        # cubic Lagrange extrapolation of the four probes to the boundary is exact
+        # up to roundoff, amplified by sum|weights| = 135/21.
+        weights = np.array([-1 / 21, 2 / 3, -8 / 3, 64 / 21])
+        endpoint = weights @ values[4:8]
         seam = abs(endpoint - values[0]) / scale
         print(profile, "boundary extrapolation error / (GM/rt):", seam)
-        assert seam < 4 * np.finfo(float).eps
+        assert seam < 4 * np.abs(weights).sum() * np.finfo(float).eps
         # Radius is fixed at zero here: only mass AD is asserted. Cartesian
         # radial-norm differentiation at the origin is outside this test's claim.
         np.testing.assert_allclose(

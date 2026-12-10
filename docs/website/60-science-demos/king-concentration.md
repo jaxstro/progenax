@@ -33,7 +33,7 @@ $\psi(r/r_c)$, and the King volume density is the closed form
 \hat n(r) = E_\gamma\!\left(g + \tfrac32,\, W(r)\right), \qquad W(r) = \psi(r/r_c),
 ```
 
-(`limepy_density_hat`), differentiable in $(W_0, r_c)$ through `psi_grid`. Beyond
+(`limepy_density_hat`), differentiable in $(W_0, r_c)$ through the Engine A potential. Beyond
 $r_t$ the potential $W\le 0$ and the density is **exactly zero** — the hard
 truncation that pins the outer profile, and the regime where the Poisson model
 (honest counting errors on low-occupancy bins) matters most.

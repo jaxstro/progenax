@@ -1629,6 +1629,8 @@ Sample via inverse transform.
 
 *class*
 
+[📇 model card](../15-model-reference/binaries.md#card-moe_pqe)
+
 ```python
 StellarCompanionMassRatio(joint: 'StellarCompanionJoint' = <factory>) -> None
 ```

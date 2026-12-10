@@ -40,9 +40,7 @@ def _king_reference_cdf(profile, r_eval, n_fine=200_001):
     ODE-interpolated psi (same density formula the constructor uses)."""
     rf = jnp.linspace(0.0, profile.r_t, n_fine)
     xi_local = rf / profile.r_c
-    psi = jnp.interp(
-        xi_local, profile.xi_grid, profile.psi_grid, left=profile.W0, right=0.0
-    )
+    psi = profile.potential(xi_local)
     rho0 = king_lowered_maxwellian_density(profile.W0)
     rho = jnp.where(rho0 > 1e-10, king_lowered_maxwellian_density(psi) / rho0, 0.0)
     rho = jnp.where(rf <= profile.r_t, rho, 0.0)

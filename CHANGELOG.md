@@ -29,6 +29,25 @@ toward Release Candidate. Finding IDs (R*, J*, S*, A*, T*, D*, M*) refer to that
   clipped. `ftable_sigma_r_isotropic(E_grid, F_grid, Psi_r)` uses the same moments. The
   isotropic EFF (gamma = 5) Jeans/DF dispersion gap of 3.6e-4 is the hard-truncation edge
   density, which no ergodic DF carries; against that prediction the gap is 5e-6.
+- **Lowered-isothermal potentials interpolated at fourth order; exact model mass.** King,
+  LIMEPY and Michie saved W(xi) every 0.15-0.27 r_c and interpolated it linearly, so the
+  density between nodes was off by 0.8-2.9% (King W0 = 3-9), 0.9% (LIMEPY W0 = 5) and
+  2.6% (Michie W0 = 5, r_a = 5 r_c). The solvers now also return the ODE's own slope
+  (`solve_king_profile`, `solve_limepy_profile`, `solve_michie_profile` return
+  `(xi, max(W, 0), W, dW/dxi)`), and W between nodes is the cubic Hermite through (W, W')
+  at both cell ends (`potential(xi)` on the profiles and DFs; `hermite_potential`). Density
+  error at the default grids: King 2e-5, LIMEPY 2.3e-5, Michie 2.0e-4, falling 16x per
+  doubling (fourth order). The tidal radius is the zero of that cubic. The dimensionless
+  mass mu that sets sigma^2 = GM/(9 r_c mu) is -xi^2 W'/9 at the last ODE point (Gauss's
+  law in the vacuum beyond r_t; `king_mu`, `total_mass_from_exterior`, `.mu()`), exact to
+  the ODE tolerance: against an independent DOP853 solve 1e-8-8e-8 for W0 = 1-12 (2e-7 at
+  W0 = 1e-4), converging with the Tsit5 tolerance (4e-9 at rtol 1e-10). Constructors take
+  `(xi_grid, psi_raw_grid, dpsi_grid)`; `KingVelocityDF`, `LIMEPYVelocityDF` and
+  `MichieVelocityDF` store `psi_raw_grid`/`dpsi_grid` in place of `psi_grid`. Engine A
+  (`MultiComponentCluster`) already used a monotone cubic on a core-refined grid (potential
+  error 1e-7) and its component masses converge to 1e-12; `total_density` and
+  `component_virial_ratios` now use that same cubic instead of linear interpolation
+  (density error 3e-4 -> 1.5e-7).
 - **RQMC replacement probes form a Sobol net within each catalogue.** The P probes of the
   label-replacement gradient term are the first P points of a 6-D Sobol net, digitally
   shifted by six catalogue uniforms (catalogue dimension 7N+6P+1 -> 7N+7; P must be a power

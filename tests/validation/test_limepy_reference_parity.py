@@ -180,7 +180,7 @@ def _ours_profiles(model, xi):
     """Centre-normalized (rho_hat_j, sigma_hat_j) on xi = r/r0 via the exact
     quadrature oracle at the solved psi (the sigma_j oracle of
     test_multimass_equilibrium_physics, in v2hat = I2/I0 form)."""
-    psi = jnp.interp(xi, model.xi_grid, model.psi_grid, left=model.W0, right=0.0)
+    psi = model.potential(xi)
     rescale, ra_j = model.rescale_j, model.ra_hat_j
     rho, sig = [], []
     for j in range(rescale.shape[0]):

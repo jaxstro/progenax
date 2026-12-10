@@ -48,6 +48,7 @@ jax.config.update("jax_enable_x64", True)
 from jaxstro.units import STELLAR
 
 from progenax import KingProfile
+from progenax.cluster._radial_cdf import potential_interp
 from progenax.cluster.multicomponent import MultiComponentCluster
 from progenax.kinematics.eddington import speed_moments
 from progenax.profiles.limepy import lowered_exponential
@@ -121,7 +122,9 @@ def sigma_engine_a(mA, r, m_total):
 
     def sigma_at(rr):
         W_j = rescale0 * float(
-            jnp.interp(rr, mA.xi_grid * mA.r_c, mA.psi_grid, left=W0, right=0.0)
+            potential_interp(
+                rr / mA.r_c, mA.xi_grid, mA.engine_a.psi_raw, left=W0, right=0.0
+            )
         )
         if W_j <= 0.0:
             return np.nan

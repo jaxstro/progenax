@@ -33,7 +33,8 @@ if __name__ == "__main__":
                         r_c=scale,
                         r_t=scale * king.r_t,
                         xi_grid=king.xi_grid,
-                        psi_grid=king.psi_grid,
+                        psi_raw_grid=king.psi_raw_grid,
+                        dpsi_grid=king.dpsi_grid,
                     )
                 ]
             else:

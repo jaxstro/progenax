@@ -213,7 +213,7 @@ exact pathwise derivative (its expectation carries the boundary flux).
 [📇 model card](../15-model-reference/spatial_profiles.md#card-king_profile) · [∇ gradient-verified — 4 audit cases](../50-validation/differentiability-audit.md)
 
 ```python
-KingProfile(W0: ArrayLike, r_c: ArrayLike, r_t: ArrayLike, xi_grid: Float[Array, 'n_points'], psi_grid: Float[Array, 'n_points'], n_grid: int = 1000)
+KingProfile(W0: ArrayLike, r_c: ArrayLike, r_t: ArrayLike, xi_grid: Float[Array, 'n_points'], psi_raw_grid: Float[Array, 'n_points'], dpsi_grid: Float[Array, 'n_points'], n_grid: int = 1000)
 ```
 
 King (1966) spherical density profile.
@@ -230,7 +230,8 @@ The CDF is precomputed at initialization for efficient sampling.
 | `r_c` | Core radius [length units] |
 | `r_t` | Tidal (truncation) radius [length units] |
 | `xi_grid` | Pre-computed dimensionless radii from ODE solver |
-| `psi_grid` | Pre-computed dimensionless potential from ODE solver |
+| `psi_grid` | Dimensionless potential at the ODE nodes, max(psi, 0) |
+| `psi_raw_grid, dpsi_grid` | Unclamped ODE potential and its ODE slope at the nodes; between nodes W(xi) is their cubic Hermite (`potential`) |
 | `_r_grid` | Precomputed radial grid for CDF interpolation |
 | `_cdf_grid` | Precomputed CDF values on grid |
 
@@ -248,15 +249,15 @@ King (1966), AJ, 71, 64
 
 # Or manually with pre-computed ODE solution
 ```pycon
->>> xi_grid, psi_grid, _ = solve_king_profile(W0=7.0)
->>> profile = KingProfile(W0=7.0, r_c=1.0, r_t=10.0,
-...                       xi_grid=xi_grid, psi_grid=psi_grid)
+>>> xi_grid, _, psi_raw, dpsi = solve_king_profile(W0=7.0)
+>>> profile = KingProfile(W0=7.0, r_c=1.0, r_t=30.0, xi_grid=xi_grid,
+...                       psi_raw_grid=psi_raw, dpsi_grid=dpsi)
 >>> masses = jnp.ones(100)
 >>> key = jax.random.PRNGKey(42)
 >>> positions = profile.sample_positions(masses, key)
 ```
 
-*Source: [`src/progenax/profiles/king.py#L403`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/king.py#L403)*
+*Source: [`src/progenax/profiles/king.py#L424`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/king.py#L424)*
 
 (api-profiles-kingprofile-characteristic_radius)=
 ### `KingProfile.characteristic_radius`
@@ -273,7 +274,7 @@ Return characteristic radius (tidal radius for King).
 
 Tidal radius [length units]
 
-*Source: [`src/progenax/profiles/king.py#L727`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/king.py#L727)*
+*Source: [`src/progenax/profiles/king.py#L769`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/king.py#L769)*
 
 (api-profiles-kingprofile-density)=
 ### `KingProfile.density`
@@ -291,7 +292,7 @@ normalized to 1 at the centre:
     rho(r)/rho_0 = rho_hat(psi(r)) / rho_hat(W0)
 with rho_hat(W) = e^W erf(sqrt(W)) - (2/sqrt(pi)) sqrt(W) (1 + 2W/3)
 (king_lowered_maxwellian_density; BT2008 Eq. 4.131), and psi(r) the
-dimensionless potential from interpolating the ODE solution. This is the
+dimensionless potential of the ODE solution (`potential`). This is the
 3-D volume density. The Maxwell speed cumulative probability is a
 different velocity-space integral; spatial surface density requires a
 line-of-sight projection of this volume density.
@@ -309,7 +310,7 @@ plotting and analysis with jaxstroviz.
 
 Unnormalized density at each radius (same shape as input)
 
-*Source: [`src/progenax/profiles/king.py#L690`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/king.py#L690)*
+*Source: [`src/progenax/profiles/king.py#L722`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/king.py#L722)*
 
 (api-profiles-kingprofile-from_w0_rc)=
 ### `KingProfile.from_W0_rc`
@@ -356,7 +357,34 @@ Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode()
 for forward AD, or diffrax.DirectAdjoint() for both. Keep this choice
 static under JIT; it does not change the physical equations or tolerances.
 
-*Source: [`src/progenax/profiles/king.py#L549`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/king.py#L549)*
+*Source: [`src/progenax/profiles/king.py#L580`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/king.py#L580)*
+
+(api-profiles-kingprofile-mu)=
+### `KingProfile.mu`
+
+*method*
+
+```python
+mu(self) -> Float[Array, '']
+```
+
+Dimensionless mass mu(W0) = int_0^xi_t rho_tilde xi^2 dxi (`king_mu`).
+
+*Source: [`src/progenax/profiles/king.py#L765`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/king.py#L765)*
+
+(api-profiles-kingprofile-potential)=
+### `KingProfile.potential`
+
+*method*
+
+```python
+potential(self, xi: Float[Array, '...']) -> Float[Array, '...']
+```
+
+Dimensionless potential W(xi), xi = r/r_c: cubic Hermite through the ODE's
+(psi, dpsi/dxi) at the saved nodes, fourth order; 0 beyond the tidal radius.
+
+*Source: [`src/progenax/profiles/king.py#L758`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/king.py#L758)*
 
 (api-profiles-kingprofile-sample_positions)=
 ### `KingProfile.sample_positions`
@@ -382,7 +410,7 @@ Uses precomputed CDF for efficient inverse transform sampling.
 
 Particle positions [length units]
 
-*Source: [`src/progenax/profiles/king.py#L630`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/king.py#L630)*
+*Source: [`src/progenax/profiles/king.py#L662`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/king.py#L662)*
 
 (api-profiles-solve_king_profile)=
 ## `profiles.solve_king_profile`
@@ -413,14 +441,17 @@ Boundary conditions (King 1966, Eq. 10):
 
 **Returns**
 
-3-tuple `(xi_grid, psi_clamped, psi_raw)`:
+4-tuple `(xi_grid, psi_clamped, psi_raw, dpsi_raw)`:
 
 - `xi_grid`: dimensionless radii (`solution.ts`).
-- `psi_clamped`: `max(psi, 0)`, truncated at the tidal radius. This
-  is the physical potential used for density / CDF / mu / virial.
+- `psi_clamped`: `max(psi, 0)`, truncated at the tidal radius (the
+  potential at the saved nodes).
 - `psi_raw`: the unclamped ODE potential, negative beyond the
-  tidal boundary. Use it for cubic root interpolation and implicit
-  parameter derivatives; clipping removes crossing information.
+  tidal boundary; clipping removes crossing information.
+- `dpsi_raw`: the ODE's own slope `dpsi/dxi` at the saved nodes. With
+  `psi_raw` it defines the cubic Hermite potential between nodes
+  (`_spherical_poisson.hermite_potential`) and the tidal root; at the
+  last node it gives the exact mass `mu = -xi^2 psi'/9` (`king_mu`).
 
 **References**
 
@@ -438,7 +469,7 @@ Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode()
 for forward AD, or diffrax.DirectAdjoint() for both. Keep this choice
 static under JIT; it does not change the physical equations or tolerances.
 
-*Source: [`src/progenax/profiles/king.py#L207`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/king.py#L207)*
+*Source: [`src/progenax/profiles/king.py#L209`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/king.py#L209)*
 
 (api-profiles-michieprofile)=
 ## `profiles.MichieProfile`
@@ -448,7 +479,7 @@ static under JIT; it does not change the physical equations or tolerances.
 [📇 model card](../15-model-reference/spatial_profiles.md#card-michie_profile) · [∇ gradient-verified — 4 audit cases](../50-validation/differentiability-audit.md)
 
 ```python
-MichieProfile(W0, r_c, r_a, r_t, xi_grid, psi_grid, n_grid: int = 1000)
+MichieProfile(W0, r_c, r_a, r_t, xi_grid, psi_raw_grid, dpsi_grid, n_grid: int = 1000)
 ```
 
 Michie-King anisotropic spherical density profile (SpatialProfile).
@@ -462,13 +493,14 @@ r_a -> infinity recovers King. Construct with `from_W0_rc`.
 | Parameter | Description |
 |---|---|
 | `W0` | central concentration. r_c: core radius. r_a: anisotropy radius [length]. |
-| `r_t` | tidal radius (derived). xi_grid, psi_grid: ODE solution. _r_grid, _cdf_grid: precomputed mass-CDF for inverse-transform position sampling. |
+| `r_t` | tidal radius (derived). xi_grid, psi_grid: ODE nodes and max(psi, 0). |
+| `psi_raw_grid, dpsi_grid` | unclamped psi and the ODE's dpsi/dxi at the nodes; between nodes psi is their cubic Hermite (`potential`). _r_grid, _cdf_grid: precomputed mass-CDF for inverse-transform position sampling. |
 
 **References**
 
 Michie (1963), MNRAS 125, 127; King (1966), AJ 71, 64.
 
-*Source: [`src/progenax/profiles/michie.py#L187`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L187)*
+*Source: [`src/progenax/profiles/michie.py#L190`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L190)*
 
 (api-profiles-michieprofile-characteristic_radius)=
 ### `MichieProfile.characteristic_radius`
@@ -491,7 +523,7 @@ Scalar tidal radius in the same length units as r_c and r_a
 The [`from_W0_rc`](profiles.md#api-profiles-michieprofile-from_w0_rc) constructor derives this boundary from the
 potential's zero crossing. This accessor returns the stored value.
 
-*Source: [`src/progenax/profiles/michie.py#L411`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L411)*
+*Source: [`src/progenax/profiles/michie.py#L434`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L434)*
 
 (api-profiles-michieprofile-density)=
 ### `MichieProfile.density`
@@ -504,7 +536,7 @@ density(self, r: Float[Array, '...']) -> Float[Array, '...']
 
 Normalized Michie-King volume density rho(r)/rho_0.
 
-Interpolates the dimensionless potential psi(r/r_c) from the ODE solution, then
+Evaluates the dimensionless potential psi(r/r_c) of the ODE solution, then
 evaluates the anisotropic dimensionless density (`michie_density`) at
 (psi, r/r_a) and normalizes by the central value rho_0 = michie_density(W0, 0).
 Returns 0 outside the tidal radius r_t.
@@ -525,7 +557,7 @@ Differentiability:
     at r_t is a smooth-elsewhere step; cf. the gradient notes on the King/Michie
     equilibrium-solver profiles in ``kinematics/dispersion.py``).
 
-*Source: [`src/progenax/profiles/michie.py#L378`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L378)*
+*Source: [`src/progenax/profiles/michie.py#L392`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L392)*
 
 (api-profiles-michieprofile-from_w0_rc)=
 ### `MichieProfile.from_W0_rc`
@@ -558,7 +590,7 @@ dimensionless potential psi crosses 0. The UNCLAMPED psi_raw is fed to
 **Returns**
 
 MichieProfile with W0, r_c, r_a, derived r_t, the ODE solution
-(xi_grid, psi_grid), and the precomputed inverse-transform CDF.
+(xi_grid, psi_raw_grid, dpsi_grid), and the precomputed CDF.
 
 **Raises**
 
@@ -578,7 +610,34 @@ Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode()
 for forward AD, or diffrax.DirectAdjoint() for both. Keep this choice
 static under JIT; it does not change the physical equations or tolerances.
 
-*Source: [`src/progenax/profiles/michie.py#L275`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L275)*
+*Source: [`src/progenax/profiles/michie.py#L289`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L289)*
+
+(api-profiles-michieprofile-mu)=
+### `MichieProfile.mu`
+
+*method*
+
+```python
+mu(self) -> Float[Array, '']
+```
+
+Dimensionless mass int_0^xi_t rho_tilde xi^2 dxi = -xi^2 psi'/9 beyond r_t.
+
+*Source: [`src/progenax/profiles/michie.py#L430`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L430)*
+
+(api-profiles-michieprofile-potential)=
+### `MichieProfile.potential`
+
+*method*
+
+```python
+potential(self, xi: Float[Array, '...']) -> Float[Array, '...']
+```
+
+Dimensionless potential psi(xi), xi = r/r_c: cubic Hermite through the ODE's
+(psi, dpsi/dxi) at the saved nodes, fourth order; 0 beyond the tidal radius.
+
+*Source: [`src/progenax/profiles/michie.py#L423`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L423)*
 
 (api-profiles-michieprofile-sample_positions)=
 ### `MichieProfile.sample_positions`
@@ -611,7 +670,7 @@ Differentiability:
     Reverse-mode differentiable wrt the profile parameters through the CDF
     interpolation; the random draw itself is reparameterized (uniform u).
 
-*Source: [`src/progenax/profiles/michie.py#L343`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L343)*
+*Source: [`src/progenax/profiles/michie.py#L357`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L357)*
 
 (api-profiles-solve_michie_profile)=
 ## `profiles.solve_michie_profile`
@@ -652,7 +711,7 @@ Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode()
 for forward AD, or diffrax.DirectAdjoint() for both. Keep this choice
 static under JIT; it does not change the physical equations or tolerances.
 
-*Source: [`src/progenax/profiles/michie.py#L109`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L109)*
+*Source: [`src/progenax/profiles/michie.py#L111`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L111)*
 
 (api-profiles-limepyprofile)=
 ## `profiles.LIMEPYProfile`
@@ -660,7 +719,7 @@ static under JIT; it does not change the physical equations or tolerances.
 *class*
 
 ```python
-LIMEPYProfile(W0, g, r_c, r_t, xi_grid, psi_grid, r_a=None, n_grid: int = 1000)
+LIMEPYProfile(W0, g, r_c, r_t, xi_grid, psi_raw_grid, dpsi_grid, r_a=None, n_grid: int = 1000)
 ```
 
 General-g LIMEPY (lowered-isothermal) spherical density profile.
@@ -681,12 +740,13 @@ The CDF is precomputed at construction for inverse-transform position sampling.
 | `r_c` | Core (King) radius [length units]. |
 | `r_a` | Anisotropy radius [length units]; inf for the isotropic model. |
 | `r_t` | Truncation radius [length units], where W(r) -> 0. |
-| `xi_grid, psi_grid` | ODE solution W(xi) on a dimensionless grid. |
+| `xi_grid, psi_grid` | ODE nodes and max(W, 0) there. |
+| `psi_raw_grid, dpsi_grid` | unclamped W and the ODE's dW/dxi at the nodes; between nodes W(xi) is their cubic Hermite (`potential`). |
 | `is_aniso` | static flag selecting the anisotropic density path. |
 | `_r_grid, _cdf_grid` | precomputed mass CDF for sampling. |
 | `r_t_is_pinned` | Traced diagnostic for a stored potential with no nonpositive node. `from_W0_rc` rejects unresolved crossings, including under JIT; manual precomputed-grid construction retains this diagnostic. |
 
-*Source: [`src/progenax/profiles/limepy.py#L381`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L381)*
+*Source: [`src/progenax/profiles/limepy.py#L388`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L388)*
 
 (api-profiles-limepyprofile-characteristic_radius)=
 ### `LIMEPYProfile.characteristic_radius`
@@ -699,7 +759,7 @@ characteristic_radius(self) -> Float[Array, '']
 
 Truncation radius r_t (the model's outer scale).
 
-*Source: [`src/progenax/profiles/limepy.py#L580`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L580)*
+*Source: [`src/progenax/profiles/limepy.py#L614`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L614)*
 
 (api-profiles-limepyprofile-density)=
 ### `LIMEPYProfile.density`
@@ -712,7 +772,7 @@ density(self, r: Float[Array, '...']) -> Float[Array, '...']
 
 Normalized radial density rho(r)/rho_0 (general-g; anisotropic if r_a set).
 
-*Source: [`src/progenax/profiles/limepy.py#L560`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L560)*
+*Source: [`src/progenax/profiles/limepy.py#L585`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L585)*
 
 (api-profiles-limepyprofile-from_w0_rc)=
 ### `LIMEPYProfile.from_W0_rc`
@@ -742,7 +802,34 @@ Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode()
 for forward AD, or diffrax.DirectAdjoint() for both. Keep this choice
 static under JIT; it does not change the physical equations or tolerances.
 
-*Source: [`src/progenax/profiles/limepy.py#L481`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L481)*
+*Source: [`src/progenax/profiles/limepy.py#L505`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L505)*
+
+(api-profiles-limepyprofile-mu)=
+### `LIMEPYProfile.mu`
+
+*method*
+
+```python
+mu(self) -> Float[Array, '']
+```
+
+Dimensionless mass int_0^xi_t rho_tilde xi^2 dxi = -xi^2 W'/9 beyond r_t.
+
+*Source: [`src/progenax/profiles/limepy.py#L610`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L610)*
+
+(api-profiles-limepyprofile-potential)=
+### `LIMEPYProfile.potential`
+
+*method*
+
+```python
+potential(self, xi: Float[Array, '...']) -> Float[Array, '...']
+```
+
+Dimensionless potential W(xi), xi = r/r_c: cubic Hermite through the ODE's
+(W, dW/dxi) at the saved nodes, fourth order; 0 beyond the tidal radius.
+
+*Source: [`src/progenax/profiles/limepy.py#L603`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L603)*
 
 (api-profiles-limepyprofile-sample_positions)=
 ### `LIMEPYProfile.sample_positions`
@@ -755,7 +842,7 @@ sample_positions(self, masses: Float[Array, 'N'], key: PRNGKeyArray) -> Float[Ar
 
 Sample isotropic positions via the precomputed inverse mass CDF.
 
-*Source: [`src/progenax/profiles/limepy.py#L539`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L539)*
+*Source: [`src/progenax/profiles/limepy.py#L564`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L564)*
 
 (api-profiles-solve_limepy_profile)=
 ## `profiles.solve_limepy_profile`
@@ -763,7 +850,7 @@ Sample isotropic positions via the precomputed inverse mass CDF.
 *function*
 
 ```python
-solve_limepy_profile(W0: ArrayLike, g: ArrayLike, ra_hat: ArrayLike | None = None, xi_max: float = 300.0, n_points: int = 2000, *, adjoint=None) -> Tuple[Float[Array, 'n_points'], Float[Array, 'n_points'], Float[Array, 'n_points']]
+solve_limepy_profile(W0: ArrayLike, g: ArrayLike, ra_hat: ArrayLike | None = None, xi_max: float = 300.0, n_points: int = 2000, *, adjoint=None) -> Tuple[Float[Array, 'n_points'], Float[Array, 'n_points'], Float[Array, 'n_points'], Float[Array, 'n_points']]
 ```
 
 Solve the general-g (optionally anisotropic) LIMEPY Poisson equation (diffrax).
@@ -789,7 +876,8 @@ may be tracers and the ODE -> W(xi) path carries their gradients.
 
 **Returns**
 
-3-tuple `(xi_grid, psi_clamped, psi_raw)` (mirrors `solve_king_profile`):
+4-tuple `(xi_grid, psi_clamped, psi_raw, dpsi_raw)` (mirrors
+`solve_king_profile`; `dpsi_raw` is the ODE's own dW/dxi at the nodes):
 
 - `xi_grid`: dimensionless radii.
 - `psi_clamped`: `max(psi, 0)` -- the physical potential W(xi) >= 0
@@ -804,7 +892,7 @@ Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode()
 for forward AD, or diffrax.DirectAdjoint() for both. Keep this choice
 static under JIT; it does not change the physical equations or tolerances.
 
-*Source: [`src/progenax/profiles/limepy.py#L267`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L267)*
+*Source: [`src/progenax/profiles/limepy.py#L269`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L269)*
 
 (api-profiles-solve_multimass_limepy)=
 ## `profiles.solve_multimass_limepy`

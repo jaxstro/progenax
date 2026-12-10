@@ -974,14 +974,14 @@ def test_df_moment_beta_matches_michie_oracle():
     helper that anchors test_michie_physics.py) is an INDEPENDENT computation of the
     model's own anisotropy from the EXACT sampled DF density. ``df_moment_dispersion``
     must reproduce it (orchestrator measured 1.5e-4). W(r) is read off the stored
-    Michie ODE solution, interp at r/r_c on xi_grid/psi_grid, clamped >= 0.
+    Michie ODE solution, ``df.potential(r/r_c)`` (cubic Hermite of the ODE state).
     """
     W0, r_c, r_a, M = 6.0, 1.0, 5.0, 400.0
     df = MichieVelocityDF(W0=W0, r_c=r_c, r_a=r_a)
     radii = (0.5, 1.0, 2.0, 4.0, 8.0)
     max_dev = 0.0
     for r0 in radii:
-        W = jnp.interp(r0 / r_c, df.xi_grid, df.psi_grid, left=df.W0, right=0.0)
+        W = df.potential(r0 / r_c)
         W = float(jnp.maximum(W, 0.0))
         oracle = float(_michie_beta_oracle(W, r0 / r_a))
         beta = float(df_moment_dispersion(df, jnp.array([r0]), M, G).beta[0])

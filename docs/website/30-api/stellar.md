@@ -36,7 +36,7 @@ Elementwise over `mass`; `Z` in [1e-4, 0.03] (default 0.02), else an error.
 Fitted on M in [0.1, 100] M_sun; outside it the rational function is a mass
 extrapolation (see module docstring). Differentiable.
 
-*Source: [`src/progenax/stellar.py#L103`](https://github.com/jaxstro/progenax/blob/main/src/progenax/stellar.py#L103)*
+*Source: [`src/progenax/stellar.py#L102`](https://github.com/jaxstro/progenax/blob/main/src/progenax/stellar.py#L102)*
 
 (api-stellar-zams_radius)=
 ## `stellar.zams_radius`
@@ -55,7 +55,7 @@ Elementwise over `mass`; `Z` in [1e-4, 0.03] (default 0.02), else an error.
 Fitted on M in [0.1, 100] M_sun; outside it the rational function is a mass
 extrapolation (see module docstring). Differentiable.
 
-*Source: [`src/progenax/stellar.py#L117`](https://github.com/jaxstro/progenax/blob/main/src/progenax/stellar.py#L117)*
+*Source: [`src/progenax/stellar.py#L116`](https://github.com/jaxstro/progenax/blob/main/src/progenax/stellar.py#L116)*
 
 (api-stellar-zams_effective_temperature)=
 ## `stellar.zams_effective_temperature`
@@ -73,7 +73,7 @@ ZAMS effective temperature [K] from mass [M_sun] via Stefan-Boltzmann.
 T_eff = (L / (4 pi R^2 sigma))^(1/4), with L,R from the Tout+1996 relations
 converted to cgs. Elementwise over `mass`; differentiable.
 
-*Source: [`src/progenax/stellar.py#L131`](https://github.com/jaxstro/progenax/blob/main/src/progenax/stellar.py#L131)*
+*Source: [`src/progenax/stellar.py#L130`](https://github.com/jaxstro/progenax/blob/main/src/progenax/stellar.py#L130)*
 
 (api-stellar-zams_surface_gravity)=
 ## `stellar.zams_surface_gravity`
@@ -91,7 +91,7 @@ ZAMS surface gravity [log10(cm/s^2), dex] from mass [M_sun].
 log g = log10(G M / R^2) in cgs, with R from the Tout+1996 relation.
 Elementwise over `mass`; differentiable.
 
-*Source: [`src/progenax/stellar.py#L144`](https://github.com/jaxstro/progenax/blob/main/src/progenax/stellar.py#L144)*
+*Source: [`src/progenax/stellar.py#L143`](https://github.com/jaxstro/progenax/blob/main/src/progenax/stellar.py#L143)*
 
 (api-stellar-inverse_zams_luminosity)=
 ## `stellar.inverse_zams_luminosity`
@@ -111,4 +111,4 @@ inverse is a bracketed root on `[m_lo, m_hi]`, solved to convergence in ln M
 with the certified solver; the derivative is exact (implicit function theorem).
 NaN, never a clipped mass, when `L_target` lies outside `[L(m_lo), L(m_hi)]`.
 
-*Source: [`src/progenax/stellar.py#L163`](https://github.com/jaxstro/progenax/blob/main/src/progenax/stellar.py#L163)*
+*Source: [`src/progenax/stellar.py#L162`](https://github.com/jaxstro/progenax/blob/main/src/progenax/stellar.py#L162)*

@@ -187,7 +187,7 @@ Accuracy also depends on convergence of the numerical reference.
 |---|---|
 | `W0` | King concentration parameter (dimensionless central potential) |
 | `r_c` | Core radius [length units] (the King core radius) |
-| `xi_grid, psi_grid` | ODE solution of the King model (xi = r/r_c, psi(xi)) |
+| `xi_grid, psi_raw_grid, dpsi_grid` | ODE solution of the King model (xi = r/r_c, unclamped psi(xi) and its slope); W(r) between nodes is their cubic Hermite |
 | `speed_method` | static, "table" (default) or "quadrature" (numerical reference path) |
 
 **References**
@@ -195,7 +195,7 @@ Accuracy also depends on convergence of the numerical reference.
 King (1966), AJ, 71, 64
 Binney & Tremaine (2008), "Galactic Dynamics", 2nd ed., Eq. 4.131
 
-*Source: [`src/progenax/kinematics/king_df.py#L67`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/king_df.py#L67)*
+*Source: [`src/progenax/kinematics/king_df.py#L68`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/king_df.py#L68)*
 
 (api-kinematics-kingvelocitydf-from_profile)=
 ### `KingVelocityDF.from_profile`
@@ -208,7 +208,20 @@ from_profile(profile, *, speed_method: str = 'table') -> 'KingVelocityDF'
 
 Construct a matched DF reusing an existing `KingProfile` ODE grid.
 
-*Source: [`src/progenax/kinematics/king_df.py#L178`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/king_df.py#L178)*
+*Source: [`src/progenax/kinematics/king_df.py#L183`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/king_df.py#L183)*
+
+(api-kinematics-kingvelocitydf-potential)=
+### `KingVelocityDF.potential`
+
+*method*
+
+```python
+potential(self, xi: Float[Array, '...']) -> Float[Array, '...']
+```
+
+Dimensionless potential W(xi): cubic Hermite through the ODE's (psi, psi').
+
+*Source: [`src/progenax/kinematics/king_df.py#L197`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/king_df.py#L197)*
 
 (api-kinematics-kingvelocitydf-sample_velocities)=
 ### `KingVelocityDF.sample_velocities`
@@ -237,7 +250,7 @@ on [0, v_esc(r)] via a differentiable tabulated inverse-CDF; directions are isot
 
 Cartesian velocities (N, 3) [velocity units]
 
-*Source: [`src/progenax/kinematics/king_df.py#L205`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/king_df.py#L205)*
+*Source: [`src/progenax/kinematics/king_df.py#L210`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/king_df.py#L210)*
 
 (api-kinematics-michievelocitydf)=
 ## `kinematics.MichieVelocityDF`
@@ -281,15 +294,15 @@ Accuracy also depends on convergence of the numerical reference.
 
 | Parameter | Description |
 |---|---|
-| `W0, r_c, r_a` | model parameters. xi_grid, psi_grid: Michie ODE solution. |
-| `mu` | int rho_hat(psi, xi/ra_hat) xi^2 dxi (sets sigma). |
+| `W0, r_c, r_a` | model parameters. xi_grid, psi_raw_grid, dpsi_grid: ODE nodes, the unclamped psi and the ODE's dpsi/dxi there (`potential`). |
+| `mu` | int rho_tilde(psi, xi/ra_hat) xi^2 dxi = -xi^2 psi'/9 beyond r_t (sets sigma). |
 | `speed_method` | static, "table" (default) or "quadrature" (numerical reference path). |
 
 **References**
 
 Michie (1963), MNRAS 125, 127; King (1966), AJ 71, 64.
 
-*Source: [`src/progenax/kinematics/michie_df.py#L75`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/michie_df.py#L75)*
+*Source: [`src/progenax/kinematics/michie_df.py#L79`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/michie_df.py#L79)*
 
 (api-kinematics-michievelocitydf-from_profile)=
 ### `MichieVelocityDF.from_profile`
@@ -301,6 +314,19 @@ from_profile(profile, *, speed_method: str = 'table') -> 'MichieVelocityDF'
 ```
 
 Construct a matched DF reusing an existing `MichieProfile` ODE grid.
+
+*Source: [`src/progenax/kinematics/michie_df.py#L209`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/michie_df.py#L209)*
+
+(api-kinematics-michievelocitydf-potential)=
+### `MichieVelocityDF.potential`
+
+*method*
+
+```python
+potential(self, xi: Float[Array, '...']) -> Float[Array, '...']
+```
+
+Dimensionless potential W(xi): cubic Hermite through the ODE's (W, W').
 
 *Source: [`src/progenax/kinematics/michie_df.py#L203`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/michie_df.py#L203)*
 
@@ -317,7 +343,7 @@ Sample velocities from the Michie-King DF via the 2-D (u_r, u_t) sampler.
 
 G is REQUIRED (explicit-units policy; e.g. `STELLAR.G`).
 
-*Source: [`src/progenax/kinematics/michie_df.py#L220`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/michie_df.py#L220)*
+*Source: [`src/progenax/kinematics/michie_df.py#L227`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/michie_df.py#L227)*
 
 (api-kinematics-limepyvelocitydf)=
 ## `kinematics.LIMEPYVelocityDF`
@@ -355,12 +381,12 @@ Accuracy also depends on convergence of the numerical reference.
 | Parameter | Description |
 |---|---|
 | `W0, g, r_c` | model parameters. r_a: anisotropy radius (inf = isotropic). |
-| `r_t` | truncation radius. xi_grid, psi_grid: ODE solution W(xi). |
-| `mu` | dimensionless mass integral int rho_tilde xi^2 dxi (sets s). |
+| `r_t` | truncation radius. xi_grid, psi_raw_grid, dpsi_grid: ODE nodes, the unclamped W and the ODE's dW/dxi there (W between nodes: `potential`). |
+| `mu` | dimensionless mass int rho_tilde xi^2 dxi = -xi^2 W'/9 beyond r_t (sets s). |
 | `is_aniso` | static flag selecting the anisotropic sampler. |
 | `speed_method` | static, "table" (default) or "quadrature" (numerical reference path). |
 
-*Source: [`src/progenax/kinematics/limepy_df.py#L100`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/limepy_df.py#L100)*
+*Source: [`src/progenax/kinematics/limepy_df.py#L101`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/limepy_df.py#L101)*
 
 (api-kinematics-limepyvelocitydf-from_profile)=
 ### `LIMEPYVelocityDF.from_profile`
@@ -373,7 +399,20 @@ from_profile(profile, *, speed_method: str = 'table') -> 'LIMEPYVelocityDF'
 
 Construct a matched DF reusing an existing `LIMEPYProfile` ODE grid.
 
-*Source: [`src/progenax/kinematics/limepy_df.py#L244`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/limepy_df.py#L244)*
+*Source: [`src/progenax/kinematics/limepy_df.py#L248`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/limepy_df.py#L248)*
+
+(api-kinematics-limepyvelocitydf-potential)=
+### `LIMEPYVelocityDF.potential`
+
+*method*
+
+```python
+potential(self, xi: Float[Array, '...']) -> Float[Array, '...']
+```
+
+Dimensionless potential W(xi): cubic Hermite through the ODE's (W, W').
+
+*Source: [`src/progenax/kinematics/limepy_df.py#L242`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/limepy_df.py#L242)*
 
 (api-kinematics-limepyvelocitydf-sample_velocities)=
 ### `LIMEPYVelocityDF.sample_velocities`
@@ -394,7 +433,7 @@ every eager intermediate (measured at N=2e4 aniso: draw-chain peak
 
 G is REQUIRED (explicit-units policy; e.g. `STELLAR.G`).
 
-*Source: [`src/progenax/kinematics/limepy_df.py#L267`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/limepy_df.py#L267)*
+*Source: [`src/progenax/kinematics/limepy_df.py#L272`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/limepy_df.py#L272)*
 
 (api-kinematics-effvelocitydf)=
 ## `kinematics.EFFVelocityDF`
@@ -438,14 +477,14 @@ Eddington inversion of the augmented density rho_Q = (1 + r^2/r_a^2) rho (Merrit
 | `r_t` | Tidal/truncation radius [length units] |
 | `anisotropy_radius` | Osipkov-Merritt radius r_a, or None for isotropic |
 | `r_grid, Psi_grid` | relative potential Psi(r), tabulated with G=1, rho_0=1 |
-| `E_grid, f_grid` | tabulated ergodic DF f(E) (augmented density if anisotropic) |
+| `E_grid, F_grid` | tabulated `sqrt(E) f(E)` on `[0, Psi0]` (augmented density if anisotropic); finite at `E = 0` where the truncation term makes `f ~ E^{-1/2}` |
 | `mu` | int_0^{r_t} rho_tilde r^2 dr (sets rho_0 = M_total / (4 pi mu)) |
 
 **Notes**
 
 The 6000-node radial table starts at 1e-5 times a. Changing all length
 scales together preserves its fractional cutoff; the 1000 energy nodes
-and 256 speed nodes are unchanged. This numerical unit-covariance
+and the speed-angle nodes are unchanged. This numerical unit-covariance
 convention does not remove the hard-truncation limitation above.
 
 **References**
@@ -454,7 +493,7 @@ Elson, Fall & Freeman (1987), ApJ, 323, 54
 Binney & Tremaine (2008), "Galactic Dynamics", 2nd ed., Eq. 4.46 (Eddington)
 Merritt (1985), AJ, 90, 1027 (Osipkov-Merritt anisotropy)
 
-*Source: [`src/progenax/kinematics/eff_df.py#L76`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/eff_df.py#L76)*
+*Source: [`src/progenax/kinematics/eff_df.py#L82`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/eff_df.py#L82)*
 
 (api-kinematics-effvelocitydf-sample_velocities)=
 ### `EFFVelocityDF.sample_velocities`
@@ -474,7 +513,7 @@ anisotropy_radius is None, else the Osipkov-Merritt stretched split (Merritt 198
 
 G is REQUIRED (explicit-units policy; e.g. `STELLAR.G`).
 
-*Source: [`src/progenax/kinematics/eff_df.py#L166`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/eff_df.py#L166)*
+*Source: [`src/progenax/kinematics/eff_df.py#L176`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/eff_df.py#L176)*
 
 (api-kinematics-apply_solid_body_rotation)=
 ## `kinematics.apply_solid_body_rotation`
@@ -678,7 +717,7 @@ Michie-`W0` gradient gate is exercised in the well-truncated regime (`W0=6`);
 the high-`W0` correctness is pinned by a Richardson-FD test
 (`test_grad_jeans_michie_high_W0_ad_correct`).
 
-*Source: [`src/progenax/kinematics/dispersion.py#L435`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/dispersion.py#L435)*
+*Source: [`src/progenax/kinematics/dispersion.py#L421`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/dispersion.py#L421)*
 
 (api-kinematics-project_dispersion)=
 ## `kinematics.project_dispersion`
@@ -766,7 +805,7 @@ differentiable; `jax.jit`-able.
 
 ProjectedDispersion
 
-*Source: [`src/progenax/kinematics/dispersion.py#L691`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/dispersion.py#L691)*
+*Source: [`src/progenax/kinematics/dispersion.py#L676`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/dispersion.py#L676)*
 
 (api-kinematics-df_moment_dispersion)=
 ## `kinematics.df_moment_dispersion`
@@ -791,7 +830,7 @@ law). This is the DF-side truth that the Michie sampler draws from.
 Physics (verified vs `michie_df.py` / `_michie_beta_oracle`; Michie 1963,
 King 1966). With dimensionless speed `u = v/sigma`, at radius `r`::
 
-    W(r)  = interp(r/r_c, xi_grid, psi_grid, left=W0, right=0), clamped >= 0
+    W(r)  = df.potential(r/r_c)   (cubic Hermite of the ODE solution; 0 past r_t)
     s     = r/r_a
     sigma = sqrt(G M / (9 r_c mu))     (self-consistent Michie velocity scale)
     f~(u_r, u_t) = exp(-s^2 u_t^2/2) [exp(W - (u_r^2+u_t^2)/2) - 1]
@@ -825,7 +864,7 @@ Fully reverse-mode differentiable; `jnp.trapezoid` (integrate `alpha` then
 
 | Parameter | Description |
 |---|---|
-| `df` | [`MichieVelocityDF`](kinematics.md#api-kinematics-michievelocitydf) exposing `W0`, `r_c`, `r_a`, `xi_grid`, `psi_grid`, `mu`. |
+| `df` | [`MichieVelocityDF`](kinematics.md#api-kinematics-michievelocitydf) exposing `W0`, `r_c`, `r_a`, `potential`, `mu`. |
 | `r` | query radii (array-like; broadcast to at least 1-D). |
 | `M` | total mass setting the self-consistent velocity scale `sigma`. |
 | `G` | gravitational constant (sets the velocity units). |
@@ -835,7 +874,7 @@ Fully reverse-mode differentiable; `jnp.trapezoid` (integrate `alpha` then
 
 DispersionProfile
 
-*Source: [`src/progenax/kinematics/dispersion.py#L569`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/dispersion.py#L569)*
+*Source: [`src/progenax/kinematics/dispersion.py#L555`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/dispersion.py#L555)*
 
 (api-kinematics-velocitydf)=
 ## `kinematics.VelocityDF`

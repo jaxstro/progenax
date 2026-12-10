@@ -38,11 +38,12 @@ from progenax.kinematics._speed_kernels import (
     _ORACLE_BATCH,
     _sample_costheta_given_u,
 )
+from progenax.profiles._spherical_poisson import (
+    hermite_potential,
+    total_mass_from_exterior,
+)
 from progenax.profiles.king import _find_tidal_radius, _require_tidal_crossing
 from progenax.profiles.limepy import (
-    _aniso_density_scalar,
-    _aniso_density_vec,
-    limepy_density_hat,
     solve_limepy_profile,
 )
 from progenax.profiles.limepy_tables import (
@@ -122,8 +123,9 @@ class LIMEPYVelocityDF(eqx.Module):
 
     Attributes:
         W0, g, r_c: model parameters. r_a: anisotropy radius (inf = isotropic).
-        r_t: truncation radius. xi_grid, psi_grid: ODE solution W(xi).
-        mu: dimensionless mass integral int rho_tilde xi^2 dxi (sets s).
+        r_t: truncation radius. xi_grid, psi_raw_grid, dpsi_grid: ODE nodes, the
+            unclamped W and the ODE's dW/dxi there (W between nodes: ``potential``).
+        mu: dimensionless mass int rho_tilde xi^2 dxi = -xi^2 W'/9 beyond r_t (sets s).
         is_aniso: static flag selecting the anisotropic sampler.
         speed_method: static, "table" (default) or "quadrature" (numerical reference path).
     """
@@ -134,7 +136,8 @@ class LIMEPYVelocityDF(eqx.Module):
     r_a: Float[Array, ""]
     r_t: Float[Array, ""]
     xi_grid: Float[Array, "n_ode"]
-    psi_grid: Float[Array, "n_ode"]
+    psi_raw_grid: Float[Array, "n_ode"]
+    dpsi_grid: Float[Array, "n_ode"]
     mu: Float[Array, ""]
     speed_table: SpeedCDFTable | AnisoSpeedCDFTable | None
     is_aniso: bool = eqx.field(static=True)
@@ -168,7 +171,7 @@ class LIMEPYVelocityDF(eqx.Module):
         is_aniso = r_a is not None
         r_c_arr = jnp.asarray(r_c, dtype=jnp.float64)
         ra_hat = None if r_a is None else r_a / r_c
-        xi_grid, psi_grid, psi_raw = solve_limepy_profile(
+        xi_grid, _, psi_raw, dpsi = solve_limepy_profile(
             W0,
             g,
             ra_hat=ra_hat,
@@ -179,7 +182,7 @@ class LIMEPYVelocityDF(eqx.Module):
         _require_tidal_crossing(psi_raw)
         # Feed UNCLAMPED psi_raw so d(r_t)/dW0 flows (the clamp zeros the crossing
         # node's gradient). Forward r_t is the interpolated crossing.
-        r_t_arr = r_c_arr * _find_tidal_radius(xi_grid, psi_raw)
+        r_t_arr = r_c_arr * _find_tidal_radius(xi_grid, psi_raw, dpsi)
         r_a_arr = jnp.asarray(jnp.inf if r_a is None else r_a, dtype=jnp.float64)
         self._init_from_grid(
             W0,
@@ -188,7 +191,8 @@ class LIMEPYVelocityDF(eqx.Module):
             r_a_arr,
             r_t_arr,
             xi_grid,
-            psi_grid,
+            psi_raw,
+            dpsi,
             is_aniso=is_aniso,
             speed_method=speed_method,
         )
@@ -201,7 +205,8 @@ class LIMEPYVelocityDF(eqx.Module):
         r_a: ArrayLike,
         r_t: ArrayLike,
         xi_grid: Float[Array, "n_ode"],
-        psi_grid: Float[Array, "n_ode"],
+        psi_raw_grid: Float[Array, "n_ode"],
+        dpsi_grid: Float[Array, "n_ode"],
         *,
         is_aniso: bool,
         speed_method: str = "table",
@@ -216,20 +221,13 @@ class LIMEPYVelocityDF(eqx.Module):
         self.r_c = jnp.asarray(r_c, dtype=jnp.float64)
         self.r_a = jnp.asarray(r_a, dtype=jnp.float64)
         self.xi_grid = xi_grid
-        self.psi_grid = psi_grid
+        self.psi_raw_grid = psi_raw_grid
+        self.dpsi_grid = dpsi_grid
         self.r_t = jnp.asarray(r_t, dtype=jnp.float64)
 
-        # mu = int rho_tilde xi^2 dxi, rho_tilde normalized to 1 at the centre.
-        if is_aniso:
-            ra_hat = self.r_a / self.r_c
-            rho0 = _aniso_density_scalar(self.W0, jnp.asarray(0.0), self.g)
-            rho_tilde = _aniso_density_vec(psi_grid, xi_grid / ra_hat, self.g) / rho0
-        else:
-            rho0 = limepy_density_hat(self.W0, self.g)
-            rho_tilde = jnp.where(
-                rho0 > 1e-300, limepy_density_hat(psi_grid, self.g) / rho0, 0.0
-            )
-        self.mu = jnp.trapezoid(rho_tilde * xi_grid**2, xi_grid)
+        # mu = int rho_tilde xi^2 dxi (rho_tilde = 1 at the centre), exact from the
+        # ODE state: xi^2 W' is constant beyond r_t, so mu = -xi_end^2 W'_end / 9.
+        self.mu = total_mass_from_exterior(xi_grid, dpsi_grid)
         self.is_aniso = is_aniso
 
         if speed_method == "table":
@@ -240,6 +238,12 @@ class LIMEPYVelocityDF(eqx.Module):
                 self.speed_table = SpeedCDFTable.build(self.W0, self.g)
         else:
             self.speed_table = None  # quadrature oracle needs no table
+
+    def potential(self, xi: Float[Array, "..."]) -> Float[Array, "..."]:
+        """Dimensionless potential W(xi): cubic Hermite through the ODE's (W, W')."""
+        return hermite_potential(
+            xi, self.xi_grid, self.psi_raw_grid, self.dpsi_grid, self.W0
+        )
 
     @classmethod
     def from_profile(
@@ -254,7 +258,8 @@ class LIMEPYVelocityDF(eqx.Module):
             profile.r_a,
             profile.r_t,
             profile.xi_grid,
-            profile.psi_grid,
+            profile.psi_raw_grid,
+            profile.dpsi_grid,
             is_aniso=profile.is_aniso,
             speed_method=speed_method,
         )
@@ -307,8 +312,7 @@ def _sample_velocities_core(
     r_sq = jnp.sum(positions**2, axis=1)
     r_pos = r_sq > 0.0
     radii = jnp.where(r_pos, jnp.sqrt(jnp.where(r_pos, r_sq, 1.0)), 0.0)
-    W = jnp.interp(radii / df.r_c, df.xi_grid, df.psi_grid, left=df.W0, right=0.0)
-    W = jnp.maximum(W, 0.0)
+    W = df.potential(radii / df.r_c)
     s = df._s(M_total, G)
 
     key_speed, key_dir = jax.random.split(key)

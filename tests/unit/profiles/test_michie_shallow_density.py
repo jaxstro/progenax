@@ -168,12 +168,17 @@ def test_resolved_shallow_michie_profile_and_df_scale_recover_isotropic_limit():
         },
     )
     # Resolved W0^.5 spatial scale; these bounds include the fixed tangential
-    # quadrature, interpolation, stored radial grid and ODE error. The measured
-    # errors are 1.70e-9,3.03e-7,3.44e-9 and 2.25e-7, respectively; the
-    # following bounds allow about 4–4.5 times those errors.
+    # quadrature, interpolation, stored radial grid and ODE error. The DF mass is
+    # -xi^2 psi'/9 from the ODE state beyond r_t, so its value and its AD
+    # derivative carry the Tsit5 global error (rtol 1e-8) and nothing else. For
+    # King at W0 = 1e-4 the value error falls 2.3e-7 -> 3.7e-9 -> 1e-11 and the
+    # dlnmu/dlnW0 error 2.7e-5 -> 1.9e-7 at rtol 1e-8 -> 1e-10; the trapezoid
+    # mass's derivative error is ~1e-5 at W0 = 3 and 9.4e-6 at rtol 1e-8 too.
+    # Measured: 1.70e-9 (tidal), 3.03e-7 (profile mu), 9.4e-8 (DF mu), 2.7e-5
+    # (derivative); bounds allow about 4 times.
     np.testing.assert_allclose(tidal, expected_tidal, rtol=7e-9, atol=0)
     np.testing.assert_allclose(profile_mu, expected_mu, rtol=1.2e-6, atol=0)
-    np.testing.assert_allclose(df_mu, expected_mu, rtol=1.5e-8, atol=0)
-    np.testing.assert_allclose(derivative, expected_derivative, rtol=0, atol=1e-6)
+    np.testing.assert_allclose(df_mu, expected_mu, rtol=4e-7, atol=0)
+    np.testing.assert_allclose(derivative, expected_derivative, rtol=0, atol=1.1e-4)
     np.testing.assert_allclose(central_density, 1.0, rtol=0, atol=2e-15)
     np.testing.assert_allclose(final_cdf, 1.0, rtol=0, atol=2e-15)

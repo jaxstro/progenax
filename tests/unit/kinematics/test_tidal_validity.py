@@ -16,13 +16,18 @@ import pytest
 from progenax.kinematics import king_df, limepy_df, michie_df
 
 _FAMILIES = ("king", "michie", "limepy")
+# King W0=3 velocity scale sigma = (9 mu)^(-1/2) (G = M = r_c = 1) and its W0
+# derivative from an independent SciPy DOP853 solve (rtol 3e-12; central step 1e-4),
+# ``_independent_reference`` in tests/unit/profiles/test_king_normalization_chain.py.
+_DOP853_SIGMA = 0.5189254086706881
+_DOP853_DSIGMA = -0.13156568817729308
 
 
 def _linear_solve(W0, *args, xi_max, n_points, **kwargs):
     del args, kwargs
     xi = jnp.linspace(0.0, xi_max, n_points)
     raw = W0 - xi
-    return xi, jnp.maximum(raw, 0.0), raw
+    return xi, jnp.maximum(raw, 0.0), raw, -jnp.ones_like(xi)
 
 
 def _make_df(w, endpoint, *, family, n_points=5, forward=False):
@@ -117,23 +122,26 @@ def _physical_scale_derivative(w, endpoint, *, family, forward):
     zip(
         _FAMILIES,
         (
-            (0.5189253539901412, -0.13156725853132323, -0.13156725853132334),
-            (0.5189256914091708, -0.13156672906247896, -0.13156672906247566),
-            (0.5189253539901401, -0.13156725853132203, -0.13156725853132162),
+            (0.5189254026344539, -0.13156587249010457, -0.1315658724901044),
+            (0.5189257403075355, -0.13156538034298185, -0.131565380324881),
+            (0.518925402634437, -0.13156587248195575, -0.13156587248195573),
         ),
         strict=True,
     ),
 )
 def test_physical_df_preserves_scale_and_ad_and_rejects_short_domain(family, baseline):
     """Catch changed resolved velocity scales or incomplete-domain normalization."""
-    # Immutable pre-guard source values: W0=3, r_c=1, Michie r_a=100,
-    # LIMEPY g=1 isotropic, xi_max=20, 128 ODE nodes, G=M_total=1.
-    # A 16-eps regression bound permits compiler roundoff, not a new scientific
-    # accuracy criterion. No velocity populations or speed tables are built.
+    # Values with mu = -xi^2 W'/9 from the ODE state beyond r_t: W0=3, r_c=1,
+    # Michie r_a=100, LIMEPY g=1 isotropic, xi_max=20, 128 ODE nodes, G=M_total=1.
+    # A 16-eps regression bound permits compiler roundoff. King and LIMEPY g=1
+    # are also checked against DOP853 (measured 1.2e-8 and 1.4e-6 for the
+    # derivative; the old trapezoid mass gave 1.1e-7 and 1.2e-5 here).
     value = _physical_scale(3.0, 20.0, family=family)
     np.testing.assert_allclose(
         value, baseline[0], rtol=16 * np.finfo(float).eps, atol=0
     )
+    if family != "michie":
+        np.testing.assert_allclose(value, _DOP853_SIGMA, rtol=1e-7, atol=0)
     with pytest.raises(Exception, match="tidal crossing"):
         jax.block_until_ready(_physical_scale(3.0, 0.1, family=family))
     for forward, expected in zip((True, False), baseline[1:], strict=True):
@@ -141,6 +149,8 @@ def test_physical_df_preserves_scale_and_ad_and_rejects_short_domain(family, bas
         np.testing.assert_allclose(
             actual, expected, rtol=16 * np.finfo(float).eps, atol=0
         )
+        if family != "michie":
+            np.testing.assert_allclose(actual, _DOP853_DSIGMA, rtol=1e-5, atol=0)
         # The retained root is xi~4.7, while W(.1)=3-.015+O(.1^4)>0.
         with pytest.raises(Exception, match="tidal crossing"):
             jax.block_until_ready(

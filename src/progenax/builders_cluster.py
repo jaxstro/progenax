@@ -27,6 +27,7 @@ from .kinematics import (
     apply_differential_rotation,
     apply_solid_body_rotation,
 )
+from .numerics import require_positive
 from .profiles import (
     EFFProfile,
     KingProfile,
@@ -36,7 +37,6 @@ from .profiles import (
 )
 from .protocols import SpatialProfile, VelocityDF
 from .stellar import zams_radius
-from .numerics import require_positive
 
 __all__ = [
     "build_cluster",

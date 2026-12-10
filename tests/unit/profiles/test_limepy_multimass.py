@@ -311,7 +311,7 @@ class TestMultiMassAnisotropic:
         from progenax.profiles.limepy import solve_limepy_profile
         from progenax.profiles.limepy_multimass import solve_multimass_limepy
 
-        xi_s, psi_s, _ = solve_limepy_profile(
+        xi_s, psi_s, _, _ = solve_limepy_profile(
             7.0, g=1.0, ra_hat=8.0, xi_max=800.0, n_points=3000
         )
         xi_m, psi_m, _, _ = solve_multimass_limepy(

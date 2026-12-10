@@ -198,7 +198,7 @@ def fig_density_oracle(output_dir):
     r_t = float(prof.r_t)
     r = jnp.linspace(0.02 * r_t, 0.9 * r_t, 25)
     xi = r / prof.r_c
-    psi = jnp.interp(xi, prof.xi_grid, prof.psi_grid, left=prof.W0, right=0.0)
+    psi = prof.potential(xi)
 
     rho = np.asarray(prof.density(r))
     rho_oracle = np.asarray([_direct_velocity_integral(float(p)) for p in psi])
@@ -316,13 +316,7 @@ def fig_velocity_equilibrium(output_dir):
     for lo, hi in bins_phys:
         msk = (r_d >= lo) & (r_d < hi)
         n_bin = int(jnp.sum(msk))
-        W_bin = float(
-            jnp.mean(
-                jnp.interp(
-                    r_d[msk] / prof.r_c, df.xi_grid, df.psi_grid, left=df.W0, right=0.0
-                )
-            )
-        )
+        W_bin = float(jnp.mean(df.potential(r_d[msk] / prof.r_c)))
         s_s = float(jnp.sqrt(jnp.mean(v2_d[msk]) / 3.0))
         s_a = sigma * jnp.sqrt(_u2_mean(W_bin) / 3.0)
         bin_mid.append(0.5 * (lo + hi))
@@ -334,11 +328,7 @@ def fig_velocity_equilibrium(output_dir):
 
     # smooth analytic sigma_1d(r) over the full radial range for the figure
     r_curve = np.linspace(0.1, 0.97 * float(prof.r_t), 80)
-    W_curve = np.asarray(
-        jnp.interp(
-            r_curve / float(prof.r_c), df.xi_grid, df.psi_grid, left=df.W0, right=0.0
-        )
-    )
+    W_curve = np.asarray(df.potential(r_curve / float(prof.r_c)))
     sig_curve = np.array(
         [
             sigma * np.sqrt(_u2_mean(float(w)) / 3.0) if w > 1e-6 else 0.0
@@ -353,7 +343,7 @@ def fig_velocity_equilibrium(output_dir):
     vel_v = df.sample_velocities(pos_v, m_v, kv2, G=G)
     r_v = jnp.linalg.norm(pos_v, axis=1)
     v_v = jnp.linalg.norm(vel_v, axis=1)
-    W_v = jnp.interp(r_v / prof.r_c, df.xi_grid, df.psi_grid, left=df.W0, right=0.0)
+    W_v = df.potential(r_v / prof.r_c)
     v_esc = df._sigma(jnp.sum(m_v), G) * jnp.sqrt(2.0 * jnp.maximum(W_v, 0.0))
     ratio = np.asarray(v_v / v_esc)
     bound_frac = float(jnp.mean(v_v <= v_esc + 1e-9))

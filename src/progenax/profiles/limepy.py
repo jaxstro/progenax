@@ -51,8 +51,10 @@ from jaxstro.quad import gauss_legendre_nodes
 from jaxtyping import Array, ArrayLike, Bool, Float, PRNGKeyArray
 
 from progenax.profiles._spherical_poisson import (
+    hermite_potential,
     poisson_second_derivative,
     regular_center_state,
+    total_mass_from_exterior,
 )
 from progenax.profiles.king import _find_tidal_radius, _require_tidal_crossing
 
@@ -273,7 +275,10 @@ def solve_limepy_profile(
     *,
     adjoint=None,
 ) -> Tuple[
-    Float[Array, "n_points"], Float[Array, "n_points"], Float[Array, "n_points"]
+    Float[Array, "n_points"],
+    Float[Array, "n_points"],
+    Float[Array, "n_points"],
+    Float[Array, "n_points"],
 ]:
     """Solve the general-g (optionally anisotropic) LIMEPY Poisson equation (diffrax).
 
@@ -298,7 +303,8 @@ def solve_limepy_profile(
         n_points: Output grid size.
 
     Returns:
-        3-tuple ``(xi_grid, psi_clamped, psi_raw)`` (mirrors ``solve_king_profile``):
+        4-tuple ``(xi_grid, psi_clamped, psi_raw, dpsi_raw)`` (mirrors
+        ``solve_king_profile``; ``dpsi_raw`` is the ODE's own dW/dxi at the nodes):
 
         - ``xi_grid``: dimensionless radii.
         - ``psi_clamped``: ``max(psi, 0)`` -- the physical potential W(xi) >= 0
@@ -340,6 +346,7 @@ def solve_limepy_profile(
     xi_grid = solution.ts
     psi_end = solution.ys[-1, 0]  # W at xi_max (negative once truncated)
     psi_raw = solution.ys[:, 0]  # UNCLAMPED W(xi) (negative past r_t)
+    dpsi_raw = solution.ys[:, 1]  # the ODE's own dW/dxi at the nodes
     psi_grid = jnp.maximum(psi_raw, 0.0)
 
     # Non-truncation guard (concrete inputs only; skipped under tracing). If W(xi_max)
@@ -370,7 +377,7 @@ def solve_limepy_profile(
             f"and a larger integration domain, and assess the anisotropy before "
             f"classifying the model's extent."
         )
-    return xi_grid, psi_grid, psi_raw
+    return xi_grid, psi_grid, psi_raw, dpsi_raw
 
 
 # ==============================================================================
@@ -394,7 +401,9 @@ class LIMEPYProfile(eqx.Module):
         r_c: Core (King) radius [length units].
         r_a: Anisotropy radius [length units]; inf for the isotropic model.
         r_t: Truncation radius [length units], where W(r) -> 0.
-        xi_grid, psi_grid: ODE solution W(xi) on a dimensionless grid.
+        xi_grid, psi_grid: ODE nodes and max(W, 0) there.
+        psi_raw_grid, dpsi_grid: unclamped W and the ODE's dW/dxi at the nodes;
+            between nodes W(xi) is their cubic Hermite (``potential``).
         is_aniso: static flag selecting the anisotropic density path.
         _r_grid, _cdf_grid: precomputed mass CDF for sampling.
         r_t_is_pinned: Traced diagnostic for a stored potential with no nonpositive
@@ -409,13 +418,24 @@ class LIMEPYProfile(eqx.Module):
     r_t: Float[Array, ""]
     xi_grid: Float[Array, "n_points"]
     psi_grid: Float[Array, "n_points"]
+    psi_raw_grid: Float[Array, "n_points"]
+    dpsi_grid: Float[Array, "n_points"]
     _r_grid: Float[Array, "n_grid"]
     _cdf_grid: Float[Array, "n_grid"]
     r_t_is_pinned: Bool[Array, ""]
     is_aniso: bool = eqx.field(static=True)
 
     def __init__(
-        self, W0, g, r_c, r_t, xi_grid, psi_grid, r_a=None, n_grid: int = 1000
+        self,
+        W0,
+        g,
+        r_c,
+        r_t,
+        xi_grid,
+        psi_raw_grid,
+        dpsi_grid,
+        r_a=None,
+        n_grid: int = 1000,
     ):
         is_aniso = r_a is not None
         W0_arr = jnp.asarray(W0, dtype=jnp.float64)
@@ -424,7 +444,9 @@ class LIMEPYProfile(eqx.Module):
         r_a_arr = jnp.asarray(jnp.inf if r_a is None else r_a, dtype=jnp.float64)
         r_t_arr = jnp.asarray(r_t, dtype=jnp.float64)
         xi_grid_arr = jnp.asarray(xi_grid, dtype=jnp.float64)
-        psi_grid_arr = jnp.asarray(psi_grid, dtype=jnp.float64)
+        psi_raw_arr = jnp.asarray(psi_raw_grid, dtype=jnp.float64)
+        dpsi_arr = jnp.asarray(dpsi_grid, dtype=jnp.float64)
+        psi_grid_arr = jnp.maximum(psi_raw_arr, 0.0)
 
         # Sqrt-stretched grid r = r_t * u^2 (as in KingProfile / EFFProfile, audit R4/S2):
         # a linear grid under-resolves the core when r_t >> r_c (W0=12, g=1: r_t ~ 548 r_c,
@@ -433,8 +455,8 @@ class LIMEPYProfile(eqx.Module):
         # sampling stays differentiable in r_t.
         r_grid = r_t_arr * jnp.linspace(0.0, 1.0, n_grid) ** 2
         xi_local = r_grid / r_c_arr
-        psi_vals = jnp.interp(
-            xi_local, xi_grid_arr, psi_grid_arr, left=W0_arr, right=0.0
+        psi_vals = hermite_potential(
+            xi_local, xi_grid_arr, psi_raw_arr, dpsi_arr, W0_arr
         )
 
         if is_aniso:
@@ -473,6 +495,8 @@ class LIMEPYProfile(eqx.Module):
         object.__setattr__(self, "r_t", r_t_arr)
         object.__setattr__(self, "xi_grid", xi_grid_arr)
         object.__setattr__(self, "psi_grid", psi_grid_arr)
+        object.__setattr__(self, "psi_raw_grid", psi_raw_arr)
+        object.__setattr__(self, "dpsi_grid", dpsi_arr)
         object.__setattr__(self, "is_aniso", is_aniso)
         object.__setattr__(self, "_r_grid", r_grid)
         object.__setattr__(self, "_cdf_grid", cdf_grid)
@@ -511,7 +535,7 @@ class LIMEPYProfile(eqx.Module):
         static under JIT; it does not change the physical equations or tolerances.
         """
         ra_hat = None if r_a is None else r_a / r_c
-        xi_grid, psi_grid, psi_raw = solve_limepy_profile(
+        xi_grid, _, psi_raw, dpsi = solve_limepy_profile(
             W0,
             g,
             ra_hat=ra_hat,
@@ -519,9 +543,9 @@ class LIMEPYProfile(eqx.Module):
             n_points=n_ode_points,
             adjoint=adjoint,
         )
-        # Feed UNCLAMPED psi_raw so d(r_t)/dW0 flows (clamped psi zeros the
-        # crossing node's gradient). Forward r_t is the interpolated crossing.
-        xi_t = _find_tidal_radius(xi_grid, psi_raw)
+        # Feed UNCLAMPED psi_raw and the ODE slope so d(r_t)/dW0 flows (clamped psi
+        # zeros the crossing node's gradient).
+        xi_t = _find_tidal_radius(xi_grid, psi_raw, dpsi)
         r_t = r_c * xi_t
         prof = cls(
             W0=W0,
@@ -529,7 +553,8 @@ class LIMEPYProfile(eqx.Module):
             r_c=r_c,
             r_t=r_t,
             xi_grid=xi_grid,
-            psi_grid=psi_grid,
+            psi_raw_grid=psi_raw,
+            dpsi_grid=dpsi,
             r_a=r_a,
             n_grid=n_grid,
         )
@@ -560,9 +585,7 @@ class LIMEPYProfile(eqx.Module):
     def density(self, r: Float[Array, "..."]) -> Float[Array, "..."]:
         """Normalized radial density rho(r)/rho_0 (general-g; anisotropic if r_a set)."""
         r_arr = jnp.asarray(r)
-        psi_vals = jnp.interp(
-            r_arr / self.r_c, self.xi_grid, self.psi_grid, left=self.W0, right=0.0
-        )
+        psi_vals = self.potential(r_arr / self.r_c)
         if self.is_aniso:
             rho0 = _aniso_density_scalar(self.W0, jnp.asarray(0.0), self.g)
             flat_psi = jnp.atleast_1d(psi_vals).reshape(-1)
@@ -576,6 +599,17 @@ class LIMEPYProfile(eqx.Module):
                 rho0 > 1e-300, limepy_density_hat(psi_vals, self.g) / rho0, 0.0
             )
         return jnp.where(r_arr <= self.r_t, rho, 0.0)
+
+    def potential(self, xi: Float[Array, "..."]) -> Float[Array, "..."]:
+        """Dimensionless potential W(xi), xi = r/r_c: cubic Hermite through the ODE's
+        (W, dW/dxi) at the saved nodes, fourth order; 0 beyond the tidal radius."""
+        return hermite_potential(
+            xi, self.xi_grid, self.psi_raw_grid, self.dpsi_grid, self.W0
+        )
+
+    def mu(self) -> Float[Array, ""]:
+        """Dimensionless mass int_0^xi_t rho_tilde xi^2 dxi = -xi^2 W'/9 beyond r_t."""
+        return total_mass_from_exterior(self.xi_grid, self.dpsi_grid)
 
     def characteristic_radius(self) -> Float[Array, ""]:
         """Truncation radius r_t (the model's outer scale)."""

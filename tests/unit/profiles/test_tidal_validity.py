@@ -16,13 +16,17 @@ import pytest
 from progenax.profiles import king, limepy, michie
 
 _FAMILIES = ("king", "michie", "limepy")
+# King W0=3 tidal root and its W0 derivative from an independent SciPy DOP853
+# solve (rtol 3e-12; ``_independent_reference`` in test_king_normalization_chain).
+_DOP853_XI_T = 4.699407432758886
+_DOP853_DXI_T = 1.7688732227050252
 
 
 def _linear_solve(W0, *args, xi_max, n_points, **kwargs):
     del args, kwargs
     xi = jnp.linspace(0.0, xi_max, n_points)
     raw = W0 - xi
-    return xi, jnp.maximum(raw, 0.0), raw
+    return xi, jnp.maximum(raw, 0.0), raw, -jnp.ones_like(xi)
 
 
 def _make_profile(w, endpoint, *, family, r_c=1.0):
@@ -162,7 +166,7 @@ def _physical_derivative(w, endpoint, *, family, forward):
     "family,baseline_rt",
     zip(
         _FAMILIES,
-        (4.699407361698638, 4.699697460269684, 4.699407361698630),
+        (4.699407342117735, 4.699697441152544, 4.699407342117728),
         strict=True,
     ),
 )
@@ -170,13 +174,17 @@ def test_physical_factory_retains_valid_solution_and_rejects_short_domain(
     family, baseline_rt
 ):
     """Catch a real partial ODE solve being exposed as a finite self-consistent model."""
-    # Immutable pre-guard values: W0=3, r_c=1, g=1, r_a=100 (Michie), xi_max=20,
-    # 128 saved ODE points and 32 CDF points. This is a change regression, not a
-    # convergence criterion. Only a few ulps of arithmetic reordering are allowed.
+    # Values of the Hermite root (ODE slopes) at W0=3, r_c=1, g=1, r_a=100
+    # (Michie), xi_max=20, 128 saved ODE points and 32 CDF points: a change
+    # regression allowing a few ulps of arithmetic reordering. King and LIMEPY
+    # g=1 are also checked against the independent DOP853 root (rtol 3e-12).
     profile = _physical_profile(3.0, 20.0, family=family)
     np.testing.assert_allclose(
         profile.r_t, baseline_rt, rtol=16 * np.finfo(float).eps, atol=0
     )
+    if family != "michie":
+        # Measured -1.9e-8: the Tsit5 tolerance (rtol 1e-8), not the 0.16 r_c grid.
+        np.testing.assert_allclose(profile.r_t, _DOP853_XI_T, rtol=1e-7, atol=0)
     assert 0.0 < float(profile.r_t) < 20.0
     # The regular central expansion is W(0.1) = 3 - 0.015 + O(0.1^4)>0;
     # this domain cannot contain the retained root near xi=4.7.
@@ -189,9 +197,9 @@ def test_physical_factory_retains_valid_solution_and_rejects_short_domain(
     zip(
         _FAMILIES,
         (
-            (1.7688824714912263, 1.7688824714912288),
-            (1.7692594531027983, 1.7692594531027210),
-            (1.7688824714911964, 1.7688824714911966),
+            (1.7688853150237183, 1.768885315023721),
+            (1.7692622843887507, 1.7692622843879782),
+            (1.7688853150233732, 1.768885315023371),
         ),
         strict=True,
     ),
@@ -200,13 +208,16 @@ def test_physical_factory_preserves_ad_and_rejects_short_domain_derivatives(
     family, baseline_derivatives
 ):
     """Catch changed valid ODE gradients or AD admitting a partial-domain model."""
-    # Values retained from the pre-guard source at the same physical/grid config
-    # above; these fix numerical regression, not derivative convergence accuracy.
+    # Change regression at the configuration above; King and LIMEPY g=1 also
+    # against a central difference of the DOP853 root (step 1e-4, error ~1e-7).
     for forward, expected in zip((True, False), baseline_derivatives, strict=True):
         actual = _physical_derivative(3.0, 20.0, family=family, forward=forward)
         np.testing.assert_allclose(
             actual, expected, rtol=16 * np.finfo(float).eps, atol=0
         )
+        if family != "michie":
+            # Measured +6.8e-6: AD through the adaptive Tsit5 steps.
+            np.testing.assert_allclose(actual, _DOP853_DXI_T, rtol=3e-5, atol=0)
         with pytest.raises(Exception, match="tidal crossing"):
             jax.block_until_ready(
                 _physical_derivative(3.0, 0.1, family=family, forward=forward)

@@ -22,7 +22,7 @@ class TestKingODESolution:
     def test_boundary_conditions(self):
         """ODE solution satisfies boundary conditions: ψ(0) = W0, dψ/dξ|₀ = 0."""
         W0 = 7.0
-        xi_grid, psi_grid, _ = solve_king_profile(W0)
+        xi_grid, psi_grid, _, _ = solve_king_profile(W0)
 
         # ψ(0) = W0 (start near W0, not exactly at ξ=0 due to singularity)
         assert abs(float(psi_grid[0]) - W0) < 0.1, (
@@ -32,7 +32,7 @@ class TestKingODESolution:
     def test_potential_monotonic_decrease(self):
         """Dimensionless potential ψ(ξ) decreases with radius."""
         W0 = 7.0
-        xi_grid, psi_grid, _ = solve_king_profile(W0)
+        xi_grid, psi_grid, _, _ = solve_king_profile(W0)
 
         # After first few points, should be monotonically decreasing
         diffs = jnp.diff(psi_grid[5:])
@@ -41,7 +41,7 @@ class TestKingODESolution:
     def test_potential_reaches_zero(self):
         """Potential reaches zero at tidal radius (truncation)."""
         W0 = 7.0
-        xi_grid, psi_grid, _ = solve_king_profile(W0, xi_max=50.0)
+        xi_grid, psi_grid, _, _ = solve_king_profile(W0, xi_max=50.0)
 
         # Should reach ψ → 0 somewhere (tidal radius)
         min_psi = float(jnp.min(psi_grid))
@@ -50,7 +50,7 @@ class TestKingODESolution:
     @pytest.mark.parametrize("W0", [3.0, 5.0, 7.0, 9.0])
     def test_different_concentrations(self, W0):
         """ODE solver works for different W0 values."""
-        xi_grid, psi_grid, _ = solve_king_profile(W0)
+        xi_grid, psi_grid, _, _ = solve_king_profile(W0)
 
         # ψ(0) should be close to W0
         assert abs(float(psi_grid[0]) - W0) < 0.2
@@ -92,7 +92,9 @@ class TestKingConcentration:
         """
         natural_tidal_radii = []
         for W0 in [3.0, 7.0, 11.0]:
-            xi_grid, psi_grid, _ = solve_king_profile(W0, xi_max=200.0, n_points=2000)
+            xi_grid, psi_grid, _, _ = solve_king_profile(
+                W0, xi_max=200.0, n_points=2000
+            )
 
             # Find where ψ FIRST drops below 0.01 (approximate tidal radius)
             # Use threshold relative to W0 for robustness
@@ -124,21 +126,8 @@ class TestKingConcentration:
         """
         half_mass_radii = []
         for W0 in [3.0, 7.0, 11.0]:
-            xi_grid, psi_grid, _ = solve_king_profile(W0)
-
-            # Use natural-ish truncation: r_t = natural_xi_t * r_c
-            mask = psi_grid > 0.01
-            xi_t_natural = (
-                float(xi_grid[jnp.argmin(mask)])
-                if jnp.any(mask)
-                else float(xi_grid[-1])
-            )
             r_c = 1.0
-            r_t = xi_t_natural * r_c
-
-            profile = KingProfile(
-                W0=W0, r_c=r_c, r_t=r_t, xi_grid=xi_grid, psi_grid=psi_grid
-            )
+            profile = KingProfile.from_W0_rc(W0, r_c)  # natural tidal radius
 
             masses = jnp.ones(N_validation)
             k = jax.random.PRNGKey(42)
@@ -174,7 +163,7 @@ class TestKingVelocityDF:
         velocities = df.sample_velocities(positions, masses, key_vel, G=G)
 
         radii = jnp.linalg.norm(positions, axis=1)
-        W = jnp.interp(radii / r_c, df.xi_grid, df.psi_grid, left=df.W0, right=0.0)
+        W = df.potential(radii / r_c)
         v_esc = df._sigma(jnp.sum(masses), G) * jnp.sqrt(2.0 * jnp.maximum(W, 0.0))
         v_mag = jnp.linalg.norm(velocities, axis=1)
 
@@ -290,7 +279,7 @@ class TestKingLoweredMaxwellianDensity:
         prof = KingProfile.from_W0_rc(7.0, 1.0, xi_max=400.0, n_ode_points=8000)
         r = jnp.linspace(0.02 * float(prof.r_t), 0.9 * float(prof.r_t), 25)
         xi = r / prof.r_c
-        psi = jnp.interp(xi, prof.xi_grid, prof.psi_grid, left=prof.W0, right=0.0)
+        psi = prof.potential(xi)
 
         def direct(W, nv=100_000):
             v = jnp.linspace(0.0, jnp.sqrt(2.0 * W), nv)
@@ -341,7 +330,7 @@ class TestKingEquilibriumVelocityDF:
         r = jnp.linalg.norm(pos, axis=1)
         v = jnp.linalg.norm(vel, axis=1)
         # local potential and escape speed from the self-consistent model
-        W = jnp.interp(r / prof.r_c, df.xi_grid, df.psi_grid, left=df.W0, right=0.0)
+        W = df.potential(r / prof.r_c)
         sigma = df._sigma(jnp.sum(m), G)
         v_esc = sigma * jnp.sqrt(2.0 * jnp.maximum(W, 0.0))
         frac_bound = float(jnp.mean(v <= v_esc + 1e-9))
@@ -370,17 +359,7 @@ class TestKingEquilibriumVelocityDF:
 
         for lo, hi in [(0.5, 1.5), (2.0, 4.0), (5.0, 9.0)]:
             msk = (r >= lo) & (r < hi)
-            W_bin = float(
-                jnp.mean(
-                    jnp.interp(
-                        r[msk] / prof.r_c,
-                        df.xi_grid,
-                        df.psi_grid,
-                        left=df.W0,
-                        right=0.0,
-                    )
-                )
-            )
+            W_bin = float(jnp.mean(df.potential(r[msk] / prof.r_c)))
             sig_sampled = float(jnp.sqrt(jnp.mean(v2[msk]) / 3.0))
             sig_analytic = sigma * jnp.sqrt(u2_mean(W_bin) / 3.0)
             rel = abs(sig_sampled - sig_analytic) / sig_analytic
@@ -480,7 +459,7 @@ def _dense_king_cumulative_mass(W0):
         solve_king_profile,
     )
 
-    xi, psi, _ = solve_king_profile(W0, xi_max=600.0, n_points=20_000)
+    xi, psi, _, _ = solve_king_profile(W0, xi_max=600.0, n_points=20_000)
     rho = king_lowered_maxwellian_density(jnp.maximum(psi, 0.0))
     integ = rho * xi**2
     M = jnp.concatenate(

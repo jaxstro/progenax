@@ -380,7 +380,7 @@ def ours_profiles(model, xi):
     """(rho_hat_j, sig_hat_j) on xi = r/r0: density and 1-D-dispersion shapes,
     both normalized to 1 at the centre, via the exact quadrature oracle at the
     solved psi(xi). Anisotropic components evaluate at p_j = xi/ra_hat_j."""
-    psi = jnp.interp(xi, model.xi_grid, model.psi_grid, left=model.W0, right=0.0)
+    psi = model.potential(xi)
     rescale = model.rescale_j
     ra_j = model.ra_hat_j  # inf = isotropic (p_j -> 0)
     rho, sig = [], []

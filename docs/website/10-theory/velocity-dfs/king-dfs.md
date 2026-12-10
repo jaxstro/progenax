@@ -103,8 +103,8 @@ reference, evaluated in bounded batches. The following is schematic quadrature
 notation, not the default implementation:
 
 ```python
-# At each particle's radius r, look up W(r) from the King ODE solution
-W_per_particle = jnp.interp(radii / r_c, xi_grid, psi_grid, left=W0, right=0.0)
+# At each particle's radius r, W(r): cubic Hermite through the ODE's (W, dW/dxi)
+W_per_particle = df.potential(radii / r_c)
 
 # Per particle: build a 1-D speed CDF on [0, sqrt(2W)] and invert it (vmap'd)
 def sample_unit_speed(key, W):

@@ -280,8 +280,8 @@ from jaxstro.units import STELLAR
 
 key_pos, key_vel = jax.random.split(jax.random.PRNGKey(0))
 
-# Solve the King ODE once for W_0 = 7 (returns a 3-tuple; psi_raw unused here)
-xi_grid, psi_grid, _ = solve_king_profile(W0=7.0)   # diffrax Tsit5
+# Solve the King ODE once for W_0 = 7 (nodes, max(W, 0), raw W and dW/dxi)
+xi_grid, psi_grid, psi_raw, dpsi = solve_king_profile(W0=7.0)   # diffrax Tsit5
 profile = KingProfile.from_W0_rc(W0=7.0, r_c=1.0)
 df = KingVelocityDF(W0=7.0, r_c=1.0)                 # r_t derived from W0
 
@@ -291,10 +291,19 @@ velocities = df.sample_velocities(positions, masses, key_vel, G=STELLAR.G)
 ```
 
 The `solve_king_profile` call is the ODE helper for the King profile; it
-returns the 3-tuple `(xi_grid, psi_clamped, psi_raw)` — here we keep the
-clamped potential and discard `psi_raw`. `KingVelocityDF` takes only
-`(W0, r_c)` and re-solves the ODE internally (deriving $r_t$ from $W_0$), so
-no `r_t` argument is passed.
+returns `(xi_grid, psi_clamped, psi_raw, dpsi_raw)`: the saved radii, $\max(W, 0)$,
+the unclamped $W$ (negative beyond $r_t$) and the ODE's own slope $dW/d\xi$.
+Between saved radii the potential is the cubic Hermite interpolant through
+$(W, dW/d\xi)$ at both ends of the cell (`KingProfile.potential`), so density,
+mass profile and sampled positions converge at fourth order in the output
+spacing; at the default 2000 points over $\xi \le 300$ the density error is
+$\sim 2\times10^{-5}$ for $W_0 = 3$–$9$, where linear interpolation was $1$–$3\%$.
+The tidal radius is the zero of the same cubic, and the dimensionless mass
+$\mu = \int_0^{\xi_t}\tilde\rho\,\xi^2\,d\xi$ that sets the velocity scale
+$\sigma^2 = GM/(9 r_c \mu)$ follows from Gauss's law outside the cluster,
+$\mu = -\xi^2 W'(\xi)/9$ at the last ODE point, exact to the ODE tolerance.
+`KingVelocityDF` takes only `(W0, r_c)` and re-solves the ODE internally
+(deriving $r_t$ from $W_0$), so no `r_t` argument is passed.
 
 ## Domain of validity and limitations
 

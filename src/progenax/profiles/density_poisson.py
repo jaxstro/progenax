@@ -205,7 +205,7 @@ def _king_density_and_dW(profile, r: Float[Array, "n_r"]):
     now pass. Density still needs the grid DENSE near the core for accuracy.
     """
     xi = r / profile.r_c
-    psi = jnp.interp(xi, profile.xi_grid, profile.psi_grid, left=profile.W0, right=0.0)
+    psi = profile.potential(xi)
     rho0 = king_lowered_maxwellian_density(profile.W0)
     rho = king_lowered_maxwellian_density(psi) / rho0
     # dW/dr from King's own Poisson identity (king.py ODE convention,
@@ -281,9 +281,7 @@ def _density_x_derivatives(profile, r: Float[Array, "n_r"]):
         return tuple(jnp.where(inside, q, 0.0) for q in (rho, rho_x, rho_xx))
     if isinstance(profile, KingProfile):
         xi = r / profile.r_c
-        psi = jnp.interp(
-            xi, profile.xi_grid, profile.psi_grid, left=profile.W0, right=0.0
-        )
+        psi = profile.potential(xi)
         rho0 = king_lowered_maxwellian_density(profile.W0)
         rho = king_lowered_maxwellian_density(psi) / rho0
         rho_W = _king_drho_dW(psi) / rho0

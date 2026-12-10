@@ -83,7 +83,7 @@ class TestLimepyEquilibrium:
         prof, df, m, pos, vel = _build_ic(W0=7.0, g=1.5, N=4000)
         r = jnp.linalg.norm(pos, axis=1)
         v = jnp.linalg.norm(vel, axis=1)
-        W = jnp.interp(r / prof.r_c, df.xi_grid, df.psi_grid, left=df.W0, right=0.0)
+        W = df.potential(r / prof.r_c)
         s = df._s(jnp.sum(m), G)
         v_esc = s * jnp.sqrt(2.0 * jnp.maximum(W, 0.0))
         # COM subtraction shifts speeds slightly; allow a small tolerance.
@@ -227,7 +227,7 @@ class TestLimepyAnisotropicVelocity:
         )
         r = jnp.linalg.norm(pos, axis=1)
         v = jnp.linalg.norm(vel, axis=1)
-        W = jnp.interp(r / df.r_c, df.xi_grid, df.psi_grid, left=df.W0, right=0.0)
+        W = df.potential(r / df.r_c)
         s = df._s(jnp.sum(m), G)
         v_esc = s * jnp.sqrt(2.0 * jnp.maximum(W, 0.0))
         assert float(jnp.mean(v <= v_esc + 0.05 * s)) == 1.0

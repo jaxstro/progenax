@@ -111,11 +111,7 @@ class TestMichieAnisotropyProfile:
         edges = [(1.0, 3.0), (4.0, 7.0), (9.0, 15.0), (18.0, 30.0)]
         mids, beta = _beta_binned(pos, vel, edges)
         # oracle at each bin midpoint: interpolate W(r) from the ODE, s = r/r_a
-        W_mid = np.asarray(
-            jnp.interp(
-                jnp.asarray(mids) / RC, df.xi_grid, df.psi_grid, left=df.W0, right=0.0
-            )
-        )
+        W_mid = np.asarray(df.potential(jnp.asarray(mids) / RC))
         beta_oracle = np.array(
             [
                 _michie_beta_oracle(float(w), float(r) / RA_ANISO)
@@ -178,7 +174,7 @@ class TestMichieEquilibrium:
         vel = df.sample_velocities(pos, m, kv, G=G)
         radii = jnp.linalg.norm(pos, axis=1)
         W = jnp.maximum(
-            jnp.interp(radii / df.r_c, df.xi_grid, df.psi_grid, left=df.W0, right=0.0),
+            df.potential(radii / df.r_c),
             0.0,
         )
         sigma = jnp.sqrt(G * jnp.sum(m) / (9.0 * df.r_c * df.mu))

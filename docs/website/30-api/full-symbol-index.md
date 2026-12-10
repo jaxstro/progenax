@@ -7,7 +7,7 @@ description: Alphabetical index of every public progenax symbol with classificat
 
 *Auto-generated alphabetical index of every public progenax symbol. Click the symbol name to jump to its per-module page entry.*
 
-Total API entries: **417**, including public methods and documented properties.
+Total API entries: **426**, including public methods and documented properties.
 
 > Entries include each submodule export, public class members and `DEFAULT_UNITS`. The top-level `progenax` package re-exports a curated subset for convenience (e.g. `from progenax import PlummerProfile`); import the submodule (e.g. `from progenax.imf import ...`) to reach the rest.
 
@@ -180,9 +180,12 @@ Total API entries: **417**, including public methods and documented properties.
 | [`KingProfile.characteristic_radius`](profiles.md#api-profiles-kingprofile-characteristic_radius) | method | `progenax.profiles` |
 | [`KingProfile.density`](profiles.md#api-profiles-kingprofile-density) | method | `progenax.profiles` |
 | [`KingProfile.from_W0_rc`](profiles.md#api-profiles-kingprofile-from_w0_rc) | classmethod | `progenax.profiles` |
+| [`KingProfile.mu`](profiles.md#api-profiles-kingprofile-mu) | method | `progenax.profiles` |
+| [`KingProfile.potential`](profiles.md#api-profiles-kingprofile-potential) | method | `progenax.profiles` |
 | [`KingProfile.sample_positions`](profiles.md#api-profiles-kingprofile-sample_positions) | method | `progenax.profiles` |
 | [`KingVelocityDF`](kinematics.md#api-kinematics-kingvelocitydf) | class | `progenax.kinematics` |
 | [`KingVelocityDF.from_profile`](kinematics.md#api-kinematics-kingvelocitydf-from_profile) | classmethod | `progenax.kinematics` |
+| [`KingVelocityDF.potential`](kinematics.md#api-kinematics-kingvelocitydf-potential) | method | `progenax.kinematics` |
 | [`KingVelocityDF.sample_velocities`](kinematics.md#api-kinematics-kingvelocitydf-sample_velocities) | method | `progenax.kinematics` |
 | [`lambda_msr`](diagnostics.md#api-diagnostics-lambda_msr) | function | `progenax.diagnostics` |
 | [`larson_sigma_v`](cluster.md#api-cluster-larson_sigma_v) | function | `progenax.cluster` |
@@ -190,9 +193,12 @@ Total API entries: **417**, including public methods and documented properties.
 | [`LIMEPYProfile.characteristic_radius`](profiles.md#api-profiles-limepyprofile-characteristic_radius) | method | `progenax.profiles` |
 | [`LIMEPYProfile.density`](profiles.md#api-profiles-limepyprofile-density) | method | `progenax.profiles` |
 | [`LIMEPYProfile.from_W0_rc`](profiles.md#api-profiles-limepyprofile-from_w0_rc) | classmethod | `progenax.profiles` |
+| [`LIMEPYProfile.mu`](profiles.md#api-profiles-limepyprofile-mu) | method | `progenax.profiles` |
+| [`LIMEPYProfile.potential`](profiles.md#api-profiles-limepyprofile-potential) | method | `progenax.profiles` |
 | [`LIMEPYProfile.sample_positions`](profiles.md#api-profiles-limepyprofile-sample_positions) | method | `progenax.profiles` |
 | [`LIMEPYVelocityDF`](kinematics.md#api-kinematics-limepyvelocitydf) | class | `progenax.kinematics` |
 | [`LIMEPYVelocityDF.from_profile`](kinematics.md#api-kinematics-limepyvelocitydf-from_profile) | classmethod | `progenax.kinematics` |
+| [`LIMEPYVelocityDF.potential`](kinematics.md#api-kinematics-limepyvelocitydf-potential) | method | `progenax.kinematics` |
 | [`LIMEPYVelocityDF.sample_velocities`](kinematics.md#api-kinematics-limepyvelocitydf-sample_velocities) | method | `progenax.kinematics` |
 | [`log_prob_masses`](imf.md#api-imf-log_prob_masses) | function | `progenax.imf` |
 | [`LogisticThermalEccentricity`](binaries.md#api-binaries-logisticthermaleccentricity) | class | `progenax.binaries` |
@@ -238,9 +244,12 @@ Total API entries: **417**, including public methods and documented properties.
 | [`MichieProfile.characteristic_radius`](profiles.md#api-profiles-michieprofile-characteristic_radius) | method | `progenax.profiles` |
 | [`MichieProfile.density`](profiles.md#api-profiles-michieprofile-density) | method | `progenax.profiles` |
 | [`MichieProfile.from_W0_rc`](profiles.md#api-profiles-michieprofile-from_w0_rc) | classmethod | `progenax.profiles` |
+| [`MichieProfile.mu`](profiles.md#api-profiles-michieprofile-mu) | method | `progenax.profiles` |
+| [`MichieProfile.potential`](profiles.md#api-profiles-michieprofile-potential) | method | `progenax.profiles` |
 | [`MichieProfile.sample_positions`](profiles.md#api-profiles-michieprofile-sample_positions) | method | `progenax.profiles` |
 | [`MichieVelocityDF`](kinematics.md#api-kinematics-michievelocitydf) | class | `progenax.kinematics` |
 | [`MichieVelocityDF.from_profile`](kinematics.md#api-kinematics-michievelocitydf-from_profile) | classmethod | `progenax.kinematics` |
+| [`MichieVelocityDF.potential`](kinematics.md#api-kinematics-michievelocitydf-potential) | method | `progenax.kinematics` |
 | [`MichieVelocityDF.sample_velocities`](kinematics.md#api-kinematics-michievelocitydf-sample_velocities) | method | `progenax.kinematics` |
 | [`MoeCompanions`](binaries.md#api-binaries-moecompanions) | class | `progenax.binaries` |
 | [`MoeCompanions.sample`](binaries.md#api-binaries-moecompanions-sample) | method | `progenax.binaries` |

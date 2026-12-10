@@ -31,10 +31,11 @@ from jaxstro.numerics.sampling import inverse_cdf_draw
 from jaxtyping import Array, ArrayLike, Float, PRNGKeyArray
 
 from progenax.kinematics._speed_kernels import _ORACLE_BATCH
+from progenax.profiles._spherical_poisson import hermite_potential
 from progenax.profiles.king import (
     _auto_ode_domain,
     _require_tidal_crossing,
-    king_lowered_maxwellian_density,
+    king_mu,
     solve_king_profile,
 )
 from progenax.profiles.limepy_tables import SpeedCDFTable
@@ -93,7 +94,8 @@ class KingVelocityDF(eqx.Module):
     Attributes:
         W0: King concentration parameter (dimensionless central potential)
         r_c: Core radius [length units] (the King core radius)
-        xi_grid, psi_grid: ODE solution of the King model (xi = r/r_c, psi(xi))
+        xi_grid, psi_raw_grid, dpsi_grid: ODE solution of the King model (xi = r/r_c,
+            unclamped psi(xi) and its slope); W(r) between nodes is their cubic Hermite
         speed_method: static, "table" (default) or "quadrature" (numerical reference path)
 
     References:
@@ -104,7 +106,8 @@ class KingVelocityDF(eqx.Module):
     W0: Float[Array, ""]
     r_c: Float[Array, ""]
     xi_grid: Float[Array, "n_ode"]
-    psi_grid: Float[Array, "n_ode"]
+    psi_raw_grid: Float[Array, "n_ode"]
+    dpsi_grid: Float[Array, "n_ode"]
     speed_table: SpeedCDFTable | None
     speed_method: str = eqx.field(static=True)
 
@@ -139,21 +142,22 @@ class KingVelocityDF(eqx.Module):
             n_ode_points = auto_n_points
         # The raw potential establishes the finite tidal boundary; density and
         # velocity normalization retain the existing clamped potential.
-        xi_grid, psi_grid, psi_raw = solve_king_profile(
+        xi_grid, _, psi_raw, dpsi = solve_king_profile(
             W0,
             xi_max=xi_max,
             n_points=n_ode_points,
             adjoint=adjoint,
         )
         _require_tidal_crossing(psi_raw)
-        self._init_from_grid(W0, r_c, xi_grid, psi_grid, speed_method=speed_method)
+        self._init_from_grid(W0, r_c, xi_grid, psi_raw, dpsi, speed_method=speed_method)
 
     def _init_from_grid(
         self,
         W0: ArrayLike,
         r_c: ArrayLike,
         xi_grid: Float[Array, "n_ode"],
-        psi_grid: Float[Array, "n_ode"],
+        psi_raw_grid: Float[Array, "n_ode"],
+        dpsi_grid: Float[Array, "n_ode"],
         *,
         speed_method: str = "table",
     ) -> None:
@@ -165,7 +169,8 @@ class KingVelocityDF(eqx.Module):
         self.W0 = jnp.asarray(W0)
         self.r_c = jnp.asarray(r_c)
         self.xi_grid = xi_grid
-        self.psi_grid = psi_grid
+        self.psi_raw_grid = psi_raw_grid
+        self.dpsi_grid = dpsi_grid
         # Table cached at construction (depends only on W0; g=1 is the exact
         # King reduction) -- pre-fix it was rebuilt every sample_velocities
         # call. Differentiable: the table leaves are functions of W0.
@@ -183,22 +188,22 @@ class KingVelocityDF(eqx.Module):
             profile.W0,
             profile.r_c,
             profile.xi_grid,
-            profile.psi_grid,
+            profile.psi_raw_grid,
+            profile.dpsi_grid,
             speed_method=speed_method,
         )
         return obj
 
+    def potential(self, xi: Float[Array, "..."]) -> Float[Array, "..."]:
+        """Dimensionless potential W(xi): cubic Hermite through the ODE's (psi, psi')."""
+        return hermite_potential(
+            xi, self.xi_grid, self.psi_raw_grid, self.dpsi_grid, self.W0
+        )
+
     def _sigma(self, M_total: Float[Array, ""], G: ArrayLike) -> Float[Array, ""]:
         """Self-consistent central velocity scale sigma = sqrt(G M / (9 r_c mu(W0)))."""
-        rho0 = king_lowered_maxwellian_density(self.W0)
-        rho_tilde = jnp.where(
-            rho0 > 0.0,
-            king_lowered_maxwellian_density(self.psi_grid)
-            / jnp.where(rho0 > 0.0, rho0, 1.0),
-            0.0,
-        )
-        # mu(W0) = int rho_tilde xi^2 dxi (rho_tilde -> 0 beyond xi_t, so the full grid works)
-        mu = jnp.trapezoid(rho_tilde * self.xi_grid**2, self.xi_grid)
+        # mu(W0) = -xi^2 psi'/9 beyond r_t, exact from the ODE state (Gauss)
+        mu = king_mu(self.xi_grid, self.dpsi_grid)
         sigma_sq = G * M_total / (9.0 * self.r_c * mu)
         return jnp.sqrt(sigma_sq)
 
@@ -250,8 +255,9 @@ def _sample_velocities_core(
     radii = jnp.where(r_pos, jnp.sqrt(jnp.where(r_pos, r_sq, 1.0)), 0.0)
 
     # Local dimensionless potential W(r) = psi(r) from the King ODE.
-    W = jnp.interp(radii / df.r_c, df.xi_grid, df.psi_grid, left=df.W0, right=0.0)
-    W = jnp.maximum(W, 0.0)
+    W = hermite_potential(
+        radii / df.r_c, df.xi_grid, df.psi_raw_grid, df.dpsi_grid, df.W0
+    )
 
     sigma = df._sigma(M_total, G)
 

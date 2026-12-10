@@ -762,7 +762,11 @@ class MultiComponentCluster(eqx.Module):
             return engine_b_component_virials(self.engine_b)
         xi_t = self.r_t / self.r_c
         xi = jnp.linspace(1e-5 * xi_t, xi_t, n)
-        psi = jnp.interp(xi, self.xi_grid, self.psi_grid, left=self.W0, right=0.0)
+        # The same monotone cubic of the unclamped ODE potential as the mass CDF
+        # and the sampler (linear interpolation here was 3e-4 off in density).
+        psi = potential_interp(
+            xi, self.xi_grid, self.engine_a.psi_raw, left=self.W0, right=0.0
+        )
         rescale = self.rescale_j
         # per-component mass density rho_j = alpha_j rho_hat_j (norm cancels in Q_j)
         rho_j = _grid_density_components(
@@ -827,8 +831,8 @@ class MultiComponentCluster(eqx.Module):
             ).reshape(jnp.shape(r))
             return jnp.where(r <= self.r_t, tot, 0.0)
         r1 = jnp.atleast_1d(jnp.asarray(r))
-        psi_r = jnp.interp(
-            r1 / self.r_c, self.xi_grid, self.psi_grid, left=self.W0, right=0.0
+        psi_r = potential_interp(
+            r1 / self.r_c, self.xi_grid, self.engine_a.psi_raw, left=self.W0, right=0.0
         )
         rho_j = _grid_density_components(
             psi_r,

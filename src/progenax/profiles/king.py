@@ -37,8 +37,10 @@ from jaxtyping import Array, ArrayLike, Bool, Float, PRNGKeyArray
 
 from progenax.numerics import require_positive
 from progenax.profiles._spherical_poisson import (
+    hermite_potential,
     poisson_second_derivative,
     regular_center_state,
+    total_mass_from_exterior,
 )
 
 
@@ -228,14 +230,17 @@ def solve_king_profile(
         n_points: Number of points in output grid
 
     Returns:
-        3-tuple ``(xi_grid, psi_clamped, psi_raw)``:
+        4-tuple ``(xi_grid, psi_clamped, psi_raw, dpsi_raw)``:
 
         - ``xi_grid``: dimensionless radii (``solution.ts``).
-        - ``psi_clamped``: ``max(psi, 0)``, truncated at the tidal radius. This
-          is the physical potential used for density / CDF / mu / virial.
+        - ``psi_clamped``: ``max(psi, 0)``, truncated at the tidal radius (the
+          potential at the saved nodes).
         - ``psi_raw``: the unclamped ODE potential, negative beyond the
-          tidal boundary. Use it for cubic root interpolation and implicit
-          parameter derivatives; clipping removes crossing information.
+          tidal boundary; clipping removes crossing information.
+        - ``dpsi_raw``: the ODE's own slope ``dpsi/dxi`` at the saved nodes. With
+          ``psi_raw`` it defines the cubic Hermite potential between nodes
+          (``_spherical_poisson.hermite_potential``) and the tidal root; at the
+          last node it gives the exact mass ``mu = -xi^2 psi'/9`` (``king_mu``).
 
     References:
         King (1966), AJ, 71, 64
@@ -284,11 +289,12 @@ def solve_king_profile(
 
     xi_grid = solution.ts
     psi_raw = solution.ys[:, 0]  # Extract psi(xi), UNCLAMPED (negative past r_t)
+    dpsi_raw = solution.ys[:, 1]  # the ODE's own dpsi/dxi at the saved nodes
 
-    # Ensure psi >= 0 (truncate at tidal radius where psi -> 0)
+    # psi >= 0 at the nodes (no bound stars beyond the tidal radius)
     psi_clamped = jnp.maximum(psi_raw, 0.0)
 
-    return xi_grid, psi_clamped, psi_raw
+    return xi_grid, psi_clamped, psi_raw, dpsi_raw
 
 
 def _has_tidal_crossing(psi_raw: Float[Array, "n_points"]) -> Bool[Array, ""]:
@@ -335,11 +341,14 @@ def _require_tidal_crossing(psi_raw: Float[Array, "n_points"]) -> None:
 def _find_tidal_radius(
     xi_grid: Float[Array, "n_points"],
     psi_grid: Float[Array, "n_points"],
+    slopes: Float[Array, "n_points"] | None = None,
 ) -> Float[Array, ""]:
     """Locate the first zero of an unclamped, decreasing potential.
 
-    Radii must increase strictly. A monotone cubic uses shared nodal slopes,
-    making the derivative continuous as a simple root crosses a saved node.
+    Radii must increase strictly. The cubic Hermite on the crossing cell uses the
+    ODE's own nodal slopes ``slopes = dpsi/dxi`` when given (fourth order); without
+    them, monotone Fritsch-Carlson slopes from the data. Shared nodal slopes keep the
+    derivative continuous as a simple root crosses a saved node.
     Root derivatives follow the implicit equation, including slope dependence.
     A flat multiple root is outside this differentiable contract.
 
@@ -356,7 +365,8 @@ def _find_tidal_radius(
     w1 = 2 * h[1:] + h[:-1]
     w2 = h[1:] + 2 * h[:-1]
     interior = jnp.where(same, (w1 + w2) / (w1 / a + w2 / b), 0.0)
-    slopes = jnp.concatenate((d[:1], interior, d[-1:]))
+    if slopes is None:
+        slopes = jnp.concatenate((d[:1], interior, d[-1:]))
     crossed = y <= 0
     j = jnp.clip(jnp.argmax(crossed), 1, len(x) - 1)
     i = j - 1
@@ -395,6 +405,17 @@ def _find_tidal_radius(
     return jnp.where(active, x[i] + width * t, jnp.where(y[0] <= 0, x[0], x[-1]))
 
 
+def king_mu(xi_grid, dpsi_raw):
+    """Dimensionless King mass mu(W0) = int_0^xi_t rho_tilde xi^2 dxi.
+
+    Exact from the ODE state by Gauss's theorem: mu = -xi^2 psi'(xi) / 9 at any
+    node beyond the tidal radius (King's Poisson equation carries 9 rho_tilde, and
+    xi^2 psi' is constant where rho_tilde = 0). The solution must cross psi = 0
+    inside the domain (``_require_tidal_crossing``).
+    """
+    return total_mass_from_exterior(xi_grid, dpsi_raw)
+
+
 # ==============================================================================
 # KingProfile Class (SpatialProfile implementation)
 # ==============================================================================
@@ -413,7 +434,9 @@ class KingProfile(eqx.Module):
         r_c: Core radius [length units]
         r_t: Tidal (truncation) radius [length units]
         xi_grid: Pre-computed dimensionless radii from ODE solver
-        psi_grid: Pre-computed dimensionless potential from ODE solver
+        psi_grid: Dimensionless potential at the ODE nodes, max(psi, 0)
+        psi_raw_grid, dpsi_grid: Unclamped ODE potential and its ODE slope at the
+            nodes; between nodes W(xi) is their cubic Hermite (``potential``)
         _r_grid: Precomputed radial grid for CDF interpolation
         _cdf_grid: Precomputed CDF values on grid
 
@@ -425,9 +448,9 @@ class KingProfile(eqx.Module):
         >>> profile = KingProfile.from_W0_rc(W0=7.0, r_c=1.0)
 
         # Or manually with pre-computed ODE solution
-        >>> xi_grid, psi_grid, _ = solve_king_profile(W0=7.0)
-        >>> profile = KingProfile(W0=7.0, r_c=1.0, r_t=10.0,
-        ...                       xi_grid=xi_grid, psi_grid=psi_grid)
+        >>> xi_grid, _, psi_raw, dpsi = solve_king_profile(W0=7.0)
+        >>> profile = KingProfile(W0=7.0, r_c=1.0, r_t=30.0, xi_grid=xi_grid,
+        ...                       psi_raw_grid=psi_raw, dpsi_grid=dpsi)
         >>> masses = jnp.ones(100)
         >>> key = jax.random.PRNGKey(42)
         >>> positions = profile.sample_positions(masses, key)
@@ -438,6 +461,8 @@ class KingProfile(eqx.Module):
     r_t: Float[Array, ""]
     xi_grid: Float[Array, "n_points"]
     psi_grid: Float[Array, "n_points"]
+    psi_raw_grid: Float[Array, "n_points"]
+    dpsi_grid: Float[Array, "n_points"]
     _r_grid: Float[Array, "n_grid"]
     _cdf_grid: Float[Array, "n_grid"]
     # Diagnostic (audit J4): True iff psi never crossed 0 within the ODE domain,
@@ -450,7 +475,8 @@ class KingProfile(eqx.Module):
         r_c: ArrayLike,
         r_t: ArrayLike,
         xi_grid: Float[Array, "n_points"],
-        psi_grid: Float[Array, "n_points"],
+        psi_raw_grid: Float[Array, "n_points"],
+        dpsi_grid: Float[Array, "n_points"],
         n_grid: int = 1000,
     ):
         """
@@ -461,14 +487,17 @@ class KingProfile(eqx.Module):
             r_c: Core radius [length units]
             r_t: Tidal radius [length units]
             xi_grid: Pre-computed dimensionless radii from solve_king_profile()
-            psi_grid: Pre-computed dimensionless potential from solve_king_profile()
+            psi_raw_grid: Unclamped potential from solve_king_profile()
+            dpsi_grid: The ODE slope dpsi/dxi from solve_king_profile()
             n_grid: Number of grid points for CDF interpolation (default: 1000)
         """
         W0_arr = jnp.asarray(W0, dtype=jnp.float64)
         r_c_arr = jnp.asarray(r_c, dtype=jnp.float64)
         r_t_arr = jnp.asarray(r_t, dtype=jnp.float64)
         xi_grid_arr = jnp.asarray(xi_grid, dtype=jnp.float64)
-        psi_grid_arr = jnp.asarray(psi_grid, dtype=jnp.float64)
+        psi_raw_arr = jnp.asarray(psi_raw_grid, dtype=jnp.float64)
+        dpsi_arr = jnp.asarray(dpsi_grid, dtype=jnp.float64)
+        psi_grid_arr = jnp.maximum(psi_raw_arr, 0.0)
 
         # Build radial grid for CDF — sqrt-stretched (r = r_t * u^2): spacing
         # dr ∝ sqrt(r) concentrates points in the core. A LINEAR grid leaves
@@ -479,9 +508,9 @@ class KingProfile(eqx.Module):
         r_grid = r_t_arr * u_grid**2
         xi_grid_local = r_grid / r_c_arr
 
-        # Compute density on grid via interpolation of ODE solution
-        psi_vals = jnp.interp(
-            xi_grid_local, xi_grid_arr, psi_grid_arr, left=W0_arr, right=0.0
+        # Potential between ODE nodes: cubic Hermite with the ODE's own slope
+        psi_vals = hermite_potential(
+            xi_grid_local, xi_grid_arr, psi_raw_arr, dpsi_arr, W0_arr
         )
 
         # King density: rho(r)/rho_0 = rho_hat(psi) / rho_hat(W0)
@@ -523,7 +552,7 @@ class KingProfile(eqx.Module):
         # c(W0) tidal radius r_c*xi_t by >5% — a non-self-consistent, non-
         # equilibrium model. from_W0_rc derives r_t, so it never trips this.
         if _is_concrete(r_t_arr) and _is_concrete(W0_arr) and not bool(r_t_is_pinned):
-            xi_t = _find_tidal_radius(xi_grid_arr, psi_grid_arr)
+            xi_t = _find_tidal_radius(xi_grid_arr, psi_raw_arr, dpsi_arr)
             r_t_consistent = float(r_c_arr * xi_t)
             if abs(float(r_t_arr) - r_t_consistent) > 0.05 * r_t_consistent:
                 warnings.warn(
@@ -542,6 +571,8 @@ class KingProfile(eqx.Module):
         object.__setattr__(self, "r_t", r_t_arr)
         object.__setattr__(self, "xi_grid", xi_grid_arr)
         object.__setattr__(self, "psi_grid", psi_grid_arr)
+        object.__setattr__(self, "psi_raw_grid", psi_raw_arr)
+        object.__setattr__(self, "dpsi_grid", dpsi_arr)
         object.__setattr__(self, "_r_grid", r_grid)
         object.__setattr__(self, "_cdf_grid", cdf_grid)
         object.__setattr__(self, "r_t_is_pinned", r_t_is_pinned)
@@ -598,20 +629,21 @@ class KingProfile(eqx.Module):
             n_ode_points = auto_n_points
         # Use the unclamped potential for the root and its parameter derivatives;
         # density and CDF evaluation use the nonnegative stored potential.
-        xi_grid, psi_grid, psi_raw = solve_king_profile(
+        xi_grid, _, psi_raw, dpsi = solve_king_profile(
             W0,
             xi_max=xi_max,
             n_points=n_ode_points,
             adjoint=adjoint,
         )
-        xi_t = _find_tidal_radius(xi_grid, psi_raw)
+        xi_t = _find_tidal_radius(xi_grid, psi_raw, dpsi)
         r_t = r_c * xi_t
         prof = cls(
             W0=W0,
             r_c=r_c,
             r_t=r_t,
             xi_grid=xi_grid,
-            psi_grid=psi_grid,
+            psi_raw_grid=psi_raw,
+            dpsi_grid=dpsi,
             n_grid=n_grid,
         )
         # Preserve the existing concrete ValueError. The effectful factory check
@@ -696,7 +728,7 @@ class KingProfile(eqx.Module):
             rho(r)/rho_0 = rho_hat(psi(r)) / rho_hat(W0)
         with rho_hat(W) = e^W erf(sqrt(W)) - (2/sqrt(pi)) sqrt(W) (1 + 2W/3)
         (king_lowered_maxwellian_density; BT2008 Eq. 4.131), and psi(r) the
-        dimensionless potential from interpolating the ODE solution. This is the
+        dimensionless potential of the ODE solution (``potential``). This is the
         3-D volume density. The Maxwell speed cumulative probability is a
         different velocity-space integral; spatial surface density requires a
         line-of-sight projection of this volume density.
@@ -710,8 +742,7 @@ class KingProfile(eqx.Module):
         Returns:
             Unnormalized density at each radius (same shape as input)
         """
-        xi = r / self.r_c
-        psi_vals = jnp.interp(xi, self.xi_grid, self.psi_grid, left=self.W0, right=0.0)
+        psi_vals = self.potential(r / self.r_c)
 
         rho0 = king_lowered_maxwellian_density(self.W0)
         rho = jnp.where(
@@ -724,6 +755,17 @@ class KingProfile(eqx.Module):
         # Truncate at tidal radius
         return jnp.where(r <= self.r_t, rho, 0.0)
 
+    def potential(self, xi: Float[Array, "..."]) -> Float[Array, "..."]:
+        """Dimensionless potential W(xi), xi = r/r_c: cubic Hermite through the ODE's
+        (psi, dpsi/dxi) at the saved nodes, fourth order; 0 beyond the tidal radius."""
+        return hermite_potential(
+            xi, self.xi_grid, self.psi_raw_grid, self.dpsi_grid, self.W0
+        )
+
+    def mu(self) -> Float[Array, ""]:
+        """Dimensionless mass mu(W0) = int_0^xi_t rho_tilde xi^2 dxi (``king_mu``)."""
+        return king_mu(self.xi_grid, self.dpsi_grid)
+
     def characteristic_radius(self) -> Float[Array, ""]:
         """
         Return characteristic radius (tidal radius for King).
@@ -734,4 +776,4 @@ class KingProfile(eqx.Module):
         return self.r_t
 
 
-__all__ = ["KingProfile", "solve_king_profile"]
+__all__ = ["KingProfile", "king_mu", "solve_king_profile"]

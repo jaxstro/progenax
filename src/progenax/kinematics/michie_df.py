@@ -24,9 +24,13 @@ from progenax.kinematics._speed_kernels import (
     _ORACLE_BATCH,
     _sample_costheta_given_u,
 )
+from progenax.profiles._spherical_poisson import (
+    hermite_potential,
+    total_mass_from_exterior,
+)
 from progenax.profiles.king import _find_tidal_radius, _require_tidal_crossing
 from progenax.profiles.limepy_tables import AnisoSpeedCDFTable
-from progenax.profiles.michie import michie_density, solve_michie_profile
+from progenax.profiles.michie import solve_michie_profile
 
 _N_T = 128  # tangential inverse-CDF resolution
 _N_R = 128  # radial inverse-CDF resolution
@@ -101,8 +105,9 @@ class MichieVelocityDF(eqx.Module):
     Accuracy also depends on convergence of the numerical reference.
 
     Attributes:
-        W0, r_c, r_a: model parameters. xi_grid, psi_grid: Michie ODE solution.
-        mu: int rho_hat(psi, xi/ra_hat) xi^2 dxi (sets sigma).
+        W0, r_c, r_a: model parameters. xi_grid, psi_raw_grid, dpsi_grid: ODE nodes,
+            the unclamped psi and the ODE's dpsi/dxi there (``potential``).
+        mu: int rho_tilde(psi, xi/ra_hat) xi^2 dxi = -xi^2 psi'/9 beyond r_t (sets sigma).
         speed_method: static, "table" (default) or "quadrature" (numerical reference path).
 
     References:
@@ -113,7 +118,8 @@ class MichieVelocityDF(eqx.Module):
     r_c: Float[Array, ""]
     r_a: Float[Array, ""]
     xi_grid: Float[Array, "n_ode"]
-    psi_grid: Float[Array, "n_ode"]
+    psi_raw_grid: Float[Array, "n_ode"]
+    dpsi_grid: Float[Array, "n_ode"]
     mu: Float[Array, ""]
     speed_table: AnisoSpeedCDFTable | None
     speed_method: str = eqx.field(static=True)
@@ -142,10 +148,9 @@ class MichieVelocityDF(eqx.Module):
             raise ValueError(
                 f"speed_method must be 'table' or 'quadrature', got {speed_method!r}"
             )
-        # psi_raw (unclamped) feeds _find_tidal_radius below so the cached
-        # aniso-table box edge p_box carries d/dW0 (audit Task 1.2b).
-        # psi_grid (clamped) is stored + used for mu / density as before.
-        xi_grid, psi_grid, psi_raw = solve_michie_profile(
+        # psi_raw (unclamped) and the ODE slope feed _find_tidal_radius below so
+        # the cached aniso-table box edge p_box carries d/dW0 (audit Task 1.2b).
+        xi_grid, _, psi_raw, dpsi = solve_michie_profile(
             W0,
             r_a / r_c,
             xi_max=xi_max,
@@ -154,9 +159,9 @@ class MichieVelocityDF(eqx.Module):
         )
         _require_tidal_crossing(psi_raw)
         r_c_a = jnp.asarray(r_c)
-        r_t_a = r_c_a * _find_tidal_radius(xi_grid, psi_raw)
+        r_t_a = r_c_a * _find_tidal_radius(xi_grid, psi_raw, dpsi)
         self._init_from_grid(
-            W0, r_c_a, r_a, r_t_a, xi_grid, psi_grid, speed_method=speed_method
+            W0, r_c_a, r_a, r_t_a, xi_grid, psi_raw, dpsi, speed_method=speed_method
         )
 
     def _init_from_grid(
@@ -166,7 +171,8 @@ class MichieVelocityDF(eqx.Module):
         r_a: ArrayLike,
         r_t: ArrayLike,
         xi_grid: Float[Array, "n_ode"],
-        psi_grid: Float[Array, "n_ode"],
+        psi_raw_grid: Float[Array, "n_ode"],
+        dpsi_grid: Float[Array, "n_ode"],
         *,
         speed_method: str = "table",
     ) -> None:
@@ -179,17 +185,11 @@ class MichieVelocityDF(eqx.Module):
         self.r_c = jnp.asarray(r_c)
         self.r_a = jnp.asarray(r_a)
         self.xi_grid = xi_grid
-        self.psi_grid = psi_grid
-        # mu = int rho_tilde xi^2 dxi (rho_tilde normalised to 1 at centre).
-        rho0 = michie_density(self.W0, 0.0)
-        s_grid = xi_grid / (self.r_a / self.r_c)
-        rho_tilde = jnp.where(
-            rho0 > 0.0,
-            jax.vmap(michie_density)(psi_grid, s_grid)
-            / jnp.where(rho0 > 0.0, rho0, 1.0),
-            0.0,
-        )
-        self.mu = jnp.trapezoid(rho_tilde * xi_grid**2, xi_grid)
+        self.psi_raw_grid = psi_raw_grid
+        self.dpsi_grid = dpsi_grid
+        # mu = int rho_tilde xi^2 dxi (rho_tilde = 1 at the centre), exact from the
+        # ODE state: xi^2 psi' is constant beyond r_t, so mu = -xi_end^2 psi'_end / 9.
+        self.mu = total_mass_from_exterior(xi_grid, dpsi_grid)
         # Aniso table cached at construction (depends only on (W0, r_t/r_a);
         # g=1 is the exact Michie reduction) -- box covers every star: W <= W0, p <= r_t/r_a.
         if speed_method == "table":
@@ -199,6 +199,12 @@ class MichieVelocityDF(eqx.Module):
             )
         else:
             self.speed_table = None
+
+    def potential(self, xi: Float[Array, "..."]) -> Float[Array, "..."]:
+        """Dimensionless potential W(xi): cubic Hermite through the ODE's (W, W')."""
+        return hermite_potential(
+            xi, self.xi_grid, self.psi_raw_grid, self.dpsi_grid, self.W0
+        )
 
     @classmethod
     def from_profile(
@@ -212,7 +218,8 @@ class MichieVelocityDF(eqx.Module):
             profile.r_a,
             profile.r_t,
             profile.xi_grid,
-            profile.psi_grid,
+            profile.psi_raw_grid,
+            profile.dpsi_grid,
             speed_method=speed_method,
         )
         return obj
@@ -254,8 +261,7 @@ def _sample_velocities_core(
     r_pos = r_sq > 0.0
     radii = jnp.where(r_pos, jnp.sqrt(jnp.where(r_pos, r_sq, 1.0)), 0.0)
 
-    W = jnp.interp(radii / df.r_c, df.xi_grid, df.psi_grid, left=df.W0, right=0.0)
-    W = jnp.maximum(W, 0.0)
+    W = df.potential(radii / df.r_c)
     s = radii / df.r_a
     sigma = jnp.sqrt(G * M_total / (9.0 * df.r_c * df.mu))
 

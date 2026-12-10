@@ -22,7 +22,6 @@ range (the low-Z ZAMS feature the paper notes near 1.33 Msun).
 """
 
 import equinox as eqx
-import jax
 import jax.numpy as jnp
 from jaxstro.constants import G_CGS, LSUN_ERG_S, MSUN_G, RSUN_CM, SIGMA_SB
 from jaxstro.numerics.rootfinding import certified_ppf
