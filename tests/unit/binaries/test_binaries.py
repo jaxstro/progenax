@@ -79,6 +79,33 @@ class TestKeplerEquation:
         M_check = E - 0.5 * jnp.sin(E)
         assert jnp.abs(M_check - 1.0) < 1e-10
 
+    def test_residual_to_rounding_across_eccentricity(self):
+        """|E - e sin E - M| at the rounding level of M for e in [0, 0.99]."""
+        from progenax.binaries import KeplerElements
+
+        solve = jax.jit(jax.vmap(KeplerElements._solve_kepler_equation))
+        M = jnp.tile(jnp.linspace(0.0, 2 * jnp.pi, 257)[:-1], 12)
+        e = jnp.repeat(jnp.array([0.0, 0.1, 0.3, 0.5, 0.7, 0.8, 0.9, 0.95, 0.97, 0.98, 0.99, 0.999]), 256)
+        E = solve(M, e)
+        assert bool(jnp.all(jnp.isfinite(E)))
+        res = jnp.abs(E - e * jnp.sin(E) - M)
+        assert float(jnp.max(res / (jnp.finfo(float).eps * (2 * jnp.pi)))) < 8.0
+
+    def test_tangent_matches_closed_form(self):
+        """dE/dM = 1/(1 - e cos E), dE/de = sin E/(1 - e cos E)."""
+        from progenax.binaries import KeplerElements
+
+        f = KeplerElements._solve_kepler_equation
+        for M, e in [(0.3, 0.0), (1.0, 0.5), (2.9, 0.9), (0.05, 0.99), (5.5, 0.7)]:
+            E = f(M, e)
+            denom = 1.0 - e * jnp.cos(E)
+            dM = jax.grad(f, argnums=0)(M, e)
+            de = jax.grad(f, argnums=1)(M, e)
+            assert float(dM * denom) == pytest.approx(1.0, rel=1e-13)
+            assert float(de * denom) == pytest.approx(float(jnp.sin(E)), rel=1e-12, abs=1e-15)
+            dM_fwd = jax.jvp(lambda m: f(m, e), (M,), (1.0,))[1]
+            assert float(dM_fwd) == pytest.approx(float(dM), rel=1e-14)
+
 
 class TestPeriodFunctions:
     """Test period/semi-major axis conversions."""

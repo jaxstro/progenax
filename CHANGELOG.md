@@ -12,6 +12,12 @@ toward Release Candidate. Finding IDs (R*, J*, S*, A*, T*, D*, M*) refer to that
 
 ### December 2026 submission-readiness fixes
 
+- **Kepler's equation.** `KeplerElements._solve_kepler_equation` solves to convergence
+  with the certified bracketed solver and differentiates by the implicit function
+  theorem, `dE = (dM + sin E de)/(1 - e cos E)`, replacing 50 unrolled Newton steps
+  (exact derivatives; reverse-mode memory independent of the iteration count). The
+  `max_iter` argument is removed. Residual at rounding level for `e` up to 0.999.
+
 - **Binary model: hard labels, exact f_b gradient (breaking, pre-release).**
   `DifferentiableBinaryModel` drops the temperature-relaxed Bernoulli. `sample_systems`
   returns hard labels; `expectation_surrogate(observable, m1, u_binary, u_q)` gives the

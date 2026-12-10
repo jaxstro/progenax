@@ -10,6 +10,7 @@ from typing import NamedTuple
 import equinox as eqx
 import jax
 import jax.numpy as jnp
+from jaxstro.numerics.rootfinding import certified_ppf
 from jaxtyping import Array, ArrayLike, Float
 
 from .kepler_inverse import orbital_elements_from_state
@@ -316,52 +317,45 @@ class KeplerElements(eqx.Module):
     def _solve_kepler_equation(
         M: Float[Array, ""],
         e: Float[Array, ""],
-        max_iter: int = 50,
     ) -> Float[Array, ""]:
         """
-        Solve Kepler's equation M = E - e*sin(E) for eccentric anomaly E.
+        Solve Kepler's equation M = E - e sin E for the eccentric anomaly E.
 
-        Uses Newton-Raphson iteration with fixed iterations (differentiable).
-        Converges very fast for e < 1 (typically 3-4 iterations for e < 0.8). The
-        default max_iter=50 retains the existing fixed iteration budget.
-        Near-parabolic cases can be ill-conditioned and require residual and
-        observable checks; a fixed iteration count is not an accuracy guarantee.
+        ``E - e sin E`` is strictly increasing on [0, 2 pi] for 0 <= e < 1
+        (slope 1 - e cos E >= 1 - e > 0) and maps it onto [0, 2 pi], so E is the
+        monotone inverse at the wrapped mean anomaly. It is solved to convergence
+        (|dE| <= 4 eps |E|) by the certified bracketed Newton-bisection of
+        :func:`jaxstro.numerics.rootfinding.certified_ppf`, NaN if it fails, and
+        differentiated by the implicit function theorem,
+
+            dE = (dM + sin E de) / (1 - e cos E),
+
+        so derivatives are exact and reverse-mode memory does not grow with the
+        iteration count.
 
         Args:
             M: Mean anomaly [rad]
-            e: Eccentricity
-            max_iter: Maximum iterations (default: 50)
+            e: Eccentricity, 0 <= e < 1
 
         Returns:
-            E: Eccentric anomaly [rad]
-
-        Notes:
-            Uses jax.lax.scan for fixed iterations (fully differentiable).
-            Initial guess: E0 = M + 0.85*sign(sin M)*e (good for moderate e)
+            E: Eccentric anomaly [rad] in [0, 2 pi]
 
         References:
             Murray & Dermott (1999) Eq 2.60
         """
-        # Wrap M to [0, 2π) for numerical stability
-        M_wrapped = jnp.mod(M, 2.0 * jnp.pi)
-
-        # Initial guess: E0 = M + 0.85*sign(sin M)*e
-        # This is better than E0 = M for moderate eccentricities
-        E = M_wrapped + 0.85 * jnp.sign(jnp.sin(M_wrapped)) * e
-
-        def newton_step(E_prev, _):
-            """One Newton-Raphson iteration."""
-            f = E_prev - e * jnp.sin(E_prev) - M_wrapped
-            # Positive for 0 <= e < 1; retain near-parabolic derivatives
-            # instead of flooring a legitimate small orbital denominator.
-            f_prime = (1.0 - e) + 2.0 * e * jnp.sin(E_prev / 2.0) ** 2
-            E_new = E_prev - f / f_prime
-            return E_new, None
-
-        # Use scan for fixed iterations (differentiable)
-        E, _ = jax.lax.scan(newton_step, E, None, length=max_iter)
-
-        return E
+        two_pi = 2.0 * jnp.pi
+        M_wrapped = jnp.mod(M, two_pi)
+        # Starting point inside the bracket (ignored if outside): Danby-style shift.
+        x0 = M_wrapped + 0.85 * jnp.sign(jnp.sin(M_wrapped)) * e
+        return certified_ppf(
+            lambda E, ecc: E - ecc * jnp.sin(E),
+            e,
+            M_wrapped,
+            0.0,
+            two_pi,
+            pdf=lambda E, ecc: 1.0 - ecc * jnp.cos(E),
+            x0=x0,
+        )
 
     def _rotate_perifocal_to_inertial(
         self,
