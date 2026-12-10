@@ -12,6 +12,16 @@ toward Release Candidate. Finding IDs (R*, J*, S*, A*, T*, D*, M*) refer to that
 
 ### December 2026 submission-readiness fixes
 
+- **Low-mass IMF slopes only inside their stated domain.** `lowmass_slopes_metallicity`
+  (Marks+2012 Eq. 12, alpha_{1,2} = alpha_{1,2,c} + 0.5 [Fe/H]) clipped [Fe/H] to
+  [-2.5, +0.5] and floored the slopes at alpha_1 >= 0, alpha_2 >= 0.5, so a fit outside
+  the range got a flat, zero-gradient value. It now raises for [Fe/H] < -0.5, the
+  domain Marks+2012 (p. 2252) state for the relation (no upper limit is stated), eagerly
+  and under jit; inside, it is linear with exact gradients and no floor. The
+  `clamp_FeH` argument is removed, and `env_to_imf_params(include_lowmass_variation=True)`
+  passes the environment's own [Fe/H], not the clipped one. Validation anchors are the
+  Table 4 rows at 0.0, +0.5, +1.0.
+
 - **Exact speed draws for the lowered DFs; speed tables retired.** King, Michie,
   LIMEPY (isotropic and anisotropic) and the multimass Engine A sampler drew speeds
   from cached CDF tables (256 x 384 and 192 x 96 x 384 nodes, linear interpolation,
@@ -24,10 +34,13 @@ toward Release Candidate. Finding IDs (R*, J*, S*, A*, T*, D*, M*) refer to that
   CDFs agree with 30-digit integrals to 2e-14; near the tidal edge the draws follow
   the exact Beta(3/2, g+1) limit for g in [0, 3.5]. `speed_method`, `SpeedCDFTable`,
   `AnisoSpeedCDFTable` and `profiles/limepy_tables.py` are removed, with the
-  `+1e-30` direction floor. Warm cost at N = 1e5: 1.2-1.4 s for King, Michie and
-  isotropic LIMEPY, 10.9 s for anisotropic LIMEPY.
+  `+1e-30` direction floor. The anisotropic draw starts its solve from a 51-node
+  pre-solve (to 1e-6 in F) and skips the exact end values F(0) = 0, F(1) = 1, so the
+  slowest star needs about 8 full-CDF evaluations instead of 17. Warm cost at
+  N = 1e5 (2026-12-10, machine load ~35): King 0.94 s, Michie 1.4 s, isotropic
+  LIMEPY 2.1 s, anisotropic LIMEPY 7.4 s (10.9 s before the pre-solve).
 - **Lowered exponential without `gammainc`.** E_gamma(a, W) is a fixed-length
-  positive series (W < a + 1) or Legendre continued fraction (W >= a + 1), fused by
+  positive series (W < a + 6) or Legendre continued fraction (W >= a + 6), fused by
   XLA: 4.2e-15 against 30 digits for a in [0, 6], W in [1e-12, 100], 16 ns against
   about 0.8 us per value (the series/fraction switch at W = a + 6 is the cheapest
   term budget, 46 + 14 terms), and analytic in a at a = 0 (the custom JVP is gone).

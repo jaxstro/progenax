@@ -2929,7 +2929,7 @@ Models:
 |---|---|
 | `env` | BirthEnvironment with metallicity, log_mecl, sfe |
 | `model` | Model name (see above) |
-| `include_lowmass_variation` | Apply Marks Eq. 12 to α₁, α₂ (default False) |
+| `include_lowmass_variation` | Apply Marks Eq. 12 to α₁, α₂ (default False); needs [Fe/H] >= -0.5 (raises otherwise), and uses the environment's own metallicity, never the clipped one. |
 | `smooth_alpha3` | Opt-in tanh blending at the threshold; default False. This changes the empirical piecewise prescription near the switch. |
 | `smooth_width` | Width in the chosen relation's dimensionless coordinate; default 0.2, used only when smooth_alpha3=True. |
 | `clamp_domain` | By default, clip metallicity to [-2.5, +0.5] and log_mecl to [3, 8]. SFE and explicit log_rho_cl are not clipped or validated. These numerical guards do not certify empirical extrapolation. |
@@ -2938,7 +2938,6 @@ Models:
 
 4-segment IMFParams (α₀, α₁, α₂, α₃), with the existing mass bounds and
 breaks in solar masses. High-mass slopes are clipped to [0.5, 2.3].
-Optional low-mass variation retains floors α₁>=0 and α₂>=0.5.
 
 **Example**
 
@@ -2955,7 +2954,7 @@ Optional low-mass variation retains floors α₁>=0 and α₂>=0.5.
 >>> params = env_to_imf_params(env, model="jerabkova_generalized")
 ```
 
-*Source: [`src/progenax/imf/environment/mapping.py#L384`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/environment/mapping.py#L384)*
+*Source: [`src/progenax/imf/environment/mapping.py#L389`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/environment/mapping.py#L389)*
 
 (api-imf-compute_r_half)=
 ## `imf.compute_r_half`
@@ -3103,7 +3102,7 @@ and 8π half-mass density convention. See JERABKOVA_COEFFICIENTS for derivation.
 
 x parameter for α₃ calculation
 
-*Source: [`src/progenax/imf/environment/mapping.py#L29`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/environment/mapping.py#L29)*
+*Source: [`src/progenax/imf/environment/mapping.py#L30`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/environment/mapping.py#L30)*
 
 (api-imf-x_jerabkova_rho)=
 ## `imf.x_jerabkova_rho`
@@ -3133,7 +3132,7 @@ NOTE: This density-based formula has NO constant term (unlike the mass-based Eq.
 
 x parameter for α₃ calculation
 
-*Source: [`src/progenax/imf/environment/mapping.py#L60`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/environment/mapping.py#L60)*
+*Source: [`src/progenax/imf/environment/mapping.py#L61`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/environment/mapping.py#L61)*
 
 (api-imf-x_hat_marks_plane)=
 ## `imf.x_hat_marks_plane`
@@ -3162,7 +3161,7 @@ x̂ = cos(θ) × [Fe/H] + sin(θ) × log₁₀(ρ_cl/10⁶)
 
 x̂ coordinate on Fundamental Plane
 
-*Source: [`src/progenax/imf/environment/mapping.py#L82`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/environment/mapping.py#L82)*
+*Source: [`src/progenax/imf/environment/mapping.py#L83`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/environment/mapping.py#L83)*
 
 (api-imf-alpha3_jerabkova_generalized)=
 ## `imf.alpha3_jerabkova_generalized`
@@ -3197,7 +3196,7 @@ based paths agree; it does not reproduce Eq. 9 as literally printed.
 
 α₃, clipped to [0.5, 2.3]
 
-*Source: [`src/progenax/imf/environment/mapping.py#L148`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/environment/mapping.py#L148)*
+*Source: [`src/progenax/imf/environment/mapping.py#L149`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/environment/mapping.py#L149)*
 
 (api-imf-alpha3_jerabkova_mecl)=
 ## `imf.alpha3_jerabkova_mecl`
@@ -3227,7 +3226,7 @@ x = -0.14 × [Fe/H] + 0.6039 × log₁₀(M_ecl/10⁶) + 0.2161
 
 α₃, clipped to [0.5, 2.3]
 
-*Source: [`src/progenax/imf/environment/mapping.py#L188`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/environment/mapping.py#L188)*
+*Source: [`src/progenax/imf/environment/mapping.py#L189`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/environment/mapping.py#L189)*
 
 (api-imf-alpha3_jerabkova_rho)=
 ## `imf.alpha3_jerabkova_rho`
@@ -3255,7 +3254,7 @@ Jerabkova+2018 Eq. 7: α₃ from density.
 
 α₃, clipped to [0.5, 2.3]
 
-*Source: [`src/progenax/imf/environment/mapping.py#L220`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/environment/mapping.py#L220)*
+*Source: [`src/progenax/imf/environment/mapping.py#L221`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/environment/mapping.py#L221)*
 
 (api-imf-alpha3_marks_plane)=
 ## `imf.alpha3_marks_plane`
@@ -3295,7 +3294,7 @@ rather than identical.
 
 α₃, clipped to [0.5, 2.3]
 
-*Source: [`src/progenax/imf/environment/mapping.py#L250`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/environment/mapping.py#L250)*
+*Source: [`src/progenax/imf/environment/mapping.py#L251`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/environment/mapping.py#L251)*
 
 (api-imf-alpha3_marks_table3)=
 ## `imf.alpha3_marks_table3`
@@ -3325,7 +3324,7 @@ Marks+2012 Table 3: 1D relations for α₃.
 
 α₃, clipped to [0.5, 2.3]
 
-*Source: [`src/progenax/imf/environment/mapping.py#L292`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/environment/mapping.py#L292)*
+*Source: [`src/progenax/imf/environment/mapping.py#L293`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/environment/mapping.py#L293)*
 
 (api-imf-lowmass_slopes_metallicity)=
 ## `imf.lowmass_slopes_metallicity`
@@ -3335,29 +3334,30 @@ Marks+2012 Table 3: 1D relations for α₃.
 [📇 model card](../15-model-reference/imfs.md#card-environment_imf)
 
 ```python
-lowmass_slopes_metallicity(FeH: "Float[Array, '...']", clamp_FeH: 'bool' = True) -> "tuple[Float[Array, '...'], Float[Array, '...']]"
+lowmass_slopes_metallicity(FeH: "Float[Array, '...']") -> "tuple[Float[Array, '...'], Float[Array, '...']]"
 ```
 
-Marks+2012 Eq. 12: Low-mass slopes from metallicity.
+Marks+2012 Eq. 12: low-mass slopes from metallicity.
 
-For 4-segment IMF convention:
+For the 4-segment IMF convention:
     α₁([Fe/H]) = 1.3 + 0.5 × [Fe/H]  (0.08-0.50 M☉)
     α₂([Fe/H]) = 2.3 + 0.5 × [Fe/H]  (0.50-1.00 M☉)
 
-TENTATIVE: Extrapolation for [Fe/H] < -0.5 is uncertain.
+Defined for [Fe/H] >= -0.5, the domain Marks+2012 (p. 2252) give for the
+relation; below it the call raises (under `jit` too), so a fit cannot
+leave the domain silently. Linear and exact inside, with exact gradients.
 
 **Args**
 
 | Parameter | Description |
 |---|---|
-| `FeH` | Metallicity [Fe/H] |
-| `clamp_FeH` | If True, clip metallicity to [-2.5, +0.5]. This input guard does not certify empirical validity; slope floors remain either way. |
+| `FeH` | Metallicity [Fe/H], >= -0.5. |
 
 **Returns**
 
 (α₁, α₂) - slopes for segments 1 and 2
 
-*Source: [`src/progenax/imf/environment/mapping.py#L346`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/environment/mapping.py#L346)*
+*Source: [`src/progenax/imf/environment/mapping.py#L353`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/environment/mapping.py#L353)*
 
 (api-imf-jerabkova_coefficients)=
 ## `imf.JERABKOVA_COEFFICIENTS`

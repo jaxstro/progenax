@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
 
+import equinox as eqx
 import jax.numpy as jnp
 from jaxtyping import Array, Float
 
@@ -343,36 +344,40 @@ def alpha3_marks_table3(
 # =============================================================================
 
 
+# Marks et al. (2012, MNRAS 422, 2246, p. 2252): the low-mass relation "has been
+# suggested for metallicities >~ -0.5"; no upper limit is stated (their Table 4
+# lists +0.5 and +1.0).
+LOWMASS_FEH_MIN = -0.5
+
+
 def lowmass_slopes_metallicity(
     FeH: Float[Array, "..."],
-    clamp_FeH: bool = True,
 ) -> tuple[Float[Array, "..."], Float[Array, "..."]]:
-    """Marks+2012 Eq. 12: Low-mass slopes from metallicity.
+    """Marks+2012 Eq. 12: low-mass slopes from metallicity.
 
-    For 4-segment IMF convention:
+    For the 4-segment IMF convention:
         α₁([Fe/H]) = 1.3 + 0.5 × [Fe/H]  (0.08-0.50 M☉)
         α₂([Fe/H]) = 2.3 + 0.5 × [Fe/H]  (0.50-1.00 M☉)
 
-    TENTATIVE: Extrapolation for [Fe/H] < -0.5 is uncertain.
+    Defined for [Fe/H] >= -0.5, the domain Marks+2012 (p. 2252) give for the
+    relation; below it the call raises (under ``jit`` too), so a fit cannot
+    leave the domain silently. Linear and exact inside, with exact gradients.
 
     Args:
-        FeH: Metallicity [Fe/H]
-        clamp_FeH: If True, clip metallicity to [-2.5, +0.5]. This input guard
-            does not certify empirical validity; slope floors remain either way.
+        FeH: Metallicity [Fe/H], >= -0.5.
 
     Returns:
         (α₁, α₂) - slopes for segments 1 and 2
     """
-    FeH_use = jnp.clip(FeH, -2.5, 0.5) if clamp_FeH else FeH
-
+    FeH = jnp.asarray(FeH)
+    FeH = eqx.error_if(
+        FeH,
+        FeH < LOWMASS_FEH_MIN,
+        "Marks+2012 Eq. 12 low-mass slopes are defined only for [Fe/H] >= -0.5",
+    )
     c = MARKS_COEFFICIENTS
-    alpha1 = 1.3 + c["lowmass_slope"] * FeH_use
-    alpha2 = 2.3 + c["lowmass_slope"] * FeH_use
-
-    # Ensure physically reasonable bounds
-    alpha1 = jnp.maximum(alpha1, 0.0)
-    alpha2 = jnp.maximum(alpha2, 0.5)
-
+    alpha1 = 1.3 + c["lowmass_slope"] * FeH
+    alpha2 = 2.3 + c["lowmass_slope"] * FeH
     return alpha1, alpha2
 
 
@@ -409,7 +414,9 @@ def env_to_imf_params(
     Args:
         env: BirthEnvironment with metallicity, log_mecl, sfe
         model: Model name (see above)
-        include_lowmass_variation: Apply Marks Eq. 12 to α₁, α₂ (default False)
+        include_lowmass_variation: Apply Marks Eq. 12 to α₁, α₂ (default False);
+            needs [Fe/H] >= -0.5 (raises otherwise), and uses the environment's
+            own metallicity, never the clipped one.
         smooth_alpha3: Opt-in tanh blending at the threshold; default False.
             This changes the empirical piecewise prescription near the switch.
         smooth_width: Width in the chosen relation's dimensionless coordinate;
@@ -421,7 +428,6 @@ def env_to_imf_params(
     Returns:
         4-segment IMFParams (α₀, α₁, α₂, α₃), with the existing mass bounds and
         breaks in solar masses. High-mass slopes are clipped to [0.5, 2.3].
-        Optional low-mass variation retains floors α₁>=0 and α₂>=0.5.
 
     Example:
         >>> env = BirthEnvironment.from_cluster_mass(M_ecl=1e6, FeH=-1.5)
@@ -518,7 +524,7 @@ def env_to_imf_params(
 
     # Compute low-mass slopes
     if include_lowmass_variation and model != "kroupa":
-        alpha1, alpha2 = lowmass_slopes_metallicity(FeH, clamp_FeH=clamp_domain)
+        alpha1, alpha2 = lowmass_slopes_metallicity(env.metallicity)
     else:
         alpha1 = jnp.array(1.3)
         alpha2 = jnp.array(2.3)

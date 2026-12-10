@@ -128,6 +128,9 @@ slope/intercept $-0.41/1.94$; it does not prescribe a continuity adjustment.
 ```
 
 reproducing the Table 4 grid (e.g. ${\rm [Fe/H]}=-2 \Rightarrow \alpha_1=0.30,\ \alpha_2=1.30$).
+The same page states that the parametrization "has been suggested for metallicities
+$\gtrsim -0.5$" and that the lower-metallicity slopes are extrapolated; progenax
+implements it only for ${\rm [Fe/H]} \ge -0.5$.
 
 The Fig. 6 text specifies an abscissa $x'/\sin98^\circ$, whereas Eq. 13
 defines the unnormalized rotation. Applying the Eq. 14 slope to the normalized

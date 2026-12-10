@@ -202,16 +202,20 @@ with $\Delta\alpha \approx 0.5$ and canonical values
 $\alpha_1^{\mathrm{c}} = 1.3$, $\alpha_2^{\mathrm{c}} = 2.3$.
 
 ```{warning}
-**Low-mass variation is observationally tentative.** The
-{cite:t}`Kroupa2001` $\Delta\alpha$ relation was fit to open clusters
-with [Fe/H] $\gtrsim -0.5$. Applying it to globular cluster populations
-([Fe/H] $\le -1$) is an extrapolation of unknown reliability —
-{cite:t}`Marks2012` themselves describe Eq. {eq}`alpha-low` as
-"illustrative." progenax exposes low-mass variation as an opt-in flag
-`include_lowmass_variation=False`. With `clamp_domain=True`, the mapping
-clips [Fe/H] to $[-2.5,+0.5]$. The low-mass floors $\alpha_1\ge0$ and
-$\alpha_2\ge0.5$ remain even with `clamp_domain=False`.
-These numerical guards do not establish empirical validity over that interval.
+**Low-mass variation is observationally tentative, and defined only for
+$[\mathrm{Fe/H}] \ge -0.5$.** {cite:t}`Marks2012` (p. 2252) state that the
+relation "has been suggested for metallicities $\gtrsim -0.5$" and call
+their own metal-poor values extrapolations; they state no upper limit
+(their Table 4 runs to $+1.0$). {cite:t}`Kroupa2001` reports the qualitative
+trend (more low-mass stars at higher metallicity) without a linear
+$[\mathrm{Fe/H}]$ relation in that paper. progenax exposes the variation as
+the opt-in flag `include_lowmass_variation` (default off) and raises for
+$[\mathrm{Fe/H}] < -0.5$, eagerly and under `jit`: globular-cluster
+metallicities ($[\mathrm{Fe/H}] \le -1$) are outside it. Inside the domain
+the relation is linear, with exact gradients $\partial\alpha_{1,2}/
+\partial[\mathrm{Fe/H}] = 0.5$; there is no clip and no slope floor
+($\alpha_1 \ge 1.05$ and $\alpha_2 \ge 2.05$ there). The slopes use the
+environment's own metallicity, not the value clipped by `clamp_domain`.
 ```
 
 ## The Fundamental Plane: $\alpha_3(\rho_{\mathrm{cl}}, [\mathrm{Fe/H}])$
@@ -393,8 +397,9 @@ remain unqualified.
 `BirthEnvironment` and the individual helpers do not provide a complete
 physical-domain validator. Positive mass and density and a meaningful SFE
 remain caller responsibilities. `clamp_domain=False` disables the mapping's
-metallicity and mass-input clips; the slope helpers retain their output
-clips and low-mass floors. The public API is `env_to_imf_params()` plus the
+metallicity and mass-input clips; the high-mass slope helpers retain their
+output clips. The low-mass slopes have no clip or floor: they raise outside
+$[\mathrm{Fe/H}] \ge -0.5$. The public API is `env_to_imf_params()` plus the
 `alpha3_*` / `x_*` helpers.
 
 ## Implementation in progenax

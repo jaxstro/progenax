@@ -34,12 +34,12 @@ MARKS_TABLE1_GCS = [
 ]
 
 # Marks+2012 Table 4: [Fe/H] -> (alpha1, alpha2) low-mass slopes (Eq. 12).
+# Marks+2012 Table 4 rows inside the low-mass relation's stated domain,
+# [Fe/H] >= -0.5 (p. 2252); the metal-poor rows are their extrapolation.
 MARKS_TABLE4_SLOPES = [
-    (-2.0, 0.30, 1.30),
-    (-1.5, 0.55, 1.55),
-    (-1.0, 0.80, 1.80),
     (0.0, 1.30, 2.30),
     (0.5, 1.55, 2.55),
+    (1.0, 1.80, 2.80),
 ]
 
 
@@ -96,7 +96,7 @@ class TestMarksTable4LowMassSlopes:
 
     def test_slopes_steepen_with_metallicity(self):
         """Both low-mass slopes increase monotonically with [Fe/H]."""
-        fehs = jnp.linspace(-2.0, 0.5, 6)
+        fehs = jnp.linspace(-0.5, 1.0, 6)
         a1 = jnp.array([lowmass_slopes_metallicity(f)[0] for f in fehs])
         a2 = jnp.array([lowmass_slopes_metallicity(f)[1] for f in fehs])
         assert bool(jnp.all(jnp.diff(a1) > 0)), "alpha1 should increase with [Fe/H]"

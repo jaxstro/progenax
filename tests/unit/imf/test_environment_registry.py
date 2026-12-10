@@ -253,7 +253,6 @@ def test_table3_source_branches_and_derivative(equations, tolerances, route, poi
 def test_lowmass_source_and_unclipped_derivative(equations, tolerances):
     record = equations["EQ-MARKS-LOWMASS"]
     z, canonical = record.symbols["z_env"], record.symbols["alpha_c_env"]
-    point = jnp.array(-1.5, dtype=jnp.float64)
     expressions = [
         record.expression.subs(canonical, c)
         for c in (sp.Rational(13, 10), sp.Rational(23, 10))
@@ -261,17 +260,19 @@ def test_lowmass_source_and_unclipped_derivative(equations, tolerances):
     oracle = sp.lambdify(z, expressions, "numpy")
     derivative = sp.lambdify(z, [sp.diff(e, z) for e in expressions], "numpy")
     kernel = lambda t: jnp.stack(lowmass_slopes_metallicity(t))
-    for evaluated in (kernel, jax.jit(kernel)):
-        np.testing.assert_allclose(
-            evaluated(point), oracle(float(point)), rtol=0, atol=tolerances.EXACT
-        )
-        for ad in (jax.jacfwd, jax.jacrev):
+    # Inside the source's stated domain [Fe/H] >= -0.5, including its edge.
+    for point in jnp.array([-0.5, -0.2, 0.3, 1.0], dtype=jnp.float64):
+        for evaluated in (kernel, jax.jit(kernel)):
             np.testing.assert_allclose(
-                ad(evaluated)(point),
-                derivative(float(point)),
-                rtol=0,
-                atol=tolerances.EXACT,
+                evaluated(point), oracle(float(point)), rtol=0, atol=tolerances.EXACT
             )
+            for ad in (jax.jacfwd, jax.jacrev):
+                np.testing.assert_allclose(
+                    ad(evaluated)(point),
+                    derivative(float(point)),
+                    rtol=0,
+                    atol=tolerances.EXACT,
+                )
 
 
 def test_plane_source_adoption_and_threshold_values(equations, tolerances):
