@@ -34,8 +34,10 @@ from typing import Literal, NamedTuple, Tuple, overload
 import equinox as eqx
 import jax
 import jax.numpy as jnp
+import numpy as np
 from jaxtyping import Array, ArrayLike, Bool, Float, Int, PRNGKeyArray
 
+from progenax.numerics import ln_mass_expectation
 from progenax.profiles._spherical_poisson import (
     TidalPoissonSolution,
     poisson_second_derivative,
@@ -626,26 +628,33 @@ def _isotropic_dirs(key: PRNGKeyArray, n: int) -> Float[Array, "n 3"]:
 def _bin_imf(imf, n_comp: int, m_range):
     """Bin an IMF into n_comp log-spaced mass components -> (m_j, M_j).
 
-    Per bin: number N_j = int xi dm (from the IMF number CDF), mass
-    M_j = int m xi dm (trapezoid of m * pdf over a sub-grid), representative mass
-    m_j = M_j / N_j (number-weighted mean). Test/convenience path (concrete inputs).
+    Per bin: number N_j = int xi dm and mass M_j = int m xi dm, by Gauss-Legendre in
+    ln m on panels split at the IMF's slope breaks (``ln_mass_expectation``, exact to
+    rounding: 1e-15 against adaptive quadrature for Kroupa); representative mass
+    m_j = M_j / N_j (number-weighted mean). The former 64-node trapezoid per bin was
+    off by up to 4e-4 in m_j and 2e-4 in M_j (Kroupa, 4 bins on 0.1-20 Msun).
     """
-    edges = jnp.asarray(
-        __import__("numpy").geomspace(m_range[0], m_range[1], n_comp + 1)
+    edges = np.geomspace(m_range[0], m_range[1], n_comp + 1)
+    breaks = tuple(getattr(imf, "mass_breaks", ())) + tuple(
+        getattr(imf, "breakpoints", ())
     )
-    N_j, M_j = [], []
-    for e0, e1 in zip(edges[:-1], edges[1:]):
-        n_sub = 64
-        m_sub = jnp.linspace(e0, e1, n_sub)
-        pdf = jnp.exp(imf.logpdf(m_sub))
-        N = jnp.trapezoid(pdf, m_sub)
-        M = jnp.trapezoid(m_sub * pdf, m_sub)
-        N_j.append(N)
-        M_j.append(M)
-    N_j_arr = jnp.array(N_j)
-    M_j_arr = jnp.array(M_j)
-    m_j = M_j_arr / N_j_arr
-    return m_j, M_j_arr
+
+    def pdf(m):
+        return jnp.exp(imf.logpdf(m))
+
+    N_j = jnp.stack(
+        [
+            ln_mass_expectation(pdf, jnp.ones_like, e0, e1, breaks)
+            for e0, e1 in zip(edges[:-1], edges[1:])
+        ]
+    )
+    M_j = jnp.stack(
+        [
+            ln_mass_expectation(pdf, lambda m: m, e0, e1, breaks)
+            for e0, e1 in zip(edges[:-1], edges[1:])
+        ]
+    )
+    return M_j / N_j, M_j
 
 
 __all__ = [

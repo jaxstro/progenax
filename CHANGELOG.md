@@ -25,6 +25,13 @@ toward Release Candidate. Finding IDs (R*, J*, S*, A*, T*, D*, M*) refer to that
   moment; OM EFF within 2e-8 (the global error scales with rtol); sigma_los and both
   proper-motion channels within 4e-11 of independent quadratures. New optional
   `rtol` and `adjoint` (pass `diffrax.ForwardMode()` for jacfwd).
+- **Multimass IMF binning exact.** `MultiComponentModel.from_imf` binned the IMF with a
+  64-node trapezoid per bin: component masses m_j off by up to 4e-4 and budgets M_j by
+  2e-4 (Kroupa, 4 bins on 0.1-20 Msun). Bins now use Gauss-Legendre in ln m split at
+  the IMF's slope breaks (`ln_mass_expectation`), 1e-15 against adaptive quadrature.
+- **LIMEPY angular integral in closed form.** T(beta) = 2 F(sqrt beta)/sqrt beta
+  (Dawson), with its Maclaurin series below beta = 1; replaces a 64-node rule that was
+  already exact to 2e-16 (values unchanged at rounding, 40x faster).
 - **EFF mass and potential from one error-controlled solve.** `EFFProfile` tabulated
   its mass CDF on 1000 nodes (a trapezoid, linearly interpolated by the potential: 1e-3
   error in the core, a floor at 1e-3 a and 1e-30 guards). It now solves the enclosed
