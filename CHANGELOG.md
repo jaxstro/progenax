@@ -24,6 +24,16 @@ toward Release Candidate. Finding IDs (R*, J*, S*, A*, T*, D*, M*) refer to that
   M > 0. `inverse_zams_luminosity` is a certified bracketed root in ln M on [m_lo, m_hi]
   (default 0.08-100 Msun) with the exact implicit derivative, replacing 20 clamped Newton
   steps; NaN outside the bracket.
+- **Stellar companions only, from 0.08 Msun to O stars (`StellarCompanionJoint`, used by
+  `MoeCompanions` and `MassDependentBinaryFraction`).** Companions have m2 >= 0.08 Msun, so
+  q_min(M1) = max(0.1, 0.08/M1). Below 0.8 Msun the statistics are Duchene & Kraus (2013,
+  Table 1): multiplicity, q^gamma and a log-normal in separation, with only the part of the q
+  law above 0.08 Msun kept (the companion probability is 0 at M1 = 0.08 Msun). The two
+  Duchene & Kraus bins sit at the log centres of their stellar ranges and the joint
+  (log P, q) density is a mixture with Moe & Di Stefano, weight linear in log M1 from the
+  M-dwarf node to 0.8 Msun. Checked: companion probability equals an independent quadrature
+  to 1e-6; q law passes KS at M1 = 0.15 Msun; above 0.8 Msun the joint law matches
+  `MoeJointOrbit` (KS).
 - **Binary statistics at the massive end follow Moe & Di Stefano (2017) without
   extrapolation.** Table 13 statistics sit at the masses where the authors evaluate their fits
   (M1 = 1, 3.5, 7, 12, 28 Msun; the O-type node was 20) and are linear in log M1 between them;

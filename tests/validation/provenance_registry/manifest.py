@@ -80,8 +80,15 @@ PROVENANCE: dict[str, str] = {
     # ============================ Binaries: Moe & Di Stefano (2017) ==================
     "imf/binary/moe_di_stefano.py::Table 13 grids (gamma_largeq, gamma_smallq, F_twin, f_logP)": "Moe & Di Stefano (2017) ApJS 230, 15, Table 13 (p. 52) — ALL 80 cells match exactly "
     "(incl. the '<0.03 -> 0' twin convention and the -1.1/-2.0 tail). Batch-2 ✅.",
-    "imf/binary/moe_di_stefano.py::_MASS_NODES [1.0,3.2,6.7,12,20], _LOGP_NODES [1,3,5,7]": "Moe (2017) Table 13 representative mass bins (Solar/A-lateB/MidB/EarlyB/O) and "
-    "logP rows. Batch-2 ✅ (the interpolation node grid of Table 13).",
+    "imf/binary/moe_di_stefano.py::_MOE_EVAL_MASSES [1,3.5,7,12,28], _LOGP_NODES [1,3,5,7]": "Moe & Di Stefano (2017) ApJS 230, 15, p. 35: fits evaluated at M1 = 1, 3.5, 7, 12, "
+    "28 Msun ('the average primary mass within each spectral subtype interval') for the "
+    "Solar/A-lateB/MidB/EarlyB/O bins of Table 13; logP rows of Table 13. Re-verified "
+    "2026-12-10 (O node was 20, now 28).",
+    "imf/binary/moe_di_stefano.py::_MULTIPLICITY_FRACTION [0.40,0.59,0.76,0.84,0.94]": "Moe & Di Stefano (2017) ApJS 230, 15, Table 13 (p. 52), 1 - single-star fraction "
+    "F_{n=0;q>0.1} = 1 - (0.60, 0.41, 0.24, 0.16, 0.06). Verified 2026-12-10.",
+    "imf/binary/stellar_companions.py::Duchene & Kraus MF 0.22/0.26, gamma 4.2/0.4, a 4.5/5.3 AU, sigma_logP 0.5/1.3": "Duchene & Kraus (2013) ARA&A 51, Table 1 (M <~ 0.1 Msun and 0.1-0.5 Msun rows) "
+    "and Sec. 3.2 (MF 26 +- 3%, a ~ 5.3 AU, sigma_logP ~ 1.3). Verified against the held "
+    "PDF text 2026-12-10.",
     "binaries/eccentricity.py::Moe eta Eq.17 (0.6-0.7/(logP-0.5)) + Eq.18 (0.9-0.2/(logP-0.5))": "Moe & Di Stefano (2017) Eqs. 17/18 — late-type (0.8<M1<3 Msun) and early-type "
     "(M1>7 Msun) eccentricity power-law index eta(logP). Batch-2 ✅ (reproduces Table 13 eta).",
     # ============================ Binaries: Sana / Lucy / mass-ratio =================
@@ -152,6 +159,7 @@ ALLOWLIST_MODULES: tuple[str, ...] = (
     "src/progenax/imf/environment/mapping.py",
     "src/progenax/imf/binary/moe_di_stefano.py",
     "src/progenax/imf/binary/mass_ratio.py",
+    "src/progenax/imf/binary/stellar_companions.py",
     "src/progenax/binaries/period.py",
     "src/progenax/stellar.py",
 )

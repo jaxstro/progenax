@@ -27,6 +27,7 @@ from .moe_di_stefano import (
     MoeJointOrbit,
     MoePeriod,
 )
+from .stellar_companions import M2_MIN_STELLAR, StellarCompanionJoint
 
 __all__ = [
     "MassRatioProtocol",
@@ -37,6 +38,8 @@ __all__ = [
     "MoeDiStefano2017Full",
     "MoePeriod",
     "MoeJointOrbit",
+    "StellarCompanionJoint",
+    "M2_MIN_STELLAR",
     "ConstantBinaryFraction",
     "MassDependentBinaryFraction",
     "BinaryIMF",

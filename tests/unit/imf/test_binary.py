@@ -240,8 +240,10 @@ class TestBinaryFractionModels:
         assert jnp.allclose(model(jnp.array([40.0, 100.0, 150.0])), 0.94, atol=1e-12)
         # Solar-type value down to the bin edge 0.8 Msun.
         assert jnp.abs(model(jnp.array(0.8)) - 0.40) < 1e-12
-        # Below 0.8 Msun: Duchene & Kraus (2013) Table 1 M-dwarf value (provisional).
-        assert jnp.abs(model(jnp.array(0.3)) - 0.26) < 1e-12
+        # Below 0.8 Msun: Duchene & Kraus (2013) companions above 0.08 Msun only;
+        # none are possible at 0.08 Msun (test_stellar_companions.py checks the values).
+        assert float(model(jnp.array(0.08))) == 0.0
+        assert 0.0 < float(model(jnp.array(0.3))) < 0.26
 
 
 class TestBinaryIMF:

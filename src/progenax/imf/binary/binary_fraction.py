@@ -6,7 +6,6 @@ import equinox as eqx
 import jax.numpy as jnp
 from jaxtyping import Array, Float
 
-from .moe_di_stefano import _MASS_NODES_LOG, _MULTIPLICITY_FRACTION
 
 # =============================================================================
 # Binary Fraction Models
@@ -36,20 +35,16 @@ class ConstantBinaryFraction(eqx.Module):
 
 
 class MassDependentBinaryFraction(eqx.Module):
-    """Probability that a primary has at least one stellar companion, f(M1).
+    """Probability that a primary of mass M1 [Msun] has a stellar companion, f(M1).
 
-    For M1 >= 0.8 Msun: Moe & Di Stefano (2017) ApJS 230, 15, Table 13 (p. 52),
-    f = 1 - F_{n=0;q>0.1} = 0.40, 0.59, 0.76, 0.84, 0.94 for the solar-type,
-    A/late-B, mid-B, early-B and O-type bins, placed at the masses where the authors
-    evaluate their fits (M1 = 1, 3.5, 7, 12, 28 Msun, p. 35) and linear in log10 M1
-    between them. Above 28 Msun the O-star value holds (one O-type population with
-    no measured mass trend; Sana et al. 2012 find the same above 15 Msun).
-
-    Below 0.8 Msun (outside Moe & Di Stefano): Duchene & Kraus (2013) ARA&A 51,
-    Table 1 multiplicity fractions, 0.22 below 0.1 Msun and 0.26 for
-    0.1-0.5 Msun; 0.44 for 0.5-0.8 Msun (their 0.7-1.3 Msun value). This branch is
-    provisional: the low-mass model is being rebuilt from Duchene & Kraus with
-    stellar companions only.
+    Stellar means m2 >= 0.08 Msun with 0.2 < log P [d] < 8. For M1 >= 0.8 Msun this is
+    Moe & Di Stefano (2017) ApJS 230, 15, Table 13, f = 1 - F_{n=0;q>0.1} = 0.40,
+    0.59, 0.76, 0.84, 0.94 at the authors' evaluation masses M1 = 1, 3.5, 7, 12,
+    28 Msun (p. 35), linear in log10 M1 between them, the O-star value held above
+    28 Msun. Below 0.8 Msun it is Duchene & Kraus (2013) ARA&A 51, Table 1,
+    keeping only companions above 0.08 Msun (it falls to 0 at M1 = 0.08 Msun),
+    bridged to Moe & Di Stefano; see
+    :class:`progenax.imf.binary.stellar_companions.StellarCompanionJoint`.
 
     These are multiplicity fractions (one or more companions), not the total
     companion frequency, which exceeds 1 for O stars. One companion per primary is
@@ -57,11 +52,13 @@ class MassDependentBinaryFraction(eqx.Module):
     """
 
     def __call__(self, m: Float[Array, "..."]) -> Float[Array, "..."]:
-        """Return the multiplicity fraction at primary mass m [Msun]."""
+        """Return f at primary mass(es) m [Msun]."""
+        from .moe_di_stefano import MoeDiStefano2017Full, MoePeriod
+        from .stellar_companions import StellarCompanionJoint
+
         m = jnp.asarray(m)
-        moe = jnp.interp(jnp.log10(m), _MASS_NODES_LOG, _MULTIPLICITY_FRACTION)
-        low = jnp.where(m < 0.1, 0.22, jnp.where(m < 0.5, 0.26, 0.44))
-        return jnp.where(m < 0.8, low, moe)
+        joint = StellarCompanionJoint(MoePeriod(), MoeDiStefano2017Full(), None)
+        return joint.binary_probability(m.reshape(-1)).reshape(m.shape)
 
     def probability(self, masses, radii=None):
         """BinaryFractionModel protocol: f_bin(masses) (radii ignored)."""

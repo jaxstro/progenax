@@ -141,23 +141,27 @@ class IndependentCompanions(eqx.Module):
 class MoeCompanions(eqx.Module):
     """Faithful Moe & Di Stefano (2017) companion model — the P-q-e interrelation.
 
-    Multiplicity from Moe's own mass-dependent ``MassDependentBinaryFraction`` (no
-    f_b supplied — it is set by the IMF masses); orbital parameters from the joint
-    ``MoeJointOrbit`` (`logP ~ MoePeriod(M1)`, `q ~ MoeDiStefano2017Full(M1,P)`,
-    `e ~ MoeEccentricity(P,M1)`). The same q sets ``m2 = m1 * q`` (self-consistent),
-    so short-period binaries carry larger q than long-period ones.
+    Stellar companions only (m2 >= 0.08 Msun). For M1 >= 0.8 Msun: Moe & Di Stefano's
+    Table 13 multiplicity and joint (P, q, e) law (`logP ~ MoePeriod(M1)`,
+    `q ~ MoeDiStefano2017Full(M1,P)`, `e ~ MoeEccentricity(P,M1)`), O-star values
+    held above 28 Msun. Below 0.8 Msun: Duchene & Kraus (2013) M-dwarf and
+    very-low-mass statistics, bridged to Moe & Di Stefano by a mixture linear in
+    log M1 (:class:`progenax.imf.binary.stellar_companions.StellarCompanionJoint`).
+    The same q sets ``m2 = m1 * q`` (self-consistent), so short-period binaries
+    carry larger q than long-period ones.
 
-    Reference: Moe & Di Stefano (2017) ApJS 230, 15 (full joint distribution).
+    Reference: Moe & Di Stefano (2017) ApJS 230, 15; Duchene & Kraus (2013) ARA&A 51.
     """
 
     q_min: float = 0.1
 
     def _joint(self):
         # Lazy imf import (imf -> binaries is lazy elsewhere; keep this import-cycle-safe).
-        from ..imf.binary import MoeDiStefano2017Full, MoeJointOrbit, MoePeriod
+        from ..imf.binary import MoeDiStefano2017Full, MoePeriod
+        from ..imf.binary.stellar_companions import StellarCompanionJoint
         from .eccentricity import MoeEccentricity
 
-        return MoeJointOrbit(
+        return StellarCompanionJoint(
             period=MoePeriod(),
             massratio=MoeDiStefano2017Full(q_min=self.q_min),
             eccentricity=MoeEccentricity(),
@@ -183,15 +187,14 @@ class MoeCompanions(eqx.Module):
         (``is_binary = u < f_b``) whose gradient w.r.t. the binary fraction is
         exactly zero — infer ``f_b`` via a likelihood, not through this sampler.
         """
-        from ..imf.binary import MassDependentBinaryFraction
-
         n = m1.shape[0]
         kb, kj, ko = jax.random.split(key, 3)
 
-        f_bin = MassDependentBinaryFraction()(m1)
+        joint = self._joint()
+        f_bin = joint.binary_probability(m1)
         is_binary = jax.random.uniform(kb, (n,)) < f_bin
 
-        P_days, q, e = self._joint().sample(kj, m1)
+        P_days, q, e = joint.sample(kj, m1)
         m2 = jnp.where(is_binary, m1 * q, 0.0)
         a = period_to_semimajor_axis(P_days * day_in_time_units, m1 + m2, G)
         inc, Omega, omega, M_anom = sample_isotropic_orientations(ko, n)
