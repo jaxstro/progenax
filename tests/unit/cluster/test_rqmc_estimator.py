@@ -114,3 +114,24 @@ def test_engine_b_value_unbiased():
     g_exact = jax.grad(lambda t: exact_control_means(build_b(t))[1])(th)
     assert abs(float(value.mean - exact)) < 4 * float(value.stderr)
     assert abs(float(grad.mean["r_h"] - g_exact["r_h"])) < 4 * float(grad.stderr["r_h"])
+
+
+def test_probe_net_is_a_shifted_net_with_uniform_points():
+    """Each 1-D projection of the 16-point probe net has one point per 1/16 cell
+    for any shift, and averaging over shifts gives each point a uniform mean."""
+    from progenax.cluster.rqmc import _probe_net
+
+    shifts = jax.random.uniform(jax.random.PRNGKey(3), (512, 6))
+    nets = jax.vmap(lambda s: _probe_net(s, 16))(shifts)  # (512, 16, 6)
+    cells = jnp.sort(jnp.floor(nets * 16), axis=1)
+    assert jnp.all(cells == jnp.arange(16.0)[None, :, None])
+    # mean of each point over shifts: uniform mean 1/2, SE 1/sqrt(12*512) = 0.0128
+    assert jnp.max(jnp.abs(nets.mean(axis=0) - 0.5)) < 5 * 0.0128
+
+
+def test_n_probes_must_be_power_of_two():
+    from progenax.cluster.rqmc import rqmc_expectation_and_gradient
+
+    with pytest.raises(ValueError, match="power of two"):
+        rqmc_expectation_and_gradient(None, {}, None, jax.random.PRNGKey(0), 8, 1.0,
+                                      n_probes=12)

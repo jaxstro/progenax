@@ -11,9 +11,15 @@ standard errors. Four parts (2026-12-09 design):
    replacement, ``sum_j (dpi_j) N (E[O | c_I = j] - E[O])``, unbiased for any
    observable (pair statistics included).
 3. **Randomized QMC across realizations.** One catalogue is one point of a
-   scrambled Sobol net in the space of all its ``7 N + 6 P + 1`` uniforms; the
-   stars inside a catalogue remain independent draws. Standard errors come from
-   independent scramblings (``jaxstro.numerics.gradient_estimators``).
+   scrambled Sobol net in the space of all its ``7 N + 7`` uniforms; the stars
+   inside a catalogue remain independent draws. Standard errors come from
+   independent scramblings (``jaxstro.numerics.gradient_estimators``). The ``P``
+   replacement probes of a catalogue are a 6-D Sobol net, digitally shifted by six
+   of those uniforms (one more picks the slot offset): each probe is exactly
+   uniform, so the replacement term stays unbiased, while the net integrates the
+   replaced star's phase space at the QMC rate. For the Fig 4b model (N = 64,
+   P = 16) this cuts the probe variance of the d<2T>/da label term 32x relative
+   to independent probes (paper repo scripts/decompose_label_term.py).
 4. **Control variates with exact means.** The catalogue mean stellar mass and mean
    squared radius have exact expectations under the sampler (component weights
    and the radial sampler's own second moments); their estimates, and those of
@@ -37,6 +43,7 @@ from jaxstro.numerics.gradient_estimators import (
 )
 
 from progenax.builders import ICResult
+from progenax.cluster._qmc import _SOBOL_BITS, sobol_integer_points_6d
 from progenax.cluster._radial_cdf import (
     inverse_cdf_second_moments,
     radial_second_moments,
@@ -48,6 +55,7 @@ from progenax.cluster.sampling import (
 )
 
 _STAR_COORDS = 7  # radius, label, speed, angle, tangential azimuth, pos cos, pos azimuth
+_PROBE_COORDS = 7  # six digital-shift coordinates of the probe net, one slot offset
 
 
 def _component_weights(model):
@@ -65,13 +73,25 @@ def exact_control_means(model):
     return jnp.stack([pi @ model.m_j, pi @ r2_j])
 
 
+def _probe_net(shift, n_probes):
+    """First ``n_probes`` 6-D Sobol points, digitally shifted (XOR) by ``shift``.
+
+    A digital shift by a uniform vector makes every point exactly uniform on the
+    ``2^-53`` grid and keeps the point set a net, so the probe average is unbiased.
+    """
+    scale = float(1 << _SOBOL_BITS)
+    base = sobol_integer_points_6d(n_probes)
+    sh = jnp.floor(shift * scale).astype(jnp.uint64)
+    return (jnp.bitwise_xor(base, sh[None, :]).astype(jnp.float64) + 0.5) / scale
+
+
 def _split_uniforms(u, n_stars, n_probes):
     star = u[: _STAR_COORDS * n_stars].reshape(_STAR_COORDS, n_stars)
     u_rad, u_cat = star[0], star[1]
     u6 = jnp.stack([u_rad, star[2], star[3], star[4], star[5], star[6]], axis=1)
-    probes = u[_STAR_COORDS * n_stars : _STAR_COORDS * n_stars + 6 * n_probes]
-    u_probes = probes.reshape(6, n_probes).T
-    offset = jnp.floor(u[-1] * n_stars).astype(jnp.int32) % n_stars
+    rest = u[_STAR_COORDS * n_stars : _STAR_COORDS * n_stars + _PROBE_COORDS]
+    u_probes = _probe_net(rest[:6], n_probes)
+    offset = jnp.floor(rest[6] * n_stars).astype(jnp.int32) % n_stars
     return u_cat, u6, u_probes, offset
 
 
@@ -128,7 +148,7 @@ def rqmc_expectation_and_gradient(
         G: Gravitational constant in the model's units.
         level: ``2^level`` catalogues per replicate.
         replicates: Independent scramblings (at least 5 with control variates).
-        n_probes: Replacement probes per catalogue.
+        n_probes: Replacement probes per catalogue, a power of two (a Sobol net).
         control_variates: Subtract the exact-mean controls (mean mass, mean r^2) with a
             cross-fitted coefficient (default False). Under RQMC these controls explain
             R^2 = 0.01-0.15 of the residual scatter of W, 2T, Q and mass-weighted r^2,
@@ -140,9 +160,11 @@ def rqmc_expectation_and_gradient(
         ``(value, gradient)``, each an ``ExpectationEstimate``; ``gradient.mean`` has
         the structure of ``theta``.
     """
+    if n_probes < 1 or n_probes & (n_probes - 1):
+        raise ValueError(f"n_probes must be a power of two, got {n_probes}")
     model, ctor_vjp = eqx.filter_vjp(build, theta)
     table = _build_engine_a_speed_table(model)
-    dim = _STAR_COORDS * n_stars + 6 * n_probes + 1
+    dim = _STAR_COORDS * n_stars + _PROBE_COORDS
 
     def per_catalogue(u):
         f = lambda mt: _catalogue_surrogate(  # noqa: E731

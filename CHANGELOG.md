@@ -12,6 +12,13 @@ toward Release Candidate. Finding IDs (R*, J*, S*, A*, T*, D*, M*) refer to that
 
 ### December 2026 submission-readiness fixes
 
+- **RQMC replacement probes form a Sobol net within each catalogue.** The P probes of the
+  label-replacement gradient term are the first P points of a 6-D Sobol net, digitally
+  shifted by six catalogue uniforms (catalogue dimension 7N+6P+1 -> 7N+7; P must be a power
+  of two). Each probe stays exactly uniform, so the term is unbiased. For the Fig 4b model
+  (N = 64, P = 16) the probe variance of the d<2T>/da label term falls 32x, and the
+  fractional standard error of the full gradient at 256 catalogues falls from 1.2e-3 to
+  2.9e-4 (paper repo `scripts/decompose_label_term.py`, `diagnose_label_term_rqmc.py`).
 - **IMF default mass range 0.08-100 Msun** (hydrogen-burning limit to the top of the Tout
   ZAMS fits) for `IMFParams`, `PowerLawIMF` (incl. `kroupa`, `salpeter`, `custom`), Maschberger,
   tapered and Schechter IMFs; published ranges remain available by argument.
