@@ -1,6 +1,6 @@
 ---
 title: Installation
-description: Install progenax via UV or pip, select optional dependencies, and run a basic initial-condition smoke test.
+description: Install progenax with uv (lockfile) or pip, select optional dependencies, and run a basic initial-condition smoke test.
 ---
 # Installation
 
@@ -11,24 +11,22 @@ local environment and explicitly install both checkouts.
 
 ## Quick install (UV — recommended)
 
-Clone progenax and `jaxstro` next to each other. Project commands such as
-`uv sync` use the sibling path in `[tool.uv.sources]`; the pip-compatible
-commands below pass that checkout explicitly:
+Clone progenax and `jaxstro` next to each other, then let uv build the environment
+from the committed lockfile (`uv.lock`), which pins every dependency to the versions
+the validation suite was run with. `[tool.uv.sources]` points `jaxstro` at the
+sibling checkout:
 
 ```bash
 git clone https://github.com/jaxstro/jaxstro.git
 git clone https://github.com/jaxstro/progenax.git
 cd progenax
-uv venv --python 3.13
-uv pip install -e ../jaxstro -e ".[dev]"
+uv sync --extra dev
+uv run python -c "import progenax; print(progenax.__version__)"
 ```
 
-The `[dev]` extra adds the test/lint tooling (pytest, pytest-cov,
-pytest-xdist, ruff, mypy). For a minimal runtime-only install:
-
-```bash
-uv pip install -e ../jaxstro -e .
-```
+The `dev` extra adds the test/lint tooling (pytest, pytest-cov, pytest-xdist, ruff,
+mypy); omit it for a runtime-only environment. Run everything through `uv run`, which
+uses that locked environment.
 
 ## Pip alternative
 
@@ -120,7 +118,7 @@ implied by the CPU results.
 ```
 
 For the released-core tests, exact diagnostics and validation figures, use
-`uv pip install -e ../jaxstro -e ".[dev,diagnostics,viz]"`.
+`uv sync --extra dev --extra diagnostics --extra viz`.
 
 ## Next step
 

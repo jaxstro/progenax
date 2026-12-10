@@ -172,9 +172,8 @@ git clone https://github.com/jaxstro/jaxstro.git
 git clone https://github.com/jaxstro/progenax.git
 cd progenax
 
-# Create the environment and explicitly install both local projects.
-uv venv
-uv pip install -e ../jaxstro -e ".[dev]"
+# Build the locked environment (uv.lock; jaxstro from the sibling checkout)
+uv sync --extra dev
 ```
 
 Optional extras: `[experimental]` (the repo-only `gravoturb` inference layer — blackjax,
