@@ -1,60 +1,103 @@
-"""EFF mass-CDF quadrature accuracy (audit finding M5). The King mass CDF is exact
-from its Poisson solution (Gauss) and is tested in tests/unit/profiles/test_king.py.
+"""EFF mass CDF and potential against their closed forms.
 
-M5: eff.py and king.py built the cumulative mass as ``jnp.cumsum(integrand) * dr``
-(a 1st-order left/right-Riemann sum) while the comment claimed a "trapezoid
-approximation". The audit measured a ~6.3e-3 total-mass error for EFF vs ~1e-6 for a
-true cumulative trapezoid on the same grid. The biased CDF skews the sampled radial
-distribution.
-
-Oracle: an independent fine-grid (200k-point) cumulative-trapezoid reference built
-from the same analytic integrand, plus a measured order-of-accuracy check
-(left-Riemann -> p~1, trapezoid -> p~2).
+The EFF enclosed mass ``int_0^x u^2 (1+u^2)^(-gamma/2) du`` has elementary closed forms
+at integer slopes, and so does the outer-shell term ``int u (1+u^2)^(-gamma/2) du``:
+these are the oracles for the error-controlled solve in ``EFFProfile`` (rtol 1e-10).
+History: the CDF was once a first-order Riemann sum (audit M5, 6e-3 in total mass),
+then a 1000-node trapezoid table, linearly interpolated (1e-3 in the core).
+Measured 2026-12-10: CDF and potential 3e-10, d CDF / d gamma 2e-10.
 """
 
+import jax
 import jax.numpy as jnp
 import numpy as np
+import pytest
+from scipy import integrate
 
 import progenax  # noqa: F401  (enables float64)
 from progenax.profiles.eff import EFFProfile
 
 
-def _fine_trapezoid_cdf(r_fine, f_fine, r_eval):
-    """Reference CDF: cumulative trapezoid of f on a fine grid, evaluated at r_eval."""
-    dr = r_fine[1] - r_fine[0]
-    M = jnp.concatenate(
-        [jnp.zeros(1), jnp.cumsum(0.5 * (f_fine[1:] + f_fine[:-1])) * dr]
+def _mass(x, g):
+    return {
+        2.0: x - jnp.arctan(x),
+        3.0: jnp.arcsinh(x) - x / jnp.sqrt(1.0 + x * x),
+        4.0: 0.5 * (jnp.arctan(x) - x / (1.0 + x * x)),
+        5.0: x**3 / (3.0 * (1.0 + x * x) ** 1.5),
+    }[g]
+
+
+def _shell(x, g):
+    if g == 2.0:
+        return 0.5 * jnp.log1p(x * x)
+    return (1.0 - (1.0 + x * x) ** (1.0 - g / 2.0)) / (g - 2.0)
+
+
+R = jnp.array([1e-3, 0.1, 0.5, 1.0, 3.0, 10.0, 29.9, 30.0, 45.0])
+
+
+@pytest.mark.parametrize("gamma", [2.0, 3.0, 4.0, 5.0])
+def test_eff_cdf_matches_closed_form(gamma):
+    p = EFFProfile(a=1.0, gamma=gamma, r_t=30.0)
+    ref = jnp.where(
+        R < 30.0, _mass(jnp.minimum(R, 30.0), gamma) / _mass(30.0, gamma), 1.0
     )
-    cdf = M / M[-1]
-    return jnp.interp(r_eval, r_fine, cdf)
+    assert float(jnp.max(jnp.abs(p.cdf(R) / ref - 1.0))) < 2e-9
 
 
-def _eff_reference_cdf(a, gamma, r_t, r_eval, n_fine=200_001):
-    rf = jnp.linspace(0.0, r_t, n_fine)
-    f = 4.0 * jnp.pi * rf**2 * jnp.power(1.0 + (rf / a) ** 2, -gamma / 2.0)
-    return _fine_trapezoid_cdf(rf, f, r_eval)
-
-
-def test_eff_cdf_matches_fine_trapezoid_reference():
-    prof = EFFProfile(a=1.0, gamma=3.0, r_t=10.0, n_grid=1000)
-    ref = _eff_reference_cdf(1.0, 3.0, 10.0, prof._r_grid)
-    max_err = float(jnp.max(jnp.abs(prof._cdf_grid - ref)))
-    assert max_err < 1e-4, f"EFF CDF max error {max_err:.2e} (left-Riemann gives ~6e-3)"
-
-
-def test_eff_cdf_quadrature_is_second_order():
-    """Measured order of accuracy at a fixed radius: left-Riemann ~1, trapezoid ~2."""
-    r_test = jnp.asarray(1.0)  # EFF scale radius a
-    ref = float(_eff_reference_cdf(1.0, 3.0, 10.0, r_test))
-
-    def err(n):
-        p = EFFProfile(a=1.0, gamma=3.0, r_t=10.0, n_grid=n)
-        cdf_at_r = float(jnp.interp(r_test, p._r_grid, p._cdf_grid))
-        return abs(cdf_at_r - ref)
-
-    e1, e2 = err(250), err(1000)  # 4x refinement
-    p_measured = np.log(e1 / e2) / np.log(4.0)
-    assert p_measured > 1.6, (
-        f"measured order p={p_measured:.2f} (trapezoid ~2, left-Riemann ~1); "
-        f"errors {e1:.2e} -> {e2:.2e}"
+@pytest.mark.parametrize("gamma", [2.0, 3.0, 4.0, 5.0])
+def test_eff_potential_matches_closed_form(gamma):
+    """Phi = -G M/(I(X) a) [I(x)/x + J(X) - J(x)] inside, -G M/r outside (a = 1)."""
+    p = EFFProfile(a=1.0, gamma=gamma, r_t=30.0)
+    X = 30.0
+    inside = -(_mass(R, gamma) / R + _shell(X, gamma) - _shell(R, gamma)) / _mass(
+        X, gamma
     )
+    ref = jnp.where(R < X, inside, -1.0 / R)
+    assert float(jnp.max(jnp.abs(p.potential(R, 1.0, 1.0) / ref - 1.0))) < 2e-9
+    centre = -_shell(X, gamma) / _mass(X, gamma)
+    assert float(p.potential(0.0, 1.0, 1.0)) == pytest.approx(float(centre), rel=2e-9)
+
+
+def test_eff_gauss_law():
+    """-r^2 dPhi/dr / (G M) is the enclosed-mass fraction (Gauss), by autodiff."""
+    p = EFFProfile(a=1.0, gamma=3.0, r_t=30.0)
+    r = jnp.array([0.1, 1.0, 5.0, 20.0])
+    dphi = jax.vmap(jax.grad(lambda rr: p.potential(rr, 1.0, 1.0)))(r)
+    assert jnp.allclose(r**2 * dphi, p.cdf(r), rtol=2e-9, atol=0.0)
+
+
+@pytest.mark.parametrize("gamma", [2.5, 3.0, 4.0])
+def test_eff_cdf_gamma_derivative(gamma):
+    """d CDF(3 a) / d gamma against nested quadrature of d rho / d gamma."""
+
+    def integral(upper, k):
+        return integrate.quad(
+            lambda u: (
+                u * u * (1 + u * u) ** (-gamma / 2) * (-0.5 * np.log1p(u * u)) ** k
+            ),
+            0.0,
+            upper,
+            epsabs=0.0,
+            epsrel=1e-13,
+            limit=200,
+        )[0]
+
+    i0, i0X, i1, i1X = (
+        integral(3.0, 0),
+        integral(30.0, 0),
+        integral(3.0, 1),
+        integral(30.0, 1),
+    )
+    ref = i1 / i0X - i0 * i1X / i0X**2
+    d = jax.grad(lambda g: EFFProfile(a=1.0, gamma=g, r_t=30.0).cdf(3.0))(gamma)
+    assert float(d) == pytest.approx(ref, rel=2e-9)
+
+
+def test_eff_sampled_radii_invert_the_cdf():
+    p = EFFProfile(a=1.0, gamma=3.0, r_t=30.0)
+    key = jax.random.PRNGKey(0)
+    r = p._sample_radii(key, 2000)
+    u = jax.random.uniform(key, shape=(2000,))
+    assert bool(jnp.all(jnp.isfinite(r)))
+    assert float(jnp.max(jnp.abs(p.cdf(r) - u))) < 1e-14

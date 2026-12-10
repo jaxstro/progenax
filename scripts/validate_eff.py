@@ -89,9 +89,7 @@ def fig_density_slope(output_dir):
 
     sorted_r = np.sort(radii_np)
     ecdf = np.arange(1, N_SAMPLES + 1) / N_SAMPLES
-    cdf_theory = np.asarray(
-        jnp.interp(jnp.asarray(sorted_r), prof._r_grid, prof._cdf_grid)
-    )
+    cdf_theory = np.asarray(prof.cdf(jnp.asarray(sorted_r)))
     max_cdf_dev = float(np.max(np.abs(ecdf - cdf_theory)))
     cdf_pass = max_cdf_dev < 0.02
     passed = rho_a_pass and slope_pass and trunc_pass and cdf_pass
@@ -165,9 +163,10 @@ def fig_density_slope(output_dir):
     axA.legend(loc="lower left")
     panel_label(axA, "(a)", loc="upper right")
 
+    r_plot = r_t * jnp.linspace(0.0, 1.0, 400) ** 2
     axB.plot(
-        np.asarray(prof._r_grid) / a,
-        np.asarray(prof._cdf_grid),
+        np.asarray(r_plot) / a,
+        np.asarray(prof.cdf(r_plot)),
         "-",
         color=OI["black"],
         lw=2.0,

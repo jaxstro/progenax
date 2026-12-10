@@ -61,30 +61,20 @@ class TestEFFTruePotential:
         )
 
     def test_enclosed_mass_matches_profile_cdf(self):
-        """The potential must use the profile's exact enclosed mass, not an arctan form."""
+        """The potential implies the profile's own enclosed mass (Gauss's law)."""
         from progenax.profiles import make_profile
 
         prof = make_profile("eff", 1.0, gamma=3.0, r_t=10.0)
-        # enclosed-mass fraction the potential implies at the interior, M(<r)/M_tot,
-        # equals the profile's own CDF (both = cumulative trapezoid of rho*r^2).
-        rgrid = prof._r_grid
-        rho_t = (1.0 + (rgrid / prof.a) ** 2) ** (-prof.gamma / 2.0)
-        # NON-UNIFORM trapezoid: _r_grid is sqrt-stretched (audit R4), so weight
-        # each trapezoid by its own width diff(rgrid). The invariant is unchanged
-        # (potential's enclosed mass == profile CDF, both = cumtrap of rho*r^2).
-        dr = jnp.diff(rgrid)
-        I2 = jnp.concatenate(
-            [
-                jnp.zeros(1),
-                jnp.cumsum(
-                    0.5
-                    * (rho_t[1:] * rgrid[1:] ** 2 + rho_t[:-1] * rgrid[:-1] ** 2)
-                    * dr
-                ),
-            ]
-        )
-        cdf_from_pot = I2 / I2[-1]
-        assert jnp.max(jnp.abs(cdf_from_pot - prof._cdf_grid)) < 1e-9
+        r = jnp.array([0.05, 0.5, 2.0, 8.0])
+
+        def phi(rr):
+            pos = jnp.array([[rr, 0.0, 0.0]])
+            return compute_profile_potential(
+                pos, "eff", 1.0, 1.0, 1.0, gamma=3.0, r_t=10.0
+            )[0]
+
+        dphi = jax.vmap(jax.grad(phi))(r)
+        assert jnp.allclose(r**2 * dphi, prof.cdf(r), rtol=2e-9, atol=0.0)
 
     def test_negative_and_finite(self):
         pos = _positions("eff", R_half=1.0, gamma=3.0, r_t=10.0)

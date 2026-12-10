@@ -68,7 +68,6 @@ def make_profile(
             **EFF profile**:
                 - gamma: float = 3.0 - Power-law index (concentration)
                 - r_t: float = 10*R_half - Tidal/truncation radius
-                - n_grid: int = 1000 - CDF interpolation grid points
 
     Returns:
         Profile instance (PlummerProfile, KingProfile, or EFFProfile)
@@ -105,9 +104,8 @@ def make_profile(
         gamma = kwargs.get("gamma", 3.0)
         # Default tidal radius is 10x the scale radius
         r_t = kwargs.get("r_t", 10.0 * R_half)
-        n_grid = kwargs.get("n_grid", 1000)
         # Use R_half as scale radius a
-        return EFFProfile(a=R_half, gamma=gamma, r_t=r_t, n_grid=n_grid)
+        return EFFProfile(a=R_half, gamma=gamma, r_t=r_t)
 
     else:
         raise ValueError(
@@ -225,12 +223,11 @@ def compute_profile_potential(
 
         **EFF potential** (infinity-zero spherical potential):
             Inside r_t, Phi(r) = -G [ M(<r)/r + 4 pi int_r^rt rho s ds ],
-            using numerically integrated enclosed mass from the profile's density
-            grid (interior monopole + outer-shell term).
+            with the enclosed mass and outer-shell integral from one
+            error-controlled solve (``EFFProfile.potential``, 3e-10).
             Outside r_t, Phi(r) = -G M / r.
 
-        The EFF interior uses grid quadrature and interpolation. Exterior
-        expressions follow the spherical shell theorem because the density is zero
+        Exterior expressions follow the spherical shell theorem because the density is zero
         outside r_t.
 
         The potential is computed per-particle and vectorized for efficiency.
@@ -264,48 +261,12 @@ def compute_profile_potential(
         )
 
     elif profile_lower == "eff":
-        # EFF potential from the numerically integrated enclosed mass on the grid:
-        #   Phi(r) = -G [ M(<r)/r + 4 pi int_r^rt rho s ds ]
-        # (interior monopole + outer-shell term). Uses the same density grid as
-        # the sampler, and is jit/grad-safe in gamma (no Python branch on gamma).
+        # Exact enclosed-mass and outer-shell integrals of the truncated EFF
+        # density (one error-controlled solve, dense output): EFFProfile.potential.
         profile_instance = make_profile(profile, R_half, **kwargs)
         # profile_lower == "eff" => make_profile returned an EFFProfile.
         assert isinstance(profile_instance, EFFProfile)
-        rgrid = profile_instance._r_grid
-        rho_t = (1.0 + (rgrid / profile_instance.a) ** 2) ** (
-            -profile_instance.gamma / 2.0
-        )
-        # EFFProfile uses a NON-UNIFORM (sqrt-stretched) _r_grid (audit R4), so
-        # the enclosed-mass / outer-shell integrals must weight each trapezoid by
-        # its own width diff(rgrid) — a single dr would mis-integrate the core.
-        # This keeps M_enc_frac == profile._cdf_grid (the test pins it).
-        dr = jnp.diff(rgrid)
-
-        def _cumtrap_nonuniform(y):
-            return jnp.concatenate(
-                [
-                    jnp.zeros(1, dtype=y.dtype),
-                    jnp.cumsum(0.5 * (y[1:] + y[:-1]) * dr),
-                ]
-            )
-
-        I2 = _cumtrap_nonuniform(
-            rho_t * rgrid**2
-        )  # propto M(<r); I2[-1] propto M_total
-        M_enc_frac = I2 / (I2[-1] + 1e-30)  # M(<r)/M_total (= profile CDF)
-        J_outer = _cumtrap_nonuniform(rho_t * rgrid)
-        J_outer = J_outer[-1] - J_outer  # int_r^rt rho_t s ds
-        phi_grid = (
-            -G
-            * M_total
-            * (
-                M_enc_frac / jnp.maximum(rgrid, 1e-3 * profile_instance.a)
-                + J_outer / (I2[-1] + 1e-30)
-            )
-        )
-        exterior = r >= profile_instance.r_t
-        r_safe = jnp.where(exterior, r, profile_instance.r_t)
-        phi = jnp.where(exterior, -G * M_total / r_safe, jnp.interp(r, rgrid, phi_grid))
+        phi = profile_instance.potential(r, M_total, G)
 
     else:
         raise ValueError(

@@ -925,7 +925,7 @@ and the final fractional residual max_j |f_j' - f_j| (reported, never branched o
 [📇 model card](../15-model-reference/spatial_profiles.md#card-eff_profile) · [∇ gradient-verified — 4 audit cases](../50-validation/differentiability-audit.md)
 
 ```python
-EFFProfile(a: float = 1.0, gamma: float = 3.0, r_t: float = 10.0, n_grid: int = 1000)
+EFFProfile(a: float = 1.0, gamma: float = 3.0, r_t: float = 10.0)
 ```
 
 EFF (Elson-Fall-Freeman 1987) truncated power-law profile.
@@ -943,7 +943,12 @@ form as the *projected surface brightness* mu(r), with gamma the surface
 form reduces exactly to Plummer. No closed-form DF; velocities are assigned
 via Eddington inversion in kinematics.EFFVelocityDF.
 
-The CDF is precomputed at initialization for efficient sampling.
+The enclosed mass and the potential come from one error-controlled ODE solve
+(Tsit5, rtol 1e-10, dense output) of the two radial integrals, made once at
+construction; radii are drawn by the certified inverse of the exact mass CDF,
+as for King. Measured against the closed forms at gamma = 2, 3, 4, 5 (r_t = 30 a,
+2026-12-10): CDF and potential to 3e-10 relative, d CDF / d gamma to 2e-10. The
+former 1000-node table, linearly interpolated, was off by 1e-3 in the core.
 
 **Attributes**
 
@@ -956,9 +961,7 @@ The CDF is precomputed at initialization for efficient sampling.
 
 - **`r_t`**: Tidal/truncation radius [length units]
 
-- **`_r_grid`**: Precomputed radial grid for CDF interpolation
-
-- **`_cdf_grid`**: Precomputed CDF values on grid
+- **`mass_solution`**: dense solution of the two mass integrals in `t = r/r_t`
 
 
 **References**
@@ -966,7 +969,20 @@ The CDF is precomputed at initialization for efficient sampling.
 Elson, Fall & Freeman (1987), ApJ, 323, 54 (Eq. 1 = surface brightness,
 used here as the 3-D volume density; see docs bibliography note).
 
-*Source: [`src/progenax/profiles/eff.py#L21`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/eff.py#L21)*
+*Source: [`src/progenax/profiles/eff.py#L76`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/eff.py#L76)*
+
+(api-profiles-effprofile-cdf)=
+### `EFFProfile.cdf`
+
+*method*
+
+```python
+cdf(self, r: Float[Array, '...']) -> Float[Array, '...']
+```
+
+Mass fraction `M(<r)/M` (exactly 1 at and beyond `r_t`).
+
+*Source: [`src/progenax/profiles/eff.py#L151`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/eff.py#L151)*
 
 (api-profiles-effprofile-characteristic_radius)=
 ### `EFFProfile.characteristic_radius`
@@ -983,7 +999,7 @@ Return characteristic radius (tidal radius for EFF).
 
 Tidal radius [length units]
 
-*Source: [`src/progenax/profiles/eff.py#L202`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/eff.py#L202)*
+*Source: [`src/progenax/profiles/eff.py#L257`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/eff.py#L257)*
 
 (api-profiles-effprofile-density)=
 ### `EFFProfile.density`
@@ -1013,7 +1029,37 @@ plotting and analysis with jaxstroviz.
 
 Unnormalized density at each radius (same shape as input)
 
-*Source: [`src/progenax/profiles/eff.py#L181`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/eff.py#L181)*
+*Source: [`src/progenax/profiles/eff.py#L236`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/eff.py#L236)*
+
+(api-profiles-effprofile-potential)=
+### `EFFProfile.potential`
+
+*method*
+
+```python
+potential(self, r: Float[Array, '...'], M: Float[Array, ''], G: Float[Array, '']) -> Float[Array, '...']
+```
+
+Gravitational potential of the truncated cluster of total mass `M`.
+
+`Phi(r) = -G [M(<r)/r + 4 pi rho_0 int_r^{r_t} rho s ds]`
+`       = -(G M / (r_t m(1))) [m(t)/t + n(1) - n(t)]` inside `r_t`, and
+`-G M / r` outside. At the centre `m(t)/t -> 0`.
+
+*Source: [`src/progenax/profiles/eff.py#L162`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/eff.py#L162)*
+
+(api-profiles-effprofile-radial_pdf)=
+### `EFFProfile.radial_pdf`
+
+*method*
+
+```python
+radial_pdf(self, r: Float[Array, '...']) -> Float[Array, '...']
+```
+
+`dF/dr = r^2 rho(r) / (r_t^3 m(1))`, the radius density of the mass CDF.
+
+*Source: [`src/progenax/profiles/eff.py#L156`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/eff.py#L156)*
 
 (api-profiles-effprofile-sample_positions)=
 ### `EFFProfile.sample_positions`
@@ -1026,7 +1072,7 @@ sample_positions(self, masses: Float[Array, 'N'], key: PRNGKeyArray) -> Float[Ar
 
 Sample particle positions from EFF density profile.
 
-Uses precomputed CDF for efficient inverse transform sampling.
+Radii by the certified inverse of the exact mass CDF; isotropic directions.
 
 **Args**
 
@@ -1039,7 +1085,7 @@ Uses precomputed CDF for efficient inverse transform sampling.
 
 Particle positions [length units]
 
-*Source: [`src/progenax/profiles/eff.py#L121`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/eff.py#L121)*
+*Source: [`src/progenax/profiles/eff.py#L179`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/eff.py#L179)*
 
 (api-profiles-uniformsphereprofile)=
 ## `profiles.UniformSphereProfile`
@@ -1218,7 +1264,6 @@ profile-specific shape parameters passed via kwargs.
   **EFF profile**:
       - gamma: float = 3.0 - Power-law index (concentration)
       - r_t: float = 10*R_half - Tidal/truncation radius
-      - n_grid: int = 1000 - CDF interpolation grid points
 
 
 **Returns**
@@ -1314,7 +1359,7 @@ positions: Array of shape (N_stars, 3) in length units [pc]
 - The masses argument required by profile.sample_positions() is
   filled with ones internally (mass values don't affect spatial sampling)
 
-*Source: [`src/progenax/profiles/api.py#L119`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/api.py#L119)*
+*Source: [`src/progenax/profiles/api.py#L117`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/api.py#L117)*
 
 (api-profiles-compute_profile_potential)=
 ## `profiles.compute_profile_potential`
@@ -1379,14 +1424,13 @@ phi: SPECIFIC gravitational potential (per unit mass) at each position,
 
 **EFF potential** (infinity-zero spherical potential):
     Inside r_t, Phi(r) = -G [ M(<r)/r + 4 pi int_r^rt rho s ds ],
-    using numerically integrated enclosed mass from the profile's density
-    grid (interior monopole + outer-shell term).
+    with the enclosed mass and outer-shell integral from one
+    error-controlled solve (``EFFProfile.potential``, 3e-10).
     Outside r_t, Phi(r) = -G M / r.
 
-The EFF interior uses grid quadrature and interpolation. Exterior
-expressions follow the spherical shell theorem because the density is zero
+Exterior expressions follow the spherical shell theorem because the density is zero
 outside r_t.
 
 The potential is computed per-particle and vectorized for efficiency.
 
-*Source: [`src/progenax/profiles/api.py#L173`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/api.py#L173)*
+*Source: [`src/progenax/profiles/api.py#L171`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/api.py#L171)*

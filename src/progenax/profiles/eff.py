@@ -11,11 +11,66 @@ References:
     Krumholz et al. (2019), ARA&A, 57, 227 - Star cluster structure review
 """
 
+import diffrax
 import equinox as eqx
 import jax
 import jax.numpy as jnp
-from jaxstro.numerics.sampling import inverse_cdf_draw
+from jaxstro.numerics.rootfinding import certified_ppf
 from jaxtyping import Array, Float, PRNGKeyArray
+
+# Error control of the enclosed-mass integrals (same as the Jeans and Poisson solves).
+_RTOL = 1e-10
+_ATOL = 1e-30
+_MAX_STEPS = 4096
+
+
+def _integrand(t, a, gamma, r_t):
+    """``(t^2 rho, t rho)`` at ``t = r/r_t``, with ``rho = (1 + r^2/a^2)^(-gamma/2)``."""
+    rho = jnp.power(1.0 + (r_t * t / a) ** 2, -gamma / 2.0)
+    return jnp.stack([t * t * rho, t * rho], axis=-1)
+
+
+def _mass_integrals(a, gamma, r_t):
+    """Dense solution of ``m(t) = int_0^t t'^2 rho(r_t t') dt'`` and
+    ``n(t) = int_0^t t' rho(r_t t') dt'`` on ``t = r / r_t`` in ``[0, 1]``.
+
+    ``rho = (1 + r^2/a^2)^(-gamma/2)`` (``rho(0) = 1``). ``m`` gives the enclosed
+    mass, ``M(<r) = 4 pi rho_0 r_t^3 m(r/r_t)``; ``n`` gives the outer-shell
+    potential term ``int_r^{r_t} rho s ds = r_t^2 (n(1) - n(r/r_t))``.
+    ``DirectAdjoint`` differentiates the solve in forward and reverse mode.
+    """
+    return diffrax.diffeqsolve(
+        diffrax.ODETerm(lambda t, y, args: _integrand(t, *args)),
+        diffrax.Tsit5(),
+        t0=0.0,
+        t1=1.0,
+        dt0=None,
+        y0=jnp.zeros(2, dtype=jnp.result_type(a, gamma, r_t, float)),
+        args=(a, gamma, r_t),
+        saveat=diffrax.SaveAt(t1=True, dense=True),
+        stepsize_controller=diffrax.PIDController(rtol=_RTOL, atol=_ATOL),
+        adjoint=diffrax.DirectAdjoint(),
+        max_steps=_MAX_STEPS,
+    )
+
+
+@jax.custom_jvp
+def _dense_integrals(sol, t, a, gamma, r_t):
+    """``(m(t), n(t))`` from the dense solution; ``d/dt`` is the exact integrand.
+
+    The interpolant's own slope is good to ~1e-7 only; by the fundamental theorem
+    of calculus the slope of an integral is its integrand, so the force
+    ``G M(<r) / r^2`` follows exactly from the potential (Gauss's law).
+    """
+    return sol.evaluate(t)
+
+
+@_dense_integrals.defjvp
+def _dense_integrals_jvp(primals, tangents):
+    sol, t, a, gamma, r_t = primals
+    d_sol, d_t, _, _, _ = tangents
+    y, dy = jax.jvp(lambda s: s.evaluate(t), (sol,), (d_sol,))
+    return y, dy + _integrand(t, a, gamma, r_t) * d_t
 
 
 class EFFProfile(eqx.Module):
@@ -35,7 +90,12 @@ class EFFProfile(eqx.Module):
     form reduces exactly to Plummer. No closed-form DF; velocities are assigned
     via Eddington inversion in kinematics.EFFVelocityDF.
 
-    The CDF is precomputed at initialization for efficient sampling.
+    The enclosed mass and the potential come from one error-controlled ODE solve
+    (Tsit5, rtol 1e-10, dense output) of the two radial integrals, made once at
+    construction; radii are drawn by the certified inverse of the exact mass CDF,
+    as for King. Measured against the closed forms at gamma = 2, 3, 4, 5 (r_t = 30 a,
+    2026-12-10): CDF and potential to 3e-10 relative, d CDF / d gamma to 2e-10. The
+    former 1000-node table, linearly interpolated, was off by 1e-3 in the core.
 
     Attributes:
         a: Scale radius [length units]
@@ -43,8 +103,7 @@ class EFFProfile(eqx.Module):
                - gamma=3.0: typical young-cluster 3-D slope
                - gamma=5.0: reduces to the Plummer profile
         r_t: Tidal/truncation radius [length units]
-        _r_grid: Precomputed radial grid for CDF interpolation
-        _cdf_grid: Precomputed CDF values on grid
+        mass_solution: dense solution of the two mass integrals in ``t = r/r_t``
 
     References:
         Elson, Fall & Freeman (1987), ApJ, 323, 54 (Eq. 1 = surface brightness,
@@ -54,19 +113,15 @@ class EFFProfile(eqx.Module):
     a: Float[Array, ""]
     gamma: Float[Array, ""]
     r_t: Float[Array, ""]
-    _r_grid: Float[Array, "n_grid"]
-    _cdf_grid: Float[Array, "n_grid"]
+    mass_solution: diffrax.Solution
 
     def __init__(
         self,
         a: float = 1.0,
         gamma: float = 3.0,
         r_t: float = 10.0,
-        n_grid: int = 1000,
     ):
         """
-        Initialize EFF profile with precomputed CDF.
-
         Args:
             a: Scale radius [length units] (core-like region)
                Typical values: 0.3-1.0 pc for young massive clusters
@@ -74,49 +129,52 @@ class EFFProfile(eqx.Module):
                    Typical value: gamma=3.0 for young clusters
             r_t: Tidal/truncation radius [length units]
                  Typical values: 5-20 pc for young compact clusters
-            n_grid: Number of grid points for CDF interpolation (default: 1000)
         """
-        a_arr = jnp.asarray(a, dtype=jnp.float64)
-        gamma_arr = jnp.asarray(gamma, dtype=jnp.float64)
-        r_t_arr = jnp.asarray(r_t, dtype=jnp.float64)
+        self.a = jnp.asarray(a, dtype=jnp.float64)
+        self.gamma = jnp.asarray(gamma, dtype=jnp.float64)
+        self.r_t = jnp.asarray(r_t, dtype=jnp.float64)
+        self.mass_solution = _mass_integrals(self.a, self.gamma, self.r_t)
 
-        # Build radial grid for CDF — sqrt-stretched (r = r_t * u^2) to
-        # concentrate points in the core, consistent with King/Michie (audit R4).
-        # Measured EFF core error at r_t/a=100, 0.3a: +4.2% (linear) -> <1%
-        # (stretched). `compute_profile_potential` (profiles/api.py) reads this
-        # same _r_grid and is kept consistent with a matching non-uniform
-        # enclosed-mass integral. Smooth in r_t -> differentiable.
-        u_grid = jnp.linspace(0.0, 1.0, n_grid)
-        r_grid = r_t_arr * u_grid**2
+    def _integrals(self, r):
+        """``(m(t), n(t), m(1), n(1))`` at ``t = r/r_t`` (``t`` clipped to the
+        support ``[0, 1]``; beyond ``r_t`` both integrals are constant)."""
+        t = jnp.clip(jnp.asarray(r, dtype=jnp.float64) / self.r_t, 0.0, 1.0)
+        y = jnp.vectorize(
+            lambda tt: _dense_integrals(
+                self.mass_solution, tt, self.a, self.gamma, self.r_t
+            ),
+            signature="()->(k)",
+        )(t)
+        y1 = self.mass_solution.ys[-1]
+        return t, y[..., 0], y[..., 1], y1[0], y1[1]
 
-        # Compute density on grid: rho(r) = (1 + r^2/a^2)^(-gamma/2)
-        rho_grid = jnp.power(1.0 + (r_grid / a_arr) ** 2, -gamma_arr / 2.0)
-        # Truncate at tidal radius (already satisfied by grid construction)
-        rho_grid = jnp.where(r_grid <= r_t_arr, rho_grid, 0.0)
+    def cdf(self, r: Float[Array, "..."]) -> Float[Array, "..."]:
+        """Mass fraction ``M(<r)/M`` (exactly 1 at and beyond ``r_t``)."""
+        _, m, _, m1, _ = self._integrals(r)
+        return m / m1
 
-        # Integrand: 4*pi*r^2*rho(r)
-        integrand = 4.0 * jnp.pi * r_grid**2 * rho_grid
+    def radial_pdf(self, r: Float[Array, "..."]) -> Float[Array, "..."]:
+        """``dF/dr = r^2 rho(r) / (r_t^3 m(1))``, the radius density of the mass CDF."""
+        r = jnp.asarray(r, dtype=jnp.float64)
+        m1 = self.mass_solution.ys[-1][0]
+        return (r / self.r_t) ** 2 * self.density(r) / (self.r_t * m1)
 
-        # Cumulative mass via the NON-UNIFORM trapezoid rule (2nd-order): the
-        # sqrt-stretched grid has variable spacing, so each trapezoid is weighted
-        # by its own width diff(r_grid). (The old cumsum(integrand)*dr was a
-        # 1st-order Riemann sum mislabeled "trapezoid" — audit M5.)
-        M_cum = jnp.concatenate(
-            [
-                jnp.zeros(1, dtype=integrand.dtype),
-                jnp.cumsum(0.5 * (integrand[1:] + integrand[:-1]) * jnp.diff(r_grid)),
-            ]
-        )
+    def potential(
+        self, r: Float[Array, "..."], M: Float[Array, ""], G: Float[Array, ""]
+    ) -> Float[Array, "..."]:
+        """Gravitational potential of the truncated cluster of total mass ``M``.
 
-        # Normalize to [0, 1] for CDF
-        cdf_grid = M_cum / (M_cum[-1] + 1e-30)
-
-        # Store using object.__setattr__ (future-proof Equinox pattern)
-        object.__setattr__(self, "a", a_arr)
-        object.__setattr__(self, "gamma", gamma_arr)
-        object.__setattr__(self, "r_t", r_t_arr)
-        object.__setattr__(self, "_r_grid", r_grid)
-        object.__setattr__(self, "_cdf_grid", cdf_grid)
+        ``Phi(r) = -G [M(<r)/r + 4 pi rho_0 int_r^{r_t} rho s ds]``
+        ``       = -(G M / (r_t m(1))) [m(t)/t + n(1) - n(t)]`` inside ``r_t``, and
+        ``-G M / r`` outside. At the centre ``m(t)/t -> 0``.
+        """
+        r = jnp.asarray(r, dtype=jnp.float64)
+        t, m, n, m1, n1 = self._integrals(r)
+        has = t > 0.0
+        m_over_t = jnp.where(has, m / jnp.where(has, t, 1.0), 0.0)
+        inside = -G * M / (self.r_t * m1) * (m_over_t + n1 - n)
+        exterior = r >= self.r_t
+        return jnp.where(exterior, -G * M / jnp.where(exterior, r, self.r_t), inside)
 
     def sample_positions(
         self,
@@ -126,7 +184,7 @@ class EFFProfile(eqx.Module):
         """
         Sample particle positions from EFF density profile.
 
-        Uses precomputed CDF for efficient inverse transform sampling.
+        Radii by the certified inverse of the exact mass CDF; isotropic directions.
 
         Args:
             masses: Particle masses [mass units]. Note: Only the array
@@ -139,7 +197,6 @@ class EFFProfile(eqx.Module):
         """
         N = len(masses)
 
-        # Sample radii via precomputed inverse CDF
         key, subkey = jax.random.split(key)
         radii = self._sample_radii(subkey, N)
 
@@ -157,26 +214,24 @@ class EFFProfile(eqx.Module):
         return jnp.stack([x, y, z], axis=1)
 
     def _sample_radii(self, key: PRNGKeyArray, N: int) -> Float[Array, "N"]:
-        """
-        Sample radii from precomputed CDF via inverse transform.
+        """Radii by the certified inverse of the exact mass CDF (``cdf``) on [0, r_t].
 
         Args:
             key: JAX random key
             N: Number of particles to sample
 
         Returns:
-            Radii following EFF profile [length units]
+            Radii following the EFF profile [length units]
         """
-        # Generate uniform random numbers
         u = jax.random.uniform(key, shape=(N,))
-
-        # Exact inversion of the tabulated mass CDF: the weight 4 pi r^2 rho is
-        # piecewise linear on _r_grid, its CDF (the same trapezoid as _cdf_grid) is
-        # piecewise quadratic and inverted exactly. Radii lie in [0, r_t] and are
-        # C1 in (a, gamma, r_t); linear interpolation of the CDF table had derivative
-        # jumps whenever a CDF node crossed a star's uniform.
-        weight = 4.0 * jnp.pi * self._r_grid**2 * self.density(self._r_grid)
-        return jax.vmap(lambda uu: inverse_cdf_draw(weight, self._r_grid, uu))(u)
+        return certified_ppf(
+            lambda r, prof: prof.cdf(r),
+            self,
+            u,
+            jnp.zeros((), dtype=jnp.float64),
+            self.r_t,
+            pdf=lambda r, prof: prof.radial_pdf(r),
+        )
 
     def density(self, r: Float[Array, "..."]) -> Float[Array, "..."]:
         """

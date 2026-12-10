@@ -25,6 +25,16 @@ toward Release Candidate. Finding IDs (R*, J*, S*, A*, T*, D*, M*) refer to that
   moment; OM EFF within 2e-8 (the global error scales with rtol); sigma_los and both
   proper-motion channels within 4e-11 of independent quadratures. New optional
   `rtol` and `adjoint` (pass `diffrax.ForwardMode()` for jacfwd).
+- **EFF mass and potential from one error-controlled solve.** `EFFProfile` tabulated
+  its mass CDF on 1000 nodes (a trapezoid, linearly interpolated by the potential: 1e-3
+  error in the core, a floor at 1e-3 a and 1e-30 guards). It now solves the enclosed
+  mass and the outer-shell integral as one ODE (Tsit5, rtol 1e-10, dense output,
+  differentiable in forward and reverse mode) and exposes `cdf`, `radial_pdf` and
+  `potential(r, M, G)`; radii are drawn by the certified inverse of the exact CDF, as
+  for King. Against the closed forms at gamma = 2, 3, 4, 5: CDF and potential 3e-10,
+  d CDF / d gamma 2e-10; the dense integrals take their exact integrand as slope, so
+  -dPhi/dr = G M(<r)/r^2 to 4e-16. `n_grid` and the private `_r_grid`, `_cdf_grid` are
+  removed. `compute_profile_potential(..., "eff")` uses `EFFProfile.potential`.
 - **Michie DF second moments in closed form.** `df_moment_dispersion(df, r, M, G)` (the
   native Michie sigma_r, sigma_t and beta at any radius) took the moments by a 256 x 128
   double trapezoid in speed and angle, with floors on W (1e-30) and on the normalisation

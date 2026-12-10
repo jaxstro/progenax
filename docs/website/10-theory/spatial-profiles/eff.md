@@ -145,23 +145,28 @@ untruncated samples identical.
 The functional potential API uses gravitational constant $G$, the total
 truncated mass $M=M(<r_t)$, and the zero $\Phi(\infty)=0$. Beyond the density cutoff it returns
 $\Phi(r)=-GM/r$, with $\Phi(r_t)=-GM/r_t$; the exterior field remains
-nonzero. The interior potential is obtained numerically from the enclosed mass
-and outer shells. See the [exterior-potential convention](index.md#profile-vacuum-potential).
+nonzero. The interior potential comes from the enclosed mass and outer shells of
+the same error-controlled solve (see Sampling below). See the [exterior-potential convention](index.md#profile-vacuum-potential).
 
 ## Sampling
 
 `EFFProfile` is constructed from the scale radius $a$ directly
 (`EFFProfile(a, gamma, r_t)`) — it does not take $r_h$. Because {eq}`eff-mcum` has
-no elementary inverse, `EFFProfile.sample_positions` builds a **numerical
-cumulative-mass table**: it evaluates $4\pi r^2\rho(r)$ on a square-stretched grid
-$r = r_t\,u^2$ (which concentrates points in the core), forms the running
-trapezoidal integral, normalizes it to a CDF, and draws radii by inverse-CDF
-interpolation (`jnp.interp`) of uniform deviates. The sampled mass is therefore the
-truncated $M(<r_t)$.
+no elementary inverse for general $\gamma$, `EFFProfile` solves the two radial
+integrals once at construction, the enclosed mass $\int_0^r \rho\,s^2\,ds$ and the
+outer-shell term $\int_0^r \rho\,s\,ds$, as one error-controlled ODE (Tsit5,
+relative tolerance $10^{-10}$, dense output) in $t=r/r_t$. `cdf`, `radial_pdf` and
+`potential` read that solution; the slope of each dense integral is its exact
+integrand, so the force $-\mathrm{d}\Phi/\mathrm{d}r = GM(<r)/r^2$ holds to
+rounding. Against the closed forms at $\gamma=2,3,4,5$ ($r_t=30a$) the CDF and the
+potential agree to $3\times10^{-10}$ and $\partial\,\mathrm{CDF}/\partial\gamma$ to
+$2\times10^{-10}$. Radii are drawn by the certified inverse of the exact CDF, as for
+King, so the sampled mass is the truncated $M(<r_t)$.
 
-Sampling stays **differentiable in $a$, $\gamma$, and $r_t$**: the density enters
-the grid analytically, so gradients flow through the tabulated CDF and the
-interpolation. This is the practical advantage of EFF over King for fitting a
+Sampling stays **differentiable in $a$, $\gamma$, and $r_t$**, in forward and
+reverse mode: the solve is differentiated directly and each radius by the implicit
+function theorem, $\partial r_i/\partial\theta = -\partial_\theta F(r_i)/f(r_i)$.
+This is the practical advantage of EFF over King for fitting a
 cluster's outer slope — $\gamma$ can be inferred via HMC alongside $r_h$ and the
 IMF parameters, whereas the King concentration $W_0$ requires re-solving the
 Poisson ODE at each gradient evaluation.

@@ -7,7 +7,7 @@ description: Alphabetical index of every public progenax symbol with classificat
 
 *Auto-generated alphabetical index of every public progenax symbol. Click the symbol name to jump to its per-module page entry.*
 
-Total API entries: **440**, including public methods and documented properties.
+Total API entries: **443**, including public methods and documented properties.
 
 > Entries include each submodule export, public class members and `DEFAULT_UNITS`. The top-level `progenax` package re-exports a curated subset for convenience (e.g. `from progenax import PlummerProfile`); import the submodule (e.g. `from progenax.imf import ...`) to reach the rest.
 
@@ -126,8 +126,11 @@ Total API entries: **440**, including public methods and documented properties.
 | [`EccentricityDistribution.ppf`](protocols.md#api-protocols-eccentricitydistribution-ppf) | method | `progenax.protocols` |
 | [`EccentricityDistribution.sample`](protocols.md#api-protocols-eccentricitydistribution-sample) | method | `progenax.protocols` |
 | [`EFFProfile`](profiles.md#api-profiles-effprofile) | class | `progenax.profiles` |
+| [`EFFProfile.cdf`](profiles.md#api-profiles-effprofile-cdf) | method | `progenax.profiles` |
 | [`EFFProfile.characteristic_radius`](profiles.md#api-profiles-effprofile-characteristic_radius) | method | `progenax.profiles` |
 | [`EFFProfile.density`](profiles.md#api-profiles-effprofile-density) | method | `progenax.profiles` |
+| [`EFFProfile.potential`](profiles.md#api-profiles-effprofile-potential) | method | `progenax.profiles` |
+| [`EFFProfile.radial_pdf`](profiles.md#api-profiles-effprofile-radial_pdf) | method | `progenax.profiles` |
 | [`EFFProfile.sample_positions`](profiles.md#api-profiles-effprofile-sample_positions) | method | `progenax.profiles` |
 | [`EFFVelocityDF`](kinematics.md#api-kinematics-effvelocitydf) | class | `progenax.kinematics` |
 | [`EFFVelocityDF.sample_velocities`](kinematics.md#api-kinematics-effvelocitydf-sample_velocities) | method | `progenax.kinematics` |
