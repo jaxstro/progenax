@@ -195,7 +195,20 @@ Accuracy also depends on convergence of the numerical reference.
 King (1966), AJ, 71, 64
 Binney & Tremaine (2008), "Galactic Dynamics", 2nd ed., Eq. 4.131
 
-*Source: [`src/progenax/kinematics/king_df.py#L66`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/king_df.py#L66)*
+*Source: [`src/progenax/kinematics/king_df.py#L67`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/king_df.py#L67)*
+
+(api-kinematics-kingvelocitydf-from_profile)=
+### `KingVelocityDF.from_profile`
+
+*classmethod*
+
+```python
+from_profile(profile, *, speed_method: str = 'table') -> 'KingVelocityDF'
+```
+
+Construct a matched DF reusing an existing `KingProfile` ODE grid.
+
+*Source: [`src/progenax/kinematics/king_df.py#L178`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/king_df.py#L178)*
 
 (api-kinematics-kingvelocitydf-sample_velocities)=
 ### `KingVelocityDF.sample_velocities`
@@ -224,7 +237,7 @@ on [0, v_esc(r)] via a differentiable tabulated inverse-CDF; directions are isot
 
 Cartesian velocities (N, 3) [velocity units]
 
-*Source: [`src/progenax/kinematics/king_df.py#L176`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/king_df.py#L176)*
+*Source: [`src/progenax/kinematics/king_df.py#L205`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/king_df.py#L205)*
 
 (api-kinematics-michievelocitydf)=
 ## `kinematics.MichieVelocityDF`
@@ -276,7 +289,20 @@ Accuracy also depends on convergence of the numerical reference.
 
 Michie (1963), MNRAS 125, 127; King (1966), AJ 71, 64.
 
-*Source: [`src/progenax/kinematics/michie_df.py#L74`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/michie_df.py#L74)*
+*Source: [`src/progenax/kinematics/michie_df.py#L75`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/michie_df.py#L75)*
+
+(api-kinematics-michievelocitydf-from_profile)=
+### `MichieVelocityDF.from_profile`
+
+*classmethod*
+
+```python
+from_profile(profile, *, speed_method: str = 'table') -> 'MichieVelocityDF'
+```
+
+Construct a matched DF reusing an existing `MichieProfile` ODE grid.
+
+*Source: [`src/progenax/kinematics/michie_df.py#L203`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/michie_df.py#L203)*
 
 (api-kinematics-michievelocitydf-sample_velocities)=
 ### `MichieVelocityDF.sample_velocities`
@@ -291,7 +317,7 @@ Sample velocities from the Michie-King DF via the 2-D (u_r, u_t) sampler.
 
 G is REQUIRED (explicit-units policy; e.g. `STELLAR.G`).
 
-*Source: [`src/progenax/kinematics/michie_df.py#L184`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/michie_df.py#L184)*
+*Source: [`src/progenax/kinematics/michie_df.py#L220`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/michie_df.py#L220)*
 
 (api-kinematics-limepyvelocitydf)=
 ## `kinematics.LIMEPYVelocityDF`
@@ -334,7 +360,20 @@ Accuracy also depends on convergence of the numerical reference.
 | `is_aniso` | static flag selecting the anisotropic sampler. |
 | `speed_method` | static, "table" (default) or "quadrature" (numerical reference path). |
 
-*Source: [`src/progenax/kinematics/limepy_df.py#L98`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/limepy_df.py#L98)*
+*Source: [`src/progenax/kinematics/limepy_df.py#L100`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/limepy_df.py#L100)*
+
+(api-kinematics-limepyvelocitydf-from_profile)=
+### `LIMEPYVelocityDF.from_profile`
+
+*classmethod*
+
+```python
+from_profile(profile, *, speed_method: str = 'table') -> 'LIMEPYVelocityDF'
+```
+
+Construct a matched DF reusing an existing `LIMEPYProfile` ODE grid.
+
+*Source: [`src/progenax/kinematics/limepy_df.py#L244`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/limepy_df.py#L244)*
 
 (api-kinematics-limepyvelocitydf-sample_velocities)=
 ### `LIMEPYVelocityDF.sample_velocities`
@@ -355,7 +394,7 @@ every eager intermediate (measured at N=2e4 aniso: draw-chain peak
 
 G is REQUIRED (explicit-units policy; e.g. `STELLAR.G`).
 
-*Source: [`src/progenax/kinematics/limepy_df.py#L221`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/limepy_df.py#L221)*
+*Source: [`src/progenax/kinematics/limepy_df.py#L267`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/limepy_df.py#L267)*
 
 (api-kinematics-effvelocitydf)=
 ## `kinematics.EFFVelocityDF`

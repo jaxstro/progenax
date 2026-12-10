@@ -135,10 +135,11 @@ Cartesian velocities (N, 3) in velocity units
 IMFProtocol(*args, **kwargs)
 ```
 
-Protocol for Initial Mass Functions.
+Protocol for Initial Mass Functions (number density over [m_min, m_max] [M_sun]).
 
 All IMF classes must implement these methods for consistent API
 and protocol-based composition (e.g., TruncatedIMF wrapping).
+Probability normalization counts stars rather than weighting by mass.
 
 **Attributes**
 
@@ -158,7 +159,7 @@ and protocol-based composition (e.g., TruncatedIMF wrapping).
 cdf(self, m: Float[Array, '...']) -> Float[Array, '...']
 ```
 
-Cumulative distribution function.
+Normalized cumulative number fraction at mass `m`.
 
 *Source: [`src/progenax/protocols.py#L107`](https://github.com/jaxstro/progenax/blob/main/src/progenax/protocols.py#L107)*
 
@@ -171,7 +172,7 @@ Cumulative distribution function.
 logpdf(self, m: Float[Array, '...']) -> Float[Array, '...']
 ```
 
-Log probability density (normalized over [m_min, m_max]).
+Natural log of normalized number density per solar mass on [m_min, m_max].
 
 *Source: [`src/progenax/protocols.py#L103`](https://github.com/jaxstro/progenax/blob/main/src/progenax/protocols.py#L103)*
 
@@ -184,7 +185,7 @@ Log probability density (normalized over [m_min, m_max]).
 mean_mass(self) -> Float[Array, '']
 ```
 
-Expected mass E[m] over domain.
+Expected mass E[m] over [m_min, m_max] [M_sun].
 
 *Source: [`src/progenax/protocols.py#L123`](https://github.com/jaxstro/progenax/blob/main/src/progenax/protocols.py#L123)*
 
@@ -197,7 +198,7 @@ Expected mass E[m] over domain.
 ppf(self, u: Float[Array, '...']) -> Float[Array, '...']
 ```
 
-Percent point function (inverse CDF). Differentiable on (0, 1).
+Inverse CDF mapping quantiles `u` in [0, 1] to masses [M_sun]. Differentiable on (0, 1).
 
 u may be clamped to (eps, 1-eps) internally so gradients stay finite at the
 open boundary of unbounded-support distributions.
@@ -213,7 +214,7 @@ open boundary of unbounded-support distributions.
 sample(self, key: PRNGKeyArray, n: int) -> Float[Array, 'n']
 ```
 
-Draw n samples using reparameterization trick.
+Draw `n` masses [M_sun] using the reparameterization trick (static `n`).
 
 *Source: [`src/progenax/protocols.py#L119`](https://github.com/jaxstro/progenax/blob/main/src/progenax/protocols.py#L119)*
 

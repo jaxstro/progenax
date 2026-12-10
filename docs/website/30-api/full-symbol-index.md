@@ -7,13 +7,13 @@ description: Alphabetical index of every public progenax symbol with classificat
 
 *Auto-generated alphabetical index of every public progenax symbol. Click the symbol name to jump to its per-module page entry.*
 
-Total API entries: **415**, including public methods and documented properties.
+Total API entries: **417**, including public methods and documented properties.
 
 > Entries include each submodule export, public class members and `DEFAULT_UNITS`. The top-level `progenax` package re-exports a curated subset for convenience (e.g. `from progenax import PlummerProfile`); import the submodule (e.g. `from progenax.imf import ...`) to reach the rest.
 
 | Symbol | Kind | Module |
 |--------|------|--------|
-| [`_ppf_newton`](imf.md#api-imf-_ppf_newton) | function | `progenax.imf` |
+| [`_ppf_certified`](imf.md#api-imf-_ppf_certified) | function | `progenax.imf` |
 | [`alpha3_jerabkova_generalized`](imf.md#api-imf-alpha3_jerabkova_generalized) | function | `progenax.imf` |
 | [`alpha3_jerabkova_mecl`](imf.md#api-imf-alpha3_jerabkova_mecl) | function | `progenax.imf` |
 | [`alpha3_jerabkova_rho`](imf.md#api-imf-alpha3_jerabkova_rho) | function | `progenax.imf` |
@@ -79,8 +79,6 @@ Total API entries: **415**, including public methods and documented properties.
 | [`build_plummer_cluster`](builders_cluster.md#api-builders_cluster-build_plummer_cluster) | function | `progenax.builders_cluster` |
 | [`build_spatial_ic`](builders.md#api-builders-build_spatial_ic) | function | `progenax.builders` |
 | [`C_S_DEFAULT`](cluster.md#api-cluster-c_s_default) | value | `progenax.cluster` |
-| [`calibrate_q_approx`](diagnostics.md#api-diagnostics-calibrate_q_approx) | function | `progenax.diagnostics` |
-| [`calibrate_segregation_approx`](diagnostics.md#api-diagnostics-calibrate_segregation_approx) | function | `progenax.diagnostics` |
 | [`CartesianState`](binaries.md#api-binaries-cartesianstate) | class | `progenax.binaries` |
 | [`CatalogedBinaryClusterIC`](binaries.md#api-binaries-catalogedbinaryclusteric) | class | `progenax.binaries` |
 | [`ChabrierIMF`](imf.md#api-imf-chabrierimf) | class | `progenax.imf` |
@@ -116,7 +114,6 @@ Total API entries: **415**, including public methods and documented properties.
 | [`ConditionalEccentricityDistribution.sample`](protocols.md#api-protocols-conditionaleccentricitydistribution-sample) | method | `progenax.protocols` |
 | [`ConstantBinaryFraction`](imf.md#api-imf-constantbinaryfraction) | class | `progenax.imf` |
 | [`ConstantBinaryFraction.probability`](imf.md#api-imf-constantbinaryfraction-probability) | method | `progenax.imf` |
-| [`DEFAULT_CALIBRATION`](diagnostics.md#api-diagnostics-default_calibration) | value | `progenax.diagnostics` |
 | [`DEFAULT_SFE`](imf.md#api-imf-default_sfe) | value | `progenax.imf` |
 | [`DEFAULT_UNITS`](index.md#api-progenax-default_units) | value | `progenax` |
 | [`df_moment_dispersion`](kinematics.md#api-kinematics-df_moment_dispersion) | function | `progenax.kinematics` |
@@ -137,6 +134,7 @@ Total API entries: **415**, including public methods and documented properties.
 | [`env_to_imf_params`](imf.md#api-imf-env_to_imf_params) | function | `progenax.imf` |
 | [`estimate_N_max_for_M_total`](imf.md#api-imf-estimate_n_max_for_m_total) | function | `progenax.imf` |
 | [`estimate_pool_size`](imf.md#api-imf-estimate_pool_size) | function | `progenax.imf` |
+| [`exact_control_means`](cluster.md#api-cluster-exact_control_means) | function | `progenax.cluster` |
 | [`figure_eight_period`](analytical.md#api-analytical-figure_eight_period) | function | `progenax.analytical` |
 | [`fill_factor_to_r_h`](tidal.md#api-tidal-fill_factor_to_r_h) | function | `progenax.tidal` |
 | [`find_alpha_for_masses`](profiles.md#api-profiles-find_alpha_for_masses) | function | `progenax.profiles` |
@@ -184,8 +182,9 @@ Total API entries: **415**, including public methods and documented properties.
 | [`KingProfile.from_W0_rc`](profiles.md#api-profiles-kingprofile-from_w0_rc) | classmethod | `progenax.profiles` |
 | [`KingProfile.sample_positions`](profiles.md#api-profiles-kingprofile-sample_positions) | method | `progenax.profiles` |
 | [`KingVelocityDF`](kinematics.md#api-kinematics-kingvelocitydf) | class | `progenax.kinematics` |
+| [`KingVelocityDF.from_profile`](kinematics.md#api-kinematics-kingvelocitydf-from_profile) | classmethod | `progenax.kinematics` |
 | [`KingVelocityDF.sample_velocities`](kinematics.md#api-kinematics-kingvelocitydf-sample_velocities) | method | `progenax.kinematics` |
-| [`lambda_msr_approx`](diagnostics.md#api-diagnostics-lambda_msr_approx) | function | `progenax.diagnostics` |
+| [`lambda_msr`](diagnostics.md#api-diagnostics-lambda_msr) | function | `progenax.diagnostics` |
 | [`larson_sigma_v`](cluster.md#api-cluster-larson_sigma_v) | function | `progenax.cluster` |
 | [`LIMEPYProfile`](profiles.md#api-profiles-limepyprofile) | class | `progenax.profiles` |
 | [`LIMEPYProfile.characteristic_radius`](profiles.md#api-profiles-limepyprofile-characteristic_radius) | method | `progenax.profiles` |
@@ -193,6 +192,7 @@ Total API entries: **415**, including public methods and documented properties.
 | [`LIMEPYProfile.from_W0_rc`](profiles.md#api-profiles-limepyprofile-from_w0_rc) | classmethod | `progenax.profiles` |
 | [`LIMEPYProfile.sample_positions`](profiles.md#api-profiles-limepyprofile-sample_positions) | method | `progenax.profiles` |
 | [`LIMEPYVelocityDF`](kinematics.md#api-kinematics-limepyvelocitydf) | class | `progenax.kinematics` |
+| [`LIMEPYVelocityDF.from_profile`](kinematics.md#api-kinematics-limepyvelocitydf-from_profile) | classmethod | `progenax.kinematics` |
 | [`LIMEPYVelocityDF.sample_velocities`](kinematics.md#api-kinematics-limepyvelocitydf-sample_velocities) | method | `progenax.kinematics` |
 | [`log_prob_masses`](imf.md#api-imf-log_prob_masses) | function | `progenax.imf` |
 | [`LogisticThermalEccentricity`](binaries.md#api-binaries-logisticthermaleccentricity) | class | `progenax.binaries` |
@@ -240,6 +240,7 @@ Total API entries: **415**, including public methods and documented properties.
 | [`MichieProfile.from_W0_rc`](profiles.md#api-profiles-michieprofile-from_w0_rc) | classmethod | `progenax.profiles` |
 | [`MichieProfile.sample_positions`](profiles.md#api-profiles-michieprofile-sample_positions) | method | `progenax.profiles` |
 | [`MichieVelocityDF`](kinematics.md#api-kinematics-michievelocitydf) | class | `progenax.kinematics` |
+| [`MichieVelocityDF.from_profile`](kinematics.md#api-kinematics-michievelocitydf-from_profile) | classmethod | `progenax.kinematics` |
 | [`MichieVelocityDF.sample_velocities`](kinematics.md#api-kinematics-michievelocitydf-sample_velocities) | method | `progenax.kinematics` |
 | [`MoeCompanions`](binaries.md#api-binaries-moecompanions) | class | `progenax.binaries` |
 | [`MoeCompanions.sample`](binaries.md#api-binaries-moecompanions-sample) | method | `progenax.binaries` |
@@ -262,6 +263,8 @@ Total API entries: **415**, including public methods and documented properties.
 | [`MoeJointOrbit.sample`](imf.md#api-imf-moejointorbit-sample) | method | `progenax.imf` |
 | [`MoePeriod`](imf.md#api-imf-moeperiod) | class | `progenax.imf` |
 | [`MoePeriod.sample`](imf.md#api-imf-moeperiod-sample) | method | `progenax.imf` |
+| [`mst_edges`](diagnostics.md#api-diagnostics-mst_edges) | function | `progenax.diagnostics` |
+| [`mst_length`](diagnostics.md#api-diagnostics-mst_length) | function | `progenax.diagnostics` |
 | [`MultiComponentCluster`](cluster.md#api-cluster-multicomponentcluster) | class | `progenax.cluster` |
 | [`MultiComponentCluster.alpha_j`](cluster.md#api-cluster-multicomponentcluster-alpha_j) | property | `progenax.cluster` |
 | [`MultiComponentCluster.component_virial_ratios`](cluster.md#api-cluster-multicomponentcluster-component_virial_ratios) | method | `progenax.cluster` |
@@ -297,6 +300,8 @@ Total API entries: **415**, including public methods and documented properties.
 | [`PlummerProfile.density`](profiles.md#api-profiles-plummerprofile-density) | method | `progenax.profiles` |
 | [`PlummerProfile.enclosed_mass_fraction`](profiles.md#api-profiles-plummerprofile-enclosed_mass_fraction) | method | `progenax.profiles` |
 | [`PlummerProfile.sample_positions`](profiles.md#api-profiles-plummerprofile-sample_positions) | method | `progenax.profiles` |
+| [`PlummerProfile.sample_positions_truncated`](profiles.md#api-profiles-plummerprofile-sample_positions_truncated) | method | `progenax.profiles` |
+| [`PlummerProfile.sample_radii_truncated`](profiles.md#api-profiles-plummerprofile-sample_radii_truncated) | method | `progenax.profiles` |
 | [`PlummerVelocityDF`](kinematics.md#api-kinematics-plummervelocitydf) | class | `progenax.kinematics` |
 | [`PlummerVelocityDF.sample_velocities`](kinematics.md#api-kinematics-plummervelocitydf-sample_velocities) | method | `progenax.kinematics` |
 | [`PowerLawIMF`](imf.md#api-imf-powerlawimf) | class | `progenax.imf` |
@@ -319,10 +324,8 @@ Total API entries: **415**, including public methods and documented properties.
 | [`PrimordialSystemCatalog`](binaries.md#api-binaries-primordialsystemcatalog) | class | `progenax.binaries` |
 | [`ProfileName`](profiles.md#api-profiles-profilename) | type alias | `progenax.profiles` |
 | [`project_dispersion`](kinematics.md#api-kinematics-project_dispersion) | function | `progenax.kinematics` |
-| [`q_approx`](diagnostics.md#api-diagnostics-q_approx) | function | `progenax.diagnostics` |
-| [`q_approx_fast`](diagnostics.md#api-diagnostics-q_approx_fast) | function | `progenax.diagnostics` |
-| [`q_approx_naive`](diagnostics.md#api-diagnostics-q_approx_naive) | function | `progenax.diagnostics` |
-| [`radial_concentration_approx`](diagnostics.md#api-diagnostics-radial_concentration_approx) | function | `progenax.diagnostics` |
+| [`q_parameter`](diagnostics.md#api-diagnostics-q_parameter) | function | `progenax.diagnostics` |
+| [`radial_concentration`](diagnostics.md#api-diagnostics-radial_concentration) | function | `progenax.diagnostics` |
 | [`RadialBinaryFraction`](binaries.md#api-binaries-radialbinaryfraction) | class | `progenax.binaries` |
 | [`RadialBinaryFraction.compute`](binaries.md#api-binaries-radialbinaryfraction-compute) | method | `progenax.binaries` |
 | [`RadialBinaryFraction.probability`](binaries.md#api-binaries-radialbinaryfraction-probability) | method | `progenax.binaries` |
@@ -333,6 +336,7 @@ Total API entries: **415**, including public methods and documented properties.
 | [`ResolvedBinaries`](binaries.md#api-binaries-resolvedbinaries) | class | `progenax.binaries` |
 | [`RotationParams`](kinematics.md#api-kinematics-rotationparams) | class | `progenax.kinematics` |
 | [`RotationSpec`](builders_cluster.md#api-builders_cluster-rotationspec) | class | `progenax.builders_cluster` |
+| [`rqmc_expectation_and_gradient`](cluster.md#api-cluster-rqmc_expectation_and_gradient) | function | `progenax.cluster` |
 | [`sample_density_profile`](profiles.md#api-profiles-sample_density_profile) | function | `progenax.profiles` |
 | [`sample_isotropic_orientations`](binaries.md#api-binaries-sample_isotropic_orientations) | function | `progenax.binaries` |
 | [`sample_mass_dependent_orbits`](binaries.md#api-binaries-sample_mass_dependent_orbits) | function | `progenax.binaries` |
@@ -354,9 +358,7 @@ Total API entries: **415**, including public methods and documented properties.
 | [`Schechter.sample_m_total_packed`](imf.md#api-imf-schechter-sample_m_total_packed) | method | `progenax.imf` |
 | [`Schechter.sample_n`](imf.md#api-imf-schechter-sample_n) | method | `progenax.imf` |
 | [`sigma_ln_rho_from_mach`](cluster.md#api-cluster-sigma_ln_rho_from_mach) | function | `progenax.cluster` |
-| [`sigma_m_approx`](diagnostics.md#api-diagnostics-sigma_m_approx) | function | `progenax.diagnostics` |
 | [`SIGMA_V0_DEFAULT`](cluster.md#api-cluster-sigma_v0_default) | value | `progenax.cluster` |
-| [`soft_mass_weights`](diagnostics.md#api-diagnostics-soft_mass_weights) | function | `progenax.diagnostics` |
 | [`solar_system_full`](analytical.md#api-analytical-solar_system_full) | function | `progenax.analytical` |
 | [`solar_system_inner_4`](analytical.md#api-analytical-solar_system_inner_4) | function | `progenax.analytical` |
 | [`SOLAR_SYSTEM_PLANETS`](analytical.md#api-analytical-solar_system_planets) | value | `progenax.analytical` |

@@ -99,7 +99,7 @@ Binney & Tremaine (2008) "Galactic Dynamics" Ch 3
 >>> state = elements.to_state(M_total=1.0, G=1.0)
 ```
 
-*Source: [`src/progenax/binaries/kepler.py#L49`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/kepler.py#L49)*
+*Source: [`src/progenax/binaries/kepler.py#L50`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/kepler.py#L50)*
 
 (api-binaries-keplerelements-from_state)=
 ### `KeplerElements.from_state`
@@ -159,7 +159,7 @@ Vallado (2007) "Fundamentals of Astrodynamics" Algorithm 9
 - Unbound orbits (E ≥ 0) return a = infinity
 - All angles wrapped to [0, 2π)
 
-*Source: [`src/progenax/binaries/kepler.py#L260`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/kepler.py#L260)*
+*Source: [`src/progenax/binaries/kepler.py#L261`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/kepler.py#L261)*
 
 (api-binaries-keplerelements-to_binary_state)=
 ### `KeplerElements.to_binary_state`
@@ -227,7 +227,7 @@ Conservation laws:
 Murray & Dermott (1999) §2.2 - Center-of-mass frame
 Binney & Tremaine (2008) §3.1 - Two-body problem
 
-*Source: [`src/progenax/binaries/kepler.py#L181`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/kepler.py#L181)*
+*Source: [`src/progenax/binaries/kepler.py#L182`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/kepler.py#L182)*
 
 (api-binaries-keplerelements-to_state)=
 ### `KeplerElements.to_state`
@@ -263,7 +263,7 @@ Algorithm:
 
 Murray & Dermott (1999) Eq 2.81, 2.122
 
-*Source: [`src/progenax/binaries/kepler.py#L116`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/kepler.py#L116)*
+*Source: [`src/progenax/binaries/kepler.py#L117`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/kepler.py#L117)*
 
 (api-binaries-cartesianstate)=
 ## `binaries.CartesianState`
@@ -286,7 +286,7 @@ so `pos, vel = state` works.
 | `position` | (3,) Cartesian position [length units] |
 | `velocity` | (3,) Cartesian velocity [velocity units] |
 
-*Source: [`src/progenax/binaries/kepler.py#L18`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/kepler.py#L18)*
+*Source: [`src/progenax/binaries/kepler.py#L19`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/kepler.py#L19)*
 
 (api-binaries-binarystate)=
 ## `binaries.BinaryState`
@@ -308,7 +308,7 @@ A JAX-pytree NamedTuple; tuple-iterable, so `r1, v1, r2, v2 = state` works.
 | `r1, v1` | Position/velocity of the primary [length, velocity units] |
 | `r2, v2` | Position/velocity of the secondary [length, velocity units] |
 
-*Source: [`src/progenax/binaries/kepler.py#L33`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/kepler.py#L33)*
+*Source: [`src/progenax/binaries/kepler.py#L34`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/kepler.py#L34)*
 
 (api-binaries-compute_period)=
 ## `binaries.compute_period`
@@ -1689,9 +1689,10 @@ conversion. day_in_time_units converts the sampled periods from days.
 
 Differentiability: the smooth channels (q, P, e) carry pathwise gradients
 at a fixed key, but multiplicity is a DISCRETE draw
-(`is_binary = u < f_b`) — its gradient w.r.t. the binary fraction is
-exactly zero. Infer `f_b` via a likelihood, not a gradient through this
-sampler (see `DifferentiableBinaryModel` for a smooth relaxation).
+(`is_binary = u < f_b`) with no pathwise derivative w.r.t. the binary
+fraction. For d/d f_b of an expectation use the single-label replacement
+term (`jaxstro.numerics.gradient_estimators.bernoulli_label_surrogate`;
+`DifferentiableBinaryModel.expectation_surrogate` wires it up).
 
 *Source: [`src/progenax/binaries/companions.py#L104`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/companions.py#L104)*
 
@@ -1716,7 +1717,7 @@ so short-period binaries carry larger q than long-period ones.
 
 Reference: Moe & Di Stefano (2017) ApJS 230, 15 (full joint distribution).
 
-*Source: [`src/progenax/binaries/companions.py#L140`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/companions.py#L140)*
+*Source: [`src/progenax/binaries/companions.py#L141`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/companions.py#L141)*
 
 (api-binaries-moecompanions-sample)=
 ### `MoeCompanions.sample`
@@ -1739,7 +1740,7 @@ gradients at a fixed key, but multiplicity is a DISCRETE draw
 (`is_binary = u < f_b`) whose gradient w.r.t. the binary fraction is
 exactly zero — infer `f_b` via a likelihood, not through this sampler.
 
-*Source: [`src/progenax/binaries/companions.py#L165`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/companions.py#L165)*
+*Source: [`src/progenax/binaries/companions.py#L166`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/companions.py#L166)*
 
 (api-binaries-relative_energy)=
 ## `binaries.relative_energy`

@@ -85,7 +85,7 @@ mass first reaches `m` (overshoot ≤ one system). **Eager only** (`compact=True
 *class*
 
 ```python
-ICResult(positions: Float[Array, 'N 3'], velocities: Float[Array, 'N 3'], masses: Float[Array, 'N'], stellar_radii: Float[Array, 'N'], ids: Optional[Float[Array, 'N']] = None, primordial_system_id: Optional[Int[Array, 'N']] = None, is_primordial_secondary: Optional[Bool[Array, 'N']] = None, component_id: Optional[Int[Array, 'N']] = None) -> None
+ICResult(positions: Float[Array, 'N 3'], velocities: Float[Array, 'N 3'], masses: Float[Array, 'N'], stellar_radii: Float[Array, 'N'], ids: Optional[Int[Array, 'N']] = None, primordial_system_id: Optional[Int[Array, 'N']] = None, is_primordial_secondary: Optional[Bool[Array, 'N']] = None, component_id: Optional[Int[Array, 'N']] = None, unbound_mass_fraction: Optional[Float[Array, '']] = None) -> None
 ```
 
 Result from initial conditions generation — pure physical state.
@@ -110,6 +110,7 @@ Hermite/IAS15), not a property of the initial conditions.
 | `primordial_system_id` | (N,) int — which primordial system each particle belongs to (paired particles share an id); None for single-only ICs. **PROVENANCE at t=0 only** — goes stale under dynamical evolution (ionization / formation / exchange). Measure the *current* binary population with `binaries.diagnostics.find_bound_pairs`, not this. |
 | `is_primordial_secondary` | (N,) bool — True for the secondary of a primordial binary; None for single-only ICs. |
 | `component_id` | (N,) int — which population component each particle was drawn from (multi-component generators, e.g. MultiComponentCluster); None for single-population ICs. Like primordial_system_id, this is **PROVENANCE at t=0** — a label of the generating component, not a dynamical invariant. |
+| `unbound_mass_fraction` | For a tidally truncated Plummer build, the mass fraction with non-negative energy in the truncated potential (the velocities come from the parent DF). None otherwise. |
 
 *Source: [`src/progenax/builders.py#L127`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders.py#L127)*
 
@@ -165,7 +166,7 @@ approximation chosen only to be cited and correct until then.
 
 Radii in R☉
 
-*Source: [`src/progenax/builders.py#L169`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders.py#L169)*
+*Source: [`src/progenax/builders.py#L173`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders.py#L173)*
 
 (api-builders-compute_kinetic_energy)=
 ## `builders.compute_kinetic_energy`
@@ -232,7 +233,7 @@ Transform to center-of-mass frame.
 
 (positions_com, velocities_com): Transformed coordinates
 
-*Source: [`src/progenax/builders.py#L231`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders.py#L231)*
+*Source: [`src/progenax/builders.py#L235`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders.py#L235)*
 
 (api-builders-virial_scale)=
 ## `builders.virial_scale`
@@ -273,7 +274,7 @@ see the delegate's docstring.
 Goodwin & Whitworth (2004) A&A 413, 929 - Sub-virial clusters
 Baumgardt & Kroupa (2007) MNRAS 380, 1589 - Cluster dissolution
 
-*Source: [`src/progenax/builders.py#L256`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders.py#L256)*
+*Source: [`src/progenax/builders.py#L260`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders.py#L260)*
 
 (api-builders-build_spatial_ic)=
 ## `builders.build_spatial_ic`
@@ -283,7 +284,7 @@ Baumgardt & Kroupa (2007) MNRAS 380, 1589 - Cluster dissolution
 [∇ gradient-verified — 2 audit cases](../50-validation/differentiability-audit.md)
 
 ```python
-build_spatial_ic(profile: progenax.protocols.SpatialProfile, masses: Float[Array, 'N'], velocity_df: progenax.protocols.VelocityDF, key: PRNGKeyArray, G: float, Q: Optional[float] = 0.5, softening: float = 0.0, id_offset: int = 0, *, mass_scale_to_msun: float = 1.0) -> progenax.builders.ICResult
+build_spatial_ic(profile: progenax.protocols.SpatialProfile, masses: Float[Array, 'N'], velocity_df: progenax.protocols.VelocityDF, key: PRNGKeyArray, G: float, Q: Optional[float] = None, softening: float = 0.0, id_offset: int = 0, *, mass_scale_to_msun: float = 1.0) -> progenax.builders.ICResult
 ```
 
 Build initial conditions from spatial profile and velocity DF.
@@ -297,7 +298,7 @@ Build initial conditions from spatial profile and velocity DF.
 | `velocity_df` | Velocity distribution function (must implement VelocityDF protocol) |
 | `key` | JAX random key |
 | `G` | Gravitational constant (REQUIRED - no default) |
-| `Q` | Virial ratio target Q = T/\|V\| (0.5 for equilibrium, None to disable) |
+| `Q` | Virial ratio target Q = T/\|V\| (None by default: preserves matched-DF velocities without post-hoc O(N^2) rescaling; pass 0.5 for explicit equilibrium rescaling) |
 | `softening` | Softening length used ONLY to virial-scale the IC under the same force law it will be integrated with (default: 0.0 = exact Newtonian, matching the analytic equilibrium DFs and collisional integration). Pass ε>0 for a collisionless science case so the IC is virialized consistently. This is a force-model knob (a future shared `ForceModel` will supply it); it is **not** stored on the returned `ICResult`. |
 | `id_offset` | Offset for particle IDs (default: 0) |
 | `mass_scale_to_msun` | Solar masses per dynamical mass unit, used only for ZAMS stellar labels. Default 1.0 assumes M_sun masses; for gram masses pass CGS.mass_scale_cgs / STELLAR.mass_scale_cgs. Stellar radii remain in R_sun, independent of the dynamical length unit. |
@@ -306,7 +307,7 @@ Build initial conditions from spatial profile and velocity DF.
 
 ICResult (pure physical state — no softening field)
 
-*Source: [`src/progenax/builders.py#L297`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders.py#L297)*
+*Source: [`src/progenax/builders.py#L301`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders.py#L301)*
 
 (api-builders-build_binary_cluster)=
 ## `builders.build_binary_cluster`
@@ -358,7 +359,7 @@ with `binaries.diagnostics`).
 
 `ICResult` (compact=True) or `ResolvedBinaries` (compact=False).
 
-*Source: [`src/progenax/builders.py#L509`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders.py#L509)*
+*Source: [`src/progenax/builders.py#L515`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders.py#L515)*
 
 (api-builders-build_cataloged_binary_cluster)=
 ## `builders.build_cataloged_binary_cluster`
@@ -388,4 +389,4 @@ IMF/companion inputs and TotalMass budgets use M_sun, as in the legacy
 builder. Returned masses are native dynamical masses; radii remain R_sun.
 Orbital semimajor axes and contact margins use the position length unit.
 
-*Source: [`src/progenax/builders.py#L601`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders.py#L601)*
+*Source: [`src/progenax/builders.py#L607`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders.py#L607)*

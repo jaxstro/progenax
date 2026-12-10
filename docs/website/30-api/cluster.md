@@ -9,10 +9,12 @@ description: Auto-generated API reference for `progenax.cluster` — signatures 
 
 Import path: `progenax.cluster`
 
-Public symbols: **15**
+Public symbols: **17**
 
 ## Contents
 
+- [`exact_control_means`](#api-cluster-exact_control_means)
+- [`rqmc_expectation_and_gradient`](#api-cluster-rqmc_expectation_and_gradient)
 - [`MultiComponentCluster`](#api-cluster-multicomponentcluster)
 - [`energy_sorted_segregation`](#api-cluster-energy_sorted_segregation)
 - [`G_KMS`](#api-cluster-g_kms)
@@ -28,6 +30,52 @@ Public symbols: **15**
 - [`larson_sigma_v`](#api-cluster-larson_sigma_v)
 - [`turbulent_mach_from_cloud`](#api-cluster-turbulent_mach_from_cloud)
 - [`b_from_environment`](#api-cluster-b_from_environment)
+
+(api-cluster-exact_control_means)=
+## `cluster.exact_control_means`
+
+*function*
+
+```python
+exact_control_means(model)
+```
+
+Exact `E[mean stellar mass]` and `E[mean r^2]` of one catalogue.
+
+*Source: [`src/progenax/cluster/rqmc.py#L57`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/rqmc.py#L57)*
+
+(api-cluster-rqmc_expectation_and_gradient)=
+## `cluster.rqmc_expectation_and_gradient`
+
+*function*
+
+```python
+rqmc_expectation_and_gradient(build, theta, observable, key, n_stars: 'int', G: 'float', *, level: 'int' = 6, replicates: 'int' = 16, n_probes: 'int' = 32, control_variates: 'bool' = True)
+```
+
+Estimate `E_theta[observable]` and its gradient in `theta` with errors.
+
+**Args**
+
+| Parameter | Description |
+|---|---|
+| `build` | `theta -> MultiComponentCluster` (differentiable constructor). |
+| `theta` | Parameter pytree. |
+| `observable` | `ICResult -> scalar`; differentiable at fixed labels. |
+| `key` | JAX key (scramblings and padding). |
+| `n_stars` | Stars per catalogue (static). |
+| `G` | Gravitational constant in the model's units. |
+| `level` | `2^level` catalogues per replicate. |
+| `replicates` | Independent scramblings (at least 5 with control variates). |
+| `n_probes` | Replacement probes per catalogue. |
+| `control_variates` | Subtract the exact-mean controls (default True). |
+
+**Returns**
+
+`(value, gradient)`, each an `ExpectationEstimate`; `gradient.mean` has
+the structure of `theta`.
+
+*Source: [`src/progenax/cluster/rqmc.py#L107`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/rqmc.py#L107)*
 
 (api-cluster-multicomponentcluster)=
 ## `cluster.MultiComponentCluster`
@@ -165,30 +213,35 @@ stored grid resolution is the quadrature).
 *method*
 
 ```python
-estimate_expectation(self, observable, key: PRNGKeyArray, n_stars: int, G: float, *, n_realizations: int)
+estimate_expectation(self, observable, key: PRNGKeyArray, n_stars: int, G: float, *, n_realizations: int, method: str = 'coupled', n_probes: int = 64, antithetic: bool | None = None)
 ```
 
 Estimate a scalar population observable with first-order AD.
 
 `observable(ICResult)` must return a scalar and have valid pathwise
 derivatives within each fixed component assignment. The returned value
-is its mean over `n_realizations` independent clusters of `n_stars`
-stars. `G` is explicit, as in [`sample_cluster`](cluster.md#api-cluster-multicomponentcluster-sample_cluster).
+is its mean over `n_realizations` clusters of `n_stars` stars.
+`G` is explicit, as in [`sample_cluster`](cluster.md#api-cluster-multicomponentcluster-sample_cluster).
 
-Forward or reverse AD combines the continuous sampling derivative with
-the categorical probability score, including the effect of all labels
-on the sampled total mass and velocity normalization. A leave-one-out
-baseline reduces score variance without changing its expectation.
-Unlike differentiating [`sample_cluster`](cluster.md#api-cluster-multicomponentcluster-sample_cluster), this includes changes in
-component assignment probabilities. Random keys and sample counts are
-held fixed during differentiation; estimates still have sampling error.
+`method="coupled"` (default) combines the pathwise derivative with
+exact finite-population coupled single-star replacement across components
+using `n_probes` LMS-scrambled 6-D Sobol draws per realization across
+both Engine A and Engine B (isotropic and anisotropic). When
+`antithetic` is `None` (default), `method="coupled"` pairs consecutive
+realizations antithetically across component assignment, radial quantile,
+speed quantile, and anisotropy-angle uniforms while preserving exact
+unbiasedness (any leftover realization when `n_realizations` is odd
+is drawn independently). Pass `antithetic=False` for independent
+[`sample_cluster`](cluster.md#api-cluster-multicomponentcluster-sample_cluster) draws. `method="score"` retains the
+leave-one-out REINFORCE estimator, requires `n_realizations >= 2`, and
+does not support `antithetic=True`.
 
-Requires at least two realizations. Higher derivatives are unsupported.
-Discontinuous observables (for example hard spatial cuts) need their own
-boundary treatment and are not made differentiable by this estimator.
-Constructor AD mode and fit-convergence requirements still apply.
+Higher derivatives are unsupported. Discontinuous observables (for
+example hard spatial cuts) need their own boundary treatment and are
+not made differentiable by this estimator. Constructor AD mode and
+fit-convergence requirements still apply.
 
-*Source: [`src/progenax/cluster/multicomponent.py#L892`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L892)*
+*Source: [`src/progenax/cluster/multicomponent.py#L890`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L890)*
 
 (api-cluster-multicomponentcluster-estimate_mass_squared_and_kinetic)=
 ### `MultiComponentCluster.estimate_mass_squared_and_kinetic`
@@ -208,23 +261,20 @@ velocities before recentering or virial rescaling. Units are mass
 squared and mass times velocity squared; supply consistent `G`.
 The kinetic observable is 2T/n_stars, not divided by catalogue mass.
 
-For Engine A, sum over component labels analytically. Mass squared is
-deterministic. Kinetic energy uses `draws_per_component` conditional
+Both Engine A (isotropic and anisotropic) and Engine B (isotropic and
+anisotropic) sum over component labels analytically so `total_mass_squared`
+is deterministic and retains exact component/total-mass covariance.
+For Engine A, kinetic energy uses `draws_per_component` conditional
 samples per component in each of `n_realizations` independent
-integration realizations. These draws do not form a physical catalogue;
-`n_stars` sets the separate target population. Exact finite-population
-weights retain component/total-mass correlation in velocity scaling.
+integration realizations. For Engine B, kinetic energy integrates the
+clipped Eddington DF speed moments with analytical OM directional weights
+and 4-point Gauss-Legendre radial quadrature (deterministic; `key`,
+`n_realizations`, and `draws_per_component` do not alter it).
 
-First-order forward/reverse qualification covers the isotropic
-four-component Maschberger model over 0.1-20 solar masses with alpha=2.3,
-delta=0.4, W0=5, g=1, fit_tol=1e-10, n_iter=60 and a 100000-star target.
-The qualified exposure uses eight batches of four realizations and
-25000 draws/component. Broader Engine A domains, higher derivatives and
-Engine B use of this method are unqualified. Existing constructor
-AD-mode and fit-convergence requirements apply. The general scalar
-`estimate_expectation` API retains its observable-dependent variance.
+Higher derivatives are unsupported. Existing constructor AD-mode and
+fit-convergence requirements apply.
 
-*Source: [`src/progenax/cluster/multicomponent.py#L986`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L986)*
+*Source: [`src/progenax/cluster/multicomponent.py#L1020`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L1020)*
 
 (api-cluster-multicomponentcluster-estimate_population_moments)=
 ### `MultiComponentCluster.estimate_population_moments`
@@ -274,7 +324,7 @@ radius 3 pc, isotropic core), including first derivatives in the mass
 fraction, both component scales and finite halo anisotropy radius. Broader population-moment coverage remains
 under qualification.
 
-*Source: [`src/progenax/cluster/multicomponent.py#L927`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L927)*
+*Source: [`src/progenax/cluster/multicomponent.py#L961`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L961)*
 
 (api-cluster-multicomponentcluster-from_components)=
 ### `MultiComponentCluster.from_components`
@@ -514,7 +564,7 @@ compiled kernel). ICResult is assembled outside the JIT boundary.
 
 G is REQUIRED (explicit-units policy; e.g. `STELLAR.G`).
 
-*Source: [`src/progenax/cluster/multicomponent.py#L847`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L847)*
+*Source: [`src/progenax/cluster/multicomponent.py#L845`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L845)*
 
 (api-cluster-multicomponentcluster-total_density)=
 ### `MultiComponentCluster.total_density`
@@ -539,7 +589,7 @@ engines' amplitudes are therefore DIFFERENT dimensionless conventions
 (A: unit central density; B: unit total mass) -- shapes are comparable,
 amplitudes are not.
 
-*Source: [`src/progenax/cluster/multicomponent.py#L807`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L807)*
+*Source: [`src/progenax/cluster/multicomponent.py#L805`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L805)*
 
 (api-cluster-multicomponentcluster-w_j)=
 ### `MultiComponentCluster.w_j`

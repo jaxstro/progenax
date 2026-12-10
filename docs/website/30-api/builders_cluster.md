@@ -32,7 +32,7 @@ Public symbols: **10**
 [📇 model card](../15-model-reference/builders_stellar.md#card-cluster_builders) · [∇ gradient-verified — 3 audit cases](../50-validation/differentiability-audit.md)
 
 ```python
-build_cluster(profile: 'SpatialProfile', *, key: 'PRNGKeyArray', masses: "Optional[Float[Array, 'N']]" = None, n: 'Optional[int]' = None, imf=None, units=None, Q: 'Optional[float]' = 0.5, anisotropy_radius: "Optional[Float[Array, '']]" = None, tidal_radius: "Optional[Float[Array, '']]" = None, rotation: 'Optional[Union[float, RotationSpec]]' = None, revirialize: 'bool' = False, softening: 'float' = 0.0) -> 'ICResult'
+build_cluster(profile: 'SpatialProfile', *, key: 'PRNGKeyArray', masses: "Optional[Float[Array, 'N']]" = None, n: 'Optional[int]' = None, imf=None, units=None, Q: 'Optional[float]' = None, anisotropy_radius: "Optional[Float[Array, '']]" = None, tidal_radius: "Optional[Float[Array, '']]" = None, tidal_mass: 'str' = 'fixed', rotation: 'Optional[Union[float, RotationSpec]]' = None, softening: 'float' = 0.0) -> 'ICResult'
 ```
 
 Build a single-population IC with a scale-matched velocity distribution.
@@ -51,22 +51,23 @@ rescaling to [`build_spatial_ic`](builders.md#api-builders-build_spatial_ic). Ti
 | `n` | Particle count when `masses` is omitted; static under JIT. Without `imf`, each star has physical mass 1 M_sun, converted to native units. |
 | `imf` | Mass sampler providing `sample(key, n)` in M_sun; draws are converted to native units. Requires `n` and cannot accompany supplied `masses`. Default None. |
 | `units` | UnitSystem supplying G and mass_scale_cgs; None resolves to DEFAULT_UNITS (STELLAR: M_sun, pc, Myr). Supplied masses, profile lengths and modifier parameters must use this system's units. |
-| `Q` | Target energy ratio T/abs(V), with T the kinetic energy and V the gravitational potential energy. Default 0.5 rescales velocities; None skips this rescaling while retaining center-of-mass subtraction. |
+| `Q` | Target energy ratio T/abs(V), with T the kinetic energy and V the gravitational potential energy. Default None skips post-hoc velocity rescaling while preserving center-of-mass subtraction; pass 0.5 for explicit equilibrium rescaling. |
 | `anisotropy_radius` | Osipkov-Merritt radius in profile length units for Plummer/EFF; None is isotropic. Michie/LIMEPY use their profile's r_a. |
-| `tidal_radius` | Optional Plummer cut radius in profile length units. Stars outside it become zero-mass entries with the same array shape. Native truncated profiles reject this additional cut. |
-| `rotation` | Optional angular frequency (inverse time units) for a solid-body overlay, or a [`RotationSpec`](builders_cluster.md#api-builders_cluster-rotationspec). Applied after cuts. |
-| `revirialize` | If True, rescale velocities to Q after a tidal cut and before rotation. Requires numeric Q when a cut is requested. Default False. |
+| `tidal_radius` | Optional Plummer truncation radius `r_t` in profile length units. Radii are drawn from the truncated profile, `r_i = F^{-1}(u_i F(r_t))`, so all N stars are drawn inside `r_t` (before the centre-of-mass shift, which moves them by `O(r_t/sqrt(N))`) and every radius is a smooth function of `r_t` (exact pathwise derivative). Velocities are drawn from the parent (untruncated) Plummer DF at each radius; this is NOT a stationary equilibrium, and the result reports the mass fraction unbound in the truncated potential. Q, if given, is applied to the truncated cluster. Native truncated profiles reject this modifier. |
+| `tidal_mass` | What `r_t` holds fixed. `"fixed"` (default, for inference on an observed catalogue): the N supplied masses are kept, so the total mass does not depend on `r_t` and the parent Plummer has mass `M/F(r_t)`. `"parent"` (forward models of a stripped cluster): the supplied masses describe the parent of mass `M`; each star carries the mass weight `m_i F(r_t)`, so the bound mass is `M F(r_t)` and `dM/dr_t = M f(r_t)` (the boundary flux) appears exactly. Stellar radii always use the supplied masses. |
+| `rotation` | Optional angular frequency (inverse time units) for a solid-body overlay, or a [`RotationSpec`](builders_cluster.md#api-builders_cluster-rotationspec). Applied last. |
 | `softening` | Length used for potential energy during rescaling, default 0.0. It is not stored on the returned IC. |
 
 **Returns**
 
 [`ICResult`](builders.md#api-builders-icresult) with positions and velocities (N, 3), masses (N,)
-and ZAMS stellar radii (N,) [R_sun]. Tidal cuts retain N entries.
+and ZAMS stellar radii (N,) [R_sun]. With `tidal_radius` it also carries
+`unbound_mass_fraction`.
 
 **Raises**
 
 ValueError: Incompatible mass/count/IMF selection, unsupported anisotropy
-    or tidal modifier, or a tidal revirialization request with Q=None.
+    or tidal modifier, or an unknown ``tidal_mass``.
 TypeError: Profile type unsupported by [`matched_velocity_df`](builders_cluster.md#api-builders_cluster-matched_velocity_df).
 
 **Notes**
@@ -75,11 +76,11 @@ Supplied masses and profile lengths are not converted. For stellar
 labels, native masses are converted to M_sun before [`zams_radius`](stellar.md#api-stellar-zams_radius);
 its output stays in R_sun. Profile/DF domain restrictions still apply.
 A target Q sets an energy ratio; it does not certify stationarity.
-Rotation changes that ratio after any requested rescaling. Hard tidal
-cuts use the existing straight-through gradient surrogate, not the
-derivative of a smooth physical selection.
+Rotation changes that ratio after any requested rescaling. To cut an
+existing catalogue use [`apply_tidal_truncation`](tidal.md#api-tidal-apply_tidal_truncation), whose membership
+step refuses differentiation.
 
-*Source: [`src/progenax/builders_cluster.py#L124`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders_cluster.py#L124)*
+*Source: [`src/progenax/builders_cluster.py#L119`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders_cluster.py#L119)*
 
 (api-builders_cluster-matched_velocity_df)=
 ## `builders_cluster.matched_velocity_df`
@@ -103,9 +104,7 @@ Michie/LIMEPY carry their anisotropy intrinsically (set `r_a` on the profile via
 `from_W0_rc(..., r_a=...)`), so passing `anisotropy_radius` for those is an ERROR
 (no silent ignore).
 
-Caveat: King/Michie/LIMEPY DFs re-solve their ODE at DEFAULT domains (consistent
-with the default profile constructors). A profile built with a custom `xi_max`
-cannot round-trip that domain (not stored as a field) — hand-compose for that case.
+Returns the equilibrium velocity DF whose scale params and ODE grid match `profile`.
 
 *Source: [`src/progenax/builders_cluster.py#L55`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders_cluster.py#L55)*
 
@@ -123,7 +122,7 @@ Rotation overlay spec. kind='solid' uses omega; kind='differential' uses (v_peak
 Additive kinematic overlay — injects L_z and raises Q above 0.5 (audit S3, NOT a stationary
 equilibrium). Differentiable in omega / v_peak / R_peak.
 
-*Source: [`src/progenax/builders_cluster.py#L226`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders_cluster.py#L226)*
+*Source: [`src/progenax/builders_cluster.py#L314`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders_cluster.py#L314)*
 
 (api-builders_cluster-clusterparams)=
 ## `builders_cluster.ClusterParams`
@@ -131,16 +130,16 @@ equilibrium). Differentiable in omega / v_peak / R_peak.
 *class*
 
 ```python
-ClusterParams(profile: 'SpatialProfile', anisotropy_radius: "Optional[Float[Array, '']]" = None, tidal_radius: "Optional[Float[Array, '']]" = None, rotation: 'Optional[Union[float, RotationSpec]]' = None, Q: 'Optional[float]' = 0.5) -> None
+ClusterParams(profile: 'SpatialProfile', anisotropy_radius: "Optional[Float[Array, '']]" = None, tidal_radius: "Optional[Float[Array, '']]" = None, rotation: 'Optional[Union[float, RotationSpec]]' = None, Q: 'Optional[float]' = None) -> None
 ```
 
 Differentiable θ-PyTree: profile + named modifier knobs (see design doc).
 
 jax.grad over a ClusterParams gives joint gradients over the profile's float leaves AND
-any non-None modifier (the structure declares which params are free). `revirialize`/
-`softening` are static force-model config -> kwargs of build_cluster_from_params, not fields.
+any non-None modifier (the structure declares which params are free). `tidal_mass`/
+`softening` are static config -> kwargs of build_cluster_from_params, not fields.
 
-*Source: [`src/progenax/builders_cluster.py#L479`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders_cluster.py#L479)*
+*Source: [`src/progenax/builders_cluster.py#L533`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders_cluster.py#L533)*
 
 (api-builders_cluster-build_cluster_from_params)=
 ## `builders_cluster.build_cluster_from_params`
@@ -150,12 +149,12 @@ any non-None modifier (the structure declares which params are free). `reviriali
 [📇 model card](../15-model-reference/builders_stellar.md#card-cluster_builders) · [∇ gradient-verified — 1 audit case](../50-validation/differentiability-audit.md)
 
 ```python
-build_cluster_from_params(params: 'ClusterParams', *, key, masses=None, n=None, imf=None, units=None, revirialize: 'bool' = False, softening: 'float' = 0.0) -> 'ICResult'
+build_cluster_from_params(params: 'ClusterParams', *, key, masses=None, n=None, imf=None, units=None, tidal_mass: 'str' = 'fixed', softening: 'float' = 0.0) -> 'ICResult'
 ```
 
 Unpack a ClusterParams θ-PyTree into build_cluster (the inference forward map).
 
-*Source: [`src/progenax/builders_cluster.py#L494`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders_cluster.py#L494)*
+*Source: [`src/progenax/builders_cluster.py#L548`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders_cluster.py#L548)*
 
 (api-builders_cluster-build_plummer_cluster)=
 ## `builders_cluster.build_plummer_cluster`
@@ -179,14 +178,14 @@ Build a Plummer IC through [`build_cluster`](builders_cluster.md#api-builders_cl
 | `n` | Static sample count; absent `imf`, each star has physical mass 1 M_sun. |
 | `r_h` | Three-dimensional half-mass radius in length units, default 1.0. |
 | `imf` | Optional mass sampler; requires `n`. |
-| `**kw` | [`build_cluster`](builders_cluster.md#api-builders_cluster-build_cluster) options, including units, Q, anisotropy_radius, tidal_radius, rotation, revirialize and softening. Q defaults to 0.5; use Q=None to skip velocity rescaling. |
+| `**kw` | [`build_cluster`](builders_cluster.md#api-builders_cluster-build_cluster) options, including units, Q, anisotropy_radius, tidal_radius, tidal_mass, rotation and softening. Q defaults to None (no post-hoc velocity rescaling); pass Q=0.5 to rescale. |
 
 **Returns**
 
 [`ICResult`](builders.md#api-builders-icresult) with the units, shapes and modifier behavior documented
 by [`build_cluster`](builders_cluster.md#api-builders_cluster-build_cluster).
 
-*Source: [`src/progenax/builders_cluster.py#L321`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders_cluster.py#L321)*
+*Source: [`src/progenax/builders_cluster.py#L371`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders_cluster.py#L371)*
 
 (api-builders_cluster-build_king_cluster)=
 ## `builders_cluster.build_king_cluster`
@@ -211,7 +210,7 @@ Build an isotropic King IC through [`build_cluster`](builders_cluster.md#api-bui
 | `W0` | Dimensionless central potential, default 7.0. |
 | `r_c` | King core-radius scale in length units, default 1.0. |
 | `imf` | Optional mass sampler; requires `n`. |
-| `**kw` | [`build_cluster`](builders_cluster.md#api-builders_cluster-build_cluster) options. Q defaults to 0.5; Q=None skips velocity rescaling. anisotropy_radius and tidal_radius are rejected. |
+| `**kw` | [`build_cluster`](builders_cluster.md#api-builders_cluster-build_cluster) options. Q defaults to None (no post-hoc velocity rescaling); pass Q=0.5 to rescale. anisotropy_radius and tidal_radius are rejected. |
 
 **Returns**
 
@@ -224,7 +223,7 @@ by [`build_cluster`](builders_cluster.md#api-builders_cluster-build_cluster).
 solve settings. To select profile solve settings, construct the profile
 explicitly and consult [`matched_velocity_df`](builders_cluster.md#api-builders_cluster-matched_velocity_df)'s domain limitation.
 
-*Source: [`src/progenax/builders_cluster.py#L343`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders_cluster.py#L343)*
+*Source: [`src/progenax/builders_cluster.py#L393`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders_cluster.py#L393)*
 
 (api-builders_cluster-build_eff_cluster)=
 ## `builders_cluster.build_eff_cluster`
@@ -250,14 +249,14 @@ Build a truncated EFF IC through [`build_cluster`](builders_cluster.md#api-build
 | `gamma` | Dimensionless projected-density slope, default 3.0. |
 | `r_t` | Prescribed truncation radius in length units, default 10.0. |
 | `imf` | Optional mass sampler; requires `n`. |
-| `**kw` | [`build_cluster`](builders_cluster.md#api-builders_cluster-build_cluster) options, including anisotropy_radius for Osipkov-Merritt velocities. Q defaults to 0.5; Q=None skips velocity rescaling. The additional tidal_radius modifier is rejected. |
+| `**kw` | [`build_cluster`](builders_cluster.md#api-builders_cluster-build_cluster) options, including anisotropy_radius for Osipkov-Merritt velocities. Q defaults to None (no post-hoc velocity rescaling); pass Q=0.5 to rescale. The additional tidal_radius modifier is rejected. |
 
 **Returns**
 
 [`ICResult`](builders.md#api-builders-icresult) with the units, shapes and modifier behavior documented
 by [`build_cluster`](builders_cluster.md#api-builders_cluster-build_cluster). EFF profile/DF boundary limitations still apply.
 
-*Source: [`src/progenax/builders_cluster.py#L375`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders_cluster.py#L375)*
+*Source: [`src/progenax/builders_cluster.py#L426`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders_cluster.py#L426)*
 
 (api-builders_cluster-build_michie_cluster)=
 ## `builders_cluster.build_michie_cluster`
@@ -283,7 +282,7 @@ Build a Michie-King IC through [`build_cluster`](builders_cluster.md#api-builder
 | `r_c` | Core-radius scale in length units, default 1.0. |
 | `r_a` | Intrinsic Michie anisotropy radius in length units, default 8.0. |
 | `imf` | Optional mass sampler; requires `n`. |
-| `**kw` | [`build_cluster`](builders_cluster.md#api-builders_cluster-build_cluster) options. Q defaults to 0.5; Q=None skips velocity rescaling. anisotropy_radius and tidal_radius are rejected. |
+| `**kw` | [`build_cluster`](builders_cluster.md#api-builders_cluster-build_cluster) options. Q defaults to None (no post-hoc velocity rescaling); pass Q=0.5 to rescale. anisotropy_radius and tidal_radius are rejected. |
 
 **Returns**
 
@@ -296,7 +295,7 @@ by [`build_cluster`](builders_cluster.md#api-builders_cluster-build_cluster).
 default solve settings and concrete-input non-truncation guard.
 Consult [`matched_velocity_df`](builders_cluster.md#api-builders_cluster-matched_velocity_df) for custom profile solve domains.
 
-*Source: [`src/progenax/builders_cluster.py#L406`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders_cluster.py#L406)*
+*Source: [`src/progenax/builders_cluster.py#L458`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders_cluster.py#L458)*
 
 (api-builders_cluster-build_limepy_cluster)=
 ## `builders_cluster.build_limepy_cluster`
@@ -323,7 +322,7 @@ Build a single-component LIMEPY IC through [`build_cluster`](builders_cluster.md
 | `r_c` | Core-radius scale in length units, default 1.0. |
 | `r_a` | Intrinsic anisotropy radius in length units; default None is isotropic. Use this parameter rather than anisotropy_radius. |
 | `imf` | Optional mass sampler; requires `n`. |
-| `**kw` | [`build_cluster`](builders_cluster.md#api-builders_cluster-build_cluster) options. Q defaults to 0.5; Q=None skips velocity rescaling. anisotropy_radius and tidal_radius are rejected. |
+| `**kw` | [`build_cluster`](builders_cluster.md#api-builders_cluster-build_cluster) options. Q defaults to None (no post-hoc velocity rescaling); pass Q=0.5 to rescale. anisotropy_radius and tidal_radius are rejected. |
 
 **Returns**
 
@@ -337,4 +336,4 @@ derives the tidal radius. Consult [`matched_velocity_df`](builders_cluster.md#ap
 profile solve domains. Stellar masses share this one spatial/velocity
 population; multicomponent equilibrium uses MultiComponentCluster.
 
-*Source: [`src/progenax/builders_cluster.py#L441`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders_cluster.py#L441)*
+*Source: [`src/progenax/builders_cluster.py#L494`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders_cluster.py#L494)*

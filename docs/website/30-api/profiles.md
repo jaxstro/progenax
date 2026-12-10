@@ -81,7 +81,7 @@ Return characteristic radius (r_h for Plummer).
 
 Half-mass radius [length units]
 
-*Source: [`src/progenax/profiles/plummer.py#L127`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/plummer.py#L127)*
+*Source: [`src/progenax/profiles/plummer.py#L169`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/plummer.py#L169)*
 
 (api-profiles-plummerprofile-density)=
 ### `PlummerProfile.density`
@@ -110,7 +110,7 @@ and analysis with jaxstroviz.
 
 Unnormalized density at each radius (same shape as input)
 
-*Source: [`src/progenax/profiles/plummer.py#L157`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/plummer.py#L157)*
+*Source: [`src/progenax/profiles/plummer.py#L199`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/plummer.py#L199)*
 
 (api-profiles-plummerprofile-enclosed_mass_fraction)=
 ### `PlummerProfile.enclosed_mass_fraction`
@@ -142,7 +142,7 @@ shape; r=0 → 0, r→∞ → 1.
 
 Enclosed mass/number fraction at each radius (same shape as input).
 
-*Source: [`src/progenax/profiles/plummer.py#L136`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/plummer.py#L136)*
+*Source: [`src/progenax/profiles/plummer.py#L178`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/plummer.py#L178)*
 
 (api-profiles-plummerprofile-sample_positions)=
 ### `PlummerProfile.sample_positions`
@@ -169,6 +169,41 @@ Uses inverse CDF for radii + isotropic angles.
 Cartesian positions (N, 3) [length units]
 
 *Source: [`src/progenax/profiles/plummer.py#L55`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/plummer.py#L55)*
+
+(api-profiles-plummerprofile-sample_positions_truncated)=
+### `PlummerProfile.sample_positions_truncated`
+
+*method*
+
+```python
+sample_positions_truncated(self, masses: Float[Array, 'N'], key: PRNGKeyArray, r_t: Float[Array, '']) -> Float[Array, 'N 3']
+```
+
+Positions from the Plummer profile truncated at `r_t` (isotropic angles).
+
+Uses the same key split as [`sample_positions`](profiles.md#api-profiles-plummerprofile-sample_positions), so at fixed key the
+truncated and untruncated draws share every uniform deviate.
+
+*Source: [`src/progenax/profiles/plummer.py#L145`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/plummer.py#L145)*
+
+(api-profiles-plummerprofile-sample_radii_truncated)=
+### `PlummerProfile.sample_radii_truncated`
+
+*method*
+
+```python
+sample_radii_truncated(self, u: Float[Array, 'N'], r_t: Float[Array, '']) -> Float[Array, 'N']
+```
+
+Radii drawn from the Plummer profile truncated at `r_t`.
+
+`r_i = F^{-1}(u_i F(r_t))` with `F(r) = r^3/(r^2+a^2)^{3/2}` and the
+analytic inverse `r = a y^{1/3} / sqrt(1 - y^{2/3})` at `y = u F(r_t) < 1`.
+Every radius lies in `[0, r_t]` and is a smooth function of `r_t` at
+fixed `u`: `dr_i/dr_t = u_i f(r_t) / f(r_i)` with `f = dF/dr`, the
+exact pathwise derivative (its expectation carries the boundary flux).
+
+*Source: [`src/progenax/profiles/plummer.py#L127`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/plummer.py#L127)*
 
 (api-profiles-kingprofile)=
 ## `profiles.KingProfile`
@@ -808,7 +843,7 @@ static under JIT; it does not change the physical equations or tolerances.
 *function*
 
 ```python
-find_alpha_for_masses(m_j: Float[Array, 'n_comp'], M_j: Float[Array, 'n_comp'], W0: ArrayLike, g: ArrayLike, delta: ArrayLike, n_iter: int = 30, xi_max: float = 300.0, n_points: int = 2000, ra_hat=None, eta: float = 0.0, aniso_method: str = 'table', tol: float = 1e-06, *, rtol: float = 1e-08, atol: float = 1e-10, adjoint=None) -> Tuple[Float[Array, 'n_comp'], Float[Array, '']]
+find_alpha_for_masses(m_j: Float[Array, 'n_comp'], M_j: Float[Array, 'n_comp'], W0: ArrayLike, g: ArrayLike, delta: ArrayLike, n_iter: int = 30, xi_max: float = 300.0, n_points: int = 2000, ra_hat=None, eta: float = 0.0, aniso_method: str = 'table', tol: float = 1e-06, *, rtol: float = 1e-08, atol: float = 1e-10, adjoint=None, return_diagnostics: bool = False) -> Union[Tuple[Float[Array, 'n_comp'], Float[Array, '']], Tuple[Float[Array, 'n_comp'], progenax.profiles.limepy_multimass.AlphaSolveDiagnostics]]
 ```
 
 Find the central density fractions alpha_j that reproduce target masses M_j (Layer B).
@@ -849,7 +884,7 @@ aniso_method="quadrature" for the exact oracle path.
 (alpha_j, residual): converged central density fractions (sum to 1, positive)
 and the final fractional residual max_j |f_j' - f_j| (reported, never branched on).
 
-*Source: [`src/progenax/profiles/limepy_multimass.py#L765`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy_multimass.py#L765)*
+*Source: [`src/progenax/profiles/limepy_multimass.py#L826`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy_multimass.py#L826)*
 
 (api-profiles-effprofile)=
 ## `profiles.EFFProfile`
@@ -900,7 +935,7 @@ The CDF is precomputed at initialization for efficient sampling.
 Elson, Fall & Freeman (1987), ApJ, 323, 54 (Eq. 1 = surface brightness,
 used here as the 3-D volume density; see docs bibliography note).
 
-*Source: [`src/progenax/profiles/eff.py#L20`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/eff.py#L20)*
+*Source: [`src/progenax/profiles/eff.py#L21`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/eff.py#L21)*
 
 (api-profiles-effprofile-characteristic_radius)=
 ### `EFFProfile.characteristic_radius`
@@ -917,7 +952,7 @@ Return characteristic radius (tidal radius for EFF).
 
 Tidal radius [length units]
 
-*Source: [`src/progenax/profiles/eff.py#L201`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/eff.py#L201)*
+*Source: [`src/progenax/profiles/eff.py#L202`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/eff.py#L202)*
 
 (api-profiles-effprofile-density)=
 ### `EFFProfile.density`
@@ -947,7 +982,7 @@ plotting and analysis with jaxstroviz.
 
 Unnormalized density at each radius (same shape as input)
 
-*Source: [`src/progenax/profiles/eff.py#L180`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/eff.py#L180)*
+*Source: [`src/progenax/profiles/eff.py#L181`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/eff.py#L181)*
 
 (api-profiles-effprofile-sample_positions)=
 ### `EFFProfile.sample_positions`
@@ -973,7 +1008,7 @@ Uses precomputed CDF for efficient inverse transform sampling.
 
 Particle positions [length units]
 
-*Source: [`src/progenax/profiles/eff.py#L120`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/eff.py#L120)*
+*Source: [`src/progenax/profiles/eff.py#L121`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/eff.py#L121)*
 
 (api-profiles-uniformsphereprofile)=
 ## `profiles.UniformSphereProfile`

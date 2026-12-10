@@ -15,7 +15,7 @@ Public symbols: **46**
 
 - [`IMFProtocol`](#api-imf-imfprotocol)
 - [`BaseIMF`](#api-imf-baseimf)
-- [`_ppf_newton`](#api-imf-_ppf_newton)
+- [`_ppf_certified`](#api-imf-_ppf_certified)
 - [`TruncatedIMF`](#api-imf-truncatedimf)
 - [`PowerLawIMF`](#api-imf-powerlawimf)
 - [`prepare_imf_samples`](#api-imf-prepare_imf_samples)
@@ -69,19 +69,20 @@ Public symbols: **46**
 IMFProtocol(*args, **kwargs)
 ```
 
-Interface for scalar stellar-mass distributions used by TruncatedIMF.
+Protocol for Initial Mass Functions (number density over [m_min, m_max] [M_sun]).
 
-Mass arguments, bounds and returned masses use solar masses. Probability
-normalization counts stars, rather than weighting them by mass.
+All IMF classes must implement these methods for consistent API
+and protocol-based composition (e.g., TruncatedIMF wrapping).
+Probability normalization counts stars rather than weighting by mass.
 
 **Attributes**
 
 | Parameter | Description |
 |---|---|
-| `m_min` | Lower mass bound [M_sun]. |
-| `m_max` | Upper mass bound [M_sun]. Runtime protocol checks test attribute presence. Numerical accuracy, parameter domains and differentiation limits belong to each concrete implementation. |
+| `m_min` | Minimum mass in distribution [M_sun] |
+| `m_max` | Maximum mass in distribution [M_sun] |
 
-*Source: [`src/progenax/imf/base.py#L25`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/base.py#L25)*
+*Source: [`src/progenax/protocols.py#L87`](https://github.com/jaxstro/progenax/blob/main/src/progenax/protocols.py#L87)*
 
 (api-imf-imfprotocol-cdf)=
 ### `IMFProtocol.cdf`
@@ -92,24 +93,9 @@ normalization counts stars, rather than weighting them by mass.
 cdf(self, m: Float[Array, '...']) -> Float[Array, '...']
 ```
 
-Evaluate the normalized cumulative number fraction at mass m.
+Normalized cumulative number fraction at mass `m`.
 
-**Args**
-
-| Parameter | Description |
-|---|---|
-| `m` | Masses [M_sun], scalar or array, within [m_min, m_max]. |
-
-**Returns**
-
-Dimensionless cumulative probabilities with the shape of `m`.
-
-**Notes**
-
-Out-of-range handling depends on the implementation. TruncatedIMF
-returns zero below its lower bound and one above its upper bound.
-
-*Source: [`src/progenax/imf/base.py#L59`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/base.py#L59)*
+*Source: [`src/progenax/protocols.py#L107`](https://github.com/jaxstro/progenax/blob/main/src/progenax/protocols.py#L107)*
 
 (api-imf-imfprotocol-logpdf)=
 ### `IMFProtocol.logpdf`
@@ -120,25 +106,9 @@ returns zero below its lower bound and one above its upper bound.
 logpdf(self, m: Float[Array, '...']) -> Float[Array, '...']
 ```
 
-Evaluate the natural log of the normalized number density in mass.
+Natural log of normalized number density per solar mass on [m_min, m_max].
 
-**Args**
-
-| Parameter | Description |
-|---|---|
-| `m` | Masses [M_sun], scalar or array, within [m_min, m_max]. |
-
-**Returns**
-
-Log-density values with the shape of `m`. Exponentiating gives a
-probability density per solar mass, normalized on [m_min, m_max].
-
-**Notes**
-
-Out-of-range masking depends on the implementation. TruncatedIMF
-explicitly returns negative infinity outside its mass bounds.
-
-*Source: [`src/progenax/imf/base.py#L43`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/base.py#L43)*
+*Source: [`src/progenax/protocols.py#L103`](https://github.com/jaxstro/progenax/blob/main/src/progenax/protocols.py#L103)*
 
 (api-imf-imfprotocol-mean_mass)=
 ### `IMFProtocol.mean_mass`
@@ -149,20 +119,9 @@ explicitly returns negative infinity outside its mass bounds.
 mean_mass(self) -> Float[Array, '']
 ```
 
-Return the probability-weighted expected stellar mass.
+Expected mass E[m] over [m_min, m_max] [M_sun].
 
-**Returns**
-
-Scalar expected mass [M_sun], integrating mass times the normalized
-number density over [m_min, m_max].
-
-**Notes**
-
-Analytic and numerical implementations have their own precision
-and parameter-domain limits; the expectation requires a finite
-first moment.
-
-*Source: [`src/progenax/imf/base.py#L108`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/base.py#L108)*
+*Source: [`src/progenax/protocols.py#L123`](https://github.com/jaxstro/progenax/blob/main/src/progenax/protocols.py#L123)*
 
 (api-imf-imfprotocol-ppf)=
 ### `IMFProtocol.ppf`
@@ -173,25 +132,12 @@ first moment.
 ppf(self, u: Float[Array, '...']) -> Float[Array, '...']
 ```
 
-Map cumulative number fractions to masses using the inverse CDF.
+Inverse CDF mapping quantiles `u` in [0, 1] to masses [M_sun]. Differentiable on (0, 1).
 
-**Args**
+u may be clamped to (eps, 1-eps) internally so gradients stay finite at the
+open boundary of unbounded-support distributions.
 
-| Parameter | Description |
-|---|---|
-| `u` | Dimensionless quantiles in [0, 1], scalar or array. |
-
-**Returns**
-
-Masses [M_sun] with the shape of `u`.
-
-**Notes**
-
-Consult the concrete implementation for inversion precision and
-differentiation limits. Endpoint handling can include clipping;
-supplying zero or one need not return the exact mass bound.
-
-*Source: [`src/progenax/imf/base.py#L74`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/base.py#L74)*
+*Source: [`src/progenax/protocols.py#L111`](https://github.com/jaxstro/progenax/blob/main/src/progenax/protocols.py#L111)*
 
 (api-imf-imfprotocol-sample)=
 ### `IMFProtocol.sample`
@@ -202,25 +148,9 @@ supplying zero or one need not return the exact mass bound.
 sample(self, key: PRNGKeyArray, n: int) -> Float[Array, 'n']
 ```
 
-Draw n masses from the normalized number distribution.
+Draw `n` masses [M_sun] using the reparameterization trick (static `n`).
 
-**Args**
-
-| Parameter | Description |
-|---|---|
-| `key` | JAX random key. Reusing a key with the same implementation, parameters and count repeats the draw. |
-| `n` | Nonnegative sample count; static under JIT because it sets the output shape. |
-
-**Returns**
-
-Mass array of shape (n,) [M_sun]. The realized total mass varies.
-
-**Notes**
-
-The sampling algorithm and its pathwise differentiation limits
-belong to the concrete implementation.
-
-*Source: [`src/progenax/imf/base.py#L90`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/base.py#L90)*
+*Source: [`src/progenax/protocols.py#L119`](https://github.com/jaxstro/progenax/blob/main/src/progenax/protocols.py#L119)*
 
 (api-imf-baseimf)=
 ## `imf.BaseIMF`
@@ -249,7 +179,7 @@ The base class handles normalization automatically via _log_norm property.
 | `m_min` | Minimum mass [M_sun] (default: 0.0) |
 | `m_max` | Maximum mass [M_sun] (default: inf) |
 
-*Source: [`src/progenax/imf/base.py#L172`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/base.py#L172)*
+*Source: [`src/progenax/imf/base.py#L64`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/base.py#L64)*
 
 (api-imf-baseimf-cdf)=
 ### `BaseIMF.cdf`
@@ -262,7 +192,7 @@ cdf(self, m: Float[Array, '...']) -> Float[Array, '...']
 
 Normalized CDF, zero below the support and one above it.
 
-*Source: [`src/progenax/imf/base.py#L226`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/base.py#L226)*
+*Source: [`src/progenax/imf/base.py#L118`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/base.py#L118)*
 
 (api-imf-baseimf-logpdf)=
 ### `BaseIMF.logpdf`
@@ -278,7 +208,7 @@ Normalized log-PDF, with negative infinity outside the mass support.
 Support endpoints can be nonsmooth. Outside values are evaluated at a
 valid interior mass before masking, keeping inactive logarithms finite.
 
-*Source: [`src/progenax/imf/base.py#L210`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/base.py#L210)*
+*Source: [`src/progenax/imf/base.py#L102`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/base.py#L102)*
 
 (api-imf-baseimf-mean_mass)=
 ### `BaseIMF.mean_mass`
@@ -295,7 +225,7 @@ Log-spacing concentrates nodes on the steep low-mass region; a linear grid of
 the same size badly under-resolves an m^-alpha spike near m_min (e.g. Schechter
 with m_min=0.01 was ~5x off on a linear grid). 4000 log-nodes converge to <<1%.
 
-*Source: [`src/progenax/imf/base.py#L245`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/base.py#L245)*
+*Source: [`src/progenax/imf/base.py#L137`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/base.py#L137)*
 
 (api-imf-baseimf-ppf)=
 ### `BaseIMF.ppf`
@@ -306,9 +236,9 @@ with m_min=0.01 was ~5x off on a linear grid). 4000 log-nodes converge to <<1%.
 ppf(self, u: Float[Array, '...']) -> Float[Array, '...']
 ```
 
-Inverse CDF via Newton solver.
+Inverse CDF via the certified bracketed solver (implicit derivative).
 
-*Source: [`src/progenax/imf/base.py#L236`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/base.py#L236)*
+*Source: [`src/progenax/imf/base.py#L128`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/base.py#L128)*
 
 (api-imf-baseimf-sample)=
 ### `BaseIMF.sample`
@@ -321,7 +251,7 @@ sample(self, key: PRNGKeyArray, n: int) -> Float[Array, 'n']
 
 Sample n masses via reparameterization trick.
 
-*Source: [`src/progenax/imf/base.py#L240`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/base.py#L240)*
+*Source: [`src/progenax/imf/base.py#L132`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/base.py#L132)*
 
 (api-imf-baseimf-sample_fixed_n)=
 ### `BaseIMF.sample_fixed_n`
@@ -346,7 +276,7 @@ target 500 Msun, n=1000 used to return ~349 Msun with no warning). Traced
 m_total cannot be checked under jit/grad — the caller owns reachability.
 Differentiable w.r.t. m_total.
 
-*Source: [`src/progenax/imf/base.py#L333`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/base.py#L333)*
+*Source: [`src/progenax/imf/base.py#L225`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/base.py#L225)*
 
 (api-imf-baseimf-sample_m_total)=
 ### `BaseIMF.sample_m_total`
@@ -374,7 +304,7 @@ Samples masses until cumulative sum exceeds m_total, then pads with zeros.
 masses_padded: Padded mass array of length n_max
 n_live: Number of live particles (JAX scalar array, not Python int)
 
-*Source: [`src/progenax/imf/base.py#L265`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/base.py#L265)*
+*Source: [`src/progenax/imf/base.py#L157`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/base.py#L157)*
 
 (api-imf-baseimf-sample_m_total_packed)=
 ### `BaseIMF.sample_m_total_packed`
@@ -389,7 +319,7 @@ M_total mode (packed): differentiable via fractional boundary mass.
 
 Uses fractional mass for boundary particle to hit m_total exactly.
 
-*Source: [`src/progenax/imf/base.py#L299`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/base.py#L299)*
+*Source: [`src/progenax/imf/base.py#L191`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/base.py#L191)*
 
 (api-imf-baseimf-sample_n)=
 ### `BaseIMF.sample_n`
@@ -402,27 +332,25 @@ sample_n(self, key: PRNGKeyArray, n: int) -> Float[Array, 'n']
 
 N mode: exactly n masses, M_total varies.
 
-*Source: [`src/progenax/imf/base.py#L261`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/base.py#L261)*
+*Source: [`src/progenax/imf/base.py#L153`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/base.py#L153)*
 
-(api-imf-_ppf_newton)=
-## `imf._ppf_newton`
+(api-imf-_ppf_certified)=
+## `imf._ppf_certified`
 
 *function*
 
 ```python
-_ppf_newton(imf: 'BaseIMF', u: Float[Array, '...']) -> Float[Array, '...']
+_ppf_certified(imf: 'BaseIMF', u: Float[Array, '...']) -> Float[Array, '...']
 ```
 
-Inverse CDF via fixed Newton iteration.
+Inverse CDF `m = F^{-1}(u)` on `[m_min, m_max]`.
 
-Thin wrapper over jaxstro's generic `newton_ppf` solver: supplies the
-IMF's CDF, a log-space initial guess, and the [m_min, m_max] bounds.
-The Newton loop (fixed iterations, safe division, clip-to-bounds) lives
-in jaxstro.numerics.rootfinding.newton_ppf — JIT-safe, no convergence
-loops. Initial guess uses linear interpolation in log-mass space.
-
-Gradients flow through all iterations via automatic differentiation,
-enabling differentiation w.r.t. both u and IMF parameters.
+Delegates to `jaxstro.numerics.rootfinding.certified_ppf`: converged to a
+few ulp in mass (or to the CDF's rounding limit), NaN for `u` outside
+`[0, 1]` or a failed solve, and differentiated by the implicit function
+theorem, `dm = (du - dF/dtheta . dtheta) / f(m)`. The IMF module itself is
+the differentiated parameter pytree. The log-uniform starting point is used
+only when `m_min > 0`; otherwise the solver starts at the bracket midpoint.
 
 **Args**
 
@@ -433,9 +361,9 @@ enabling differentiation w.r.t. both u and IMF parameters.
 
 **Returns**
 
-Mass values m such that CDF(m) ≈ u
+Mass values m with CDF(m) = u
 
-*Source: [`src/progenax/imf/base.py#L128`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/base.py#L128)*
+*Source: [`src/progenax/imf/base.py#L27`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/base.py#L27)*
 
 (api-imf-truncatedimf)=
 ## `imf.TruncatedIMF`
@@ -445,7 +373,7 @@ Mass values m such that CDF(m) ≈ u
 [📇 model card](../15-model-reference/imfs.md#card-truncated)
 
 ```python
-TruncatedIMF(inner: progenax.imf.base.IMFProtocol, m_min: float, m_max: float)
+TruncatedIMF(inner: progenax.protocols.IMFProtocol, m_min: float, m_max: float)
 ```
 
 Wrapper for hard mass truncation of any IMF.
@@ -565,7 +493,7 @@ Sample from truncated distribution.
 [📇 model card](../15-model-reference/imfs.md#card-powerlaw_imf) · [∇ gradient-verified — 9 audit cases](../50-validation/differentiability-audit.md)
 
 ```python
-PowerLawIMF(exponents: 'List[float]', breakpoints: 'List[float]', m_min: 'float' = 0.01, m_max: 'float' = 100.0)
+PowerLawIMF(exponents: 'List[float]', breakpoints: 'List[float]', m_min: 'float' = 0.08, m_max: 'float' = 100.0)
 ```
 
 N-segment piecewise power-law IMF.
@@ -618,7 +546,7 @@ Normalized CDF. Returns 0 below m_min, 1 above m_max.
 *classmethod*
 
 ```python
-custom(exponents: 'List[float]', breakpoints: 'List[float]', m_min: 'float' = 0.01, m_max: 'float' = 100.0) -> "'PowerLawIMF'"
+custom(exponents: 'List[float]', breakpoints: 'List[float]', m_min: 'float' = 0.08, m_max: 'float' = 100.0) -> "'PowerLawIMF'"
 ```
 
 Create custom power-law IMF.
@@ -644,7 +572,7 @@ Alias for ppf (legacy compatibility).
 *classmethod*
 
 ```python
-kroupa(m_min: 'float' = 0.01, m_max: 'float' = 100.0) -> "'PowerLawIMF'"
+kroupa(m_min: 'float' = 0.08, m_max: 'float' = 100.0) -> "'PowerLawIMF'"
 ```
 
 Kroupa (2001) IMF.
@@ -714,7 +642,7 @@ Inverse CDF (exact analytical).
 *classmethod*
 
 ```python
-salpeter(m_min: 'float' = 0.1, m_max: 'float' = 100.0) -> "'PowerLawIMF'"
+salpeter(m_min: 'float' = 0.08, m_max: 'float' = 100.0) -> "'PowerLawIMF'"
 ```
 
 Salpeter (1955) IMF.
@@ -798,7 +726,7 @@ Alias for estimate_N_max_for_M_total.
 [📇 model card](../15-model-reference/imfs.md#card-maschberger) · [∇ gradient-verified — 3 audit cases](../50-validation/differentiability-audit.md)
 
 ```python
-Maschberger(m_min: float = 0.01, m_max: float = 300.0, mu: float = 0.2, alpha: float = 2.3, beta: float = 1.4) -> None
+Maschberger(m_min: float = 0.08, m_max: float = 100.0, mu: float = 0.2, alpha: float = 2.3, beta: float = 1.4) -> None
 ```
 
 Maschberger (2013) smooth IMF.
@@ -815,15 +743,16 @@ Default parameters from Maschberger (2013) Table 1 (canonical single-star IMF):
 
 Note on m_max: Maschberger (2013) Table 1 adopts the fiducial upper limit
 m_u = 150 M_sun; these limits "are only needed for the normalization" (Table 1
-caption). progenax defaults to m_max = 300 M_sun to admit very massive stars;
-since the limit only sets the normalization constant, this is a convention choice,
-not a change to the IMF shape. Pass m_max=150.0 to reproduce the paper exactly.
+caption). progenax defaults to 0.08-100 M_sun (stars from the hydrogen-burning limit
+to the upper end of the Tout+1996 ZAMS fits, which assign stellar radii); the
+limits set only the normalization. Pass m_min=0.01, m_max=150.0 for the paper's
+fiducial range.
 
 Reference:
     Maschberger, T. (2013), MNRAS, 429, 1725
     "On the function describing the stellar initial mass function"
 
-*Source: [`src/progenax/imf/smooth.py#L49`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/smooth.py#L49)*
+*Source: [`src/progenax/imf/smooth.py#L68`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/smooth.py#L68)*
 
 (api-imf-maschberger-cdf)=
 ### `Maschberger.cdf`
@@ -867,7 +796,7 @@ Inverse CDF using analytical formula.
 
 Masses sampled from Maschberger IMF
 
-*Source: [`src/progenax/imf/smooth.py#L166`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/smooth.py#L166)*
+*Source: [`src/progenax/imf/smooth.py#L184`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/smooth.py#L184)*
 
 (api-imf-maschberger-sample)=
 ### `Maschberger.sample`
@@ -912,7 +841,7 @@ Inherited from [`BaseIMF.sample_n`](imf.md#api-imf-baseimf-sample_n).
 [📇 model card](../15-model-reference/imfs.md#card-tapered_powerlaw)
 
 ```python
-TaperedPowerLaw(m_min: float = 0.01, m_max: float = 300.0, alpha: float = 2.3, m_peak: float = 0.3, beta: float = 2.0) -> None
+TaperedPowerLaw(m_min: float = 0.08, m_max: float = 100.0, alpha: float = 2.3, m_peak: float = 0.3, beta: float = 2.0) -> None
 ```
 
 Tapered Power Law IMF.
@@ -923,8 +852,8 @@ The exponential taper suppresses low masses below m_peak,
 creating a smooth turnover. Functional form: the tapered power law of
 Parravano, McKee & Hollenbach (2011) (cf. Maschberger 2013, Eq. 12).
 
-No closed-form CDF inverse: the CDF uses the shared cumulative-trapezoid grid
-and `ppf` is the inherited BaseIMF fixed-iteration Newton solver (unlike
+No closed-form CDF inverse: the CDF is a composite Gauss-Legendre integral
+and `ppf` is the inherited certified inverse-CDF solver (unlike
 Maschberger, which has an analytic quantile). Differentiable and JIT-safe.
 
 **Attributes**
@@ -935,7 +864,7 @@ Maschberger, which has an analytic quantile). Differentiable and JIT-safe.
 | `m_peak` | Turnover/peak mass [M_sun] |
 | `beta` | Taper sharpness (higher = sharper cutoff) |
 
-*Source: [`src/progenax/imf/smooth.py#L178`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/smooth.py#L178)*
+*Source: [`src/progenax/imf/smooth.py#L196`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/smooth.py#L196)*
 
 (api-imf-taperedpowerlaw-cdf)=
 ### `TaperedPowerLaw.cdf`
@@ -1008,7 +937,7 @@ Inherited from [`BaseIMF.sample_n`](imf.md#api-imf-baseimf-sample_n).
 [📇 model card](../15-model-reference/imfs.md#card-schechter) · [∇ gradient-verified — 1 audit case](../50-validation/differentiability-audit.md)
 
 ```python
-Schechter(m_min: float = 0.01, m_max: float = 300.0, alpha: float = 2.3, m_star: float = 100.0) -> None
+Schechter(m_min: float = 0.08, m_max: float = 100.0, alpha: float = 2.3, m_star: float = 100.0) -> None
 ```
 
 Schechter function with exponential high-mass cutoff.
@@ -1018,8 +947,8 @@ PDF: f(m) ∝ m^(-α) * exp(-m/m_star)
 Originally developed for galaxy luminosity functions (Schechter 1976),
 also used for IMFs in extreme environments or IGIMF theory.
 
-No closed-form CDF inverse: the CDF uses the shared cumulative-trapezoid grid and
-`ppf` is the inherited BaseIMF fixed-iteration Newton solver. Differentiable/JIT-safe.
+No closed-form CDF inverse: the CDF is a composite Gauss-Legendre integral and
+`ppf` is the inherited certified inverse-CDF solver. Differentiable/JIT-safe.
 
 WARNING: Default parameters (α=2.3, m_star=100) give a function
 that is essentially just a power-law since the cutoff is far above
@@ -1044,7 +973,7 @@ For stellar IMFs with meaningful high-mass cutoff, consider:
 | `alpha` | Power-law slope (default: 2.3, Salpeter-like) |
 | `m_star` | Exponential cutoff mass [M_sun] (default: 100) |
 
-*Source: [`src/progenax/imf/smooth.py#L221`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/smooth.py#L221)*
+*Source: [`src/progenax/imf/smooth.py#L239`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/smooth.py#L239)*
 
 (api-imf-schechter-cdf)=
 ### `Schechter.cdf`
@@ -1236,7 +1165,7 @@ Log-spacing is robust to a steep low-mass spike if m_min is lowered into the
 power-law-divergent regime; for the default lognormal (which turns over below
 m_c) it gives the same value as the old linear grid. Returns mean mass [M☉].
 
-*Source: [`src/progenax/imf/chabrier.py#L402`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/chabrier.py#L402)*
+*Source: [`src/progenax/imf/chabrier.py#L398`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/chabrier.py#L398)*
 
 (api-imf-chabrierimf-ppf)=
 ### `ChabrierIMF.ppf`
@@ -1247,7 +1176,7 @@ m_c) it gives the same value as the old linear grid. Returns mean mass [M☉].
 ppf(self, u: Float[Array, '...']) -> Float[Array, '...']
 ```
 
-Inverse CDF (percent point function) via Newton iteration.
+Inverse CDF (percent point function) via the certified bracketed solver.
 
 Uses custom initial guess optimized for lognormal+power-law shape.
 
@@ -1285,7 +1214,7 @@ Sample n masses via reparameterization trick.
 
 n mass samples [M☉]
 
-*Source: [`src/progenax/imf/chabrier.py#L389`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/chabrier.py#L389)*
+*Source: [`src/progenax/imf/chabrier.py#L385`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/chabrier.py#L385)*
 
 (api-imf-massratioprotocol)=
 ## `imf.MassRatioProtocol`
@@ -2366,7 +2295,7 @@ BinaryIMF with flat q distribution and constant f_bin
 [∇ gradient-verified — 2 audit cases](../50-validation/differentiability-audit.md)
 
 ```python
-IMFParams(alpha0: Float[Array, ''], alpha1: Float[Array, ''], alpha2: Float[Array, ''], alpha3: Float[Array, ''], m_break0: float = 0.08, m_break1: float = 0.5, m_break2: float = 1.0, m_min: float = 0.01, m_max: float = 150.0) -> None
+IMFParams(alpha0: Float[Array, ''], alpha1: Float[Array, ''], alpha2: Float[Array, ''], alpha3: Float[Array, ''], m_break0: float = 0.08, m_break1: float = 0.5, m_break2: float = 1.0, m_min: float = 0.08, m_max: float = 100.0) -> None
 ```
 
 4-segment piecewise power-law IMF parameters.
@@ -2516,7 +2445,7 @@ Sampled masses [M☉], shape (N,)
 >>> masses = sample_masses_from_params(params, u)
 ```
 
-*Source: [`src/progenax/imf/differentiable.py#L176`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/differentiable.py#L176)*
+*Source: [`src/progenax/imf/differentiable.py#L177`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/differentiable.py#L177)*
 
 (api-imf-individual_mass_nll)=
 ## `imf.individual_mass_nll`
@@ -2553,7 +2482,7 @@ Negative log-likelihood (scalar)
 >>> # Minimize NLL to fit params to data
 ```
 
-*Source: [`src/progenax/imf/differentiable.py#L265`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/differentiable.py#L265)*
+*Source: [`src/progenax/imf/differentiable.py#L266`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/differentiable.py#L266)*
 
 (api-imf-birthenvironment)=
 ## `imf.BirthEnvironment`

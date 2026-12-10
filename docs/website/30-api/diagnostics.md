@@ -9,23 +9,106 @@ description: Auto-generated API reference for `progenax.diagnostics` — signatu
 
 Import path: `progenax.diagnostics`
 
-Public symbols: **13**
+Public symbols: **8**
 
 ## Contents
 
+- [`mst_edges`](#api-diagnostics-mst_edges)
+- [`mst_length`](#api-diagnostics-mst_length)
+- [`q_parameter`](#api-diagnostics-q_parameter)
+- [`lambda_msr`](#api-diagnostics-lambda_msr)
 - [`compute_lambda_msr`](#api-diagnostics-compute_lambda_msr)
 - [`compute_q_parameter`](#api-diagnostics-compute_q_parameter)
 - [`compute_azimuthal_variation`](#api-diagnostics-compute_azimuthal_variation)
-- [`q_approx`](#api-diagnostics-q_approx)
-- [`q_approx_naive`](#api-diagnostics-q_approx_naive)
-- [`q_approx_fast`](#api-diagnostics-q_approx_fast)
-- [`calibrate_q_approx`](#api-diagnostics-calibrate_q_approx)
-- [`DEFAULT_CALIBRATION`](#api-diagnostics-default_calibration)
-- [`soft_mass_weights`](#api-diagnostics-soft_mass_weights)
-- [`radial_concentration_approx`](#api-diagnostics-radial_concentration_approx)
-- [`lambda_msr_approx`](#api-diagnostics-lambda_msr_approx)
-- [`sigma_m_approx`](#api-diagnostics-sigma_m_approx)
-- [`calibrate_segregation_approx`](#api-diagnostics-calibrate_segregation_approx)
+- [`radial_concentration`](#api-diagnostics-radial_concentration)
+
+(api-diagnostics-mst_edges)=
+## `diagnostics.mst_edges`
+
+*function*
+
+```python
+mst_edges(x: "Float[Array, 'N D']") -> "Int[Array, 'N-1 2']"
+```
+
+Edges `(parent, child)` of the Euclidean MST by Prim's algorithm.
+
+No derivative flows through this function. O(N^2) time, O(N) memory: each
+step computes one row of squared distances.
+
+*Source: [`src/progenax/diagnostics/mst.py#L47`](https://github.com/jaxstro/progenax/blob/main/src/progenax/diagnostics/mst.py#L47)*
+
+(api-diagnostics-mst_length)=
+## `diagnostics.mst_length`
+
+*function*
+
+```python
+mst_length(x: "Float[Array, 'N D']") -> "Float[Array, '']"
+```
+
+Total Euclidean MST length, differentiable in `x` away from ties.
+
+*Source: [`src/progenax/diagnostics/mst.py#L79`](https://github.com/jaxstro/progenax/blob/main/src/progenax/diagnostics/mst.py#L79)*
+
+(api-diagnostics-q_parameter)=
+## `diagnostics.q_parameter`
+
+*function*
+
+```python
+q_parameter(positions: "Float[Array, 'N D']", *, project: 'bool' = True) -> "Float[Array, '']"
+```
+
+Cartwright & Whitworth (2004) Q = m_bar / s_bar, exact MST.
+
+**Args**
+
+- **`positions`**: `(N, 2)` or `(N, 3)`.
+
+- **`project`**: For 3D input, use the projected `(x, y)` positions, which is
+
+  the CW04 convention and the one their Table 1 values refer to. With
+      ``project=False`` the statistic is computed in 3D with the same
+      Beardwood-Halton-Hammersley normalization, ``m_bar = L / (N^{2/3}
+      V^{1/3})`` and ``V = 4 pi R^3 / 3``; it has no published reference values.
+
+  The cluster area is `A = pi R_cluster^2` (CW04 call A "the area of the
+  cluster"; with this reading the estimator reproduces their radial Table 1
+  entries, see the tests).
+
+*Source: [`src/progenax/diagnostics/mst.py#L113`](https://github.com/jaxstro/progenax/blob/main/src/progenax/diagnostics/mst.py#L113)*
+
+(api-diagnostics-lambda_msr)=
+## `diagnostics.lambda_msr`
+
+*function*
+
+```python
+lambda_msr(positions: "Float[Array, 'N D']", rank_key: "Float[Array, 'N']", n_mst: 'int', key: 'jax.Array', *, n_random: 'int' = 500, project: 'bool' = False)
+```
+
+Allison et al. (2009) mass segregation ratio, exact MSTs.
+
+**Args**
+
+| Parameter | Description |
+|---|---|
+| `positions` | `(N, 2)` or `(N, 3)`. |
+| `rank_key` | Quantity ranking the stars; the `n_mst` largest form the massive set. Pass the stellar masses, or the IMF uniforms (same order for a monotone IMF quantile, and independent of the IMF parameters). The selection carries no derivative. |
+| `n_mst` | Size of the massive set and of every random set (static). |
+| `key` | Fixed key for the random sets (common random numbers across parameter values; the sets are fixed, so the result is differentiable in the positions). |
+| `n_random` | Random sets; Allison et al. suggest 500-1000 at small `n_mst`. |
+| `project` | Use projected `(x, y)` positions (Allison et al. Fig. 4 is 2D). |
+
+**Returns**
+
+dict with `lambda` = <l_norm>/l_massive, `sigma` = sigma_norm/l_massive
+(Allison et al. Eq. 1: the spread of single random sets), and
+`mc_stderr` = sigma / sqrt(n_random), the Monte Carlo error of `lambda`
+from the finite number of random sets.
+
+*Source: [`src/progenax/diagnostics/mst.py#L145`](https://github.com/jaxstro/progenax/blob/main/src/progenax/diagnostics/mst.py#L145)*
 
 (api-diagnostics-compute_lambda_msr)=
 ## `diagnostics.compute_lambda_msr`
@@ -234,329 +317,18 @@ Küpper et al. (2011), MNRAS 417, 2300
 
 *Source: [`src/progenax/diagnostics/substructure.py#L168`](https://github.com/jaxstro/progenax/blob/main/src/progenax/diagnostics/substructure.py#L168)*
 
-(api-diagnostics-q_approx)=
-## `diagnostics.q_approx`
-
-*function*
-
-[📇 model card](../15-model-reference/tidal_diagnostics.md#card-cw04_q) · [∇ gradient-verified — 1 audit case](../50-validation/differentiability-audit.md)
-
-```python
-q_approx(positions: "Float[Array, 'N 3']", project_to_2d: 'bool' = True, method: "Literal['auto', 'naive', 'fast']" = 'auto', calibration: 'float' = 1.287344, **kwargs) -> "Float[Array, '']"
-```
-
-Compute approximate Q parameter with automatic method selection.
-
-**Args**
-
-| Parameter | Description |
-|---|---|
-| `positions` | Particle positions [N, 3] or [N, 2] |
-| `project_to_2d` | Project to xy plane (CW04 methodology) |
-| `method` | "auto" (default), "naive", or "fast" |
-| `calibration` | Multiplicative calibration factor |
-| `**kwargs` | Passed to underlying implementation |
-
-**Returns**
-
-Q_approx: Approximate Q parameter (scalar)
-
-*Source: [`src/progenax/diagnostics/q_approx.py#L255`](https://github.com/jaxstro/progenax/blob/main/src/progenax/diagnostics/q_approx.py#L255)*
-
-(api-diagnostics-q_approx_naive)=
-## `diagnostics.q_approx_naive`
+(api-diagnostics-radial_concentration)=
+## `diagnostics.radial_concentration`
 
 *function*
 
 ```python
-q_approx_naive(positions: "Float[Array, 'N 3']", project_to_2d: 'bool' = True, calibration: 'float' = 1.287344) -> "Float[Array, '']"
+radial_concentration(positions: "Float[Array, 'N D']", masses: "Float[Array, 'N']", *, m_cut: 'float | None' = None, n_massive: 'int | None' = None, project: 'bool' = True) -> "Float[Array, '']"
 ```
 
-Compute approximate Q parameter using O(N^2) brute-force kNN.
+`<r>_massive / <r>_all` about the massive stars' centroid.
 
-Suitable for N < 2000 where O(N^2) is acceptable.
+Exactly one of `m_cut` (stars with `m > m_cut`) or `n_massive` (the
+`n_massive` most massive; static) selects the massive set.
 
-**Args**
-
-| Parameter | Description |
-|---|---|
-| `positions` | Particle positions [N, 3] or [N, 2] |
-| `project_to_2d` | Project to xy plane (CW04 methodology) |
-| `calibration` | Multiplicative calibration factor |
-
-**Returns**
-
-Q_approx: Approximate Q parameter (scalar)
-
-*Source: [`src/progenax/diagnostics/q_approx.py#L45`](https://github.com/jaxstro/progenax/blob/main/src/progenax/diagnostics/q_approx.py#L45)*
-
-(api-diagnostics-q_approx_fast)=
-## `diagnostics.q_approx_fast`
-
-*function*
-
-```python
-q_approx_fast(positions: "Float[Array, 'N 3']", project_to_2d: 'bool' = True, nbins_per_dim: 'int' = 16, calibration: 'float' = 1.287344) -> "Float[Array, '']"
-```
-
-Compute approximate Q parameter using O(N log N) spatial indexing.
-
-Uses Morton-based spatial binning from jaxstro.spatial for efficient
-k-nearest neighbor computation.
-
-**Args**
-
-| Parameter | Description |
-|---|---|
-| `positions` | Particle positions [N, 3] or [N, 2] |
-| `project_to_2d` | Project to xy plane (CW04 methodology) |
-| `nbins_per_dim` | Spatial bins per dimension (16-32 recommended) |
-| `calibration` | Multiplicative calibration factor |
-
-**Returns**
-
-Q_approx: Approximate Q parameter (scalar)
-
-*Source: [`src/progenax/diagnostics/q_approx.py#L113`](https://github.com/jaxstro/progenax/blob/main/src/progenax/diagnostics/q_approx.py#L113)*
-
-(api-diagnostics-calibrate_q_approx)=
-## `diagnostics.calibrate_q_approx`
-
-*function*
-
-```python
-calibrate_q_approx(n_samples: 'int' = 100, N_stars: 'int' = 500, seed: 'int' = 42) -> 'dict[str, float]'
-```
-
-Determine calibration factor by comparing to exact scipy Q.
-
-**Args**
-
-| Parameter | Description |
-|---|---|
-| `n_samples` | Number of random samples |
-| `N_stars` | Particles per sample |
-| `seed` | Random seed |
-
-**Returns**
-
-Dictionary with calibration factors and statistics
-
-*Source: [`src/progenax/diagnostics/q_approx.py#L296`](https://github.com/jaxstro/progenax/blob/main/src/progenax/diagnostics/q_approx.py#L296)*
-
-(api-diagnostics-default_calibration)=
-## `diagnostics.DEFAULT_CALIBRATION`
-
-*value*
-
-Convert a string or number to a floating-point number, if possible.
-
-(api-diagnostics-soft_mass_weights)=
-## `diagnostics.soft_mass_weights`
-
-*function*
-
-```python
-soft_mass_weights(masses: Float[Array, 'N'], m_cut: ArrayLike, tau: ArrayLike) -> Float[Array, 'N']
-```
-
-Smooth soft mass-cut weights `w_i = sigmoid((m_i - m_cut) / tau)`.
-
-The shared weighting kernel for every differentiable segregation observable. As
-`tau -> 0` the weights approach the hard indicator `1[m_i > m_cut]`.
-
-**Args**
-
-| Parameter | Description |
-|---|---|
-| `masses` | Stellar masses `(N,)`. |
-| `m_cut` | Mass cut defining the "massive" population (same units as `masses`). |
-| `tau` | Softness scale; smaller is sharper. Must be > 0. |
-
-**Returns**
-
-Weights `(N,)` in the open interval `(0, 1)`.
-
-*Source: [`src/progenax/diagnostics/segregation_approx.py#L53`](https://github.com/jaxstro/progenax/blob/main/src/progenax/diagnostics/segregation_approx.py#L53)*
-
-(api-diagnostics-radial_concentration_approx)=
-## `diagnostics.radial_concentration_approx`
-
-*function*
-
-```python
-radial_concentration_approx(positions: Float[Array, 'N D'], masses: Float[Array, 'N'], *, m_cut: ArrayLike, tau: ArrayLike, project_to_2d: bool = True, calibration: float = 1.0) -> Float[Array, '']
-```
-
-Mass-weighted radial-concentration segregation observable.
-
-Compares the (soft-mass-weighted) mean cluster-centric radius of the massive
-population to the unweighted mean radius of all stars::
-
-    C = [ sum_i w_i r_i / sum_i w_i ]  /  [ mean_i r_i ]
-
-where `r_i = |x_i - xbar_w|` and `xbar_w` is the mass-weighted centroid.
-
-Interpretation:
-    - ``C < 1``: massive stars more centrally concentrated (segregated).
-    - ``C ~ 1``: no segregation.
-    - ``C > 1``: inverse segregation.
-
-Smooth in positions and `m_cut`; no graph, no ranking -- the cleanest-gradient
-member of the family. As `tau -> 0` it reduces to the exact mass-cut radial
-ratio.
-
-**Args**
-
-| Parameter | Description |
-|---|---|
-| `positions` | Positions `(N, 3)` or `(N, 2)`. |
-| `masses` | Stellar masses `(N,)`. |
-| `m_cut` | Mass cut for the massive population. |
-| `tau` | Soft mass-cut softness (> 0). |
-| `project_to_2d` | Use projected (x, y) positions (observer-faithful) if True. |
-| `calibration` | Multiplicative calibration factor (fit vs the exact oracle). |
-
-**Returns**
-
-Scalar concentration `C`.
-
-*Source: [`src/progenax/diagnostics/segregation_approx.py#L74`](https://github.com/jaxstro/progenax/blob/main/src/progenax/diagnostics/segregation_approx.py#L74)*
-
-(api-diagnostics-lambda_msr_approx)=
-## `diagnostics.lambda_msr_approx`
-
-*function*
-
-[📇 model card](../15-model-reference/tidal_diagnostics.md#card-mass_segregation) · [∇ gradient-verified — 1 audit case](../50-validation/differentiability-audit.md)
-
-```python
-lambda_msr_approx(positions: Float[Array, 'N D'], masses: Float[Array, 'N'], *, m_cut: ArrayLike, tau: ArrayLike, beta: ArrayLike = 0.1, project_to_2d: bool = True, calibration: float = 1.0) -> Float[Array, '']
-```
-
-Soft Lambda_MSR segregation observable (MST-ratio surrogate).
-
-Differentiable analogue of the Allison et al. (2009) mass-segregation ratio
-`Lambda_MSR = <L_random> / L_massive` (cf. [`compute_lambda_msr`](diagnostics.md#api-diagnostics-compute_lambda_msr)), softening
-both discrete operations:
-
-- The combinatorial MST length is replaced by a per-star **softmin nearest-neighbour
-  distance** (the `q_approx` `L_MST ~ (N-1) <d_1NN>` estimator, with a smooth
-  `min`).
-- The baseline is the unweighted mean of global nearest-neighbor distances.
-  This is not the expected MST length of a random subset. No sampling::
-
-      Lambda_soft = mean_i d_i  /  ( sum_i w_i d_i / sum_i w_i )
-
-  where `d_i` is the softmin 1-NN distance and `w_i` the soft mass-cut weight.
-
-Interpretation:
-    - ``Lambda > 1``: massive stars more clustered (segregated).
-    - ``Lambda ~ 1``: no segregation.
-    - ``Lambda < 1``: inverse segregation.
-
-As `tau, beta -> 0` this reduces (up to `calibration`) to the ratio of
-the all-star mean global 1-NN distance to that of the hard mass-cut stars.
-Neighbors are still searched among all stars, not only within a massive
-subset. This is not the MST Lambda_MSR and does not generally converge to
-it. Ranking agreement on selected populations is a separate empirical check.
-
-**Args**
-
-| Parameter | Description |
-|---|---|
-| `positions` | Positions `(N, 3)` or `(N, 2)`. |
-| `masses` | Stellar masses `(N,)`. |
-| `m_cut` | Mass cut for the massive population. |
-| `tau` | Soft mass-cut softness (> 0). |
-| `beta` | Softmin temperature for the nearest-neighbour distance (> 0). |
-| `project_to_2d` | Use projected (x, y) positions if True (observer-faithful). |
-| `calibration` | Multiplicative calibration vs the exact Lambda_MSR oracle. |
-
-**Returns**
-
-Scalar `Lambda_soft`.
-
-*Source: [`src/progenax/diagnostics/segregation_approx.py#L153`](https://github.com/jaxstro/progenax/blob/main/src/progenax/diagnostics/segregation_approx.py#L153)*
-
-(api-diagnostics-sigma_m_approx)=
-## `diagnostics.sigma_m_approx`
-
-*function*
-
-```python
-sigma_m_approx(positions: Float[Array, 'N D'], masses: Float[Array, 'N'], *, m_cut: ArrayLike, tau: ArrayLike, k: int = 6, project_to_2d: bool = True, calibration: float = 1.0) -> Float[Array, '']
-```
-
-Soft Sigma--m segregation observable (Maschberger & Clarke 2011).
-
-Measures whether massive stars sit in locally denser regions, via the correlation
-between the soft mass-cut weight and the local surface density::
-
-    S = corr_i( w_i , log Sigma_i ),   Sigma_i = (k - 1) / (pi r_ik^2)
-
-where `r_ik` is the distance to the `k`-th nearest neighbour. The local
-surface-density estimator `Sigma = (k-1)/(pi r_k^2)` and the `k = 6` choice
-follow von Hoerner (1963) / Casertano & Hut (1985), as adopted by Maschberger &
-Clarke (2011, Eq. 4). The k-NN radius is computed with
-`jnp.sort` -- the **exact** k-th order statistic, which (unlike `argsort`) has a
-well-defined JVP, so the observable is differentiable in positions without any
-softening of the radius.
-
-Interpretation:
-    - ``S > 0``: massive stars in denser regions (segregated).
-    - ``S ~ 0``: no mass--density correlation.
-    - ``S < 0``: massive stars in sparser regions (inverse).
-
-**Args**
-
-| Parameter | Description |
-|---|---|
-| `positions` | Positions `(N, 3)` or `(N, 2)`. |
-| `masses` | Stellar masses `(N,)`. |
-| `m_cut` | Mass cut for the massive population. |
-| `tau` | Soft mass-cut softness (> 0). |
-| `k` | Nearest-neighbour rank for the local-density estimator (`k = 6`; Casertano & Hut 1985, via Maschberger & Clarke 2011). Must satisfy `2 <= k < N`. |
-| `project_to_2d` | Use projected (x, y) positions if True (observer-faithful; surface density is intrinsically a projected quantity). |
-| `calibration` | Multiplicative calibration vs the exact Sigma--m oracle. |
-
-**Returns**
-
-Scalar correlation `S`.
-
-*Source: [`src/progenax/diagnostics/segregation_approx.py#L220`](https://github.com/jaxstro/progenax/blob/main/src/progenax/diagnostics/segregation_approx.py#L220)*
-
-(api-diagnostics-calibrate_segregation_approx)=
-## `diagnostics.calibrate_segregation_approx`
-
-*function*
-
-```python
-calibrate_segregation_approx(n_samples: int = 100, N_stars: int = 300, n_massive: int = 20, m_cut: float = 2.0, tau: float = 0.5, beta: float = 0.1, k: int = 6, seed: int = 42) -> dict
-```
-
-Calibrate the soft observables against their exact non-differentiable oracles.
-
-Mirrors [`calibrate_q_approx`](diagnostics.md#api-diagnostics-calibrate_q_approx). Generates clusters spanning a range of
-segregation strengths (massive-star core scale swept from tight to diffuse) and,
-for each soft observable, reports `mean(exact) / mean(soft)` (the multiplicative
-calibration) and the Pearson correlation between soft and exact across the sample.
-
-Exact oracles: [`compute_lambda_msr`](diagnostics.md#api-diagnostics-compute_lambda_msr) (SciPy MST), a hard-cut radial
-concentration, and a SciPy cKDTree k-NN Sigma--m correlation.
-
-**Args**
-
-| Parameter | Description |
-|---|---|
-| `n_samples` | Number of random clusters. |
-| `N_stars` | Stars per cluster. |
-| `n_massive` | Number of massive stars (placed in a core of varying tightness). |
-| `m_cut, tau, beta, k` | Observable hyperparameters. |
-| `seed` | Base PRNG seed. |
-
-**Returns**
-
-Dict of calibration factors, correlations, and `n_samples`.
-
-*Source: [`src/progenax/diagnostics/segregation_approx.py#L305`](https://github.com/jaxstro/progenax/blob/main/src/progenax/diagnostics/segregation_approx.py#L305)*
+*Source: [`src/progenax/diagnostics/segregation.py#L28`](https://github.com/jaxstro/progenax/blob/main/src/progenax/diagnostics/segregation.py#L28)*

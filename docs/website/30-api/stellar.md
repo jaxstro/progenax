@@ -32,9 +32,11 @@ zams_luminosity(mass: Float[Array, '...'], Z: float = 0.02) -> Float[Array, '...
 
 ZAMS luminosity [L_sun] from mass [M_sun] and metallicity Z. Tout+1996 Table 1.
 
-Elementwise over `mass`; `Z` is a scalar (default solar, 0.02). Differentiable.
+Elementwise over `mass`; `Z` in [1e-4, 0.03] (default 0.02), else an error.
+Fitted on M in [0.1, 100] M_sun; outside it the rational function is a mass
+extrapolation (see module docstring). Differentiable.
 
-*Source: [`src/progenax/stellar.py#L89`](https://github.com/jaxstro/progenax/blob/main/src/progenax/stellar.py#L89)*
+*Source: [`src/progenax/stellar.py#L103`](https://github.com/jaxstro/progenax/blob/main/src/progenax/stellar.py#L103)*
 
 (api-stellar-zams_radius)=
 ## `stellar.zams_radius`
@@ -49,9 +51,11 @@ zams_radius(mass: Float[Array, '...'], Z: float = 0.02) -> Float[Array, '...']
 
 ZAMS radius [R_sun] from mass [M_sun] and metallicity Z. Tout+1996 Table 2.
 
-Elementwise over `mass`; `Z` is a scalar (default solar, 0.02). Differentiable.
+Elementwise over `mass`; `Z` in [1e-4, 0.03] (default 0.02), else an error.
+Fitted on M in [0.1, 100] M_sun; outside it the rational function is a mass
+extrapolation (see module docstring). Differentiable.
 
-*Source: [`src/progenax/stellar.py#L101`](https://github.com/jaxstro/progenax/blob/main/src/progenax/stellar.py#L101)*
+*Source: [`src/progenax/stellar.py#L117`](https://github.com/jaxstro/progenax/blob/main/src/progenax/stellar.py#L117)*
 
 (api-stellar-zams_effective_temperature)=
 ## `stellar.zams_effective_temperature`
@@ -69,7 +73,7 @@ ZAMS effective temperature [K] from mass [M_sun] via Stefan-Boltzmann.
 T_eff = (L / (4 pi R^2 sigma))^(1/4), with L,R from the Tout+1996 relations
 converted to cgs. Elementwise over `mass`; differentiable.
 
-*Source: [`src/progenax/stellar.py#L113`](https://github.com/jaxstro/progenax/blob/main/src/progenax/stellar.py#L113)*
+*Source: [`src/progenax/stellar.py#L131`](https://github.com/jaxstro/progenax/blob/main/src/progenax/stellar.py#L131)*
 
 (api-stellar-zams_surface_gravity)=
 ## `stellar.zams_surface_gravity`
@@ -87,7 +91,7 @@ ZAMS surface gravity [log10(cm/s^2), dex] from mass [M_sun].
 log g = log10(G M / R^2) in cgs, with R from the Tout+1996 relation.
 Elementwise over `mass`; differentiable.
 
-*Source: [`src/progenax/stellar.py#L126`](https://github.com/jaxstro/progenax/blob/main/src/progenax/stellar.py#L126)*
+*Source: [`src/progenax/stellar.py#L144`](https://github.com/jaxstro/progenax/blob/main/src/progenax/stellar.py#L144)*
 
 (api-stellar-inverse_zams_luminosity)=
 ## `stellar.inverse_zams_luminosity`
@@ -97,12 +101,14 @@ Elementwise over `mass`; differentiable.
 [📇 model card](../15-model-reference/builders_stellar.md#card-zams_tout1996) · [∇ gradient-verified — 1 audit case](../50-validation/differentiability-audit.md)
 
 ```python
-inverse_zams_luminosity(L_target: Float[Array, '...'], Z: float = 0.02) -> Float[Array, '...']
+inverse_zams_luminosity(L_target: Float[Array, '...'], Z: float = 0.02, *, m_lo: float = 0.08, m_hi: float = 100.0) -> Float[Array, '...']
 ```
 
-Invert L(M,Z): find M [M_sun] s.t. zams_luminosity(M,Z) = L_target.
+Invert L(M, Z): the mass [M_sun] with `zams_luminosity(M, Z) = L_target`.
 
-Array-aware (vmaps the scalar Newton core internally) and differentiable via the
-fixed-iteration `lax.scan` Newton. Returns a scalar for scalar input.
+L increases with M (checked on 0.01-150 Msun for the whole Z range), so the
+inverse is a bracketed root on `[m_lo, m_hi]`, solved to convergence in ln M
+with the certified solver; the derivative is exact (implicit function theorem).
+NaN, never a clipped mass, when `L_target` lies outside `[L(m_lo), L(m_hi)]`.
 
-*Source: [`src/progenax/stellar.py#L165`](https://github.com/jaxstro/progenax/blob/main/src/progenax/stellar.py#L165)*
+*Source: [`src/progenax/stellar.py#L163`](https://github.com/jaxstro/progenax/blob/main/src/progenax/stellar.py#L163)*

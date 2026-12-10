@@ -61,7 +61,7 @@ Reference:
     King (1962) AJ 67, 471
     Binney & Tremaine (2008) Eq. 8.91
 
-*Source: [`src/progenax/tidal.py#L20`](https://github.com/jaxstro/progenax/blob/main/src/progenax/tidal.py#L20)*
+*Source: [`src/progenax/tidal.py#L23`](https://github.com/jaxstro/progenax/blob/main/src/progenax/tidal.py#L23)*
 
 (api-tidal-jacobi_radius_isothermal)=
 ## `tidal.jacobi_radius_isothermal`
@@ -109,7 +109,7 @@ Reference:
     Baumgardt & Makino (2003) MNRAS 340, 227, Eq. 1 - the same relation,
         N-body-calibrated for clusters in a logarithmic Galactic potential.
 
-*Source: [`src/progenax/tidal.py#L56`](https://github.com/jaxstro/progenax/blob/main/src/progenax/tidal.py#L56)*
+*Source: [`src/progenax/tidal.py#L59`](https://github.com/jaxstro/progenax/blob/main/src/progenax/tidal.py#L59)*
 
 (api-tidal-apply_tidal_truncation)=
 ## `tidal.apply_tidal_truncation`
@@ -119,18 +119,23 @@ Reference:
 [📇 model card](../15-model-reference/tidal_diagnostics.md#card-jacobi_tidal)
 
 ```python
-apply_tidal_truncation(positions: Float[Array, 'N 3'], velocities: Float[Array, 'N 3'], masses: Float[Array, 'N'], r_t: float, grad_width: float = 0.05) -> Tuple[Float[Array, 'N 3'], Float[Array, 'N 3'], Float[Array, 'N'], Float[Array, 'N']]
+apply_tidal_truncation(positions: Float[Array, 'N 3'], velocities: Float[Array, 'N 3'], masses: Float[Array, 'N'], r_t: float, grad_width: Optional[float] = None) -> Tuple[Float[Array, 'N 3'], Float[Array, 'N 3'], Float[Array, 'N'], Float[Array, 'N']]
 ```
 
-Sharp tidal membership cut with static shape and a surrogate tangent.
+Sharp tidal membership cut with static shape and explicit AD boundary.
 
-Particles with `r > r_t` are "removed" by setting their mass to zero, so
+Particles with `r > r_t` are removed by setting their mass to zero, so
 they contribute nothing to mass-weighted quantities (energy, virial, COM).
-The forward pass is an EXACT hard cut; the backward pass uses a logistic
-straight-through surrogate (width `grad_width * r_t`) for derivatives of
-membership with respect to `r_t` and particle radius. It is an estimator,
-not the ordinary derivative of the hard cut. Unlike boolean-mask indexing,
-the output keeps a static shape `N` under JAX transformations.
+The forward pass is an exact hard cut.
+
+By default (`grad_width=None`), differentiating through the membership step
+(with respect to `r_t` or to positions that can cross it) raises
+`ValueError` at trace time: a fixed catalogue's membership has no pointwise
+derivative, and a silent zero would be wrong. For an exact `d/dr_t` draw from
+the truncated profile (`build_cluster(..., tidal_radius=r_t)`). Passing a
+positive `grad_width` enables a logistic straight-through surrogate (width
+`grad_width * r_t`) for optimization loops only; it is not a derivative and
+is invalid for Fisher forecasts or parameter uncertainties.
 
 :::{warning}
 The survivors keep the velocities they were drawn with for the UNtruncated
@@ -148,8 +153,8 @@ that equilibrium is required, and check the numerical domain.
 | `positions` | Particle positions (N, 3) |
 | `velocities` | Particle velocities (N, 3) |
 | `masses` | Particle masses (N,) |
-| `r_t` | Tidal truncation radius [same length units as `positions`] |
-| `grad_width` | Surrogate-gradient smoothing scale as a fraction of `r_t` (default 0.05). Changes the surrogate tangent for membership, never the exact forward cut. The width's own tangent is ignored. |
+| `r_t` | Positive tidal truncation radius [same length units as `positions`] |
+| `grad_width` | Optional surrogate-gradient smoothing scale as a fraction of `r_t` (default `None`: differentiating the membership raises). When positive, enables the straight-through surrogate tangent without changing the exact forward cut. The width's own tangent is ignored. |
 
 **Returns**
 
@@ -168,7 +173,7 @@ length `N`:
 Sharp cutoff. For a physically smooth truncation consistent with King
 models, use the King profile directly.
 
-*Source: [`src/progenax/tidal.py#L131`](https://github.com/jaxstro/progenax/blob/main/src/progenax/tidal.py#L131)*
+*Source: [`src/progenax/tidal.py#L164`](https://github.com/jaxstro/progenax/blob/main/src/progenax/tidal.py#L164)*
 
 (api-tidal-fill_factor_to_r_h)=
 ## `tidal.fill_factor_to_r_h`
@@ -203,4 +208,4 @@ Typical values:
 
 Half-mass radius r_h [length units]
 
-*Source: [`src/progenax/tidal.py#L190`](https://github.com/jaxstro/progenax/blob/main/src/progenax/tidal.py#L190)*
+*Source: [`src/progenax/tidal.py#L236`](https://github.com/jaxstro/progenax/blob/main/src/progenax/tidal.py#L236)*
