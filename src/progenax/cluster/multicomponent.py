@@ -442,8 +442,8 @@ class MultiComponentCluster(eqx.Module):
         n_grid: int = 1000,
         aniso_method: str = "table",
         *,
-        rtol: float = 1e-8,
-        atol: float = 1e-10,
+        rtol: float = 1e-10,
+        atol: float = 1e-12,
         adjoint=None,
     ):
         """Direct constructor: components defined by their velocity-scale ratios w_j.
@@ -523,8 +523,8 @@ class MultiComponentCluster(eqx.Module):
         n_grid: int = 1000,
         aniso_method: str = "table",
         *,
-        rtol: float = 1e-8,
-        atol: float = 1e-10,
+        rtol: float = 1e-10,
+        atol: float = 1e-12,
         adjoint=None,
     ):
         """Equipartition constructor: w_j = mu_j^(-delta) (Gieles & Zocchi 2015).
@@ -581,8 +581,8 @@ class MultiComponentCluster(eqx.Module):
         n_grid: int = 1000,
         aniso_method: str = "table",
         *,
-        rtol: float = 1e-8,
-        atol: float = 1e-10,
+        rtol: float = 1e-10,
+        atol: float = 1e-12,
         adjoint=None,
         fit_tol: float = 1e-6,
     ):

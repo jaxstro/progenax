@@ -173,6 +173,19 @@ toward Release Candidate. Finding IDs (R*, J*, S*, A*, T*, D*, M*) refer to that
   E^{7/2} row of `validate_multicomponent_eddington.py` is removed: a finite table misses
   the potentials below Psi(r_t) (1.1e-4 at r_t = 100a); the exact truncated closed form
   (1.9e-6) is the oracle.
+- **ODE tolerance tightened to rtol 1e-10, atol 1e-12** for King, LIMEPY, Michie and the
+  multimass/Engine A Poisson solves (the multimass `rtol`/`atol` keyword defaults change
+  accordingly). AD through the adaptive Tsit5 steps makes derivatives less accurate
+  than values: against DOP853 at W0 = 3 the velocity scale error is 1.5e-10
+  (was 1.2e-8) and its W0 derivative 4.2e-7 (was 1.4e-6); the shallow (W0 = 1e-4)
+  d ln mu / d ln W0 error is 1.9e-7 (was 2.7e-5). Cost: about 2.3 times the ODE time
+  (value plus gradient 3.5 -> 8 ms per model). Gates retightened to the measured errors.
+  The tidal-root test now uses 512 saved points: the Hermite root converges with the
+  saved spacing (2.3e-8 at 128 points, 5.5e-12 at 512), which the old comment
+  misattributed to the ODE tolerance. Repaired `test_limepy_reference_parity` and
+  `validate_limepy_reference.py`, broken by the earlier `.potential` port (Engine A has no
+  such method; they now use the monotone cubic the sampler uses). Gradient audit JSON
+  regenerated (100 cases, 0 hazards; no ratio moved by more than 2e-3).
 
 ### November 2026 numerical and release review
 

@@ -138,7 +138,7 @@ def test_raw_crossing_requires_finite_positive_start_and_adjacent_sign_bracket()
 def _make_physical_profile(w, endpoint, *, family, forward=False):
     kwargs = dict(
         xi_max=endpoint,
-        n_ode_points=128,
+        n_ode_points=512,
         n_grid=32,
         adjoint=diffrax.ForwardMode() if forward else None,
     )
@@ -166,7 +166,7 @@ def _physical_derivative(w, endpoint, *, family, forward):
     "family,baseline_rt",
     zip(
         _FAMILIES,
-        (4.699407342117735, 4.699697441152544, 4.699407342117728),
+        (4.699407432733262, 4.699697529748398, 4.699407432733264),
         strict=True,
     ),
 )
@@ -175,7 +175,7 @@ def test_physical_factory_retains_valid_solution_and_rejects_short_domain(
 ):
     """Catch a real partial ODE solve being exposed as a finite self-consistent model."""
     # Values of the Hermite root (ODE slopes) at W0=3, r_c=1, g=1, r_a=100
-    # (Michie), xi_max=20, 128 saved ODE points and 32 CDF points: a change
+    # (Michie), xi_max=20, 512 saved ODE points and 32 CDF points: a change
     # regression allowing a few ulps of arithmetic reordering. King and LIMEPY
     # g=1 are also checked against the independent DOP853 root (rtol 3e-12).
     profile = _physical_profile(3.0, 20.0, family=family)
@@ -183,8 +183,9 @@ def test_physical_factory_retains_valid_solution_and_rejects_short_domain(
         profile.r_t, baseline_rt, rtol=16 * np.finfo(float).eps, atol=0
     )
     if family != "michie":
-        # Measured -1.9e-8: the Tsit5 tolerance (rtol 1e-8), not the 0.16 r_c grid.
-        np.testing.assert_allclose(profile.r_t, _DOP853_XI_T, rtol=1e-7, atol=0)
+        # Measured -5.5e-12. The Hermite root converges with the saved spacing h:
+        # -5.3e-7, -2.3e-8, -4.3e-10, -5.5e-12 at 64, 128, 256, 512 points.
+        np.testing.assert_allclose(profile.r_t, _DOP853_XI_T, rtol=3e-11, atol=0)
     assert 0.0 < float(profile.r_t) < 20.0
     # The regular central expansion is W(0.1) = 3 - 0.015 + O(0.1^4)>0;
     # this domain cannot contain the retained root near xi=4.7.
@@ -197,9 +198,9 @@ def test_physical_factory_retains_valid_solution_and_rejects_short_domain(
     zip(
         _FAMILIES,
         (
-            (1.7688853150237183, 1.768885315023721),
-            (1.7692622843887507, 1.7692622843879782),
-            (1.7688853150233732, 1.768885315023371),
+            (1.7688731005545186, 1.7688731005545184),
+            (1.7692501108157375, 1.769250110815713),
+            (1.7688731005547307, 1.7688731005547305),
         ),
         strict=True,
     ),
@@ -216,8 +217,8 @@ def test_physical_factory_preserves_ad_and_rejects_short_domain_derivatives(
             actual, expected, rtol=16 * np.finfo(float).eps, atol=0
         )
         if family != "michie":
-            # Measured +6.8e-6: AD through the adaptive Tsit5 steps.
-            np.testing.assert_allclose(actual, _DOP853_DXI_T, rtol=3e-5, atol=0)
+            # Measured -6.9e-8 (+6.9e-6 at 128 points: also the saved spacing).
+            np.testing.assert_allclose(actual, _DOP853_DXI_T, rtol=3e-7, atol=0)
         with pytest.raises(Exception, match="tidal crossing"):
             jax.block_until_ready(
                 _physical_derivative(3.0, 0.1, family=family, forward=forward)

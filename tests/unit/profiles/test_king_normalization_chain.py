@@ -105,14 +105,15 @@ def test_resolved_shallow_king_normalization_reaches_potential_and_df():
             "potential": (potential / expected_phi - 1).tolist(),
         },
     )
-    # The shallow grid resolves its W0^(1/2) radial scale. Measured maxima: 6.6e-9
-    # (tidal), 4e-9 (profile mass through the Hermite potential; 3.3e-6 with the
-    # old linear interpolation), and 2.3e-7 (DF scale and potential). The DF scale
-    # uses mu = -xi^2 psi'/9 from the ODE state beyond r_t, so its error is the
-    # Tsit5 tolerance (rtol 1e-8) accumulated over the shallow W0 = 1e-4 model
-    # (4e-9 at W0 = 5), independent of the output grid. Budgets allow ~4-5 times
-    # those errors; they do not qualify unresolved default grids.
-    np.testing.assert_allclose(tidal, expected_tidal, rtol=3e-8, atol=0)
-    np.testing.assert_allclose(mu, expected_mu, rtol=2e-8, atol=0)
-    np.testing.assert_allclose(sigma_squared, expected_sigma, rtol=1e-6, atol=0)
-    np.testing.assert_allclose(potential, expected_phi, rtol=1e-6, atol=0)
+    # The shallow grid resolves its W0^(1/2) radial scale. Measured maxima at
+    # rtol 1e-10: 3.9e-11 (tidal), 4.0e-11 (profile mass through the Hermite
+    # potential; 3.3e-6 with the old linear interpolation), and 3.7e-9 (DF scale
+    # and potential; 2.3e-7 at rtol 1e-8). The DF scale uses mu = -xi^2 psi'/9
+    # from the ODE state beyond r_t, so its error is the Tsit5 tolerance
+    # accumulated over the shallow W0 = 1e-4 model (1.3e-10 at W0 = 5),
+    # independent of the output grid. Budgets allow ~4-5 times those errors;
+    # they do not qualify unresolved default grids.
+    np.testing.assert_allclose(tidal, expected_tidal, rtol=2e-10, atol=0)
+    np.testing.assert_allclose(mu, expected_mu, rtol=2e-10, atol=0)
+    np.testing.assert_allclose(sigma_squared, expected_sigma, rtol=1.5e-8, atol=0)
+    np.testing.assert_allclose(potential, expected_phi, rtol=1.5e-8, atol=0)

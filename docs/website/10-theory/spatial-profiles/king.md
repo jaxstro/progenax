@@ -302,6 +302,14 @@ The tidal radius is the zero of the same cubic, and the dimensionless mass
 $\mu = \int_0^{\xi_t}\tilde\rho\,\xi^2\,d\xi$ that sets the velocity scale
 $\sigma^2 = GM/(9 r_c \mu)$ follows from Gauss's law outside the cluster,
 $\mu = -\xi^2 W'(\xi)/9$ at the last ODE point, exact to the ODE tolerance.
+The ODE is integrated with Tsit5 at relative tolerance $10^{-10}$ (absolute
+$10^{-12}$; King, LIMEPY, Michie and the multimass solver alike). Against an
+independent DOP853 solve at $W_0 = 3$, the velocity scale $\sigma$ agrees to
+$1.5\times10^{-10}$ and its derivative $d\sigma/dW_0$, taken by automatic
+differentiation through the adaptive steps, to $4\times10^{-7}$; at the former
+tolerance $10^{-8}$ these were $1.2\times10^{-8}$ and $1.4\times10^{-6}$. The
+tidal root converges with the saved spacing $h$: $2\times10^{-8}$ at
+$h = 0.16\,r_c$, $5\times10^{-12}$ at $h = 0.04\,r_c$.
 `KingVelocityDF` takes only `(W0, r_c)` and re-solves the ODE internally
 (deriving $r_t$ from $W_0$), so no `r_t` argument is passed.
 

@@ -35,6 +35,7 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 
+from progenax.cluster._radial_cdf import potential_interp
 from progenax.cluster.multicomponent import MultiComponentCluster
 from progenax.imf.smooth import Maschberger
 from progenax.profiles.limepy import _aniso_density_scalar, limepy_density_hat
@@ -180,7 +181,9 @@ def _ours_profiles(model, xi):
     """Centre-normalized (rho_hat_j, sigma_hat_j) on xi = r/r0 via the exact
     quadrature oracle at the solved psi (the sigma_j oracle of
     test_multimass_equilibrium_physics, in v2hat = I2/I0 form)."""
-    psi = model.potential(xi)
+    psi = potential_interp(
+        xi, model.xi_grid, model.engine_a.psi_raw, left=model.W0, right=0.0
+    )
     rescale, ra_j = model.rescale_j, model.ra_hat_j
     rho, sig = [], []
     for j in range(rescale.shape[0]):

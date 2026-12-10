@@ -267,7 +267,7 @@ def solve_king_profile(
     solver = diffrax.Tsit5()
 
     # Adaptive step size controller
-    stepsize_controller = diffrax.PIDController(rtol=1e-8, atol=1e-10)
+    stepsize_controller = diffrax.PIDController(rtol=1e-10, atol=1e-12)
 
     # Save at specified points
     saveat = diffrax.SaveAt(ts=jnp.linspace(xi_span[0], xi_span[1], n_points))

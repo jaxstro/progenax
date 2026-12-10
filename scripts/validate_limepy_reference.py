@@ -56,6 +56,7 @@ import numpy as np
 
 jax.config.update("jax_enable_x64", True)
 
+from progenax.cluster._radial_cdf import potential_interp
 from progenax.cluster.multicomponent import MultiComponentCluster
 from progenax.imf.smooth import Maschberger
 from progenax.profiles.limepy import _aniso_density_scalar, limepy_density_hat
@@ -380,7 +381,9 @@ def ours_profiles(model, xi):
     """(rho_hat_j, sig_hat_j) on xi = r/r0: density and 1-D-dispersion shapes,
     both normalized to 1 at the centre, via the exact quadrature oracle at the
     solved psi(xi). Anisotropic components evaluate at p_j = xi/ra_hat_j."""
-    psi = model.potential(xi)
+    psi = potential_interp(
+        xi, model.xi_grid, model.engine_a.psi_raw, left=model.W0, right=0.0
+    )
     rescale = model.rescale_j
     ra_j = model.ra_hat_j  # inf = isotropic (p_j -> 0)
     rho, sig = [], []

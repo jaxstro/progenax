@@ -219,8 +219,8 @@ def solve_multicomponent_limepy(
     aniso_method: str = "table",
     aniso_table: AnisoDensityTable | None = None,
     *,
-    rtol: float = 1e-8,
-    atol: float = 1e-10,
+    rtol: float = 1e-10,
+    atol: float = 1e-12,
     adjoint=None,
 ) -> Tuple[
     Float[Array, "n_points"],
@@ -384,8 +384,8 @@ def solve_multimass_limepy(
     eta: float = 0.0,
     aniso_method: str = "table",
     *,
-    rtol: float = 1e-8,
-    atol: float = 1e-10,
+    rtol: float = 1e-10,
+    atol: float = 1e-12,
     adjoint=None,
 ) -> Tuple[
     Float[Array, "n_points"],
@@ -446,8 +446,8 @@ def _realized_fractions(
     eta: float = 0.0,
     aniso_method: str = "table",
     *,
-    rtol: float = 1e-8,
-    atol: float = 1e-10,
+    rtol: float = 1e-10,
+    atol: float = 1e-12,
     adjoint=None,
 ) -> Float[Array, "n_comp"]:
     """Realized mass fractions f_j' = alpha_j nu_j / sum_k alpha_k nu_k from a coupled
@@ -794,8 +794,8 @@ def find_alpha_for_masses(
     aniso_method: str = "table",
     tol: float = 1e-6,
     *,
-    rtol: float = 1e-8,
-    atol: float = 1e-10,
+    rtol: float = 1e-10,
+    atol: float = 1e-12,
     adjoint=None,
     return_diagnostics: Literal[False] = False,
 ) -> Tuple[Float[Array, "n_comp"], Float[Array, ""]]: ...
@@ -816,8 +816,8 @@ def find_alpha_for_masses(
     aniso_method: str = "table",
     tol: float = 1e-6,
     *,
-    rtol: float = 1e-8,
-    atol: float = 1e-10,
+    rtol: float = 1e-10,
+    atol: float = 1e-12,
     adjoint=None,
     return_diagnostics: Literal[True],
 ) -> Tuple[Float[Array, "n_comp"], AlphaSolveDiagnostics]: ...
@@ -837,8 +837,8 @@ def find_alpha_for_masses(
     aniso_method: str = "table",
     tol: float = 1e-6,
     *,
-    rtol: float = 1e-8,
-    atol: float = 1e-10,
+    rtol: float = 1e-10,
+    atol: float = 1e-12,
     adjoint=None,
     return_diagnostics: bool = False,
 ) -> (

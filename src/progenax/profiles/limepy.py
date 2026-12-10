@@ -327,7 +327,7 @@ def solve_limepy_profile(
     y0 = regular_center_state(W0, xi_span[0])
     term = diffrax.ODETerm(rhs)
     solver = diffrax.Tsit5()
-    stepsize_controller = diffrax.PIDController(rtol=1e-8, atol=1e-10)
+    stepsize_controller = diffrax.PIDController(rtol=1e-10, atol=1e-12)
     saveat = diffrax.SaveAt(ts=jnp.linspace(xi_span[0], xi_span[1], n_points))
 
     solution = diffrax.diffeqsolve(

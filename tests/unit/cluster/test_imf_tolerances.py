@@ -38,7 +38,7 @@ def test_tolerances_are_keyword_only_with_existing_defaults():
         solver.solve_multimass_limepy,
     ):
         parameters = inspect.signature(function).parameters
-        for name, value in (("rtol", 1e-8), ("atol", 1e-10)):
+        for name, value in (("rtol", 1e-10), ("atol", 1e-12)):
             assert name in parameters
             assert parameters[name].kind == inspect.Parameter.KEYWORD_ONLY
             assert parameters[name].default == value
@@ -46,7 +46,7 @@ def test_tolerances_are_keyword_only_with_existing_defaults():
 
 def test_omitted_and_explicit_defaults_are_identical():
     implicit = _model(jnp.array(2.3))
-    explicit = _model(jnp.array(2.3), rtol=1e-8, atol=1e-10)
+    explicit = _model(jnp.array(2.3), rtol=1e-10, atol=1e-12)
     for actual, expected in zip(jax.tree.leaves(implicit), jax.tree.leaves(explicit)):
         np.testing.assert_array_equal(actual, expected)
 
@@ -68,11 +68,11 @@ def test_tighter_tolerances_reach_every_poisson_solve(monkeypatch, r_a, mode):
 
     def evaluate(alpha):
         model = _model(
-            alpha, r_a=r_a, adjoint=adjoint, fit_tol=1e-9, rtol=1e-10, atol=1e-12
+            alpha, r_a=r_a, adjoint=adjoint, fit_tol=1e-9, rtol=1e-11, atol=1e-13
         )
         return jnp.sum(model.alpha_j * model.m_j) + model.mu_tot
 
     transform = {"jit": lambda f: f, "forward": jax.jacfwd, "reverse": jax.jacrev}[mode]
     value = jax.block_until_ready(jax.jit(transform(evaluate))(jnp.array(2.3)))
     assert jnp.isfinite(value)
-    assert calls and set(calls) == {(1e-10, 1e-12)}
+    assert calls and set(calls) == {(1e-11, 1e-13)}

@@ -122,9 +122,9 @@ def _physical_scale_derivative(w, endpoint, *, family, forward):
     zip(
         _FAMILIES,
         (
-            (0.5189254026344539, -0.13156587249010457, -0.1315658724901044),
-            (0.5189257403075355, -0.13156538034298185, -0.131565380324881),
-            (0.518925402634437, -0.13156587248195575, -0.13156587248195573),
+            (0.518925408748365, -0.13156563354091072, -0.131565633540911),
+            (0.5189257464337854, -0.1315651472527439, -0.1315651472520509),
+            (0.5189254087483786, -0.1315656335478756, -0.13156563354787568),
         ),
         strict=True,
     ),
@@ -134,14 +134,15 @@ def test_physical_df_preserves_scale_and_ad_and_rejects_short_domain(family, bas
     # Values with mu = -xi^2 W'/9 from the ODE state beyond r_t: W0=3, r_c=1,
     # Michie r_a=100, LIMEPY g=1 isotropic, xi_max=20, 128 ODE nodes, G=M_total=1.
     # A 16-eps regression bound permits compiler roundoff. King and LIMEPY g=1
-    # are also checked against DOP853 (measured 1.2e-8 and 1.4e-6 for the
-    # derivative; the old trapezoid mass gave 1.1e-7 and 1.2e-5 here).
+    # are also checked against DOP853: measured 1.5e-10 and 4.2e-7 for the
+    # derivative at rtol 1e-10 (1.2e-8 and 1.4e-6 at rtol 1e-8; the old
+    # trapezoid mass gave 1.1e-7 and 1.2e-5).
     value = _physical_scale(3.0, 20.0, family=family)
     np.testing.assert_allclose(
         value, baseline[0], rtol=16 * np.finfo(float).eps, atol=0
     )
     if family != "michie":
-        np.testing.assert_allclose(value, _DOP853_SIGMA, rtol=1e-7, atol=0)
+        np.testing.assert_allclose(value, _DOP853_SIGMA, rtol=1e-9, atol=0)
     with pytest.raises(Exception, match="tidal crossing"):
         jax.block_until_ready(_physical_scale(3.0, 0.1, family=family))
     for forward, expected in zip((True, False), baseline[1:], strict=True):
@@ -150,7 +151,7 @@ def test_physical_df_preserves_scale_and_ad_and_rejects_short_domain(family, bas
             actual, expected, rtol=16 * np.finfo(float).eps, atol=0
         )
         if family != "michie":
-            np.testing.assert_allclose(actual, _DOP853_DSIGMA, rtol=1e-5, atol=0)
+            np.testing.assert_allclose(actual, _DOP853_DSIGMA, rtol=1e-6, atol=0)
         # The retained root is xi~4.7, while W(.1)=3-.015+O(.1^4)>0.
         with pytest.raises(Exception, match="tidal crossing"):
             jax.block_until_ready(

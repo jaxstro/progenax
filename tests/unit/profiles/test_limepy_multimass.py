@@ -38,7 +38,7 @@ def _single_mass_potential_at(W0, g, xi):
         y0=jnp.array([W0, 0.0]),
         args=(W0, g),
         saveat=diffrax.SaveAt(ts=xi),
-        stepsize_controller=diffrax.PIDController(rtol=1e-8, atol=1e-10),
+        stepsize_controller=diffrax.PIDController(rtol=1e-10, atol=1e-12),
         max_steps=100000,
     )
     return jnp.maximum(solution.ys[:, 0], 0.0)
