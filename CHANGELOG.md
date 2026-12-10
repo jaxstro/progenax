@@ -28,8 +28,9 @@ toward Release Candidate. Finding IDs (R*, J*, S*, A*, T*, D*, M*) refer to that
   isotropic LIMEPY, 10.9 s for anisotropic LIMEPY.
 - **Lowered exponential without `gammainc`.** E_gamma(a, W) is a fixed-length
   positive series (W < a + 1) or Legendre continued fraction (W >= a + 1), fused by
-  XLA: 4.2e-15 against 30 digits for a in [0, 6], W in [1e-12, 100], 86 ns against
-  815 ns per value, and analytic in a at a = 0 (the custom JVP is gone).
+  XLA: 4.2e-15 against 30 digits for a in [0, 6], W in [1e-12, 100], 16 ns against
+  about 0.8 us per value (the series/fraction switch at W = a + 6 is the cheapest
+  term budget, 46 + 14 terms), and analytic in a at a = 0 (the custom JVP is gone).
 - **Anisotropic LIMEPY density to rounding.** The speed integral in the anisotropic
   Poisson source (single-mass and multimass) carries E_gamma(g, W(1-t^2)) ~ (1-t)^g at
   the escape speed, an endpoint singularity on which the fixed 128-node Gauss-Legendre

@@ -54,23 +54,26 @@ from progenax.profiles._spherical_poisson import (
 )
 from progenax.profiles.michie import _DAWSON_RATIO_SERIES
 
-# Term counts of the series (y < a + 1) and continued fraction (y >= a + 1) below.
-# Against a 30-digit 1F1 evaluation for a in [0, 6] (the DF uses a = g, the
-# density g + 3/2 and its second moment g + 5/2, with g < 3.5) and y in
-# [1e-12, 100]: <= 4.2e-15 relative (2026-12-10). The continued fraction
-# converges fastest away from y = a + 1, so no bound on y is needed.
-_LOWEXP_SERIES_TERMS = 40
-_LOWEXP_CF_TERMS = 60
+# Switch point and term counts of the series (y < a + 6) and continued fraction
+# (y >= a + 6). Against a 30-digit 1F1 evaluation for a in [0, 6] (the DF uses
+# a = g, the density g + 3/2 and its second moment g + 5/2, with g < 3.5) and y in
+# [1e-12, 100], the cheapest budget reaching 5e-15 is 42 + 10 terms at this
+# switch (82 at y = a + 1, 56 at a + 3 or a + 10); the counts below carry a
+# margin of 4 terms each (2026-12-10). The continued fraction converges faster
+# as y grows, so no bound on y is needed.
+_LOWEXP_SWITCH = 6.0
+_LOWEXP_SERIES_TERMS = 46
+_LOWEXP_CF_TERMS = 14
 
 
 def _lowered_exponential_parts(a, W):
-    """Shared pieces of E_gamma(a, W): the series below W = a + 1 and the
+    """Shared pieces of E_gamma(a, W): the series below W = a + 6 and the
     continued fraction above (see ``lowered_exponential``)."""
     a = jnp.asarray(a)
     W = jnp.asarray(W)
-    lo = W < a + 1.0
+    lo = W < a + _LOWEXP_SWITCH
     ys = jnp.where(lo & (W > 0.0), W, 0.0)
-    yc = jnp.where(lo, a + 2.0, W)
+    yc = jnp.where(lo, a + _LOWEXP_SWITCH, W)
     inv_gamma = jnp.exp(-jax.scipy.special.gammaln(a + 1.0))
     # Series M_a(y) = sum_n y^n/(a+1)_n (positive terms).
     term = jnp.ones_like(ys)
@@ -108,10 +111,11 @@ def lowered_exponential(
     (no stars above the escape energy).
 
     Evaluated as W^a M_a(W)/Gamma(a+1), M_a(W) = sum_n W^n/(a+1)_n (positive
-    terms), for W < a + 1, and as e^W - a W^a h/Gamma(a+1) with
-    h = e^W Gamma(a, W)/W^a from the Legendre continued fraction for W >= a + 1;
+    terms), for W < a + 6, and as e^W - a W^a h/Gamma(a+1) with
+    h = e^W Gamma(a, W)/W^a from the Legendre continued fraction for W >= a + 6;
     fixed term counts, unrolled so XLA fuses them into one elementwise kernel
-    (86 ns per value on CPU, against 815 ns for ``jax.scipy.special.gammainc``).
+    (16 ns per value on CPU, 2026-12-10, against about 0.8 us for
+    ``jax.scipy.special.gammainc``).
     4.2e-15 against 30 digits for a in [0, 6], W in [1e-12, 100]. Both forms
     are analytic in a at a = 0, so plain autodiff gives the a-derivative there
     (-e^W E1(W)).
@@ -131,7 +135,7 @@ def lowered_exponential_ratio(
 
     W^a carries all of the small-W behaviour, so this never underflows near the
     escape energy. Same series / continued fraction as ``lowered_exponential``;
-    above W = a + 1 the factor e^(W - a ln W) adds |W - a ln W| ulp of rounding.
+    above W = a + 6 the factor e^(W - a ln W) adds |W - a ln W| ulp of rounding.
     """
     lo, _, yc, series_ratio, h_scaled = _lowered_exponential_parts(a, W)
     return jnp.where(lo, series_ratio, jnp.exp(yc - a * jnp.log(yc)) - a * h_scaled)

@@ -280,6 +280,7 @@ def sample_isotropic_unit_speed(
         pdf=lambda xx, prm: _iso_speed_pdf(xx, *prm),
         x0=jnp.where(u < 0.5, x_lo, x_hi),
         ftol=_SPEED_FTOL,
+        exact_support=True,
     )
     return jnp.where(pos, x * jnp.sqrt(2.0 * jnp.where(pos, W, 1.0)), 0.0)
 
@@ -289,6 +290,9 @@ def sample_isotropic_unit_speed(
 # end [x, 1] above, where the (1 - x)^g singularity sits at a node-free endpoint.
 # Against 30 digits: <= 1.8e-15 relative for g in [0, 2.2], W to 20, r/r_a to 10.
 _TS_X, _TS_W = (np.asarray(v) for v in tanh_sinh_nodes(5))
+# Level 3 (51 nodes, <= 4e-5 relative to level 5 over g <= 3.4, W <= 30,
+# r/r_a <= 15): only to start the certified solve near its root.
+_TS3_X, _TS3_W = (np.asarray(v) for v in tanh_sinh_nodes(3))
 _X_SPLIT = float(np.sqrt(0.5))
 
 
@@ -301,10 +305,10 @@ def _aniso_integrand(t, one_minus_t, W, g, p):
     return t * t * E * _angle_integral_T(p * p * W * t * t)
 
 
-def _aniso_piece(x, head, W, g, p):
+def _aniso_piece(x, head, W, g, p, nodes=(_TS_X, _TS_W)):
     """int_0^x (head) or int_x^1 of the speed integrand; 1 - t from the interval
     geometry, never as a difference of nearly equal numbers."""
-    X, Wt = jnp.asarray(_TS_X), jnp.asarray(_TS_W)
+    X, Wt = (jnp.asarray(v) for v in nodes)
     a = jnp.where(head, 0.0, x)
     b = jnp.where(head, x, 1.0)
     half = (b - a) / 2.0
@@ -313,10 +317,10 @@ def _aniso_piece(x, head, W, g, p):
     return half * jnp.sum(Wt * _aniso_integrand(t, one_minus_t, W, g, p))
 
 
-def _aniso_speed_cdf(x, prm):
+def _aniso_speed_cdf(x, prm, nodes=(_TS_X, _TS_W)):
     W, g, p, norm = prm
     head = x <= _X_SPLIT
-    piece = _aniso_piece(x, head, W, g, p)
+    piece = _aniso_piece(x, head, W, g, p, nodes)
     return jnp.where(head, piece / norm, 1.0 - piece / norm)
 
 
@@ -340,9 +344,19 @@ def sample_anisotropic_unit_speed(
     """
     pos = W > 0.0
     Ws = jnp.where(pos, W, 1.0)
-    norm = _aniso_piece(_X_SPLIT, True, Ws, g, p) + _aniso_piece(
-        _X_SPLIT, False, Ws, g, p
-    )
+    coarse = (_TS3_X, _TS3_W)
+
+    def norm_with(nodes):
+        return _aniso_piece(_X_SPLIT, True, Ws, g, p, nodes) + _aniso_piece(
+            _X_SPLIT, False, Ws, g, p, nodes
+        )
+
+    norm = norm_with((_TS_X, _TS_W))
+    # Start: the small-speed asymptote F ~ E(W) x^3/(3 N) or the escape-speed
+    # asymptote 1 - F ~ K (1 - x^2)^(g+1), refined by a solve on the 51-node CDF
+    # (a few 1e-5 from the exact one) to |F_coarse - u| <= 1e-6 u, so the certified
+    # solve on the full CDF needs about two Newton steps. All stars step together
+    # under vmap, so this caps the slowest star's step count, not just the mean.
     gg = 1.0 if g is None else g
     E_W = jnp.expm1(Ws) if g is None else lowered_exponential(g, Ws)
     x_lo = jnp.cbrt(1.5 * u * norm / E_W)
@@ -353,6 +367,20 @@ def sample_anisotropic_unit_speed(
     )
     arg = 1.0 - ((1.0 - u) / K) ** (1.0 / (gg + 1.0))
     x_hi = jnp.sqrt(jnp.where(arg > 0.0, arg, 0.0))
+    prm_c = jax.lax.stop_gradient((Ws, g, p, norm_with(coarse)))
+    x_start = jax.lax.stop_gradient(
+        certified_ppf(
+            lambda xx, q: _aniso_speed_cdf(xx, q, coarse),
+            prm_c,
+            u,
+            0.0,
+            1.0,
+            pdf=_aniso_speed_pdf,
+            x0=jnp.where(u < 0.5, x_lo, x_hi),
+            ftol=1e-6,
+            exact_support=True,
+        )
+    )
     x = certified_ppf(
         _aniso_speed_cdf,
         (Ws, g, p, norm),
@@ -360,8 +388,9 @@ def sample_anisotropic_unit_speed(
         0.0,
         1.0,
         pdf=_aniso_speed_pdf,
-        x0=jnp.where(u < 0.5, x_lo, x_hi),
+        x0=x_start,
         ftol=_SPEED_FTOL,
+        exact_support=True,
     )
     return jnp.where(pos, x * jnp.sqrt(2.0 * Ws), 0.0)
 
