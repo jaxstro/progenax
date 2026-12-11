@@ -1084,7 +1084,7 @@ Eccentricities (shape N,), period-dependent.
 [📇 model card](../15-model-reference/binaries.md#card-moe_pqe) · [∇ gradient-verified — 1 audit case](../50-validation/differentiability-audit.md)
 
 ```python
-MoeEccentricity(e_max: 'float' = 0.99) -> None
+MoeEccentricity() -> None
 ```
 
 Moe & Di Stefano (2017) eccentricity distribution p(e) ∝ e^η(logP, M1).
@@ -1111,23 +1111,24 @@ The upper limit is the period-dependent Roche-lobe ceiling (their Eq. 3),
 
     e_max(P) = 1 - (P / 2 days)^(-2/3)   for P > 2 d,
 
-clipped to [0, e_max]. This is the source's main-sequence population ceiling,
-not a contact check using individual stellar radii (e.g. e_max(10 d) ≈ 0.66,
-e_max(100 d) ≈ 0.93); P <= 2 d -> circular.
-The `e_max` field is the long-period numerical ceiling (avoids the e -> 1
-singularity), reached only where the Roche relation itself approaches 1.
+which keeps both stars below 70% Roche-lobe filling at periastron. It is the
+source's main-sequence population ceiling, not a contact check using individual
+stellar radii (e.g. e_max(10 d) ≈ 0.66, e_max(100 d) ≈ 0.93); P <= 2 d ->
+circular. It is the only ceiling: e_max(P) < 1 for every finite P.
+
+Fitted range: Eq. 17 to 0.5 < log P < 6, Eq. 18 to 0.5 < log P < 5. They are
+applied over the whole period range of the companion law (log P to 8); Eq. 17
+tends to eta = 0.51 there, consistent with the source's note that eta ~ 0.5 may
+continue to the widest solar-type companions. For early-type primaries the
+source cautions that most companions at log P ~ 6-8 are tertiaries of
+hierarchical triples, whose eccentricities are further limited by dynamical
+stability; triples are not modelled here.
 
 Reference:
     Moe & Di Stefano (2017) ApJS 230, 15, §9.2 Eqs. 17-18, Eq. 3, Fig. 36.
     Sana et al. (2012) Science 337, 444 - short-period O-star binaries are
         eccentricity-poor; the precise slope is in their supplementary Table S3
         (not reproduced in the held main report).
-
-**Parameters**
-
-| Parameter | Description |
-|---|---|
-| `e_max` | Numerical eccentricity ceiling at long P (default: 0.99); the physical cap is the period-dependent Roche relation (Eq. 3). |
 
 *Source: [`src/progenax/binaries/eccentricity.py#L176`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L176)*
 
@@ -1142,9 +1143,9 @@ e_max_of_period(self, periods: "Float[Array, 'N']") -> "Float[Array, 'N']"
 
 Roche-lobe eccentricity ceiling e_max(P) (Moe & Di Stefano 2017 Eq. 3).
 
-e_max(P) = 1 - (P / 2 days)^(-2/3) for P > 2 d, clipped to [0, e_max]. The
-`jnp.maximum(periods, 2.0)` keeps the fractional power away from P=0 so
-the gradient stays finite (below 2 d the cap is 0 regardless).
+e_max(P) = 1 - (P / 2 days)^(-2/3) for P > 2 d and 0 (circular) for
+P <= 2 d. The masked branch evaluates the power at P = 2 d so the unused
+side stays finite under differentiation.
 
 **Args**
 
@@ -1154,9 +1155,9 @@ the gradient stays finite (below 2 d the cap is 0 regardless).
 
 **Returns**
 
-Period-dependent maximum eccentricity (shape N,), in [0, e_max].
+Period-dependent maximum eccentricity (shape N,), in [0, 1).
 
-*Source: [`src/progenax/binaries/eccentricity.py#L220`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L220)*
+*Source: [`src/progenax/binaries/eccentricity.py#L222`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L222)*
 
 (api-binaries-moeeccentricity-eta)=
 ### `MoeEccentricity.eta`
@@ -1173,7 +1174,7 @@ Defined for logP > 0.5, where both fits are finite; η -> -inf as
 logP -> 0.5+. At and below logP = 0.5 the fits do not apply and the orbit
 is circular (see `_is_circular`); η is returned as -inf there.
 
-*Source: [`src/progenax/binaries/eccentricity.py#L240`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L240)*
+*Source: [`src/progenax/binaries/eccentricity.py#L242`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L242)*
 
 (api-binaries-moeeccentricity-pdf)=
 ### `MoeEccentricity.pdf`
@@ -1191,7 +1192,7 @@ against (periods, masses): result[..., i, j] is p(e_j | P_i, M_i).
 Circular branches have a point mass at zero; this continuous-density
 method returns zero there and does not encode that atom.
 
-*Source: [`src/progenax/binaries/eccentricity.py#L292`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L292)*
+*Source: [`src/progenax/binaries/eccentricity.py#L294`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L294)*
 
 (api-binaries-moeeccentricity-sample)=
 ### `MoeEccentricity.sample`
@@ -1202,7 +1203,7 @@ method returns zero there and does not encode that atom.
 sample(self, key: 'PRNGKeyArray', periods: "Float[Array, 'N']", masses: "Float[Array, 'N']") -> "Float[Array, 'N']"
 ```
 
-Sample e ∝ e^η(logP, M1) on [0, e_max] via inverse-CDF.
+Sample e ∝ e^η(logP, M1) on [0, e_max(P)] via inverse-CDF.
 
 **Args**
 
@@ -1216,7 +1217,7 @@ Sample e ∝ e^η(logP, M1) on [0, e_max] via inverse-CDF.
 
 Eccentricities (shape N,). η <= -1 (very short P) -> circular (e=0).
 
-*Source: [`src/progenax/binaries/eccentricity.py#L265`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L265)*
+*Source: [`src/progenax/binaries/eccentricity.py#L267`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L267)*
 
 (api-binaries-sample_isotropic_orientations)=
 ## `binaries.sample_isotropic_orientations`

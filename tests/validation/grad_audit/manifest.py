@@ -93,8 +93,8 @@ MUST_AUDIT: dict[tuple[str, str], str] = {
     ): "Moe P-q-e companion sampler, <e> vs m1 scale",
     (
         "MoeEccentricity.sample",
-        "e_max",
-    ): "Moe+2017 ecc ceiling at long P (Roche cap binds; FD-target)",
+        "period_scale",
+    ): "Moe+2017 e through e_max(P) (Eq. 3) and eta(log P) (Eq. 18); FD-target",
     (
         "MultiComponentCluster.from_components[EngineA]",
         "w_j",
@@ -403,7 +403,7 @@ SYMBOL_CATEGORY: dict[str, str] = {
     # SanaOBPeriod / LogNormalPeriod / LogUniformPeriod promoted to AUDITED above (B4)
     "ThermalEccentricity": AUDITED,  # B5: thermal f(e)=2e ecc scale (e_max, <sqrt u>~2/3 closed-form)
     "UniformEccentricity": AUDITED,  # B5: uniform ecc upper bound (e_max, <u>~0.5 closed-form)
-    "MoeEccentricity": AUDITED,  # B5: Moe+2017 ecc ceiling at long P (e_max, FD-target)
+    "MoeEccentricity": AUDITED,  # B5: Moe+2017 e through e_max(P) and eta(log P) (period scale, FD-target)
     "IndependentCompanions": AUDITED,  # B6: thermal e_max through the full companion assembly (FD-target; complements B5)
     # build_binary_cluster promoted to AUDITED above (B3)
 }

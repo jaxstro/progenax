@@ -327,14 +327,13 @@ class TestFaithfulMoeEccentricity:
         """<e> of e^η on [0, e_max_eff(P)] is e_max_eff (η+1)/(η+2)."""
         from progenax.binaries import MoeEccentricity
 
-        moe = MoeEccentricity(e_max=0.99)
+        moe = MoeEccentricity()
         key = jax.random.PRNGKey(0)
         P = jnp.full(200000, 1e3)
         M = jnp.full(200000, 20.0)  # eta = 0.82
         eta = 0.9 - 0.2 / 2.5
         e = moe.sample(key, P, M)
-        # At P=1e3 d the Roche cap (Moe Eq.3) e_max(P)=1-(500)^(-2/3)=0.984 binds
-        # below the 0.99 numerical ceiling, so the mean uses e_max_eff, not 0.99.
+        # At P=1e3 d the Roche cap (Moe Eq.3) is e_max(P)=1-(500)^(-2/3)=0.984.
         emax_eff = 1.0 - (1e3 / 2.0) ** (-2.0 / 3.0)
         expected = emax_eff * (eta + 1.0) / (eta + 2.0)
         assert jnp.abs(jnp.mean(e) - expected) < 0.01, (
@@ -345,12 +344,12 @@ class TestFaithfulMoeEccentricity:
         """e_max(P) = 1 - (P/2 days)^(-2/3) for P>2 d (Moe & Di Stefano 2017 Eq. 3)."""
         from progenax.binaries import MoeEccentricity
 
-        moe = MoeEccentricity(e_max=0.99)
+        moe = MoeEccentricity()
         P = jnp.array([10.0, 100.0, 1000.0])
         expected = 1.0 - (P / 2.0) ** (-2.0 / 3.0)
         got = moe.e_max_of_period(P)
         assert jnp.allclose(got, expected, atol=1e-6), f"{got} vs {expected}"
-        # P=10 d -> e_max ~ 0.658, well below the 0.99 numerical ceiling
+        # P=10 d -> e_max ~ 0.658
         assert jnp.abs(float(moe.e_max_of_period(jnp.array([10.0]))[0]) - 0.658) < 1e-3
 
     def test_emax_circular_at_and_below_2_days(self):
@@ -361,18 +360,20 @@ class TestFaithfulMoeEccentricity:
         got = moe.e_max_of_period(jnp.array([2.0, 1.0, 0.5]))
         assert jnp.all(got == 0.0), f"{got}"
 
-    def test_emax_ceiling_caps_long_period(self):
-        """At very long P the Roche relation -> 1; the e_max field is the ceiling."""
+    def test_emax_long_period_is_eq3_without_cap(self):
+        """At long P the ceiling is Eq. 3 itself (no numerical cap), below 1."""
         from progenax.binaries import MoeEccentricity
 
-        moe = MoeEccentricity(e_max=0.99)
-        assert jnp.abs(float(moe.e_max_of_period(jnp.array([1e8]))[0]) - 0.99) < 1e-6
+        P = jnp.array([1e4, 1e6, 1e8])
+        got = MoeEccentricity().e_max_of_period(P)
+        np.testing.assert_allclose(got, 1.0 - (P / 2.0) ** (-2.0 / 3.0), rtol=1e-15)
+        assert jnp.all(got < 1.0) and float(got[-1]) > 0.99
 
     def test_no_roche_overflow_short_period(self):
         """No sampled e exceeds e_max(P) at short period (Roche-lobe physical)."""
         from progenax.binaries import MoeEccentricity
 
-        moe = MoeEccentricity(e_max=0.99)
+        moe = MoeEccentricity()
         key = jax.random.PRNGKey(7)
         P = jnp.full(20000, 10.0)
         M = jnp.full(20000, 20.0)  # early-type: eta(logP=1)=0.5 (NOT circular)
@@ -409,7 +410,7 @@ class TestFaithfulMoeEccentricity:
     def test_pdf_normalized(self):
         from progenax.binaries import MoeEccentricity
 
-        moe = MoeEccentricity(e_max=0.99)
+        moe = MoeEccentricity()
         P = jnp.array([1e3])
         M = jnp.array([20.0])
         # Integrate over [0, e_max_eff(P)] where the Roche cap (Eq.3) places support.
@@ -418,30 +419,28 @@ class TestFaithfulMoeEccentricity:
         integral = jnp.trapezoid(moe.pdf(e, P, M).ravel(), e)
         assert jnp.abs(integral - 1.0) < 1e-3
 
-    def test_emax_gradient_matches_fd(self):
-        """d<e>/d(e_max) (FD vs autodiff): e = e_max u^(1/(η+1))."""
+    def test_period_gradient_matches_fd(self):
+        """d<e>/d(period scale) (FD vs autodiff) through eta(log P) and e_max(P)."""
         from progenax.binaries import MoeEccentricity
 
         key = jax.random.PRNGKey(3)
-        # P=1e8 d: the Roche relation e_max(P)->1, so the e_max FIELD is the binding
-        # ceiling and d<e>/d(e_max) is non-degenerate (at shorter P the period cap
-        # makes the field non-binding and the gradient legitimately 0).
-        P = jnp.full(4000, 1e8)
-        M = jnp.full(4000, 20.0)  # eta = 0.873
+        M = jnp.full(4000, 20.0)
 
-        def loss(em):
-            return jnp.mean(MoeEccentricity(e_max=em).sample(key, P, M))
+        def loss(scale):
+            P = jnp.full(4000, 1e3) * scale
+            return jnp.mean(MoeEccentricity().sample(key, P, M))
 
-        em0 = 0.99
-        g_ad = jax.grad(loss)(em0)
+        g_ad = jax.grad(loss)(1.0)
         rel = min(
             float(
-                jnp.abs(g_ad - (loss(em0 + h) - loss(em0 - h)) / (2.0 * h))
-                / (jnp.abs(g_ad) + 1e-12)
+                jnp.abs(g_ad - (loss(1.0 + h) - loss(1.0 - h)) / (2.0 * h))
+                / jnp.abs(g_ad)
             )
             for h in (1e-3, 1e-4, 1e-5)
         )
-        assert jnp.isfinite(g_ad) and rel < 1e-5, f"Moe e_max grad FD rel-err {rel:.2e}"
+        assert jnp.isfinite(g_ad) and rel < 1e-5, (
+            f"Moe period grad FD rel-err {rel:.2e}"
+        )
 
 
 class TestMassDependentOrbits:

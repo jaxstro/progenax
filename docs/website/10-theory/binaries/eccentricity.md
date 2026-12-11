@@ -197,9 +197,14 @@ e_moe = moe.sample(key, periods_days, primary_masses)  # masses REQUIRED
 The `MoeEccentricity` sampler signature is `sample(key, periods,
 masses)` — **both** the per-binary periods (in days) and the primary
 masses are required, because the slope $\eta(\log P, M_1)$
-({eq}`moe-eta-ecc`) depends on both. The module's only field is `e_max`
-(the long-$P$ numerical ceiling, default 0.99); the physical cap is the
-period-dependent Roche relation {eq}`moe-emax-ecc`.
+({eq}`moe-eta-ecc`) depends on both. The module has no fields: the only
+ceiling is the period-dependent Roche relation {eq}`moe-emax-ecc`, which is
+below 1 at every finite period. Eqs. 17 and 18 are fitted to $\log P < 6$ and
+$\log P < 5$ and are applied to the full period range ($\log P \le 8$); for
+early-type primaries {cite:t}`MoeDiStefano2017` caution that most companions at
+$\log P \approx 6$–$8$ are tertiaries of hierarchical triples, whose
+eccentricities are further limited by dynamical stability, and triples are not
+modelled.
 
 ## Tidal circularisation in detail
 

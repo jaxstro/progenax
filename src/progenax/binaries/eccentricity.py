@@ -198,11 +198,18 @@ class MoeEccentricity(eqx.Module):
 
         e_max(P) = 1 - (P / 2 days)^(-2/3)   for P > 2 d,
 
-    clipped to [0, e_max]. This is the source's main-sequence population ceiling,
-    not a contact check using individual stellar radii (e.g. e_max(10 d) ≈ 0.66,
-    e_max(100 d) ≈ 0.93); P <= 2 d -> circular.
-    The ``e_max`` field is the long-period numerical ceiling (avoids the e -> 1
-    singularity), reached only where the Roche relation itself approaches 1.
+    which keeps both stars below 70% Roche-lobe filling at periastron. It is the
+    source's main-sequence population ceiling, not a contact check using individual
+    stellar radii (e.g. e_max(10 d) ≈ 0.66, e_max(100 d) ≈ 0.93); P <= 2 d ->
+    circular. It is the only ceiling: e_max(P) < 1 for every finite P.
+
+    Fitted range: Eq. 17 to 0.5 < log P < 6, Eq. 18 to 0.5 < log P < 5. They are
+    applied over the whole period range of the companion law (log P to 8); Eq. 17
+    tends to eta = 0.51 there, consistent with the source's note that eta ~ 0.5 may
+    continue to the widest solar-type companions. For early-type primaries the
+    source cautions that most companions at log P ~ 6-8 are tertiaries of
+    hierarchical triples, whose eccentricities are further limited by dynamical
+    stability; triples are not modelled here.
 
     Reference:
         Moe & Di Stefano (2017) ApJS 230, 15, §9.2 Eqs. 17-18, Eq. 3, Fig. 36.
@@ -210,12 +217,7 @@ class MoeEccentricity(eqx.Module):
             eccentricity-poor; the precise slope is in their supplementary Table S3
             (not reproduced in the held main report).
 
-    Parameters:
-        e_max: Numerical eccentricity ceiling at long P (default: 0.99); the
-            physical cap is the period-dependent Roche relation (Eq. 3).
     """
-
-    e_max: float = 0.99
 
     def e_max_of_period(
         self,
@@ -223,19 +225,19 @@ class MoeEccentricity(eqx.Module):
     ) -> Float[Array, "N"]:
         """Roche-lobe eccentricity ceiling e_max(P) (Moe & Di Stefano 2017 Eq. 3).
 
-        e_max(P) = 1 - (P / 2 days)^(-2/3) for P > 2 d, clipped to [0, e_max]. The
-        ``jnp.maximum(periods, 2.0)`` keeps the fractional power away from P=0 so
-        the gradient stays finite (below 2 d the cap is 0 regardless).
+        e_max(P) = 1 - (P / 2 days)^(-2/3) for P > 2 d and 0 (circular) for
+        P <= 2 d. The masked branch evaluates the power at P = 2 d so the unused
+        side stays finite under differentiation.
 
         Args:
             periods: Orbital periods [days] (shape N,).
 
         Returns:
-            Period-dependent maximum eccentricity (shape N,), in [0, e_max].
+            Period-dependent maximum eccentricity (shape N,), in [0, 1).
         """
-        P_safe = jnp.maximum(periods, 2.0)
-        roche = 1.0 - (P_safe / 2.0) ** (-2.0 / 3.0)
-        return jnp.clip(roche, 0.0, self.e_max)
+        wide = periods > 2.0
+        P_wide = jnp.where(wide, periods, 2.0)
+        return jnp.where(wide, 1.0 - (P_wide / 2.0) ** (-2.0 / 3.0), 0.0)
 
     def eta(
         self,
@@ -258,7 +260,7 @@ class MoeEccentricity(eqx.Module):
         return jnp.where(defined, (1.0 - w) * eta_late + w * eta_early, -jnp.inf)
 
     def _is_circular(self, eta, cap):
-        """Circular orbit: e^η is not normalizable on [0, e_max] (η <= -1, which
+        """Circular orbit: e^η is not normalizable on [0, e_max(P)] (η <= -1, which
         includes logP <= 0.5 where η = -inf), or the Roche ceiling is zero."""
         return ~(eta > -1.0) | ~(cap > 0.0)
 
@@ -268,7 +270,7 @@ class MoeEccentricity(eqx.Module):
         periods: Float[Array, "N"],
         masses: Float[Array, "N"],
     ) -> Float[Array, "N"]:
-        """Sample e ∝ e^η(logP, M1) on [0, e_max] via inverse-CDF.
+        """Sample e ∝ e^η(logP, M1) on [0, e_max(P)] via inverse-CDF.
 
         Args:
             key: JAX random key

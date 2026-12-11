@@ -12,6 +12,10 @@ toward Release Candidate. Finding IDs (R*, J*, S*, A*, T*, D*, M*) refer to that
 
 ### December 2026 submission-readiness fixes
 
+- **`MoeEccentricity` uses the Roche ceiling of Moe & Di Stefano (2017) Eq. 3
+  as its only upper limit.** The 0.99 numerical cap (field `e_max`, removed) cut
+  every binary with P >~ 2000 d. The gradient-audit case now differentiates
+  through the period, i.e. through both e_max(P) and eta(log P).
 - **Radial binary fraction from equilibrium models (`BinaryPopulationCluster`).**
   Replaces `RadialBinaryFraction` (an unsourced power law clipped to [0, 1]) and
   `CombinedBinaryFraction` (its clipped product with a mass law), both removed.
