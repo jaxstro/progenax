@@ -304,9 +304,10 @@ For a target population of 100,000 stars, eight batches each average four
 100,000-draw conditional integrations. Derivatives of mean squared speed in
 $\alpha$, $\delta$, $W_0$ and $r_a$ all pass: discrepancy below 1%, relative
 standard error below 0.25%, and agreement within three standard errors plus
-the deterministic reference error. Maximum discrepancy is 0.0653%; maximum
-relative standard error is 0.0739%. Forward and reverse AD agree in all four
-directions. These integrations use the model centre and rest frame, without
+the deterministic reference error. Re-measured 2026-12-11 at `f1914045`:
+maximum discrepancy 0.0542%, maximum relative standard error 0.0742%. Reverse
+mode reproduces the forward-mode derivatives to $10^{-13}$ (relative) in all
+four directions, in 58 s per batch. These integrations use the model centre and rest frame, without
 recentering or a virial rescale.
 :::
 
@@ -342,9 +343,9 @@ component. Equal integration occupancy does not change the physical mixture.
 | Check | Criterion | Retained result |
 |---|---|---|
 | Independent reference derivatives | Radial refinements 1/2/4 and two FD steps; relative difference <= 0.3% | All nonzero derivatives pass; mass delta/W0 zero identities pass the dimensionless $10^{-8}$ criterion |
-| Kinetic derivatives in alpha, delta, W0 | Discrepancy <= 1%; relative SE <= 0.25%; consistency within three SE plus empirical reference error | All three pass; maximum discrepancy 0.0918%, maximum relative SE 0.1010% |
+| Kinetic derivatives in alpha, delta, W0 | Discrepancy <= 1%; relative SE <= 0.25%; consistency within three SE plus empirical reference error | All three pass; maximum discrepancy 0.0922%, maximum relative SE 0.1009% (re-measured 2026-12-11 at `f1914045`) |
 | Mass-squared identity | Exact independent categorical sum | Value and both AD modes pass |
-| Forward/reverse replay | Same seed and configuration | Both observables pass in all three parameter directions |
+| Forward/reverse replay | Same seed and configuration | Both observables pass in all three parameter directions (reverse temporaries 1.1 GB, process peak 3.9 GB) |
 
 The reference uses independent radial quadrature and analytic conditional DF
 moments; it shares the equilibrium solution. Qualification was performed on the
