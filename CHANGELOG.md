@@ -12,6 +12,7 @@ toward Release Candidate. Finding IDs (R*, J*, S*, A*, T*, D*, M*) refer to that
 
 ### December 2026 submission-readiness fixes
 
+- **`ChabrierIMF` default characteristic mass is Chabrier (2003) Table 1's 0.079 Msun** (was 0.08, which made the lognormal 1.3% high at 1 Msun). The tail amplitude stays set by continuity at 1 Msun: 4.410e-2 in log space, 0.46% below the printed 4.43e-2, which is not continuous with the printed lognormal. Found by the equation registry.
 - **`MoeEccentricity` uses the Roche ceiling of Moe & Di Stefano (2017) Eq. 3
   as its only upper limit.** The 0.99 numerical cap (field `e_max`, removed) cut
   every binary with P >~ 2000 d. The gradient-audit case now differentiates

@@ -17,7 +17,7 @@ value = 0.079
 unit = "Msun"
 verification = "agent-verified"
 latex = "m_c"
-note = "Table 1 and Eq.17, printed p.769: 0.079 with the printed uncertainty pair -0.016/+0.021. Production default ChabrierIMF.m_c=0.08, the value rounded to two decimals (1.3 per cent high, within the stated uncertainty); the code comment says 'Chabrier 2003 Table 1 characteristic mass (0.079, rounded)'."
+note = "Table 1 and Eq.17, printed p.769: 0.079 with the printed uncertainty pair -0.016/+0.021. Production default ChabrierIMF.m_c=0.079 (was 0.08 before 2026-12-11)."
 source_ids = ["chabrier2003imf"]
 
 [[coefficient]]

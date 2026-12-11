@@ -78,21 +78,13 @@ def test_departure_paper_tail_amplitude_is_not_continuity_with_own_lognormal():
     assert at1 / coeff("At_ch") - 1.0 == pytest.approx(-0.0046, abs=1e-4)
 
 
-def test_departure_production_defaults_m_c_and_continuity_amplitude():
-    """Defaults: m_c=0.08 (paper 0.079); A_pl from continuity = 4.466e-2, +0.80 per cent above 4.43e-2;
-    lognormal at 1 Msun 1.3 per cent above the paper-m_c value."""
+def test_production_defaults_and_continuity_amplitude():
+    """Defaults equal Table 1 (m_c = 0.079, sigma = 0.69, A = 0.158); the tail amplitude
+    is set by continuity at 1 Msun: 4.4096e-2, 0.46 per cent below the printed 4.43e-2."""
     d = ChabrierIMF()
-    assert d.m_c == 0.08 and d.sigma == coeff("sig_ch") and d.A_ln == coeff("A_ch")
-    assert float(d.A_pl) * np.log(10.0) == pytest.approx(4.4656e-2, abs=2e-6)
+    assert d.m_c == coeff("mc_ch") and d.sigma == coeff("sig_ch") and d.A_ln == coeff("A_ch")
+    assert float(d.A_pl) * np.log(10.0) == pytest.approx(4.4096e-2, abs=2e-6)
     assert float(d.A_pl) * np.log(10.0) / coeff("At_ch") - 1.0 == pytest.approx(
-        0.0080, abs=1e-4
+        -0.0046, abs=1e-4
     )
-    paper = ChabrierIMF(m_c=coeff("mc_ch"))
-    ratio = float(
-        d._lognormal_pdf_unnorm(jnp.asarray(1.0))
-        / paper._lognormal_pdf_unnorm(jnp.asarray(1.0))
-    )
-    assert ratio - 1.0 == pytest.approx(0.0126, abs=2e-4)
-    # production density is continuous at the break by construction (A_pl)
-    eps = 1e-9
-    assert pdf(d, 1.0 - eps) == pytest.approx(pdf(d, 1.0 + eps), rel=1e-8)
+

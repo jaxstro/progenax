@@ -9,7 +9,7 @@ symbol_ids = ["SYM-m_imf"]
 coefficient_ids = ["CHABRIER-DISK-A", "CHABRIER-DISK-MC", "CHABRIER-DISK-SIGMA"]
 expression = "A_ch*exp(-(log10(m_imf)-log10(mc_ch))**2/(2*sig_ch**2))"
 returns = "imf_per_dlog10m"
-note = "xi(log m)=dn/dlog10 m in (log Msun)^-1 pc^-3. Production _lognormal_pdf_unnorm = xi/(m ln 10) (mass-space), identical in functional form; the shipped defaults differ from the paper in ONE constant: m_c=0.08 vs 0.079 (A=0.158 and sigma=0.69 agree). At m_c=0.079 the production density equals this expression/(m ln10) exactly (tested); at its default 0.08 the lognormal at 1 Msun is 1.3 per cent higher (tested). The paper's printed uncertainties are A +0.051/-0.046, m_c -0.016/+0.021, sigma -0.01/+0.05."
+note = "xi(log m)=dn/dlog10 m in (log Msun)^-1 pc^-3. Production _lognormal_pdf_unnorm = xi/(m ln 10) (mass-space), identical in functional form, with the Table 1 constants (A=0.158, m_c=0.079, sigma=0.69) as defaults since 2026-12-11 (previously m_c=0.08, which made the lognormal 1.3 per cent high at 1 Msun); production equals this expression/(m ln10) exactly (tested). The paper's printed uncertainties are A +0.051/-0.046, m_c -0.016/+0.021, sigma -0.01/+0.05."
 
 [[equation]]
 id = "EQ-CHABRIER-DISK-POWERLAW"
@@ -22,7 +22,7 @@ symbol_ids = ["SYM-m_imf"]
 coefficient_ids = ["CHABRIER-DISK-TAIL-A", "CHABRIER-DISK-TAIL-X"]
 expression = "At_ch*m_imf**(-x_ch)"
 returns = "imf_per_dlog10m"
-note = "Departure: the paper's A=4.43e-2 is NOT the continuity amplitude of its own lognormal (A=0.158, m_c=0.079, sigma=0.69 gives xi(log 1)=4.410e-2, 0.46 per cent below the tail amplitude, so Table 1 has a small jump at 1 Msun). Production sets A_pl by exact continuity of the mass-space density at m_trans using the production lognormal; with its default m_c=0.08 the equivalent log-space amplitude is 4.466e-2 (0.80 per cent above the printed tail amplitude); the attribute ChabrierIMF.A_pl stores the mass-space amplitude, 4.466e-2/ln10=1.939e-2. So the production tail amplitude is derived, not the table value (numbers tested). The tail slope x=1.3 (alpha=2.3 in dN/dm) is as printed."
+note = "Departure: the paper's A=4.43e-2 is NOT the continuity amplitude of its own lognormal (A=0.158, m_c=0.079, sigma=0.69 gives xi(log 1)=4.410e-2, 0.46 per cent below the tail amplitude, so Table 1 has a small jump at 1 Msun). Production sets A_pl by exact continuity of the mass-space density at m_trans using the production lognormal; with the Table 1 m_c=0.079 the equivalent log-space amplitude is 4.410e-2 (0.46 per cent below the printed tail amplitude); the attribute ChabrierIMF.A_pl stores the mass-space amplitude, 4.410e-2/ln10. So the production tail amplitude is derived, not the table value (numbers tested). The tail slope x=1.3 (alpha=2.3 in dN/dm) is as printed."
 
 [[equation]]
 id = "EQ-CHABRIER-SYSTEM-LOGNORMAL"

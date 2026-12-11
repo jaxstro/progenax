@@ -493,7 +493,7 @@ class IMFConstants:
     SALPETER_ALPHA = 2.35
     KROUPA_ALPHAS = (0.3, 1.3, 2.3)
     KROUPA_BREAKS = (0.08, 0.5)  # M_sun
-    CHABRIER_MC = 0.08           # M_sun
+    CHABRIER_MC = 0.079          # M_sun
     CHABRIER_SIGMA = 0.69
 ```
 

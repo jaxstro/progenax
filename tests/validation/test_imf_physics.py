@@ -136,7 +136,7 @@ class TestChabrierParameters:
     """Verify Chabrier (2003) IMF parameters."""
 
     def test_chabrier_characteristic_mass(self, imf_constants):
-        """Chabrier characteristic mass m_c = 0.08 M_sun."""
+        """Chabrier characteristic mass m_c = 0.079 M_sun (Table 1)."""
         imf = ChabrierIMF()
         assert imf.m_c == imf_constants.CHABRIER_MC, (
             f"Chabrier m_c = {imf.m_c}, expected {imf_constants.CHABRIER_MC}"

@@ -8,7 +8,7 @@ Implements the Chabrier (2003) single-star (disk) IMF:
 Implements IMFProtocol for compatibility with BaseIMF framework and
 TruncatedIMF wrapper.
 
-Note: the default parameters (m_c=0.08, σ=0.69, A_ln=0.158) are the Chabrier
+Note: the default parameters (m_c=0.079, σ=0.69, A_ln=0.158) are the Chabrier
 (2003) Table 1 *single-star* disk values (individual stars; binaries resolved
 into components), NOT the system IMF (which has m_c≈0.22, σ≈0.57).
 
@@ -48,7 +48,7 @@ class ChabrierIMF(eqx.Module):
     Attributes:
         m_min: Minimum mass [M☉] (default: 0.08 - hydrogen burning limit)
         m_max: Maximum mass [M☉] (default: 100)
-        m_c: Characteristic mass for lognormal [M☉] (default: 0.08, Chabrier 2003)
+        m_c: Characteristic mass for lognormal [M☉] (default: 0.079, Chabrier 2003 Table 1)
         sigma: Width of lognormal in log-space (default: 0.69)
         alpha: High-mass slope for ξ(m)=dN/dm ∝ m^(-α) (default: 2.3, Chabrier 2003
             Table 1 high-mass tail x=1.3 ⇒ α=2.3; the original Salpeter slope is
@@ -70,7 +70,7 @@ class ChabrierIMF(eqx.Module):
 
     m_min: float = 0.08  # Hydrogen burning limit
     m_max: float = 100.0
-    m_c: float = 0.08  # Chabrier (2003) Table 1 characteristic mass (0.079, rounded)
+    m_c: float = 0.079  # Chabrier (2003) Table 1 characteristic mass, single-object disk
     sigma: float = 0.69  # Lognormal width (Chabrier 2003 Table 1, single-object disk)
     alpha: float = (
         2.3  # High-mass slope dN/dm ∝ m^-α (Chabrier 2003 Table 1: x=1.3 ⇒ α=2.3)

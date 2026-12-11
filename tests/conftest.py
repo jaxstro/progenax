@@ -257,9 +257,7 @@ class IMFConstants:
     KROUPA_BREAKS = (0.08, 0.5)  # M_sun
 
     # Chabrier log-normal parameters
-    CHABRIER_MC = (
-        0.08  # M_sun (characteristic mass; Chabrier 2003 Table 1 m_c=0.079, rounded)
-    )
+    CHABRIER_MC = 0.079  # M_sun (Chabrier 2003 Table 1, single-object disk)
     CHABRIER_SIGMA = (
         0.69  # Log-normal width (Chabrier 2003 Table 1, single-object disk)
     )

@@ -111,7 +111,7 @@ _quantile_check = jax.jit(
 def test_chabrier_log_limit_quantiles_and_implicit_derivatives():
     """Catch a singular power-law initial guess or incorrect AD through the PPF solve."""
     value, forward, reverse = map(np.asarray, _quantile_check(1.0))
-    mc, width, amplitude = 0.08, 0.69, 0.158
+    mc, width, amplitude = 0.079, 0.69, 0.158
     scale = amplitude * width * np.sqrt(np.pi / 2)
     lower = (np.log10(0.08) - np.log10(mc)) / (width * np.sqrt(2))
 
