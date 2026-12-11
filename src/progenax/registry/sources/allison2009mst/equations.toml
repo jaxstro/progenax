@@ -1,0 +1,23 @@
+[[equation]]
+id = "EQ-ALLISON2009-LAMBDA-MSR"
+name = "Mass segregation ratio"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.1, printed p.1450 (PDF page 2), Lambda_MSR=<l_norm>/l_massive +- sigma_norm/l_massive (Sect. 3.2 step 3)"
+source_ids = ["allison2009mst"]
+symbol_ids = ["SYM-lnorm_al", "SYM-lmassive_al"]
+expression = "lnorm_al/lmassive_al"
+returns = "mass_segregation_ratio"
+note = "l_massive is the MST length of the N_MST most massive stars (or any subset of interest); <l_norm> is the mean MST length of sets of N_MST randomly chosen stars. Lambda_MSR~1: massive stars distributed like all others; >1 significantly: mass segregation; <1 significantly: inverse segregation. The method needs no cluster centre; the paper applies it to 3D (Table 1) and 2D-projected (Table 2) positions. Production compute_lambda_msr (numpy, diagnostics/mass_segregation.py) and lambda_msr (JAX, diagnostics/mst.py) evaluate this ratio. Departures: (a) the numpy version returns (1.0, 0.0) when l_massive<1e-10, a guard not in the paper; (b) the numpy default N_random_samples=50 is the paper's stated minimum for the error estimate and below its 500-1000 recommendation at small N_MST (JAX default 500); (c) the JAX version ranks stars by a caller-supplied rank_key (masses or IMF uniforms), the paper by mass; (d) the JAX version defaults to 3D positions (project=False), the numpy version always uses the supplied columns; (e) random sets are drawn from all N stars without replacement within a set, which the paper does not specify beyond 'sets of N_MST random stars'."
+
+[[equation]]
+id = "EQ-ALLISON2009-LAMBDA-MSR-ERROR"
+name = "Mass segregation ratio, dispersion term"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.1, printed p.1450 (PDF page 2), the +- sigma_norm/l_massive term"
+source_ids = ["allison2009mst"]
+symbol_ids = ["SYM-signorm_al", "SYM-lmassive_al"]
+expression = "signorm_al/lmassive_al"
+returns = "mass_segregation_ratio_dispersion"
+note = "sigma_norm is the standard deviation of the random-set MST lengths ('roughly Gaussian', Sect. 3.2 step 2); it is the spread of single random sets, not a standard error of the mean. The paper does not state the degrees-of-freedom convention. DEPARTURE between the two production implementations: numpy compute_lambda_msr uses np.std (ddof=0), JAX lambda_msr uses jnp.std(ddof=1); they differ by the factor sqrt(N_rand/(N_rand-1)) (0.2 per cent at 50 sets). Both implementations return it as 'error'/'sigma'."

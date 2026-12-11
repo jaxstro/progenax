@@ -1,0 +1,7 @@
+[source]
+id = "baumgardt2008segregation"
+reference = "Baumgardt, De Marchi and Kroupa (2008), ApJ 685, 247-253"
+verification = "cross-verified"
+source_version = "Rendered PDF pages 6 (printed p.252, start of the Appendix) and 7 (printed p.253, rest of the Appendix: cumulative-mass bins, orbit-array size, partial ordering) inspected 2026-12-11; Appendix 'Creation of mass-segregated clusters' only. The Appendix equations are unnumbered. Equations were read from the page render. DOI not read from the PDF and therefore not recorded."
+pdf_sha256 = "2478e57c1fc272184f0f138c3fa0a31b206d7a42dcb63f0eec35b49a9ac3b005"
+source_note_ref = "src-baumgardt2008segregation"

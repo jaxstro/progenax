@@ -1,0 +1,46 @@
+[[equation]]
+id = "EQ-BAUMGARDT2008-ORBIT-ARRAY-SIZE"
+name = "Minimum size of the energy-ordered orbit array"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Appendix, unnumbered, printed p.253 (PDF page 7), N'=N <m>/m_Low"
+source_ids = ["baumgardt2008segregation"]
+symbol_ids = ["SYM-Nstars_bg", "SYM-mmean_bg", "SYM-mlow_bg"]
+expression = "Nstars_bg*mmean_bg/mlow_bg"
+returns = "orbit_array_size"
+note = "The energy array must hold AT LEAST N' stars so that every star's cumulative-mass bin contains at least one entry (inferred, not printed: the bin of the lowest-mass star has width N' m_Low/(N <m>)=1). DEPARTURE: production energy_sorted_segregation takes the pool size from the caller (N_pool=positions_pool.shape[0]); its docstring recommends N_pool>=4 N and requires only N_pool>=N, and does not enforce or compute N'. The paper's N'/N=<m>/m_Low exceeds production's recommended factor 4 whenever <m> > 4 m_Low. Production restores distinctness with the isotonic rounding recorded in progenaxmasssegregation instead."
+
+[[equation]]
+id = "EQ-BAUMGARDT2008-BIN-UPPER"
+name = "Upper edge of the energy-array interval from which star i draws its orbit"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Appendix, unnumbered, printed p.253 (PDF page 7), entry chosen between N' M_Cum(i-1) and N' M_Cum(i): upper edge"
+source_ids = ["baumgardt2008segregation"]
+symbol_ids = ["SYM-Nprime_bg", "SYM-Mcum_bg"]
+expression = "Nprime_bg*Mcum_bg"
+returns = "energy_array_bin_upper_edge"
+note = "M_Cum(i)=sum_{i'=1}^{i} M(i') / M_total over the mass array sorted in DESCENDING order, so it runs from 0 to 1 and the most massive star draws from the most bound (lowest-energy) entries. Production Step 2 computes the same normalised cumulative mass (jnp.cumsum of the descending sort over the total)."
+
+[[equation]]
+id = "EQ-BAUMGARDT2008-BIN-LOWER"
+name = "Lower edge of the energy-array interval from which star i draws its orbit"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Appendix, unnumbered, printed p.253 (PDF page 7), entry chosen between N' M_Cum(i-1) and N' M_Cum(i): lower edge"
+source_ids = ["baumgardt2008segregation"]
+symbol_ids = ["SYM-Nprime_bg", "SYM-Mcumprev_bg"]
+expression = "Nprime_bg*Mcumprev_bg"
+returns = "energy_array_bin_lower_edge"
+note = "M_Cum(0)=0. See EQ-BAUMGARDT2008-BIN-UPPER."
+
+[[equation]]
+id = "EQ-BAUMGARDT2008-RECIPE"
+name = "Energy-ordered primordial mass-segregation recipe"
+representation = "algorithmic"
+emits = ["latex"]
+equation_ref = "Appendix 'Creation of mass-segregated clusters', printed pp.252-253 (PDF pages 6-7), procedure in prose"
+source_ids = ["baumgardt2008segregation"]
+symbol_ids = ["SYM-Nstars_bg", "SYM-Nprime_bg", "SYM-Mcum_bg", "SYM-Mcumprev_bg"]
+returns = "positions_and_velocities_per_star"
+note = "Paper (read from the render): (1) draw N' positions and velocities of an UNSEGREGATED cluster from the desired mass-density profile (King in the paper) and sort them by specific energy, potential plus kinetic, lowest first; (2) draw N masses from the mass function, sort DESCENDING, form M_Cum(i)=sum M(i')/M_total; (3) give star i the position and velocity of an entry chosen RANDOMLY between N' M_Cum(i-1) and N' M_Cum(i) of the energy array; N'>=N<m>/m_Low. Claims: mass density profile unchanged so the cluster is in virial equilibrium, and each mass group is also in virial equilibrium (energy rather than radius ordering); cost O(N' log N'); partial ordering of the mass or energy array gives weaker segregation. Production (src/progenax/cluster/mass_segregation.py, energy_sorted_segregation) DEPARTS as follows: (a) deterministic bin-centre target floor(N_pool (M_Cum(i-1)+M_Cum(i))/2) instead of a random draw within the bin (EQ-PROGENAX-SEGREGATION-BIN-CENTRE-TARGET); (b) isotonic running-max/upper-clamp rounding to force distinct orbits (EQ-PROGENAX-SEGREGATION-ISOTONIC-INDEX), absent from the paper; (c) the pool size is the caller's N_pool>=N, not N'=N<m>/m_Low; (d) only full ordering (S=1) is implemented, no partial ordering; the PRNG key is accepted and discarded; (e) the energy uses the analytic profile potential supplied by the caller (the paper does not state which potential is used for the sort); (f) the paper's claim of exact virial equilibrium is NOT made by production, whose docstring states the output is a primordial generator that needs a global virial rescale because mass reassignment changes the mass-weighted density; (g) production's docstring states 'Baumgardt-style' / 'in the spirit of' the paper, which is accurate only with (a)-(f) understood. Note: reading the paper as 'random entry within a bin' means two stars can in principle pick the same entry only if bins overlap; with N'>=N<m>/m_Low the bins are disjoint, which is the paper's own distinctness guarantee."

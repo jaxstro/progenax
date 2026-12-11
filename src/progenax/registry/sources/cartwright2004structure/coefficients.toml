@@ -1,0 +1,144 @@
+[[coefficient]]
+id = "CW04-Q-2D0"
+symbol = "Q_2D0"
+name = "Q for 2D0 (N ~ r^0 disc)"
+value = 0.74
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.02
+latex = "Q"
+note = "Table 1, printed p.590 (PDF page 2): 0.74 +/- 0.02; the quoted +/- is the standard deviation over 100 realisations (N_total 100-300), not an error on a mean."
+source_ids = ["cartwright2004structure"]
+
+[[coefficient]]
+id = "CW04-Q-2D1"
+symbol = "Q_2D1"
+name = "Q for 2D1 (N ~ r^-1 disc)"
+value = 0.85
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.03
+latex = "Q"
+note = "Table 1, printed p.590 (PDF page 2): 0.85 +/- 0.03; the quoted +/- is the standard deviation over 100 realisations (N_total 100-300), not an error on a mean."
+source_ids = ["cartwright2004structure"]
+
+[[coefficient]]
+id = "CW04-Q-3D2"
+symbol = "Q_3D2"
+name = "Q for 3D2 (n ~ r^-2 sphere)"
+value = 0.93
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.03
+latex = "Q"
+note = "Table 1, printed p.590 (PDF page 2): 0.93 +/- 0.03; the quoted +/- is the standard deviation over 100 realisations (N_total 100-300), not an error on a mean."
+source_ids = ["cartwright2004structure"]
+
+[[coefficient]]
+id = "CW04-Q-3D1"
+symbol = "Q_3D1"
+name = "Q for 3D1 (n ~ r^-1 sphere)"
+value = 0.84
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.02
+latex = "Q"
+note = "Table 1, printed p.590 (PDF page 2): 0.84 +/- 0.02; the quoted +/- is the standard deviation over 100 realisations (N_total 100-300), not an error on a mean."
+source_ids = ["cartwright2004structure"]
+
+[[coefficient]]
+id = "CW04-Q-3D0"
+symbol = "Q_3D0"
+name = "Q for 3D0 (uniform sphere)"
+value = 0.79
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.02
+latex = "Q"
+note = "Table 1, printed p.590 (PDF page 2): 0.79 +/- 0.02; the quoted +/- is the standard deviation over 100 realisations (N_total 100-300), not an error on a mean."
+source_ids = ["cartwright2004structure"]
+
+[[coefficient]]
+id = "CW04-Q-F25"
+symbol = "Q_F25"
+name = "Q for F2.5 (fractal D=2.5)"
+value = 0.73
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.06
+latex = "Q"
+note = "Table 1, printed p.590 (PDF page 2): 0.73 +/- 0.06; the quoted +/- is the standard deviation over 100 realisations (N_total 100-300), not an error on a mean."
+source_ids = ["cartwright2004structure"]
+
+[[coefficient]]
+id = "CW04-Q-F20"
+symbol = "Q_F20"
+name = "Q for F2.0 (fractal D=2.0)"
+value = 0.61
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.08
+latex = "Q"
+note = "Table 1, printed p.590 (PDF page 2): 0.61 +/- 0.08; the quoted +/- is the standard deviation over 100 realisations (N_total 100-300), not an error on a mean."
+source_ids = ["cartwright2004structure"]
+
+[[coefficient]]
+id = "CW04-Q-F15"
+symbol = "Q_F15"
+name = "Q for F1.5 (fractal D=1.5)"
+value = 0.45
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.09
+latex = "Q"
+note = "Table 1, printed p.590 (PDF page 2): 0.45 +/- 0.09; the quoted +/- is the standard deviation over 100 realisations (N_total 100-300), not an error on a mean."
+source_ids = ["cartwright2004structure"]
+
+[[coefficient]]
+id = "CW04-SBAR-2D0"
+symbol = "sbar_2D0"
+name = "s-bar for 2D0"
+value = 0.88
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.03
+latex = "\\bar{s}"
+note = "Table 1, printed p.590 (PDF page 2): 0.88 +/- 0.03; the quoted +/- is the standard deviation over 100 realisations (N_total 100-300), not an error on a mean."
+source_ids = ["cartwright2004structure"]
+
+[[coefficient]]
+id = "CW04-MBAR-2D0"
+symbol = "mbar_2D0"
+name = "m-bar for 2D0"
+value = 0.65
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.02
+latex = "\\bar{m}"
+note = "Table 1, printed p.590 (PDF page 2): 0.65 +/- 0.02; the quoted +/- is the standard deviation over 100 realisations (N_total 100-300), not an error on a mean."
+source_ids = ["cartwright2004structure"]
+
+[[coefficient]]
+id = "CW04-SBAR-3D0"
+symbol = "sbar_3D0"
+name = "s-bar for 3D0"
+value = 0.8
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.02
+latex = "\\bar{s}"
+note = "Table 1, printed p.590 (PDF page 2): 0.8 +/- 0.02; the quoted +/- is the standard deviation over 100 realisations (N_total 100-300), not an error on a mean."
+source_ids = ["cartwright2004structure"]
+
+[[coefficient]]
+id = "CW04-MBAR-3D0"
+symbol = "mbar_3D0"
+name = "m-bar for 3D0"
+value = 0.63
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.02
+latex = "\\bar{m}"
+note = "Table 1, printed p.590 (PDF page 2): 0.63 +/- 0.02; the quoted +/- is the standard deviation over 100 realisations (N_total 100-300), not an error on a mean."
+source_ids = ["cartwright2004structure"]
+

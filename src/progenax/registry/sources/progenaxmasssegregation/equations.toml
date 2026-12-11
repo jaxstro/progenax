@@ -1,0 +1,23 @@
+[[equation]]
+id = "EQ-PROGENAX-SEGREGATION-BIN-CENTRE-TARGET"
+name = "Production target energy-rank of mass rank i: bin centre of the cumulative-mass interval"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq. (local construction): t_i=floor(N_pool (M_Cum(i-1)+M_Cum(i))/2) (src/progenax/cluster/mass_segregation.py, Step 2)"
+source_ids = ["progenaxmasssegregation"]
+symbol_ids = ["SYM-Npool_ms", "SYM-Mcumprev_bg", "SYM-Mcum_bg"]
+expression = "Npool_ms*(Mcumprev_bg + Mcum_bg)/2"
+returns = "target_energy_rank_before_floor"
+note = "The registered expression is the real-valued bin centre; production takes the integer floor (jnp.floor then int32 cast) of it, which a registry expression cannot spell (floor is not in the allowed function table). DEPARTURE from Baumgardt et al. (2008), Appendix (printed pp.252-253): the paper draws one orbit AT RANDOM from the interval [N' M_Cum(i-1), N' M_Cum(i)] of the energy-sorted array; production takes the deterministic centre of that interval, floored. The interval centre is the expectation of the paper's uniform draw, so the two agree in the mean orbit rank but production removes the within-bin scatter (realisation variety comes only from re-drawing the orbit pool). Production pool size is N_pool (caller supplied, recommended >=4 N, required only >=N), not the paper's N'=N<m>/m_Low, which is what guarantees one entry per bin."
+
+[[equation]]
+id = "EQ-PROGENAX-SEGREGATION-ISOTONIC-INDEX"
+name = "Production isotonic rounding of the targets to distinct orbit indices"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq. (local construction): idx_i=max(idx_(i-1)+1, min(t_i, N_pool-N+i)) (src/progenax/cluster/mass_segregation.py, Step 4)"
+source_ids = ["progenaxmasssegregation"]
+symbol_ids = ["SYM-idxprev_ms", "SYM-tgt_ms", "SYM-Npool_ms", "SYM-Nstars_bg", "SYM-irank_ms"]
+expression = "Max(idxprev_ms + 1, Min(tgt_ms, Npool_ms - Nstars_bg + irank_ms))"
+returns = "orbit_index"
+note = "DEPARTURE from Baumgardt et al. (2008): not in the paper. It is a running maximum with a per-rank upper clamp that forces a strictly increasing integer sequence in [0, N_pool-1] (idx_-1=-1, i zero-based, rank 0 = most massive), so no orbit is reused for any N_pool>=N. In the paper the distinct-entry guarantee instead comes from the pool size N'=N<m>/m_Low (at least one entry per cumulative-mass bin); production has no such floor on N_pool, hence this device. When the pool is large enough that the targets are already distinct and in range, the rule returns the targets unchanged (tested)."

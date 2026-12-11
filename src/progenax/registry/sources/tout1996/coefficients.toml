@@ -1,0 +1,505 @@
+[[coefficient]]
+id = "TOUT1996-R-THETA-A"
+symbol = "theta_a"
+name = "Radius fit coefficient theta (a' column) of Table 2"
+value = 1.71535900
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "\\theta_a'"
+note = "Table 2, printed p.258 (PDF page 2), row theta, column a' (coefficient of [log10(Z/Z0)]^0 in Eq.4): printed 1.71535900."
+source_ids = ["tout1996"]
+
+[[coefficient]]
+id = "TOUT1996-R-THETA-B"
+symbol = "theta_b"
+name = "Radius fit coefficient theta (b' column) of Table 2"
+value = 0.62246212
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "\\theta_b'"
+note = "Table 2, printed p.258 (PDF page 2), row theta, column b' (coefficient of [log10(Z/Z0)]^1 in Eq.4): printed 0.62246212."
+source_ids = ["tout1996"]
+
+[[coefficient]]
+id = "TOUT1996-R-THETA-C"
+symbol = "theta_c"
+name = "Radius fit coefficient theta (c' column) of Table 2"
+value = -0.92557761
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "\\theta_c'"
+note = "Table 2, printed p.258 (PDF page 2), row theta, column c' (coefficient of [log10(Z/Z0)]^2 in Eq.4): printed -0.92557761."
+source_ids = ["tout1996"]
+
+[[coefficient]]
+id = "TOUT1996-R-THETA-D"
+symbol = "theta_d"
+name = "Radius fit coefficient theta (d' column) of Table 2"
+value = -1.16996966
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "\\theta_d'"
+note = "Table 2, printed p.258 (PDF page 2), row theta, column d' (coefficient of [log10(Z/Z0)]^3 in Eq.4): printed -1.16996966."
+source_ids = ["tout1996"]
+
+[[coefficient]]
+id = "TOUT1996-R-THETA-E"
+symbol = "theta_e"
+name = "Radius fit coefficient theta (e' column) of Table 2"
+value = -0.30631491
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "\\theta_e'"
+note = "Table 2, printed p.258 (PDF page 2), row theta, column e' (coefficient of [log10(Z/Z0)]^4 in Eq.4): printed -0.30631491."
+source_ids = ["tout1996"]
+
+[[coefficient]]
+id = "TOUT1996-R-IOTA-A"
+symbol = "iota_a"
+name = "Radius fit coefficient iota (a' column) of Table 2"
+value = 6.59778800
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "\\iota_a'"
+note = "Table 2, printed p.258 (PDF page 2), row iota, column a' (coefficient of [log10(Z/Z0)]^0 in Eq.4): printed 6.59778800."
+source_ids = ["tout1996"]
+
+[[coefficient]]
+id = "TOUT1996-R-IOTA-B"
+symbol = "iota_b"
+name = "Radius fit coefficient iota (b' column) of Table 2"
+value = -0.42450044
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "\\iota_b'"
+note = "Table 2, printed p.258 (PDF page 2), row iota, column b' (coefficient of [log10(Z/Z0)]^1 in Eq.4): printed -0.42450044."
+source_ids = ["tout1996"]
+
+[[coefficient]]
+id = "TOUT1996-R-IOTA-C"
+symbol = "iota_c"
+name = "Radius fit coefficient iota (c' column) of Table 2"
+value = -12.13339427
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "\\iota_c'"
+note = "Table 2, printed p.258 (PDF page 2), row iota, column c' (coefficient of [log10(Z/Z0)]^2 in Eq.4): printed -12.13339427."
+source_ids = ["tout1996"]
+
+[[coefficient]]
+id = "TOUT1996-R-IOTA-D"
+symbol = "iota_d"
+name = "Radius fit coefficient iota (d' column) of Table 2"
+value = -10.73509484
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "\\iota_d'"
+note = "Table 2, printed p.258 (PDF page 2), row iota, column d' (coefficient of [log10(Z/Z0)]^3 in Eq.4): printed -10.73509484."
+source_ids = ["tout1996"]
+
+[[coefficient]]
+id = "TOUT1996-R-IOTA-E"
+symbol = "iota_e"
+name = "Radius fit coefficient iota (e' column) of Table 2"
+value = -2.51487077
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "\\iota_e'"
+note = "Table 2, printed p.258 (PDF page 2), row iota, column e' (coefficient of [log10(Z/Z0)]^4 in Eq.4): printed -2.51487077."
+source_ids = ["tout1996"]
+
+[[coefficient]]
+id = "TOUT1996-R-KAPPA-A"
+symbol = "kappa_a"
+name = "Radius fit coefficient kappa (a' column) of Table 2"
+value = 10.08855000
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "\\kappa_a'"
+note = "Table 2, printed p.258 (PDF page 2), row kappa, column a' (coefficient of [log10(Z/Z0)]^0 in Eq.4): printed 10.08855000."
+source_ids = ["tout1996"]
+
+[[coefficient]]
+id = "TOUT1996-R-KAPPA-B"
+symbol = "kappa_b"
+name = "Radius fit coefficient kappa (b' column) of Table 2"
+value = -7.11727086
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "\\kappa_b'"
+note = "Table 2, printed p.258 (PDF page 2), row kappa, column b' (coefficient of [log10(Z/Z0)]^1 in Eq.4): printed -7.11727086."
+source_ids = ["tout1996"]
+
+[[coefficient]]
+id = "TOUT1996-R-KAPPA-C"
+symbol = "kappa_c"
+name = "Radius fit coefficient kappa (c' column) of Table 2"
+value = -31.67119479
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "\\kappa_c'"
+note = "Table 2, printed p.258 (PDF page 2), row kappa, column c' (coefficient of [log10(Z/Z0)]^2 in Eq.4): printed -31.67119479."
+source_ids = ["tout1996"]
+
+[[coefficient]]
+id = "TOUT1996-R-KAPPA-D"
+symbol = "kappa_d"
+name = "Radius fit coefficient kappa (d' column) of Table 2"
+value = -24.24848322
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "\\kappa_d'"
+note = "Table 2, printed p.258 (PDF page 2), row kappa, column d' (coefficient of [log10(Z/Z0)]^3 in Eq.4): printed -24.24848322."
+source_ids = ["tout1996"]
+
+[[coefficient]]
+id = "TOUT1996-R-KAPPA-E"
+symbol = "kappa_e"
+name = "Radius fit coefficient kappa (e' column) of Table 2"
+value = -5.33608972
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "\\kappa_e'"
+note = "Table 2, printed p.258 (PDF page 2), row kappa, column e' (coefficient of [log10(Z/Z0)]^4 in Eq.4): printed -5.33608972."
+source_ids = ["tout1996"]
+
+[[coefficient]]
+id = "TOUT1996-R-LAMBDA-A"
+symbol = "lambda_a"
+name = "Radius fit coefficient lambda (a' column) of Table 2"
+value = 1.01249500
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "\\lambda_a'"
+note = "Table 2, printed p.258 (PDF page 2), row lambda, column a' (coefficient of [log10(Z/Z0)]^0 in Eq.4): printed 1.01249500."
+source_ids = ["tout1996"]
+
+[[coefficient]]
+id = "TOUT1996-R-LAMBDA-B"
+symbol = "lambda_b"
+name = "Radius fit coefficient lambda (b' column) of Table 2"
+value = 0.32699690
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "\\lambda_b'"
+note = "Table 2, printed p.258 (PDF page 2), row lambda, column b' (coefficient of [log10(Z/Z0)]^1 in Eq.4): printed 0.32699690."
+source_ids = ["tout1996"]
+
+[[coefficient]]
+id = "TOUT1996-R-LAMBDA-C"
+symbol = "lambda_c"
+name = "Radius fit coefficient lambda (c' column) of Table 2"
+value = -0.00923418
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "\\lambda_c'"
+note = "Table 2, printed p.258 (PDF page 2), row lambda, column c' (coefficient of [log10(Z/Z0)]^2 in Eq.4): printed -0.00923418."
+source_ids = ["tout1996"]
+
+[[coefficient]]
+id = "TOUT1996-R-LAMBDA-D"
+symbol = "lambda_d"
+name = "Radius fit coefficient lambda (d' column) of Table 2"
+value = -0.03876858
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "\\lambda_d'"
+note = "Table 2, printed p.258 (PDF page 2), row lambda, column d' (coefficient of [log10(Z/Z0)]^3 in Eq.4): printed -0.03876858."
+source_ids = ["tout1996"]
+
+[[coefficient]]
+id = "TOUT1996-R-LAMBDA-E"
+symbol = "lambda_e"
+name = "Radius fit coefficient lambda (e' column) of Table 2"
+value = -0.00412750
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "\\lambda_e'"
+note = "Table 2, printed p.258 (PDF page 2), row lambda, column e' (coefficient of [log10(Z/Z0)]^4 in Eq.4): printed -0.00412750."
+source_ids = ["tout1996"]
+
+[[coefficient]]
+id = "TOUT1996-R-MU-A"
+symbol = "mu_a"
+name = "Radius fit coefficient mu (a' column) of Table 2"
+value = 0.07490166
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "\\mu_a'"
+note = "Table 2, printed p.258 (PDF page 2), row mu, column a' (coefficient of [log10(Z/Z0)]^0 in Eq.4): printed 0.07490166."
+source_ids = ["tout1996"]
+
+[[coefficient]]
+id = "TOUT1996-R-MU-B"
+symbol = "mu_b"
+name = "Radius fit coefficient mu (b' column) of Table 2"
+value = 0.02410413
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "\\mu_b'"
+note = "Table 2, printed p.258 (PDF page 2), row mu, column b' (coefficient of [log10(Z/Z0)]^1 in Eq.4): printed 0.02410413."
+source_ids = ["tout1996"]
+
+[[coefficient]]
+id = "TOUT1996-R-MU-C"
+symbol = "mu_c"
+name = "Radius fit coefficient mu (c' column) of Table 2"
+value = 0.07233664
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "\\mu_c'"
+note = "Table 2, printed p.258 (PDF page 2), row mu, column c' (coefficient of [log10(Z/Z0)]^2 in Eq.4): printed 0.07233664."
+source_ids = ["tout1996"]
+
+[[coefficient]]
+id = "TOUT1996-R-MU-D"
+symbol = "mu_d"
+name = "Radius fit coefficient mu (d' column) of Table 2"
+value = 0.03040467
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "\\mu_d'"
+note = "Table 2, printed p.258 (PDF page 2), row mu, column d' (coefficient of [log10(Z/Z0)]^3 in Eq.4): printed 0.03040467."
+source_ids = ["tout1996"]
+
+[[coefficient]]
+id = "TOUT1996-R-MU-E"
+symbol = "mu_e"
+name = "Radius fit coefficient mu (e' column) of Table 2"
+value = 0.00197741
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "\\mu_e'"
+note = "Table 2, printed p.258 (PDF page 2), row mu, column e' (coefficient of [log10(Z/Z0)]^4 in Eq.4): printed 0.00197741."
+source_ids = ["tout1996"]
+
+[[coefficient]]
+id = "TOUT1996-R-NU-A"
+symbol = "nu_a"
+name = "Radius fit coefficient nu (a' column) of Table 2"
+value = 0.01077422
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "\\nu_a'"
+note = "Table 2, printed p.258 (PDF page 2), row nu, column a' (coefficient of [log10(Z/Z0)]^0 in Eq.4): printed 0.01077422. nu is fixed at its optimum at Z=0.02 for all metallicities and has no metallicity polynomial (Sect. 3, p.258)."
+source_ids = ["tout1996"]
+
+[[coefficient]]
+id = "TOUT1996-R-NU-B"
+symbol = "nu_b"
+name = "Radius fit coefficient nu (b' column) of Table 2"
+value = 0.0
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "\\nu_b'"
+note = "Table 2, printed p.258 (PDF page 2), row nu, column b' (coefficient of [log10(Z/Z0)]^1 in Eq.4): printed 0. Printed as 0: nu is held at its Z=0.02 value for all metallicities (Sect. 3, p.258)."
+source_ids = ["tout1996"]
+
+[[coefficient]]
+id = "TOUT1996-R-NU-C"
+symbol = "nu_c"
+name = "Radius fit coefficient nu (c' column) of Table 2"
+value = 0.0
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "\\nu_c'"
+note = "Table 2, printed p.258 (PDF page 2), row nu, column c' (coefficient of [log10(Z/Z0)]^2 in Eq.4): printed 0. Printed as 0: nu is held at its Z=0.02 value for all metallicities (Sect. 3, p.258)."
+source_ids = ["tout1996"]
+
+[[coefficient]]
+id = "TOUT1996-R-NU-D"
+symbol = "nu_d"
+name = "Radius fit coefficient nu (d' column) of Table 2"
+value = 0.0
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "\\nu_d'"
+note = "Table 2, printed p.258 (PDF page 2), row nu, column d' (coefficient of [log10(Z/Z0)]^3 in Eq.4): printed 0. Printed as 0: nu is held at its Z=0.02 value for all metallicities (Sect. 3, p.258)."
+source_ids = ["tout1996"]
+
+[[coefficient]]
+id = "TOUT1996-R-NU-E"
+symbol = "nu_e"
+name = "Radius fit coefficient nu (e' column) of Table 2"
+value = 0.0
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "\\nu_e'"
+note = "Table 2, printed p.258 (PDF page 2), row nu, column e' (coefficient of [log10(Z/Z0)]^4 in Eq.4): printed 0. Printed as 0: nu is held at its Z=0.02 value for all metallicities (Sect. 3, p.258)."
+source_ids = ["tout1996"]
+
+[[coefficient]]
+id = "TOUT1996-R-XI-A"
+symbol = "xi_a"
+name = "Radius fit coefficient xi (a' column) of Table 2"
+value = 3.08223400
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "\\xi_a'"
+note = "Table 2, printed p.258 (PDF page 2), row xi, column a' (coefficient of [log10(Z/Z0)]^0 in Eq.4): printed 3.08223400."
+source_ids = ["tout1996"]
+
+[[coefficient]]
+id = "TOUT1996-R-XI-B"
+symbol = "xi_b"
+name = "Radius fit coefficient xi (b' column) of Table 2"
+value = 0.94472050
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "\\xi_b'"
+note = "Table 2, printed p.258 (PDF page 2), row xi, column b' (coefficient of [log10(Z/Z0)]^1 in Eq.4): printed 0.94472050."
+source_ids = ["tout1996"]
+
+[[coefficient]]
+id = "TOUT1996-R-XI-C"
+symbol = "xi_c"
+name = "Radius fit coefficient xi (c' column) of Table 2"
+value = -2.15200882
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "\\xi_c'"
+note = "Table 2, printed p.258 (PDF page 2), row xi, column c' (coefficient of [log10(Z/Z0)]^2 in Eq.4): printed -2.15200882."
+source_ids = ["tout1996"]
+
+[[coefficient]]
+id = "TOUT1996-R-XI-D"
+symbol = "xi_d"
+name = "Radius fit coefficient xi (d' column) of Table 2"
+value = -2.49219496
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "\\xi_d'"
+note = "Table 2, printed p.258 (PDF page 2), row xi, column d' (coefficient of [log10(Z/Z0)]^3 in Eq.4): printed -2.49219496."
+source_ids = ["tout1996"]
+
+[[coefficient]]
+id = "TOUT1996-R-XI-E"
+symbol = "xi_e"
+name = "Radius fit coefficient xi (e' column) of Table 2"
+value = -0.63848738
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "\\xi_e'"
+note = "Table 2, printed p.258 (PDF page 2), row xi, column e' (coefficient of [log10(Z/Z0)]^4 in Eq.4): printed -0.63848738."
+source_ids = ["tout1996"]
+
+[[coefficient]]
+id = "TOUT1996-R-OMICRON-A"
+symbol = "omicron_a"
+name = "Radius fit coefficient omicron (a' column) of Table 2"
+value = 17.84778000
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "o_a'"
+note = "Table 2, printed p.258 (PDF page 2), row omicron, column a' (coefficient of [log10(Z/Z0)]^0 in Eq.4): printed 17.84778000."
+source_ids = ["tout1996"]
+
+[[coefficient]]
+id = "TOUT1996-R-OMICRON-B"
+symbol = "omicron_b"
+name = "Radius fit coefficient omicron (b' column) of Table 2"
+value = -7.45345690
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "o_b'"
+note = "Table 2, printed p.258 (PDF page 2), row omicron, column b' (coefficient of [log10(Z/Z0)]^1 in Eq.4): printed -7.45345690."
+source_ids = ["tout1996"]
+
+[[coefficient]]
+id = "TOUT1996-R-OMICRON-C"
+symbol = "omicron_c"
+name = "Radius fit coefficient omicron (c' column) of Table 2"
+value = -48.96066856
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "o_c'"
+note = "Table 2, printed p.258 (PDF page 2), row omicron, column c' (coefficient of [log10(Z/Z0)]^2 in Eq.4): printed -48.96066856."
+source_ids = ["tout1996"]
+
+[[coefficient]]
+id = "TOUT1996-R-OMICRON-D"
+symbol = "omicron_d"
+name = "Radius fit coefficient omicron (d' column) of Table 2"
+value = -40.05386135
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "o_d'"
+note = "Table 2, printed p.258 (PDF page 2), row omicron, column d' (coefficient of [log10(Z/Z0)]^3 in Eq.4): printed -40.05386135."
+source_ids = ["tout1996"]
+
+[[coefficient]]
+id = "TOUT1996-R-OMICRON-E"
+symbol = "omicron_e"
+name = "Radius fit coefficient omicron (e' column) of Table 2"
+value = -9.09331816
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "o_e'"
+note = "Table 2, printed p.258 (PDF page 2), row omicron, column e' (coefficient of [log10(Z/Z0)]^4 in Eq.4): printed -9.09331816."
+source_ids = ["tout1996"]
+
+[[coefficient]]
+id = "TOUT1996-R-PI-A"
+symbol = "pi_a"
+name = "Radius fit coefficient pi (a' column) of Table 2"
+value = 0.00022582
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "\\pi_a'"
+note = "Table 2, printed p.258 (PDF page 2), row pi, column a' (coefficient of [log10(Z/Z0)]^0 in Eq.4): printed 0.00022582."
+source_ids = ["tout1996"]
+
+[[coefficient]]
+id = "TOUT1996-R-PI-B"
+symbol = "pi_b"
+name = "Radius fit coefficient pi (b' column) of Table 2"
+value = -0.00186899
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "\\pi_b'"
+note = "Table 2, printed p.258 (PDF page 2), row pi, column b' (coefficient of [log10(Z/Z0)]^1 in Eq.4): printed -0.00186899."
+source_ids = ["tout1996"]
+
+[[coefficient]]
+id = "TOUT1996-R-PI-C"
+symbol = "pi_c"
+name = "Radius fit coefficient pi (c' column) of Table 2"
+value = 0.00388783
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "\\pi_c'"
+note = "Table 2, printed p.258 (PDF page 2), row pi, column c' (coefficient of [log10(Z/Z0)]^2 in Eq.4): printed 0.00388783."
+source_ids = ["tout1996"]
+
+[[coefficient]]
+id = "TOUT1996-R-PI-D"
+symbol = "pi_d"
+name = "Radius fit coefficient pi (d' column) of Table 2"
+value = 0.00142402
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "\\pi_d'"
+note = "Table 2, printed p.258 (PDF page 2), row pi, column d' (coefficient of [log10(Z/Z0)]^3 in Eq.4): printed 0.00142402."
+source_ids = ["tout1996"]
+
+[[coefficient]]
+id = "TOUT1996-R-PI-E"
+symbol = "pi_e"
+name = "Radius fit coefficient pi (e' column) of Table 2"
+value = -0.00007671
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "\\pi_e'"
+note = "Table 2, printed p.258 (PDF page 2), row pi, column e' (coefficient of [log10(Z/Z0)]^4 in Eq.4): printed -0.00007671."
+source_ids = ["tout1996"]
+
+[[coefficient]]
+id = "TOUT1996-ZSUN"
+symbol = "Zsun_t"
+name = "Reference metallicity Z0 of the metallicity polynomials"
+value = 0.02
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "Z_{\\odot}"
+note = "Eqs.3-4 use log10(Z/Z0); the text states that the constants a and a' give the coefficients for solar metallicity, Z=0.02 (printed p.260, PDF page 4). Production _Z_SUN=0.02."
+source_ids = ["tout1996"]

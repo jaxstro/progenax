@@ -1,0 +1,7 @@
+[source]
+id = "allison2009mst"
+reference = "Allison et al. (2009), MNRAS 395, 1449-1454"
+verification = "cross-verified"
+source_version = "Rendered PDF page 2 (printed p.1450, Sect. 3.1-3.2, Eq.1) inspected 2026-12-11; PDF page 3 (printed p.1451, Sect. 3 continuation and Sect. 4.1-4.2) read as text. The library holds two copies of this paper (allison2009mst.pdf, sha256 44dc26e8...; allison2009.pdf, sha256 b2121520..., same text); allison2009masssegregation.pdf is the DIFFERENT ApJ 700, L99 paper (Spitzer t_seg; it does not define the mass segregation ratio). Lambda_MSR is defined only here. DOI not recorded."
+pdf_sha256 = "44dc26e879ee9782953118bd654ea208ac47ffd63e8b4d41a026c84b4daa85b3"
+source_note_ref = "src-allison2009mst"

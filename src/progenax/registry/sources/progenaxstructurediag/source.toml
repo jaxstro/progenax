@@ -1,0 +1,7 @@
+[source]
+id = "progenaxstructurediag"
+reference = "Progenax local constructions in the structure diagnostics (Q area and 3D extension, Lambda_MSR Monte Carlo error, radial concentration)"
+verification = "self-verified"
+source_version = "Local constructions, 2026-12-11; checked against src/progenax/diagnostics/{mst,substructure,segregation}.py in tests/unit/registry/test_structure_diagnostics.py. Not paper transcriptions: each record states which published statistic it supplements and which part is production's own reading or extension."
+pdf_unavailable = "Local constructions (production readings and extensions); the published definitions they supplement are registered in cartwright2004structure and allison2009mst. The radial concentration statistic has no paper attribution in production."
+source_note_ref = "src/progenax/diagnostics/mst.py"

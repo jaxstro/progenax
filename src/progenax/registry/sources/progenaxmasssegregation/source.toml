@@ -1,0 +1,7 @@
+[source]
+id = "progenaxmasssegregation"
+reference = "Progenax local construction: deterministic isotonic energy-rank assignment for primordial mass segregation"
+verification = "self-verified"
+source_version = "Local construction, 2026-12-11; checked against src/progenax/cluster/mass_segregation.py in tests/unit/registry/test_baumgardt2008segregation.py. Not a paper transcription: it records what production does in place of the Baumgardt et al. (2008) random choice within a cumulative-mass bin, so the departure is explicit."
+pdf_unavailable = "Local algorithmic construction (production code); the published recipe it replaces is registered separately as baumgardt2008segregation."
+source_note_ref = "src/progenax/cluster/mass_segregation.py"

@@ -941,3 +941,747 @@ latex = 'm_u'
 unit = "dimensionless"
 description = "Maschberger (2013) upper mass limit m_u in solar masses"
 assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-omega_rot"
+name = "omega_rot"
+latex = '\Omega'
+unit = "1/time"
+description = "Solid-body angular velocity (production omega, rad per time unit)"
+assumptions = ["real"]
+
+[[symbol]]
+id = "SYM-Rcyl_rot"
+name = "Rcyl_rot"
+latex = 'R'
+unit = "length"
+description = "Cylindrical radius from the rotation axis"
+assumptions = ["nonnegative"]
+
+[[symbol]]
+id = "SYM-vpeak_rot"
+name = "vpeak_rot"
+latex = 'v_{\mathrm{peak}}'
+unit = "velocity"
+description = "Peak azimuthal speed of the peaked rotation curve"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-Rpeak_rot"
+name = "Rpeak_rot"
+latex = 'R_{\mathrm{peak}}'
+unit = "length"
+description = "Cylindrical radius of peak rotation"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-Nstars_bg"
+name = "Nstars_bg"
+latex = 'N'
+unit = "dimensionless"
+description = "Number of stars in the final cluster (Baumgardt et al. 2008 Appendix)"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-mmean_bg"
+name = "mmean_bg"
+latex = '\langle m\rangle'
+unit = "mass"
+description = "Average stellar mass of the mass array"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-mlow_bg"
+name = "mlow_bg"
+latex = 'm_{\mathrm{Low}}'
+unit = "mass"
+description = "Mass of the lowest-mass star in the mass array"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-Nprime_bg"
+name = "Nprime_bg"
+latex = 'N^{\prime}'
+unit = "dimensionless"
+description = "Size of the energy-ordered orbit array (Baumgardt et al. 2008 Appendix)"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-Mcum_bg"
+name = "Mcum_bg"
+latex = 'M_{\mathrm{Cum}}(i)'
+unit = "dimensionless"
+description = "Cumulative mass fraction of the i heaviest stars, runs 0 to 1"
+assumptions = ["nonnegative"]
+
+[[symbol]]
+id = "SYM-Mcumprev_bg"
+name = "Mcumprev_bg"
+latex = 'M_{\mathrm{Cum}}(i-1)'
+unit = "dimensionless"
+description = "Cumulative mass fraction of the i-1 heaviest stars"
+assumptions = ["nonnegative"]
+
+[[symbol]]
+id = "SYM-Npool_ms"
+name = "Npool_ms"
+latex = 'N_{\mathrm{pool}}'
+unit = "dimensionless"
+description = "Production orbit-pool size (positions_pool.shape[0])"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-tgt_ms"
+name = "tgt_ms"
+latex = 't_i'
+unit = "dimensionless"
+description = "Production target energy-rank (pool index) of mass rank i"
+assumptions = ["nonnegative"]
+
+[[symbol]]
+id = "SYM-idxprev_ms"
+name = "idxprev_ms"
+latex = '\iota_{i-1}'
+unit = "dimensionless"
+description = "Orbit index assigned to the previous mass rank (-1 at rank 0)"
+assumptions = ["real"]
+
+[[symbol]]
+id = "SYM-irank_ms"
+name = "irank_ms"
+latex = 'i'
+unit = "dimensionless"
+description = "Zero-based mass rank (0 = most massive)"
+assumptions = ["nonnegative"]
+
+[[symbol]]
+id = "SYM-lnorm_al"
+name = "lnorm_al"
+latex = '\langle l_{\mathrm{norm}}\rangle'
+unit = "length"
+description = "Mean MST length of random sets of N_MST stars"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-lmassive_al"
+name = "lmassive_al"
+latex = 'l_{\mathrm{massive}}'
+unit = "length"
+description = "MST length of the N_MST most massive stars"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-signorm_al"
+name = "signorm_al"
+latex = '\sigma_{\mathrm{norm}}'
+unit = "length"
+description = "Standard deviation of the random-set MST lengths"
+assumptions = ["nonnegative"]
+
+[[symbol]]
+id = "SYM-nrand_al"
+name = "nrand_al"
+latex = 'N_{\mathrm{rand}}'
+unit = "dimensionless"
+description = "Number of random sets (production n_random)"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-Ncl_cw"
+name = "Ncl_cw"
+latex = '\mathcal{N}_{\mathrm{total}}'
+unit = "dimensionless"
+description = "Total number of stars in the cluster (Cartwright and Whitworth 2004)"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-Acl_cw"
+name = "Acl_cw"
+latex = 'A'
+unit = "length**2"
+description = "Area of the cluster (CW04 Sect. 4.1; the paper does not give a formula)"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-Vcl_cw"
+name = "Vcl_cw"
+latex = 'V'
+unit = "length**3"
+description = "Production 3D cluster volume 4 pi R_cluster^3/3 (not in CW04)"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-Lmst_cw"
+name = "Lmst_cw"
+latex = 'L_{\mathrm{MST}}'
+unit = "length"
+description = "Total length of the minimal spanning tree"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-sep_cw"
+name = "sep_cw"
+latex = '\langle s\rangle'
+unit = "length"
+description = "Mean separation between stars"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-Rcl_cw"
+name = "Rcl_cw"
+latex = 'R_{\mathrm{cluster}}'
+unit = "length"
+description = "Distance from the mean position to the furthest star"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-mbar_cw"
+name = "mbar_cw"
+latex = '\bar{m}'
+unit = "dimensionless"
+description = "Normalized mean MST edge length"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-sbar_cw"
+name = "sbar_cw"
+latex = '\bar{s}'
+unit = "dimensionless"
+description = "Normalized correlation length (mean separation over R_cluster)"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-rmass_sd"
+name = "rmass_sd"
+latex = '\langle r\rangle_{\mathrm{massive}}'
+unit = "length"
+description = "Mean radius of the massive set about its own centroid"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-rall_sd"
+name = "rall_sd"
+latex = '\langle r\rangle_{\mathrm{all}}'
+unit = "length"
+description = "Mean radius of all stars about the massive-set centroid"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-M_t"
+name = "M_t"
+latex = 'M'
+unit = "mass"
+description = "ZAMS mass in solar masses (Tout et al. 1996)"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-Z_t"
+name = "Z_t"
+latex = 'Z'
+unit = "dimensionless"
+description = "Metallicity mass fraction"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-Zsun_t"
+name = "Zsun_t"
+latex = 'Z_{\odot}'
+unit = "dimensionless"
+description = "Reference metallicity Z0 of the Tout et al. fits (0.02)"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-a_t"
+name = "a_t"
+latex = 'a'
+unit = "dimensionless"
+description = "Constant term of the metallicity polynomial (value at solar Z)"
+assumptions = ["real"]
+
+[[symbol]]
+id = "SYM-b_t"
+name = "b_t"
+latex = 'b'
+unit = "dimensionless"
+description = "Linear coefficient of the metallicity polynomial"
+assumptions = ["real"]
+
+[[symbol]]
+id = "SYM-c_t"
+name = "c_t"
+latex = 'c'
+unit = "dimensionless"
+description = "Quadratic coefficient of the metallicity polynomial"
+assumptions = ["real"]
+
+[[symbol]]
+id = "SYM-d_t"
+name = "d_t"
+latex = 'd'
+unit = "dimensionless"
+description = "Cubic coefficient of the metallicity polynomial"
+assumptions = ["real"]
+
+[[symbol]]
+id = "SYM-e_t"
+name = "e_t"
+latex = 'e'
+unit = "dimensionless"
+description = "Quartic coefficient of the metallicity polynomial"
+assumptions = ["real"]
+
+[[symbol]]
+id = "SYM-theta_t"
+name = "theta_t"
+latex = '\theta'
+unit = "dimensionless"
+description = "Tout et al. (1996) Eq.2 radius coefficient at the chosen Z"
+assumptions = ["real"]
+
+[[symbol]]
+id = "SYM-iota_t"
+name = "iota_t"
+latex = '\iota'
+unit = "dimensionless"
+description = "Tout et al. (1996) Eq.2 radius coefficient at the chosen Z"
+assumptions = ["real"]
+
+[[symbol]]
+id = "SYM-kappa_t"
+name = "kappa_t"
+latex = '\kappa'
+unit = "dimensionless"
+description = "Tout et al. (1996) Eq.2 radius coefficient at the chosen Z"
+assumptions = ["real"]
+
+[[symbol]]
+id = "SYM-lambda_t"
+name = "lambda_t"
+latex = '\lambda'
+unit = "dimensionless"
+description = "Tout et al. (1996) Eq.2 radius coefficient at the chosen Z"
+assumptions = ["real"]
+
+[[symbol]]
+id = "SYM-mu_t"
+name = "mu_t"
+latex = '\mu'
+unit = "dimensionless"
+description = "Tout et al. (1996) Eq.2 radius coefficient at the chosen Z"
+assumptions = ["real"]
+
+[[symbol]]
+id = "SYM-nu_t"
+name = "nu_t"
+latex = '\nu'
+unit = "dimensionless"
+description = "Tout et al. (1996) Eq.2 radius coefficient at the chosen Z"
+assumptions = ["real"]
+
+[[symbol]]
+id = "SYM-xi_t"
+name = "xi_t"
+latex = '\xi'
+unit = "dimensionless"
+description = "Tout et al. (1996) Eq.2 radius coefficient at the chosen Z"
+assumptions = ["real"]
+
+[[symbol]]
+id = "SYM-omicron_t"
+name = "omicron_t"
+latex = 'o'
+unit = "dimensionless"
+description = "Tout et al. (1996) Eq.2 radius coefficient at the chosen Z"
+assumptions = ["real"]
+
+[[symbol]]
+id = "SYM-pi_t"
+name = "pi_t"
+latex = '\pi'
+unit = "dimensionless"
+description = "Tout et al. (1996) Eq.2 radius coefficient at the chosen Z"
+assumptions = ["real"]
+
+[[symbol]]
+id = "SYM-R_t"
+name = "R_t"
+latex = 'R'
+unit = "length"
+description = "ZAMS radius in solar radii (Tout et al. 1996)"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-a_gz"
+name = "a_gz"
+latex = 'a'
+unit = "dimensionless"
+description = "Gieles & Zocchi (2015) first argument of the lowered exponential E_gamma(a, x)"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-x_gz"
+name = "x_gz"
+latex = 'x'
+unit = "dimensionless"
+description = "Gieles & Zocchi (2015) second argument of the lowered exponential E_gamma(a, x)"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-t_gz"
+name = "t_gz"
+latex = 't'
+unit = "dimensionless"
+description = "Integration variable of the incomplete gamma function in E_gamma (Gieles & Zocchi 2015 Eq.2)"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-g_gz"
+name = "g_gz"
+latex = 'g'
+unit = "dimensionless"
+description = "LIMEPY truncation parameter g (0 Woolley, 1 King, 2 Wilson)"
+assumptions = ["nonnegative"]
+
+[[symbol]]
+id = "SYM-phihat_gz"
+name = "phihat_gz"
+latex = '\hat\phi'
+unit = "dimensionless"
+description = "LIMEPY dimensionless positive potential (phi(r_t)-phi)/s^2"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-phihat0_gz"
+name = "phihat0_gz"
+latex = '\hat\phi_0'
+unit = "dimensionless"
+description = "LIMEPY central dimensionless potential (W_0 of King)"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-khat_gz"
+name = "khat_gz"
+latex = '\hat k'
+unit = "dimensionless"
+description = "LIMEPY dimensionless kinetic energy v^2/(2 s^2)"
+assumptions = ["nonnegative"]
+
+[[symbol]]
+id = "SYM-phat_gz"
+name = "phat_gz"
+latex = '\hat p'
+unit = "dimensionless"
+description = "LIMEPY radius in units of the anisotropy radius, r/r_a"
+assumptions = ["nonnegative"]
+
+[[symbol]]
+id = "SYM-tcos_gz"
+name = "tcos_gz"
+latex = 't'
+unit = "dimensionless"
+description = "Cosine of the angle between velocity and radius (Gieles & Zocchi 2015 Sec.2.1.4)"
+assumptions = ["nonnegative"]
+
+[[symbol]]
+id = "SYM-A_gz"
+name = "A_gz"
+latex = 'A'
+unit = "phase-space density"
+description = "LIMEPY DF normalization constant A"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-s_gz"
+name = "s_gz"
+latex = 's'
+unit = "velocity"
+description = "LIMEPY velocity scale s"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-E_gz"
+name = "E_gz"
+latex = 'E'
+unit = "specific energy"
+description = "Specific energy v^2/2+phi(r)"
+assumptions = ["real"]
+
+[[symbol]]
+id = "SYM-phit_gz"
+name = "phit_gz"
+latex = '\phi(r_{\rm t})'
+unit = "specific energy"
+description = "Potential at the truncation radius"
+assumptions = ["real"]
+
+[[symbol]]
+id = "SYM-phi_gz"
+name = "phi_gz"
+latex = '\phi'
+unit = "specific energy"
+description = "Specific gravitational potential phi(r)"
+assumptions = ["real"]
+
+[[symbol]]
+id = "SYM-J2_gz"
+name = "J2_gz"
+latex = 'J^2'
+unit = "specific angular momentum squared"
+description = "Squared specific angular momentum |r x v|^2"
+assumptions = ["nonnegative"]
+
+[[symbol]]
+id = "SYM-ra_gz"
+name = "ra_gz"
+latex = 'r_{\rm a}'
+unit = "length"
+description = "LIMEPY anisotropy radius r_a"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-rho0_gz"
+name = "rho0_gz"
+latex = '\rho_0'
+unit = "density"
+description = "LIMEPY central mass density"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-rhohat_gz"
+name = "rhohat_gz"
+latex = '\hat\rho'
+unit = "dimensionless"
+description = "LIMEPY density in units of the central density"
+assumptions = ["nonnegative"]
+
+[[symbol]]
+id = "SYM-dphihat_gz"
+name = "dphihat_gz"
+latex = '\mathrm{d}\hat\phi/\mathrm{d}\hat r'
+unit = "dimensionless"
+description = "Radial derivative of the LIMEPY dimensionless potential"
+assumptions = ["real"]
+
+[[symbol]]
+id = "SYM-rhat_gz"
+name = "rhat_gz"
+latex = '\hat r'
+unit = "dimensionless"
+description = "LIMEPY radius in King radii, r/r_s"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-Irho_gz"
+name = "Irho_gz"
+latex = '\mathcal{I}^{\rho}'
+unit = "dimensionless"
+description = "LIMEPY dimensionless density integral"
+assumptions = ["nonnegative"]
+
+[[symbol]]
+id = "SYM-Irho0_gz"
+name = "Irho0_gz"
+latex = '\mathcal{I}^{\rho}_0'
+unit = "dimensionless"
+description = "LIMEPY density integral at the centre"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-muj_gz"
+name = "muj_gz"
+latex = '\mu_j'
+unit = "dimensionless"
+description = "LIMEPY component mass in units of the central density-weighted mean mass"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-delta_gz"
+name = "delta_gz"
+latex = '\delta'
+unit = "dimensionless"
+description = "LIMEPY velocity-scale mass exponent delta (s_j = s mu_j^-delta)"
+assumptions = ["real"]
+
+[[symbol]]
+id = "SYM-eta_gz"
+name = "eta_gz"
+latex = '\eta'
+unit = "dimensionless"
+description = "LIMEPY anisotropy-radius mass exponent eta (r_a,j = r_a mu_j^eta)"
+assumptions = ["real"]
+
+[[symbol]]
+id = "SYM-rahat_gz"
+name = "rahat_gz"
+latex = '\hat r_{\rm a}'
+unit = "dimensionless"
+description = "LIMEPY anisotropy radius in King radii"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-alpha_gz"
+name = "alpha_gz"
+latex = '\alpha_j'
+unit = "dimensionless"
+description = "LIMEPY central density fraction of component j"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-Mj_gz"
+name = "Mj_gz"
+latex = 'M_j'
+unit = "mass"
+description = "Target mass of LIMEPY component j"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-Mjp_gz"
+name = "Mjp_gz"
+latex = "M_j^{\\prime}"
+unit = "mass"
+description = "Mass of LIMEPY component j realized in the previous iteration"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-sigr2_gz"
+name = "sigr2_gz"
+latex = '\sigma_{\rm r}^2'
+unit = "velocity squared"
+description = "Radial velocity dispersion squared"
+assumptions = ["nonnegative"]
+
+[[symbol]]
+id = "SYM-beta_gz"
+name = "beta_gz"
+latex = '\beta'
+unit = "dimensionless"
+description = "Velocity anisotropy 1 - sigma_t^2/(2 sigma_r^2)"
+assumptions = ["real"]
+
+[[symbol]]
+id = "SYM-Rproj_gz"
+name = "Rproj_gz"
+latex = 'R'
+unit = "length"
+description = "Projected radius"
+assumptions = ["nonnegative"]
+
+[[symbol]]
+id = "SYM-q_md"
+name = "q_md"
+latex = 'q'
+unit = "dimensionless"
+description = "Moe & Di Stefano (2017) mass ratio M_comp/M_1"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-gs_md"
+name = "gs_md"
+latex = '\gamma_{\rm smallq}'
+unit = "dimensionless"
+description = "Moe & Di Stefano power-law slope of p_q across 0.1<q<0.3"
+assumptions = ["real"]
+
+[[symbol]]
+id = "SYM-gl_md"
+name = "gl_md"
+latex = '\gamma_{\rm largeq}'
+unit = "dimensionless"
+description = "Moe & Di Stefano power-law slope of p_q across 0.3<q<1.0"
+assumptions = ["real"]
+
+[[symbol]]
+id = "SYM-Ntwin_md"
+name = "Ntwin_md"
+latex = 'N_{\rm twin}'
+unit = "dimensionless"
+description = "Moe & Di Stefano excess twin component (q>0.95), in units of the companion count"
+assumptions = ["nonnegative"]
+
+[[symbol]]
+id = "SYM-Nlarge_md"
+name = "Nlarge_md"
+latex = 'N_{\rm largeq}'
+unit = "dimensionless"
+description = "Moe & Di Stefano power-law component across 0.3<q<1.0, same units as N_twin"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-P_md"
+name = "P_md"
+latex = 'P'
+unit = "day"
+description = "Orbital period in days"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-logP_md"
+name = "logP_md"
+latex = '\log P'
+unit = "dimensionless"
+description = "log10 of the orbital period in days"
+assumptions = ["real"]
+
+[[symbol]]
+id = "SYM-M1_md"
+name = "M1_md"
+latex = 'M_1'
+unit = "Msun"
+description = "Primary mass in solar masses"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-Ftwinshort_md"
+name = "Ftwinshort_md"
+latex = '\mathcal{F}_{{\rm twin};\log P<1}'
+unit = "dimensionless"
+description = "Moe & Di Stefano excess twin fraction at log P<1"
+assumptions = ["real"]
+
+[[symbol]]
+id = "SYM-logPtwin_md"
+name = "logPtwin_md"
+latex = '\log P_{\rm twin}'
+unit = "dimensionless"
+description = "Moe & Di Stefano maximum log period of the excess twins"
+assumptions = ["real"]
+
+[[symbol]]
+id = "SYM-Fn1_md"
+name = "Fn1_md"
+latex = '\mathcal{F}_{n=1;q>0.1}'
+unit = "dimensionless"
+description = "Moe & Di Stefano binary-star fraction"
+assumptions = ["nonnegative"]
+
+[[symbol]]
+id = "SYM-Fn2_md"
+name = "Fn2_md"
+latex = '\mathcal{F}_{n=2;q>0.1}'
+unit = "dimensionless"
+description = "Moe & Di Stefano triple-star fraction"
+assumptions = ["nonnegative"]
+
+[[symbol]]
+id = "SYM-Fn3_md"
+name = "Fn3_md"
+latex = '\mathcal{F}_{n=3;q>0.1}'
+unit = "dimensionless"
+description = "Moe & Di Stefano quadruple-star fraction"
+assumptions = ["nonnegative"]
+
+[[symbol]]
+id = "SYM-q_dk"
+name = "q_dk"
+latex = 'q'
+unit = "dimensionless"
+description = "Duchene & Kraus (2013) mass ratio"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-gamma_dk"
+name = "gamma_dk"
+latex = '\gamma'
+unit = "dimensionless"
+description = "Duchene & Kraus (2013) mass-ratio power-law index f(q) proportional to q^gamma"
+assumptions = ["real"]

@@ -1,0 +1,23 @@
+[[equation]]
+id = "EQ-ROTATION-SOLIDBODY-VPHI"
+name = "Solid-body rotation: azimuthal speed"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq. (local construction): v_phi=Omega R, from v_rot=Omega x r (src/progenax/kinematics/rotation.py, apply_solid_body_rotation)"
+source_ids = ["progenaxrotation"]
+symbol_ids = ["SYM-omega_rot", "SYM-Rcyl_rot"]
+expression = "omega_rot*Rcyl_rot"
+returns = "azimuthal_speed"
+note = "Local construction, not attributed to any paper. For a unit axis n the streaming velocity is Omega n x r, with |n x r|=R (cylindrical radius) and direction phi_hat, so v_phi=Omega R. Production ADDS this streaming field to the existing velocities (it does not solve for a rotating equilibrium; the module warning says so), so the registered relation is the streaming increment only, not a distribution function. Production passes omega as a plain float (rad per time unit) and normalises the axis; a concrete zero axis raises ValueError."
+
+[[equation]]
+id = "EQ-ROTATION-PEAKED-VPHI"
+name = "Peaked rotation curve: azimuthal speed"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq. (local construction): v_phi=v_peak (R/R_peak) exp(1-R/R_peak) (src/progenax/kinematics/rotation.py, apply_differential_rotation)"
+source_ids = ["progenaxrotation"]
+symbol_ids = ["SYM-vpeak_rot", "SYM-Rpeak_rot", "SYM-Rcyl_rot"]
+expression = "vpeak_rot*(Rcyl_rot/Rpeak_rot)*exp(1 - Rcyl_rot/Rpeak_rot)"
+returns = "azimuthal_speed"
+note = "Phenomenological local construction chosen for convenience: v_phi(0)=0, a single maximum v_phi(R_peak)=v_peak (the derivative of x exp(1-x) vanishes at x=1 where it equals 1), and v_phi->0 as R->infinity. NOT taken from Lynden-Bell (1960) or Binney and Tremaine (2008), which are not held and were not read; the production docstring also states it is not from a specific paper. Production evaluates the equivalent vector form (v_peak/R_peak) exp(1-R/R_peak) (axis x r), which is exact on the axis with no division by R; the equivalence to v_phi phi_hat is tested. Streaming field only, no equilibrium (module warning)."

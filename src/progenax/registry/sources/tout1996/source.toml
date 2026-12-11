@@ -1,0 +1,7 @@
+[source]
+id = "tout1996"
+reference = "Tout, Pols, Eggleton and Han (1996), MNRAS 281, 257-262"
+verification = "cross-verified"
+source_version = "Rendered PDF pages 2 (printed p.258: Eq.2 and Table 2), 4 (printed p.260: Eq.4, solar-Z statement), 5 (printed p.261: accuracy and fitted range) and 6 (printed p.262: extrapolation statement) inspected 2026-12-11; Eq.3 and Table 1 (luminosity, printed pp.258-259) were NOT registered in this bundle. Every Table 2 coefficient was transcribed digit by digit from a 200 dpi render of PDF page 2, independently of the production tuple, then compared with production in tests. Printed Table 2 row labels, top to bottom: theta, iota, kappa, lambda, mu, nu, xi, omicron, pi. DOI not recorded."
+pdf_sha256 = "3394aa6211ab425fb9c1258a9f132a8bff608882dfb576f8d35f04a2e3c4e32d"
+source_note_ref = "src-tout1996"

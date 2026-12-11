@@ -1,0 +1,7 @@
+[source]
+id = "cartwright2004structure"
+reference = "Cartwright and Whitworth (2004), MNRAS 348, 589-598"
+verification = "cross-verified"
+source_version = "Rendered PDF pages 2 (printed p.590, Eqs.1-2 cluster generators, Table 1) and 6 (printed p.594, Sect. 4.1-4.2, Eq.6) inspected 2026-12-11; PDF page 3 (printed p.591, Sect. 3.2-3.3: R_cluster, normalized correlation length) read as text; PDF page 7 (printed p.595, Sect. 4.2, Fig. 5 Q mapping) confirmed by the cross-verifier. PDF page = printed page minus 588. Table 1 values transcribed from the render. DOI not recorded."
+pdf_sha256 = "b6d75d34dab1627a363d78a531f5741c215f53ace6e932e3b3ba7a2e710fa6a6"
+source_note_ref = "src-cartwright2004structure"
