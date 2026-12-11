@@ -1,0 +1,107 @@
+[[equation]]
+id = "EQ-MERRITT1985-INV-ISO-DENSITY"
+name = "Density of an isotropic model from its distribution function"
+representation = "symbolic"
+emits = ["latex"]
+equation_ref = "Eq.1, printed p.1027 (PDF page 1), rho(r)=4 pi int_{U(r)}^0 dE sqrt(2[E-U(r)]) f(E)"
+source_ids = ["merritt1985anisotropyom"]
+symbol_ids = ["SYM-E_neg", "SYM-U_pot"]
+expression = "4*pi*Integral(Function('f_df')(E_neg)*sqrt(2*(E_neg-U_pot)),(E_neg,U_pot,0))"
+returns = "density"
+note = "Merritt's sign convention: U(r)<0 is the potential per unit mass normalized to zero at infinity, E=v^2/2+U<0 for bound stars. Eq.1 is quoted in the paper as the isotropic case f=f(E); the paper later takes U=0 at the model boundary r_t (p.1028) for truncated models. Production works with the relative potential Psi=-U and relative energy -E, so E_prod=-E_Merritt."
+
+[[equation]]
+id = "EQ-MERRITT1985-INV-EDDINGTON"
+name = "Eddington inversion for an isotropic distribution function"
+representation = "symbolic"
+emits = ["latex"]
+equation_ref = "Eq.2, printed p.1027 (PDF page 1), f(E)=(sqrt2/4pi^2)(d/dE) int_E^0 dU/sqrt(U-E) drho/dU (attributed there to Eddington 1916)"
+source_ids = ["merritt1985anisotropyom"]
+symbol_ids = ["SYM-E_neg", "SYM-U_pot"]
+expression = "sqrt(2)/(4*pi**2)*Derivative(Integral(Derivative(Function('rho_m')(U_pot),U_pot)/sqrt(U_pot-E_neg),(U_pot,E_neg,0)),E_neg)"
+returns = "distribution_function"
+note = "Eddington (1916) is not held; Merritt (1985) Eq.2 is the registered statement. In relative variables (Psi=-U, e=-E) it reads f(e)=(1/(sqrt8 pi^2)) d/de int_0^e (d rho/d Psi) dPsi/sqrt(e-Psi). Production (eddington_df.eddington_integral, EddingtonDF.F) evaluates the equivalent boundary-term form (1/(sqrt8 pi^2))[ int_0^e (d^2 rho/dPsi^2) dPsi/sqrt(e-Psi) + rho'(0)/sqrt(e) ], obtained by differentiating under the integral; for truncated models it inverts rho(Psi) above the edge value (reconstructs rho-rho(r_t)), builds F=sqrt(e) f from a piecewise Chebyshev series (33 nodes, geometric grading) and certifies a relative error DF_RTOL=1e-9. Tested against the exact truncated-Plummer DF."
+
+[[equation]]
+id = "EQ-MERRITT1985-INV-OM-Q"
+name = "Osipkov-Merritt (Type I) integral Q_+"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.4a, printed p.1028 (PDF page 2), Q_+=E+J^2/2r_a^2"
+source_ids = ["merritt1985anisotropyom"]
+symbol_ids = ["SYM-E_neg", "SYM-Jsq_ang", "SYM-r_a"]
+expression = "E_neg+Jsq_ang/(2*r_a**2)"
+returns = "osipkov_merritt_integral"
+note = "Merritt's sign (Q_+ in [U(0), 0] for bound orbits). Production does not store Q_+ per star: it carries the equivalent stretched velocity (see Eq.4b record)."
+
+[[equation]]
+id = "EQ-MERRITT1985-INV-OM-Q-SPHEROID"
+name = "Q_+ as a spheroid in velocity space"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.4b, printed p.1028 (PDF page 2), Q_+=(1/2)[v_r^2+(1+r^2/r_a^2) v_t^2]+U(r)"
+source_ids = ["merritt1985anisotropyom"]
+symbol_ids = ["SYM-vr_me", "SYM-vt_me", "SYM-r", "SYM-r_a", "SYM-U_pot"]
+expression = "(vr_me**2+(1+r**2/r_a**2)*vt_me**2)/2+U_pot"
+returns = "osipkov_merritt_integral"
+note = "v_t is the full tangential speed (J=r v_t). Surfaces of constant f(Q_+) are spheroids; production assign_om_directions draws a global isotropic direction n, sets v=s[n/h+y(y.n)/(h(h+1))] with y=position/r_a, h=sqrt(1+y.y), which maps the isotropic sphere of radius s onto this spheroid exactly (v_r^2+h^2 v_t^2=s^2, tested). The paper does not describe that Cartesian construction; its docstring cites Eq.15, which is only the dispersion ratio."
+
+[[equation]]
+id = "EQ-MERRITT1985-INV-OM-DENSITY"
+name = "Density of a Type I model from its distribution function"
+representation = "symbolic"
+emits = ["latex"]
+equation_ref = "Eq.8b, printed p.1029 (PDF page 3), rho(r)=4 pi/(1+r^2/r_a^2) int_{U}^0 dQ_+ sqrt(2[Q_+-U]) f(Q_+)"
+source_ids = ["merritt1985anisotropyom"]
+symbol_ids = ["SYM-Q_neg", "SYM-U_pot", "SYM-r", "SYM-r_a"]
+expression = "4*pi/(1+r**2/r_a**2)*Integral(Function('f_df')(Q_neg)*sqrt(2*(Q_neg-U_pot)),(Q_neg,U_pot,0))"
+returns = "density"
+note = "Eq.8a is the same integral in (Q_+,J^2) form. Valid for r<r_t with U=U(r)."
+
+[[equation]]
+id = "EQ-MERRITT1985-INV-OM-AUGMENTED-DENSITY"
+name = "Augmented density rho_I"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.9, printed p.1029 (PDF page 3), rho_I(r)=(1+r^2/r_a^2) rho(r)"
+source_ids = ["merritt1985anisotropyom"]
+symbol_ids = ["SYM-r", "SYM-r_a", "SYM-rho_aug"]
+expression = "(1+r**2/r_a**2)*rho_aug"
+returns = "density"
+note = "rho_aug is the true density rho(r). With Eq.10 (rho_I=4 pi int_U^0 dQ_+ sqrt(2[Q_+-U]) f(Q_+)) the problem reduces to the isotropic Eq.1 for rho_I. Production eddington_df._edge_data builds rho_Q=(1+r^2/r_a^2) rho per component with r_a=None or inf meaning isotropic (tested against Eq.11)."
+
+[[equation]]
+id = "EQ-MERRITT1985-INV-OM-INVERSION"
+name = "Osipkov-Merritt inversion"
+representation = "symbolic"
+emits = ["latex"]
+equation_ref = "Eq.11, printed p.1029 (PDF page 3), f_I(Q_+)=(sqrt2/4pi^2)(d/dQ_+) int_{Q_+}^0 dU/sqrt(U-Q_+) d rho_I/dU"
+source_ids = ["merritt1985anisotropyom"]
+symbol_ids = ["SYM-Q_neg", "SYM-U_pot"]
+expression = "sqrt(2)/(4*pi**2)*Derivative(Integral(Derivative(Function('rho_aug_fn')(U_pot),U_pot)/sqrt(U_pot-Q_neg),(U_pot,Q_neg,0)),Q_neg)"
+returns = "distribution_function"
+note = "Same operator as Eq.2 applied to rho_I(U), the augmented density written as a function of potential. Merritt requires f_I>=0 over U(0)<=Q_+<=0 for a physical model (p.1029); production checks realizability through the margin of EddingtonDF (min F relative to max F) and does not clip. Sign convention: E_prod=-Q_+."
+
+[[equation]]
+id = "EQ-MERRITT1985-INV-OM-DISPERSION-RATIO"
+name = "Velocity anisotropy of the Type I model"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.15, printed p.1030 (PDF page 4), sigma_r^2/sigma_t^2=<v_r^2>/((1/2)<v_t^2>)=1+r^2/r_a^2"
+source_ids = ["merritt1985anisotropyom"]
+symbol_ids = ["SYM-r", "SYM-r_a"]
+expression = "1+r**2/r_a**2"
+returns = "dispersion_ratio"
+note = "Independent of the density profile. sigma_t is one tangential component, so <v_t^2>=2 sigma_t^2. Production assign_om_directions realizes this ratio exactly for the radial/tangential eigenvalues 1 and 1/h (tested with an orthonormal triad of directions standing in for the isotropic average)."
+
+[[equation]]
+id = "EQ-MERRITT1985-INV-OM-BETA"
+name = "Osipkov-Merritt anisotropy parameter"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.17, printed p.1030 (PDF page 4), beta=1-sigma_t^2/sigma_r^2=r^2/(r^2+r_a^2)"
+source_ids = ["merritt1985anisotropyom"]
+symbol_ids = ["SYM-r", "SYM-r_a"]
+expression = "r**2/(r**2+r_a**2)"
+returns = "anisotropy_parameter"
+note = "Merritt writes the second equality for the Type I case (radially anisotropic). beta=0 at the centre and ->1 for r>>r_a. The tangentially anisotropic Type II (Q_-=E-J^2/2r_a^2, Eqs.19-21) is not registered or implemented."

@@ -1,0 +1,7 @@
+[source]
+id = "kroupa2001imf"
+reference = "Kroupa (2001), MNRAS 322, 231-246"
+verification = "agent-verified"
+source_version = "Rendered PDF pages 4 (printed p.234, Eqs.1-2) and 5 (printed p.235, Eq.3) inspected 2026-12-11. Eq.2 has four segments with alpha_2=alpha_3=2.3; the paper's page-1 text layer is empty (image scan), so no DOI is recorded."
+pdf_sha256 = "e1993dc792bf5c45705ac86d3384154b4db401816cd8a8c5ce3a6d60521b57b9"
+source_note_ref = "src-kroupa2001imf"

@@ -1,0 +1,7 @@
+[source]
+id = "king1966structure"
+reference = "King (1966), AJ 71, 64-75"
+verification = "agent-verified"
+source_version = "Rendered PDF pages 2 (printed p.65, Eqs.3-11) and 3 (printed p.66, Eqs.12-18) inspected 2026-12-11; lowered-isothermal DF, density integral and Poisson equation only. Text extraction garbles the equations, so every symbol was read from the page render. DOI not printed on the PDF and therefore not recorded."
+pdf_sha256 = "d06094b9e08e5d334058a9765a282baf8a50bf4dce7c05029b1af03319723577"
+source_note_ref = "src-king1966structure"

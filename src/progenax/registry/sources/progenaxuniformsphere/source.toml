@@ -1,0 +1,7 @@
+[source]
+id = "progenaxuniformsphere"
+reference = "Progenax local derivation: uniform-density sphere"
+verification = "self-verified"
+source_version = "Local derivation, 2026-12-11; symbolic mass-continuity and inverse-CDF identities in tests/unit/registry/test_progenaxuniformsphere.py. Not a paper transcription. Production docstring cites Cartwright & Whitworth (2004) MNRAS 348, 589, Table 1 '3D0' (Q~0.79) for the use of this sphere as a reference distribution; that table was not inspected here and no CW04 number is registered."
+pdf_unavailable = "Elementary textbook geometry; local derivation, no paper transcription."
+source_note_ref = "src/progenax/profiles/uniform.py"

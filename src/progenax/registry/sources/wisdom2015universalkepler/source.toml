@@ -1,0 +1,8 @@
+[source]
+id = "wisdom2015universalkepler"
+reference = "Wisdom & Hernandez (2015), MNRAS 453, 3015-3023"
+doi = "10.1093/mnras/stv1862"
+verification = "cross-verified"
+source_version = "Rendered PDF page 2 (printed p.3016, Eqs.2-5) inspected 2026-12-11. Only the energy relation beta = k/a = 2k/r - v.v (Eq.5) is registered. The paper's Stumpff-free universal-variable stepper (G_i functions, Eqs.12-27 ff.) is NOT what jaxstro.numerics.kepler or progenax.binaries implement (jaxstro uses a Stumpff-series C(z),S(z) time-of-flight form); that solver is therefore not registered against this source."
+pdf_sha256 = "01281595474b1cbe1f141dd5de1bfc15408d229d716dbeccf8f3cab96ddf0c52"
+source_note_ref = "src-wisdom2015universalkepler"

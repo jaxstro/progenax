@@ -1,0 +1,7 @@
+[source]
+id = "baumgardt2003tidal"
+reference = "Baumgardt & Makino (2003), MNRAS 340, 227-246"
+verification = "cross-verified"
+source_version = "Rendered PDF page 3 (printed p.229, Eq.1) inspected 2026-12-11; tidal-radius definition only."
+pdf_sha256 = "8049c4bf95ef08dc6dcec60a97ec0fcd80ec26fd769363f655ac84b76b19e2fc"
+source_note_ref = "src-baumgardt2003tidal"

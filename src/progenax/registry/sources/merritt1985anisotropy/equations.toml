@@ -1,0 +1,83 @@
+[[equation]]
+id = "EQ-MERRITT1985-PLUMMER-DENSITY"
+name = "Plummer density in terms of central dispersion and core radius"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.39, printed p.1032 (PDF page 6), rho=(9/2pi)(sigma_0^2/G r_0^2)(1+r^2/r_0^2)^(-5/2)"
+source_ids = ["merritt1985anisotropy"]
+symbol_ids = ["SYM-sigma_0", "SYM-G", "SYM-r_0", "SYM-r"]
+expression = "9*sigma_0**2/(2*pi*G*r_0**2)*(1+r**2/r_0**2)**(-Rational(5,2))"
+returns = "density"
+note = "Total mass M=6 sigma_0^2 r_0/G (checked by the test), i.e. sigma_0^2=GM/(6a) with r_0=a the production scale radius (a=r_h/sqrt(2^(2/3)-1)); the paper's r_h~1.30 r_0 is approximate and not used. Untruncated; production PlummerProfile has no truncation in this relation."
+
+[[equation]]
+id = "EQ-MERRITT1985-PLUMMER-POTENTIAL"
+name = "Plummer potential"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.40, printed p.1032 (PDF page 6), U(r)=-6 sigma_0^2 (1+r^2/r_0^2)^(-1/2)"
+source_ids = ["merritt1985anisotropy"]
+symbol_ids = ["SYM-sigma_0", "SYM-r_0", "SYM-r"]
+expression = "-6*sigma_0**2*(1+r**2/r_0**2)**(-Rational(1,2))"
+returns = "potential"
+note = "Zero at infinity. Production uses psi=-U=6 sigma_0^2 (1+r^2/a^2)^(-1/2) in the OM branch (PlummerVelocityDF.sample_velocities)."
+
+[[equation]]
+id = "EQ-MERRITT1985-PLUMMER-SIGMA-ISO"
+name = "Isotropic Plummer velocity dispersion"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.41, printed p.1032 (PDF page 6), sigma(r)=sigma_0(1+r^2/r_0^2)^(-1/4)"
+source_ids = ["merritt1985anisotropy"]
+symbol_ids = ["SYM-sigma_0", "SYM-r_0", "SYM-r"]
+expression = "sigma_0*(1+r**2/r_0**2)**(-Rational(1,4))"
+returns = "sigma_1d"
+note = "One-dimensional dispersion. Equivalent to sigma^2=GM/(6 sqrt(r^2+a^2)) quoted by the PlummerVelocityDF docstring (r_0=a, sigma_0^2=GM/(6a))."
+
+[[equation]]
+id = "EQ-MERRITT1985-PLUMMER-DF-ISO"
+name = "Isotropic Plummer distribution function"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.42, printed p.1032 (PDF page 6), f(E)=sqrt(2)/(378 pi^3 G r_0^2 sigma_0)(-E/sigma_0^2)^(7/2), -6<=E/sigma_0^2<=0"
+source_ids = ["merritt1985anisotropy"]
+symbol_ids = ["SYM-sigma_0", "SYM-G", "SYM-r_0", "SYM-E_neg"]
+expression = "sqrt(2)/(378*pi**3*G*r_0**2*sigma_0)*(-E_neg/sigma_0**2)**Rational(7,2)"
+returns = "distribution_function"
+note = "E is the specific energy in Merritt's sign (E<=0 bound), E_neg here; domain -6<=E/sigma_0^2<=0 is a validity range, not part of the expression. Production samples the equivalent conditional speed law q^2(1-q^2)^(7/2), q=v/v_esc, by a Beta(3/2,9/2) variate; the f(E) normalisation is not used by production."
+
+[[equation]]
+id = "EQ-MERRITT1985-OM-DF"
+name = "Osipkov-Merritt (Type I) anisotropic Plummer distribution function"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.45, printed p.1033 (PDF page 7), f_I(Q_+), -6<=Q_+/sigma_0^2<=0"
+source_ids = ["merritt1985anisotropy"]
+symbol_ids = ["SYM-sigma_0", "SYM-G", "SYM-r_0", "SYM-r_a", "SYM-Q_neg"]
+expression = "sqrt(2)/(378*pi**3*G*r_0**2*sigma_0)*(-Q_neg/sigma_0**2)**Rational(7,2)*(1-r_0**2/r_a**2+Rational(63,4)*(r_0**2/r_a**2)*(-Q_neg/sigma_0**2)**(-2))"
+returns = "distribution_function"
+note = "Q_+=E+L^2/(2 r_a^2) in Merritt's sign (negative). Production _om_speed_pdf/_om_speed_cdf use the auxiliary speed s with Q=-psi+s^2/2 and q=s/sqrt(2 psi), A=(1-rho_a)psi^2, B=(63/4)rho_a, rho_a=(a/r_a)^2 (psi in sigma_0^2 units) - equal to this expression up to normalisation (test), then assign OM directions. Positivity requires r_a>=3 r_0/4 (Eq.46); production raises below 0.75 a for concrete scalars."
+
+[[equation]]
+id = "EQ-MERRITT1985-OM-RA-MIN"
+name = "Smallest anisotropy radius with non-negative f"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.46, printed p.1033 (PDF page 7), r_a = 3 r_0/4"
+source_ids = ["merritt1985anisotropy"]
+symbol_ids = ["SYM-r_0"]
+expression = "3*r_0/4"
+returns = "anisotropy_radius_min"
+note = "f_I first reaches zero (at Q_+=-6 sigma_0^2, the model centre) at this r_a; smaller r_a gives negative f. Equals the PlummerVelocityDF lower bound 0.75 a."
+
+[[equation]]
+id = "EQ-MERRITT1985-OM-SIGMA-R"
+name = "Radial velocity dispersion of the anisotropic Plummer model"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.47, printed p.1033 (PDF page 7); sigma_t=sigma_r/sqrt(1+r^2/r_a^2) follows in the text"
+source_ids = ["merritt1985anisotropy"]
+symbol_ids = ["SYM-sigma_0", "SYM-r_0", "SYM-r_a", "SYM-r"]
+expression = "sigma_0/(1+r**2/r_0**2)**Rational(1,4)*sqrt(1+Rational(1,2)*(r**2+r_0**2)/(r**2+r_a**2))"
+returns = "sigma_r"
+note = "beta(r)=r^2/(r^2+r_a^2) (the paper's sigma_r/sigma_t=sqrt(1+r^2/r_a^2)). The Jeans-equation consistency of this printed form is checked in the test. Not directly used by production sampling (which draws speeds from the DF)."

@@ -317,3 +317,627 @@ latex = "\\mathcal M_{\\mathrm{cl}}"
 unit = "dimensionless"
 description = "M_cl/Msun, positive numerical total birth-cloud mass including stars and gas"
 assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-gamma_s"
+name = "gamma_s"
+latex = "\\gamma"
+unit = "dimensionless"
+description = "EFF (1987) projected (surface-brightness) power-law index gamma; the 3-D density index is gamma_s+1"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-mu_0"
+name = "mu_0"
+latex = "\\mu_0"
+unit = "luminosity / length^2"
+description = "Central projected surface brightness"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-rho_0"
+name = "rho_0"
+latex = "\\rho_0"
+unit = "mass / length^3"
+description = "Central mass density"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-Upsilon_ml"
+name = "Upsilon_ml"
+latex = "\\Upsilon"
+unit = "mass / luminosity"
+description = "Constant mass-to-light ratio"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-R_sphere"
+name = "R_sphere"
+latex = "R"
+unit = "length"
+description = "Outer radius of a uniform-density sphere"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-M_gal"
+name = "M_gal"
+latex = "M_g"
+unit = "mass"
+description = "Galaxy mass (point mass or enclosed within the cluster galactocentric distance)"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-R_gc"
+name = "R_gc"
+latex = "R_G"
+unit = "length"
+description = "Cluster galactocentric distance (circular orbit) or perigalactic distance R_p"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-e_orb"
+name = "e_orb"
+latex = "e"
+unit = "dimensionless"
+description = "Orbital eccentricity of the cluster about the galactic centre or of a Kepler orbit, 0<=e<1"
+assumptions = ["nonnegative"]
+
+[[symbol]]
+id = "SYM-omega_sq"
+name = "omega_sq"
+latex = "\\omega^2"
+unit = "1 / time^2"
+description = "Squared angular velocity of the cluster about the galactic centre"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-d2V_dR2"
+name = "d2V_dR2"
+latex = "\\partial^2 V/\\partial R^2"
+unit = "1 / time^2"
+description = "Second radial derivative of the galactic potential at the cluster position"
+assumptions = ["real"]
+
+[[symbol]]
+id = "SYM-V_circ"
+name = "V_circ"
+latex = "V_G"
+unit = "length / time"
+description = "Circular velocity of a flat-rotation-curve (logarithmic-potential) galaxy"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-P_orb"
+name = "P_orb"
+latex = "P"
+unit = "time"
+description = "Orbital period"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-M_anom"
+name = "M_anom"
+latex = "\\mathcal{M}"
+unit = "dimensionless"
+description = "Mean anomaly [rad]"
+assumptions = ["real"]
+
+[[symbol]]
+id = "SYM-E_anom"
+name = "E_anom"
+latex = "\\mathcal{E}"
+unit = "dimensionless"
+description = "Eccentric anomaly [rad]"
+assumptions = ["real"]
+
+[[symbol]]
+id = "SYM-sin_E"
+name = "sin_E"
+latex = "\\sin\\mathcal{E}"
+unit = "dimensionless"
+description = "Sine of the eccentric anomaly (caller-bound; registry vocabulary has no trigonometric functions)"
+assumptions = ["real"]
+
+[[symbol]]
+id = "SYM-cos_E"
+name = "cos_E"
+latex = "\\cos\\mathcal{E}"
+unit = "dimensionless"
+description = "Cosine of the eccentric anomaly (caller-bound)"
+assumptions = ["real"]
+
+[[symbol]]
+id = "SYM-n_mean"
+name = "n_mean"
+latex = "n"
+unit = "1 / time"
+description = "Mean motion sqrt(G M / a^3)"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-k_kepler"
+name = "k_kepler"
+latex = "k"
+unit = "length^3 / time^2"
+description = "Kepler constant G(m1+m2) (Wisdom & Hernandez 2015 Eq. 2)"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-r_kepler"
+name = "r_kepler"
+latex = "r"
+unit = "length"
+description = "Instantaneous separation of a Kepler orbit"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-v_kepler_sq"
+name = "v_kepler_sq"
+latex = "v^2"
+unit = "length^2 / time^2"
+description = "Squared relative speed of a Kepler orbit"
+assumptions = ["nonnegative"]
+
+[[symbol]]
+id = "SYM-beta_kepler"
+name = "beta_kepler"
+latex = "\\beta"
+unit = "length^2 / time^2"
+description = "Wisdom & Hernandez 2015 Eq. 5 constant beta = k/a = 2k/r - v^2 (squared speed)"
+assumptions = ["real"]
+
+[[symbol]]
+id = "SYM-cos_Om"
+name = "cos_Om"
+latex = "\\cos\\Omega"
+unit = "dimensionless"
+description = "Cosine of the longitude of ascending node (caller-bound)"
+assumptions = ["real"]
+
+[[symbol]]
+id = "SYM-sin_Om"
+name = "sin_Om"
+latex = "\\sin\\Omega"
+unit = "dimensionless"
+description = "Sine of the longitude of ascending node (caller-bound)"
+assumptions = ["real"]
+
+[[symbol]]
+id = "SYM-cos_inc"
+name = "cos_inc"
+latex = "\\cos i"
+unit = "dimensionless"
+description = "Cosine of the inclination (caller-bound)"
+assumptions = ["real"]
+
+[[symbol]]
+id = "SYM-sin_inc"
+name = "sin_inc"
+latex = "\\sin i"
+unit = "dimensionless"
+description = "Sine of the inclination (caller-bound)"
+assumptions = ["real"]
+
+[[symbol]]
+id = "SYM-cos_w"
+name = "cos_w"
+latex = "\\cos\\omega"
+unit = "dimensionless"
+description = "Cosine of the argument of periapsis (caller-bound)"
+assumptions = ["real"]
+
+[[symbol]]
+id = "SYM-sin_w"
+name = "sin_w"
+latex = "\\sin\\omega"
+unit = "dimensionless"
+description = "Sine of the argument of periapsis (caller-bound)"
+assumptions = ["real"]
+
+[[symbol]]
+id = "SYM-x_peri"
+name = "x_peri"
+latex = "x_p"
+unit = "length"
+description = "Perifocal x-coordinate (towards periapsis)"
+assumptions = ["real"]
+
+[[symbol]]
+id = "SYM-y_peri"
+name = "y_peri"
+latex = "y_p"
+unit = "length"
+description = "Perifocal y-coordinate"
+assumptions = ["real"]
+
+[[symbol]]
+id = "SYM-m1_bin"
+name = "m1_bin"
+latex = "m_1"
+unit = "mass"
+description = "Mass of the body returned as (r1, v1)"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-m2_bin"
+name = "m2_bin"
+latex = "m_2"
+unit = "mass"
+description = "Mass of the body returned as (r2, v2)"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-rrel_bin"
+name = "rrel_bin"
+latex = "r_{rel}"
+unit = "length"
+description = "One Cartesian component of the relative position r2 - r1"
+assumptions = ["real"]
+
+[[symbol]]
+id = "SYM-sigma_0"
+name = "sigma_0"
+latex = "\\sigma_0"
+unit = "length / time"
+description = "Central one-dimensional velocity dispersion of the Plummer model (Merritt 1985)"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-r_0"
+name = "r_0"
+latex = "r_0"
+unit = "length"
+description = "Plummer core radius r_0 of Merritt (1985); equals the Plummer scale radius a"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-E_neg"
+name = "E_neg"
+latex = "E"
+unit = "length^2 / time^2"
+description = "Specific energy in Merritt's sign convention (E = v^2/2 + U <= 0 for bound stars)"
+assumptions = ["negative"]
+
+[[symbol]]
+id = "SYM-Q_neg"
+name = "Q_neg"
+latex = "Q_+"
+unit = "length^2 / time^2"
+description = "Osipkov-Merritt integral Q = E + L^2/(2 r_a^2) in Merritt's sign convention (negative for bound stars)"
+assumptions = ["negative"]
+
+[[symbol]]
+id = "SYM-U_pot"
+name = "U_pot"
+latex = "U"
+unit = "length^2 / time^2"
+description = "Gravitational potential per unit mass, zero at infinity (negative)"
+assumptions = ["negative"]
+
+[[symbol]]
+id = "SYM-W_kg"
+name = "W_kg"
+latex = 'W'
+unit = "dimensionless"
+description = "King (1966) dimensionless potential W=-2 j^2 V (Eq.9); W=0 at the cluster surface, W=W_0 at the centre"
+assumptions = ["nonnegative"]
+
+[[symbol]]
+id = "SYM-W0_kg"
+name = "W0_kg"
+latex = 'W_0'
+unit = "dimensionless"
+description = "King (1966) central value of W"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-eta_kg"
+name = "eta_kg"
+latex = '\eta'
+unit = "dimensionless"
+description = "King (1966) dimensionless kinetic variable eta=j^2 v^2 (Eq.10) and its integration variable"
+assumptions = ["nonnegative"]
+
+[[symbol]]
+id = "SYM-j2_kg"
+name = "j2_kg"
+latex = 'j^2'
+unit = "time^2 / length^2"
+description = "King (1966) velocity-scale parameter j^2 in exp(-j^2 v^2); equals 1/(2 sigma^2) for a Maxwellian of one-dimensional dispersion sigma"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-k_kg"
+name = "k_kg"
+latex = 'k'
+unit = "mass * time^3 / length^6"
+description = "King (1966) amplitude of the distribution function (Eq.3)"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-V_kg"
+name = "V_kg"
+latex = 'V'
+unit = "length^2 / time^2"
+description = "King (1966) potential per unit mass, zero at the cluster surface so V<=0 inside (Eq.4-5)"
+assumptions = ["real"]
+
+[[symbol]]
+id = "SYM-V0_kg"
+name = "V0_kg"
+latex = 'V_0'
+unit = "length^2 / time^2"
+description = "King (1966) central value of V"
+assumptions = ["real"]
+
+[[symbol]]
+id = "SYM-E_kg"
+name = "E_kg"
+latex = 'E'
+unit = "length^2 / time^2"
+description = "King (1966) energy per unit mass E=v^2/2+V (Eq.4); E<0 for bound stars"
+assumptions = ["real"]
+
+[[symbol]]
+id = "SYM-ve2_kg"
+name = "ve2_kg"
+latex = 'v_e^2'
+unit = "length^2 / time^2"
+description = "King (1966) squared escape speed to the cluster surface, v_e^2=-2V (Eq.5)"
+assumptions = ["nonnegative"]
+
+[[symbol]]
+id = "SYM-v_speed"
+name = "v_speed"
+latex = 'v'
+unit = "length / time"
+description = "Stellar speed (magnitude of the velocity)"
+assumptions = ["nonnegative"]
+
+[[symbol]]
+id = "SYM-rhoratio_kg"
+name = "rhoratio_kg"
+latex = '\rho/\rho_0'
+unit = "dimensionless"
+description = "King (1966) density divided by the central density"
+assumptions = ["nonnegative"]
+
+[[symbol]]
+id = "SYM-rho0_kg"
+name = "rho0_kg"
+latex = '\rho_0'
+unit = "mass / length^3"
+description = "King (1966) central density"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-R_kg"
+name = "R_kg"
+latex = 'R'
+unit = "dimensionless"
+description = "King (1966) dimensionless radius R=r/r_c (Eq.13)"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-dW_kg"
+name = "dW_kg"
+latex = 'W^{\prime}'
+unit = "dimensionless"
+description = "King (1966) dW/dR"
+assumptions = ["real"]
+
+[[symbol]]
+id = "SYM-Phi_mi"
+name = "Phi_mi"
+latex = '\Phi'
+unit = "length^2 / time^2"
+description = "Michie (1963) potential per unit mass with Phi(0)=0 (Eq.4.3)"
+assumptions = ["nonnegative"]
+
+[[symbol]]
+id = "SYM-E_mi"
+name = "E_mi"
+latex = 'E'
+unit = "length^2 / time^2"
+description = "Michie (1963) energy per unit mass E=v^2/2+Phi(r) (Eq.4.1)"
+assumptions = ["nonnegative"]
+
+[[symbol]]
+id = "SYM-Ee_mi"
+name = "Ee_mi"
+latex = 'E_e'
+unit = "length^2 / time^2"
+description = "Michie (1963) escape-boundary energy E_e of the phase-space boundary"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-Jsq_ang"
+name = "Jsq_ang"
+latex = 'J^2'
+unit = "length^4 / time^2"
+description = "Squared specific angular momentum J^2=r^2 v_t^2"
+assumptions = ["nonnegative"]
+
+[[symbol]]
+id = "SYM-mu_cos"
+name = "mu_cos"
+latex = '\mu'
+unit = "dimensionless"
+description = "Cosine of the angle between the velocity and the radial direction"
+assumptions = ["real"]
+
+[[symbol]]
+id = "SYM-A_mi"
+name = "A_mi"
+latex = 'A'
+unit = "dimensionless"
+description = "Michie (1963) time-dependent amplitude A of the distribution function (Eq.4.0)"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-alpha_mi"
+name = "alpha_mi"
+latex = '\alpha'
+unit = "time^2 / length^2"
+description = "Michie (1963) time-dependent energy coefficient alpha (Eq.4.0)"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-beta_mi"
+name = "beta_mi"
+latex = '\beta'
+unit = "time^2 / length^4"
+description = "Michie (1963) time-dependent angular-momentum coefficient beta (Eq.4.0)"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-mfrac_mi"
+name = "mfrac_mi"
+latex = 'm/m_0'
+unit = "dimensionless"
+description = "Michie (1963) ratio of test-star mass m to field-star mass m_0"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-kappa_mi"
+name = "kappa_mi"
+latex = 'k'
+unit = "dimensionless"
+description = "Michie (1963) cutoff exponent k of Eq.5.1"
+assumptions = ["real"]
+
+[[symbol]]
+id = "SYM-xe2_mi"
+name = "xe2_mi"
+latex = 'x_e^2(0)'
+unit = "dimensionless"
+description = "Michie (1963) x_e^2 evaluated at the centre"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-j2_mi"
+name = "j2_mi"
+latex = 'j^2'
+unit = "time^2 / length^2"
+description = "Michie (1963) constant j^2 of the Maxwellian f=A exp[-(j v)^2] (Eq.1.4)"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-C_mi"
+name = "C_mi"
+latex = 'C'
+unit = "dimensionless"
+description = "Michie (1963) model parameter C=beta/(A (2 alpha)^(1/2) G (4 pi)^2) (Eq.5.9)"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-z_mi"
+name = "z_mi"
+latex = 'z'
+unit = "dimensionless"
+description = "Michie (1963) dimensionless radius z (Eq.5.5)"
+assumptions = ["nonnegative"]
+
+[[symbol]]
+id = "SYM-eta_mi"
+name = "eta_mi"
+latex = '\eta'
+unit = "dimensionless"
+description = "Michie (1963) dimensionless speed eta=v sqrt(alpha/2) (Eq.5.6)"
+assumptions = ["nonnegative"]
+
+[[symbol]]
+id = "SYM-sigma2_mk"
+name = "sigma2_mk"
+latex = '\sigma^2'
+unit = "length^2 / time^2"
+description = "Michie-King composite velocity scale squared (m/m_0 alpha = 1/sigma^2)"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-Erel_mk"
+name = "Erel_mk"
+latex = '\mathcal{E}'
+unit = "length^2 / time^2"
+description = "Relative energy per unit mass, Psi-v^2/2, positive for bound stars (production sign)"
+assumptions = ["nonnegative"]
+
+[[symbol]]
+id = "SYM-vr_me"
+name = "vr_me"
+latex = 'v_r'
+unit = "length / time"
+description = "Radial velocity component"
+assumptions = ["real"]
+
+[[symbol]]
+id = "SYM-vt_me"
+name = "vt_me"
+latex = 'v_t'
+unit = "length / time"
+description = "Full tangential speed (both tangential components), J=r v_t"
+assumptions = ["nonnegative"]
+
+[[symbol]]
+id = "SYM-rho_aug"
+name = "rho_aug"
+latex = '\rho'
+unit = "mass / length^3"
+description = "Density rho(r) entering the augmented density rho_I=(1+r^2/r_a^2) rho"
+assumptions = ["nonnegative"]
+
+[[symbol]]
+id = "SYM-m_imf"
+name = "m_imf"
+latex = 'm'
+unit = "dimensionless"
+description = "Stellar mass in solar masses, m=M/Msun"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-xi_imf"
+name = "xi_imf"
+latex = '\xi'
+unit = "dimensionless"
+description = "Initial-mass-function value, in whatever normalization the equation states"
+assumptions = ["nonnegative"]
+
+[[symbol]]
+id = "SYM-alpha_imf"
+name = "alpha_imf"
+latex = '\alpha'
+unit = "dimensionless"
+description = "Power-law exponent in xi(m) proportional to m^-alpha (number per unit mass)"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-beta_ma"
+name = "beta_ma"
+latex = '\beta'
+unit = "dimensionless"
+description = "Maschberger (2013) low-mass exponent beta (beta != 1)"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-mu_ma"
+name = "mu_ma"
+latex = '\mu'
+unit = "dimensionless"
+description = "Maschberger (2013) scale parameter mu in solar masses"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-m_lo_ma"
+name = "m_lo_ma"
+latex = 'm_l'
+unit = "dimensionless"
+description = "Maschberger (2013) lower mass limit m_l in solar masses"
+assumptions = ["positive"]
+
+[[symbol]]
+id = "SYM-m_hi_ma"
+name = "m_hi_ma"
+latex = 'm_u'
+unit = "dimensionless"
+description = "Maschberger (2013) upper mass limit m_u in solar masses"
+assumptions = ["positive"]

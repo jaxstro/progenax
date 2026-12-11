@@ -1,0 +1,7 @@
+[source]
+id = "progenaxkepler"
+reference = "Progenax local derivations: elliptic Kepler two-body relations"
+verification = "self-verified"
+source_version = "Local derivations, 2026-12-11, checked symbolically (conservation of energy and angular momentum on the registered orbit, Kepler's third law from the mean motion) and against production in tests/unit/registry/test_progenaxkepler.py. Production docstrings cite Murray & Dermott (1999) 'Solar System Dynamics' Eqs.2.37, 2.60, 2.81, 2.122 and Binney & Tremaine (2008) Ch.3; no copy of either book is held, those equation numbers were NOT checked and are not asserted here."
+pdf_unavailable = "Standard textbook relations (Murray & Dermott 1999; Binney & Tremaine 2008). No PDF held in the library; locators in production docstrings are unverified. Relations are instead derived/checked locally."
+source_note_ref = "src/progenax/binaries/kepler.py"

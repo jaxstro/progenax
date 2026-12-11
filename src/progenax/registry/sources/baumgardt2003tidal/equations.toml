@@ -1,0 +1,11 @@
+[[equation]]
+id = "EQ-BM2003-TIDAL-RADIUS"
+name = "Tidal radius in a logarithmic (flat rotation curve) galactic potential"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.1, printed p.229 (PDF page 3), r_t = (G m_c / 2 V_G^2)^(1/3) R_G^(2/3)"
+source_ids = ["baumgardt2003tidal"]
+symbol_ids = ["SYM-G", "SYM-M", "SYM-V_circ", "SYM-R_gc"]
+expression = "(G*M/(2*V_circ**2))**Rational(1,3)*R_gc**Rational(2,3)"
+returns = "tidal_radius"
+note = "M is the cluster mass m_c; potential phi=V_G^2 ln R_G (paper Sect.2). Production tidal.jacobi_radius_isothermal(M_cluster, V_circ, R_galactic, G) evaluates (G M/(2 Omega^2))^(1/3) with Omega=V_circ/R_galactic, algebraically identical; V_circ must be in the units of G (pc/Myr in STELLAR, not km/s). Departures from the paper's procedure: the paper applies this radius iteratively (recomputed from the stars still bound at the current galactocentric distance; perigalacticon sets only the initial King-model size) and removes stars beyond two tidal radii (two apogalactic tidal radii on eccentric orbits); production tidal.apply_tidal_truncation is a single sharp membership cut at r_t, whose survivors keep their untruncated-potential velocities (not an equilibrium)."

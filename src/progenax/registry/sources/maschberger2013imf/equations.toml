@@ -1,0 +1,59 @@
+[[equation]]
+id = "EQ-MASCHBERGER-AUX"
+name = "Maschberger L3 auxiliary function"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Table 1 row (1), printed p.1726 (PDF page 2), G(m)=(1+(m/mu)^(1-alpha))^(1-beta)"
+source_ids = ["maschberger2013imf"]
+symbol_ids = ["SYM-m_imf", "SYM-alpha_imf", "SYM-beta_ma", "SYM-mu_ma"]
+expression = "(1+(m_imf/mu_ma)**(1-alpha_imf))**(1-beta_ma)"
+returns = "primitive_up_to_constant"
+note = "Requires alpha != 1 and beta != 1. Production Maschberger._primitive is mu/((1-alpha)(1-beta)) {G(m)-1}, i.e. the same function up to a constant factor and offset that cancel in every difference; evaluated through expm1/log1p for precision."
+
+[[equation]]
+id = "EQ-MASCHBERGER-CDF"
+name = "Maschberger L3 cumulative distribution function"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Table 1 row (2), printed p.1726 (PDF page 2), P(m)=[G(m)-G(m_l)]/[G(m_u)-G(m_l)]"
+source_ids = ["maschberger2013imf"]
+symbol_ids = ["SYM-m_imf", "SYM-alpha_imf", "SYM-beta_ma", "SYM-mu_ma", "SYM-m_lo_ma", "SYM-m_hi_ma"]
+expression = "((1+(m_imf/mu_ma)**(1-alpha_imf))**(1-beta_ma)-(1+(m_lo_ma/mu_ma)**(1-alpha_imf))**(1-beta_ma))/((1+(m_hi_ma/mu_ma)**(1-alpha_imf))**(1-beta_ma)-(1+(m_lo_ma/mu_ma)**(1-alpha_imf))**(1-beta_ma))"
+returns = "cumulative_probability"
+note = "Defined for m_l<=m<=m_u. Paper canonical single-star values alpha=2.3, beta=1.4, mu=0.2 Msun with fiducial m_l=0.01 and m_u=150 Msun (p.1726). Production defaults are mu=0.2, alpha=2.3, beta=1.4 as in the paper but m_min=0.08, m_max=100 Msun (a documented progenax choice, not the paper's fiducial limits); the limits only set the normalization, so shapes agree and the CDF agrees when the paper limits are passed (tested)."
+
+[[equation]]
+id = "EQ-MASCHBERGER-PDF"
+name = "Maschberger L3 probability density function"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Table 1 row (3), printed p.1726 (PDF page 2), p(m)=A (m/mu)^-alpha (1+(m/mu)^(1-alpha))^-beta, A=(1-alpha)(1-beta)/(mu [G(m_u)-G(m_l)])"
+source_ids = ["maschberger2013imf"]
+symbol_ids = ["SYM-m_imf", "SYM-alpha_imf", "SYM-beta_ma", "SYM-mu_ma", "SYM-m_lo_ma", "SYM-m_hi_ma"]
+expression = "(1-alpha_imf)*(1-beta_ma)/mu_ma/((1+(m_hi_ma/mu_ma)**(1-alpha_imf))**(1-beta_ma)-(1+(m_lo_ma/mu_ma)**(1-alpha_imf))**(1-beta_ma))*(m_imf/mu_ma)**(-alpha_imf)*(1+(m_imf/mu_ma)**(1-alpha_imf))**(-beta_ma)"
+returns = "probability_density"
+note = "Normalized pdf in linear mass, p=dP/dm. Production Maschberger._logpdf_unnorm is the unnormalized shape; BaseIMF normalizes numerically from the analytic primitive, equal to this A (tested)."
+
+[[equation]]
+id = "EQ-MASCHBERGER-QUANTILE"
+name = "Maschberger L3 quantile function"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Table 1 row (4), printed p.1726 (PDF page 2), m(u)=mu {[u(G(m_u)-G(m_l))+G(m_l)]^(1/(1-beta)) - 1}^(1/(1-alpha))"
+source_ids = ["maschberger2013imf"]
+symbol_ids = ["SYM-m_imf", "SYM-alpha_imf", "SYM-beta_ma", "SYM-mu_ma", "SYM-m_lo_ma", "SYM-m_hi_ma", "SYM-u"]
+expression = "mu_ma*((u*((1+(m_hi_ma/mu_ma)**(1-alpha_imf))**(1-beta_ma)-(1+(m_lo_ma/mu_ma)**(1-alpha_imf))**(1-beta_ma))+(1+(m_lo_ma/mu_ma)**(1-alpha_imf))**(1-beta_ma))**(1/(1-beta_ma))-1)**(1/(1-alpha_imf))"
+returns = "mass"
+note = "Inverse of Eq. (2) for u in [0,1]. Production Maschberger._ppf_analytical evaluates the same inverse in the cancellation-free form expm1(log1p(Q)/(1-beta)) with Q=P_target/coeff, forming P_target from the nearer end for u>=1/2; no clip. Equal to this expression to rounding (tested)."
+
+[[equation]]
+id = "EQ-MASCHBERGER-LOWMASS-EXPONENT"
+name = "Maschberger L3 effective low-mass exponent"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Table 1 row (5), printed p.1726 (PDF page 2), gamma=alpha+beta(1-alpha)=0.48"
+source_ids = ["maschberger2013imf"]
+symbol_ids = ["SYM-alpha_imf", "SYM-beta_ma"]
+expression = "alpha_imf+beta_ma*(1-alpha_imf)"
+returns = "imf_exponent"
+note = "lim_{m->0} p(m) proportional to m^-gamma; gamma=0.48 for alpha=2.3, beta=1.4 (printed in the paper, tested). The production docstring quotes this value."

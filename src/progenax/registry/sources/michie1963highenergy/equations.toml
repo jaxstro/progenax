@@ -1,0 +1,71 @@
+[[equation]]
+id = "EQ-MICHIE-ENERGY"
+name = "Michie energy per unit mass"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.4.1, printed p.135 (PDF page 9), E=v^2/2+Phi(r)"
+source_ids = ["michie1963highenergy"]
+symbol_ids = ["SYM-v_speed", "SYM-Phi_mi"]
+expression = "v_speed**2/2+Phi_mi"
+returns = "energy_per_unit_mass"
+note = "Phi(0)=0 (Eq.4.3), so Phi increases outward and E>=Phi. Production uses the King sign (relative energy Psi-v^2/2, Psi=0 at the tidal radius); Michie's E_e plays the role of the cutoff energy."
+
+[[equation]]
+id = "EQ-MICHIE-J2"
+name = "Michie squared specific angular momentum"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.4.2, printed p.135 (PDF page 9), J^2=r^2 v^2 (1-mu^2)"
+source_ids = ["michie1963highenergy"]
+symbol_ids = ["SYM-r", "SYM-v_speed", "SYM-mu_cos"]
+expression = "r**2*v_speed**2*(1-mu_cos**2)"
+returns = "angular_momentum_squared"
+note = "mu is the cosine of the angle between v and the radial direction, so r^2 v^2 (1-mu^2)=r^2 v_t^2 for the full tangential speed v_t (both components)."
+
+[[equation]]
+id = "EQ-MICHIE-DF"
+name = "Michie anisotropic distribution function"
+representation = "symbolic"
+emits = ["latex"]
+equation_ref = "Eq.5.0, printed p.137 (PDF page 11), f=A exp[-(m/m0)(alpha E+beta J^2)] [1-exp(-k x_e^2(0)(1-E/E_e))]/[1-exp(-k x_e^2(0))]"
+source_ids = ["michie1963highenergy"]
+symbol_ids = ["SYM-A_mi", "SYM-mfrac_mi", "SYM-alpha_mi", "SYM-beta_mi", "SYM-E_mi", "SYM-Jsq_ang", "SYM-kappa_mi", "SYM-xe2_mi", "SYM-Ee_mi"]
+expression = "A_mi*exp(-mfrac_mi*(alpha_mi*E_mi+beta_mi*Jsq_ang))*(1-exp(-kappa_mi*xe2_mi*(1-E_mi/Ee_mi)))/(1-exp(-kappa_mi*xe2_mi))"
+returns = "distribution_function"
+note = "Michie's distribution function for a test-mass population m in a Maxwellian field of mass m0; A, alpha, beta depend on time. The cutoff factor Q is not King's lowered Maxwellian: as k->infinity Q->1, and as k->0 Q->(1-E/E_e). Michie states the DF is not an exact Boltzmann solution (p.137). Production does not use this Q (see EQ-MICHIE-KING-DF-PRODUCTION); only the exp(-beta J^2) angular-momentum factor is shared."
+
+[[equation]]
+id = "EQ-MICHIE-K"
+name = "Michie cutoff exponent k"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.5.1, printed p.137 (PDF page 11), k=(m/m0){(alpha/j^2)[1+2(beta/alpha) r^2 (1-mu^2)]-1}"
+source_ids = ["michie1963highenergy"]
+symbol_ids = ["SYM-mfrac_mi", "SYM-alpha_mi", "SYM-beta_mi", "SYM-j2_mi", "SYM-r", "SYM-mu_cos"]
+expression = "mfrac_mi*(alpha_mi/j2_mi*(1+2*beta_mi/alpha_mi*r**2*(1-mu_cos**2))-1)"
+returns = "cutoff_exponent"
+note = "j is the constant of Michie's Maxwellian f=A exp[-(jv)^2] (Eq.1.4). Registered for completeness; production does not evaluate it."
+
+[[equation]]
+id = "EQ-MICHIE-POISSON-ANGULAR-WEIGHT"
+name = "Michie angular weight in the dimensionless Poisson integral"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.5.8 integrand factor, printed p.138 (PDF page 12), exp[-C z^2 eta^2 (1-mu^2)]"
+source_ids = ["michie1963highenergy"]
+symbol_ids = ["SYM-C_mi", "SYM-z_mi", "SYM-eta_mi", "SYM-mu_cos"]
+expression = "exp(-C_mi*z_mi**2*eta_mi**2*(1-mu_cos**2))"
+returns = "angular_weight"
+note = "The factor exp(-beta J^2 m/m0) of Eq.5.0 written in Michie's dimensionless variables (Eqs.5.4-5.6, 5.9). Eq.5.8 is the Poisson equation (1/z^2) d/dz(z^2 dphi/dz) = e^-phi int int e^-eta^2 exp[...] Q eta^2 d mu d eta; production solves King's factor-of-9 normalized Poisson equation with the anisotropic density rho_hat(psi, r/r_a) instead, so Michie's Poisson normalization is not used."
+
+[[equation]]
+id = "EQ-MICHIE-KING-DF-PRODUCTION"
+name = "Michie-King composite distribution function as implemented"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Composite of Michie Eq.4.0/5.0 exp(-(m/m0) beta J^2) (printed pp.135, 137) and King (1966) Eq.6 (printed p.65, PDF page 2)"
+source_ids = ["michie1963highenergy", "king1966structure"]
+symbol_ids = ["SYM-Jsq_ang", "SYM-r_a", "SYM-sigma2_mk", "SYM-Erel_mk"]
+expression = "exp(-Jsq_ang/(2*r_a**2*sigma2_mk))*(exp(Erel_mk/sigma2_mk)-1)"
+returns = "distribution_function"
+note = "COMPOSITE, not a transcription: no held paper prints this DF. Identification used by production: (m/m0)*beta=1/(2 r_a^2 sigma^2) and alpha*m/m0=1/sigma^2 (matching King's j^2=1/(2 sigma^2)), with the King lowering exp(Erel/sigma^2)-1 in place of Michie's Q. The Michie-King model is usually credited to Gunn and Griffin (1979), which is not held here. Production michie_density integrates this DF over the bound velocity ball (tested against independent 2-D quadrature); beta(r) is not the Osipkov-Merritt law and vanishes at the centre."

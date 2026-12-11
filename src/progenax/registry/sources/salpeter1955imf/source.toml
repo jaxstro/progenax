@@ -1,0 +1,7 @@
+[source]
+id = "salpeter1955imf"
+reference = "Salpeter (1955), ApJ 121, 161-167"
+verification = "agent-verified"
+source_version = "Rendered PDF pages 4 (printed p.164, Eqs.2-3) and 5 (printed p.165, Eq.5) inspected 2026-12-11. The power-law fit Eq.5 is stated only for log(M/Msun) between -0.4 and +1.0 (0.4 to 10 Msun). DOI not printed on the PDF and therefore not recorded."
+pdf_sha256 = "ecf6f3fc1b057664f17aed78c86984994364c9181c5c68d42a41e4bbed4d7abc"
+source_note_ref = "src-salpeter1955imf"

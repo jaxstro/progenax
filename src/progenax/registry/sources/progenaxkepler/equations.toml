@@ -1,0 +1,155 @@
+[[equation]]
+id = "EQ-KEPLER-PERIOD"
+name = "Kepler's third law: period from semi-major axis"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq. (local derivation), Kepler's third law P=2 pi sqrt(a^3/(G M)); production docstring cites Murray & Dermott (1999) Eq.2.37 (locator unverified); src/progenax/binaries/kepler_period.py compute_period"
+source_ids = ["progenaxkepler"]
+symbol_ids = ["SYM-a", "SYM-G", "SYM-M"]
+expression = "2*pi*sqrt(a**3/(G*M))"
+returns = "period"
+note = "M is the TOTAL binary mass m1+m2 for the relative orbit. Production compute_period returns 0 (not an error) when a**3/(G M)<=0 via a double-where guard; that branch is not part of the physical relation."
+
+[[equation]]
+id = "EQ-KEPLER-SEMIMAJOR-FROM-PERIOD"
+name = "Kepler's third law: semi-major axis from period"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq. (local derivation), a=(G M P^2/(4 pi^2))^(1/3); src/progenax/binaries/kepler_period.py period_to_semimajor_axis"
+source_ids = ["progenaxkepler"]
+symbol_ids = ["SYM-G", "SYM-M", "SYM-P_orb"]
+expression = "(G*M*P_orb**2/(4*pi**2))**Rational(1,3)"
+returns = "semi_major_axis"
+note = "Exact inverse of EQ-KEPLER-PERIOD (checked in the test). Production returns 0 when the cube-root argument is <=0 (double-where guard), outside the physical relation."
+
+[[equation]]
+id = "EQ-KEPLER-MEAN-MOTION"
+name = "Mean motion"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq. (local derivation), n=sqrt(G M/a^3)=2 pi/P; src/progenax/binaries/kepler.py KeplerElements.to_state"
+source_ids = ["progenaxkepler"]
+symbol_ids = ["SYM-G", "SYM-M", "SYM-a"]
+expression = "sqrt(G*M/a**3)"
+returns = "mean_motion"
+note = "Production sets n=0 when a**3<=0 (double-where guard)."
+
+[[equation]]
+id = "EQ-KEPLER-EQUATION"
+name = "Kepler's equation (mean anomaly from eccentric anomaly)"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq. (local derivation), M=E-e sin E; src/progenax/binaries/kepler.py KeplerElements._solve_kepler_equation (production docstring cites Murray & Dermott 1999 Eq.2.60, unverified)"
+source_ids = ["progenaxkepler"]
+symbol_ids = ["SYM-E_anom", "SYM-e_orb", "SYM-sin_E"]
+expression = "E_anom - e_orb*sin_E"
+returns = "mean_anomaly"
+note = "sin_E is caller-bound to sin(E_anom): the registry function vocabulary has no trigonometric functions. 0<=e<1, strictly increasing in E (slope 1-e cos E>=1-e>0). Production solves the inverse for E in [0,2pi] at the wrapped mean anomaly by a certified bracketed Newton-bisection; the registered relation is the forward map only."
+
+[[equation]]
+id = "EQ-KEPLER-PERIFOCAL-X"
+name = "Perifocal x position"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq. (local derivation), x_p=a(cos E - e); KeplerElements.to_state"
+source_ids = ["progenaxkepler"]
+symbol_ids = ["SYM-a", "SYM-e_orb", "SYM-cos_E"]
+expression = "a*(cos_E - e_orb)"
+returns = "x_perifocal"
+note = "cos_E caller-bound to cos(E). Production evaluates a((1-e)-2 sin^2(E/2)), algebraically identical, to avoid cancellation near E=0."
+
+[[equation]]
+id = "EQ-KEPLER-PERIFOCAL-Y"
+name = "Perifocal y position"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq. (local derivation), y_p=a sqrt(1-e^2) sin E; KeplerElements.to_state"
+source_ids = ["progenaxkepler"]
+symbol_ids = ["SYM-a", "SYM-e_orb", "SYM-sin_E"]
+expression = "a*sqrt(1-e_orb**2)*sin_E"
+returns = "y_perifocal"
+note = "sin_E caller-bound. Production uses sqrt((1-e)(1+e))."
+
+[[equation]]
+id = "EQ-KEPLER-PERIFOCAL-VX"
+name = "Perifocal x velocity"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq. (local derivation), vx_p=-a sin E dE/dt with dE/dt=n/(1-e cos E); KeplerElements.to_state"
+source_ids = ["progenaxkepler"]
+symbol_ids = ["SYM-a", "SYM-e_orb", "SYM-sin_E", "SYM-cos_E", "SYM-n_mean"]
+expression = "-a*sin_E*n_mean/(1-e_orb*cos_E)"
+returns = "vx_perifocal"
+note = "From differentiating Kepler's equation: (1-e cos E) dE/dt = n. Production writes 1-e cos E as (1-e)+2e sin^2(E/2)."
+
+[[equation]]
+id = "EQ-KEPLER-PERIFOCAL-VY"
+name = "Perifocal y velocity"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq. (local derivation), vy_p=a sqrt(1-e^2) cos E dE/dt; KeplerElements.to_state"
+source_ids = ["progenaxkepler"]
+symbol_ids = ["SYM-a", "SYM-e_orb", "SYM-cos_E", "SYM-n_mean"]
+expression = "a*sqrt(1-e_orb**2)*cos_E*n_mean/(1-e_orb*cos_E)"
+returns = "vy_perifocal"
+note = "As EQ-KEPLER-PERIFOCAL-VX."
+
+[[equation]]
+id = "EQ-KEPLER-ROTATE-X"
+name = "Perifocal to inertial rotation, x component"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq. (local derivation), R=Rz(Omega)Rx(i)Rz(omega), first row; KeplerElements._rotate_perifocal_to_inertial (production docstring cites Murray & Dermott 1999 Eq.2.122, unverified)"
+source_ids = ["progenaxkepler"]
+symbol_ids = ["SYM-cos_Om", "SYM-sin_Om", "SYM-cos_inc", "SYM-cos_w", "SYM-sin_w", "SYM-x_peri", "SYM-y_peri"]
+expression = "(cos_Om*cos_w - sin_Om*sin_w*cos_inc)*x_peri + (-cos_Om*sin_w - sin_Om*cos_w*cos_inc)*y_peri"
+returns = "x_inertial"
+note = "Trig factors caller-bound. The perifocal z component is zero. The test checks that the registered rows equal the sympy product Rz(Omega)Rx(i)Rz(omega)."
+
+[[equation]]
+id = "EQ-KEPLER-ROTATE-Y"
+name = "Perifocal to inertial rotation, y component"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq. (local derivation), R=Rz(Omega)Rx(i)Rz(omega), second row; KeplerElements._rotate_perifocal_to_inertial"
+source_ids = ["progenaxkepler"]
+symbol_ids = ["SYM-cos_Om", "SYM-sin_Om", "SYM-cos_inc", "SYM-cos_w", "SYM-sin_w", "SYM-x_peri", "SYM-y_peri"]
+expression = "(sin_Om*cos_w + cos_Om*sin_w*cos_inc)*x_peri + (-sin_Om*sin_w + cos_Om*cos_w*cos_inc)*y_peri"
+returns = "y_inertial"
+note = "As EQ-KEPLER-ROTATE-X."
+
+[[equation]]
+id = "EQ-KEPLER-ROTATE-Z"
+name = "Perifocal to inertial rotation, z component"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq. (local derivation), R=Rz(Omega)Rx(i)Rz(omega), third row; KeplerElements._rotate_perifocal_to_inertial"
+source_ids = ["progenaxkepler"]
+symbol_ids = ["SYM-sin_inc", "SYM-cos_w", "SYM-sin_w", "SYM-x_peri", "SYM-y_peri"]
+expression = "sin_w*sin_inc*x_peri + cos_w*sin_inc*y_peri"
+returns = "z_inertial"
+note = "As EQ-KEPLER-ROTATE-X."
+
+[[equation]]
+id = "EQ-KEPLER-BARYCENTRIC-R1"
+name = "Barycentric position of the body returned as (r1, v1)"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq. (local derivation), m1 r1 + m2 r2 = 0 with r_rel = r2 - r1 gives r1 = -m2/(m1+m2) r_rel; KeplerElements.to_binary_state"
+source_ids = ["progenaxkepler"]
+symbol_ids = ["SYM-m1_bin", "SYM-m2_bin", "SYM-rrel_bin"]
+expression = "-m2_bin/(m1_bin+m2_bin)*rrel_bin"
+returns = "barycentric_r1_component"
+note = "Applies equally to velocities. m1/m2 are positional (m1>=m2 not enforced); r2 = +m1/(m1+m2) r_rel."
+
+[[equation]]
+id = "EQ-KEPLER-BARYCENTRIC-R2"
+name = "Barycentric position of the body returned as (r2, v2)"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq. (local derivation), r2 = +m1/(m1+m2) r_rel; KeplerElements.to_binary_state"
+source_ids = ["progenaxkepler"]
+symbol_ids = ["SYM-m1_bin", "SYM-m2_bin", "SYM-rrel_bin"]
+expression = "m1_bin/(m1_bin+m2_bin)*rrel_bin"
+returns = "barycentric_r2_component"
+note = "See EQ-KEPLER-BARYCENTRIC-R1."

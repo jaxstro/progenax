@@ -1,0 +1,23 @@
+[[equation]]
+id = "EQ-SALPETER-ORIGINAL-MASS-FUNCTION"
+name = "Salpeter original mass function per logarithmic mass interval"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.5, printed p.165 (PDF page 5), xi(M)=0.03 (M/Msun)^-1.35, defined by Eq.2 dN=xi(M) d(log10 M) dt/T0, printed p.164 (PDF page 4)"
+source_ids = ["salpeter1955imf"]
+symbol_ids = ["SYM-m_imf"]
+expression = "3/100*m_imf**(-27/20)"
+returns = "imf_per_dlog10m"
+note = "xi is the number of stars created per pc^3 per unit log10 M per unit dt/T0 (Eq.2). The paper gives it as an approximation for log10(M/Msun) from -0.4 to +1.0 and says it steepens above 10 Msun; below 0.4 Msun it is not given. m_imf=M/Msun; 0.03 and 1.35 are the paper's decimals (27/20=1.35)."
+
+[[equation]]
+id = "EQ-SALPETER-LINEAR-MASS-DENSITY"
+name = "Salpeter number density per unit mass"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.5 with Eq.2 (d log10 M = dM/(M ln 10)), printed pp.164-165 (PDF pages 4-5)"
+source_ids = ["salpeter1955imf"]
+symbol_ids = ["SYM-m_imf"]
+expression = "3/100*m_imf**(-27/20)/(m_imf*log(10))"
+returns = "imf_per_unit_mass"
+note = "Conversion of Eq.5 to dN/dM, so dN/dM proportional to M^-2.35. The conversion is local algebra on Eq.2, not a printed equation. Production PowerLawIMF.salpeter() is the single power law alpha=2.35 on [0.08,100] Msun by default, which extrapolates the fit outside the stated 0.4-10 Msun range, normalized as a pdf (the 0.03 and 1/ln10 constants drop out)."

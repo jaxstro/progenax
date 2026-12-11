@@ -1,0 +1,8 @@
+[source]
+id = "maschberger2013imf"
+reference = "Maschberger (2013), MNRAS 429, 1725-1733"
+doi = "10.1093/mnras/sts479"
+verification = "agent-verified"
+source_version = "Rendered PDF page 2 (printed p.1726, Table 1, rows 1-5) inspected 2026-12-11. Table 1 canonical single-star values alpha=2.3, beta=1.4, mu=0.2 Msun; fiducial limits m_l=0.01 and m_u=150 Msun (only for the normalization)."
+pdf_sha256 = "71270a11d8c903c5cbf032f62c76ce3592610ba898332e49b731ee6e146dee16"
+source_note_ref = "src-maschberger2013imf"

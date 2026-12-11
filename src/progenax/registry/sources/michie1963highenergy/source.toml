@@ -1,0 +1,7 @@
+[source]
+id = "michie1963highenergy"
+reference = "Michie (1963), MNRAS 125, 127-139"
+verification = "agent-verified"
+source_version = "Rendered PDF pages 9 (printed p.135, Eqs.4.0-4.5), 11 (printed p.137, Eqs.5.0-5.4) and 12 (printed p.138, Eqs.5.5-5.9) inspected 2026-12-11. Michie's own DF (Eq.5.0) is NOT the King-lowered form: its energy cutoff is Q=[1-exp(-k x_e^2(1-E/E_e))]/[1-exp(-k x_e^2)]. The Michie-King composite used in production (Michie J^2 factor times King's lowered Maxwellian; Gunn and Griffin 1979 is not held) is registered as a composite, not a transcription. DOI not printed on the PDF and therefore not recorded."
+pdf_sha256 = "80d58253aa6fbfdae3410d69f9b52a1c7a63dd157d928151c68a96f34d93dbe1"
+source_note_ref = "src-michie1963highenergy"

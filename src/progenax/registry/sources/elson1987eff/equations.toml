@@ -1,0 +1,59 @@
+[[equation]]
+id = "EQ-EFF-SURFACE"
+name = "EFF projected surface-brightness profile"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.1, printed p.61 (PDF page 8), mu(r)=mu_0(1+r^2/a^2)^(-gamma/2)"
+source_ids = ["elson1987eff"]
+symbol_ids = ["SYM-mu_0", "SYM-r", "SYM-a", "SYM-gamma_s"]
+expression = "mu_0*(1+r**2/a**2)**(-gamma_s/2)"
+returns = "surface_brightness"
+note = "r is the PROJECTED radius and gamma_s the paper's surface index (fitted 2.2 to 3.2, Table 1; chosen by the authors 'purely for mathematical convenience'). Production EFFProfile uses this functional form as the 3-D VOLUME density with gamma_3D = gamma_s + 1 offset (see EQ-EFF-DENSITY); registered with the paper's own meaning, not production's."
+
+[[equation]]
+id = "EQ-EFF-PROJECTED-LUMINOSITY"
+name = "EFF luminosity within projected radius"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.2, printed p.61 (PDF page 8)"
+source_ids = ["elson1987eff"]
+symbol_ids = ["SYM-mu_0", "SYM-r", "SYM-a", "SYM-gamma_s"]
+expression = "2*pi*mu_0*a**2/(gamma_s-2)*(1-(1+r**2/a**2)**(1-gamma_s/2))"
+returns = "projected_luminosity"
+note = "Integral of Eq.1 over the projected disc; requires gamma_s>2 for a finite r->infinity limit (Eq.14). Not used by production."
+
+[[equation]]
+id = "EQ-EFF-DENSITY"
+name = "EFF deprojected volume density"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.13a, printed p.66 (PDF page 13), rho(r)=rho_0(1+r^2/a^2)^(-(gamma+1)/2)"
+source_ids = ["elson1987eff"]
+symbol_ids = ["SYM-rho_0", "SYM-r", "SYM-a", "SYM-gamma_s"]
+expression = "rho_0*(1+r**2/a**2)**(-(gamma_s+1)/2)"
+returns = "density"
+note = "Abel deprojection of Eq.1: the 3-D index is gamma_s+1. Departures in production EFFProfile(a, gamma, r_t): (1) its gamma is the 3-D index, gamma_prod = gamma_s+1, so the default gamma=3 is gamma_s=2, outside the paper's fitted range 2.2-3.2 and (Eq.14) a logarithmically divergent untruncated mass; gamma_prod=5 is Plummer (gamma_s=4); (2) sharp truncation rho=0 for r>r_t, absent from the paper; (3) density() returns the unnormalized shape (rho_0=1), mass set by the caller. Caveat (code docstrings, not paper): a sharply truncated EFF is not an equilibrium - the edge density rho(r_t)>0 admits no ergodic f(E), so the Eddington velocity DF is only approximately stationary; the kinematics docstring quotes Q=T/|W|=0.4513 for gamma_prod=3, r_t=10a (the paper OUTLINE quotes 0.458; the two are not reconciled here)."
+
+[[equation]]
+id = "EQ-EFF-RHO0"
+name = "EFF central density from central surface brightness"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.13b, printed p.66 (PDF page 13), rho_0=mu_0 Gamma(gamma/2+1/2)/(sqrt(pi) a Gamma(gamma/2)) M/L"
+source_ids = ["elson1987eff"]
+symbol_ids = ["SYM-rho_0", "SYM-mu_0", "SYM-a", "SYM-gamma_s", "SYM-Upsilon_ml"]
+expression = "mu_0*Function('Gamma')(gamma_s/2+Rational(1,2))/(sqrt(pi)*a*Function('Gamma')(gamma_s/2))*Upsilon_ml"
+returns = "central_density"
+note = "Function('Gamma') stands for the Euler gamma function (the registry vocabulary has no gamma); tests replace it by sympy.gamma. M/L assumed constant (paper: 'no evidence for mass segregation', Sect. II; Sect. III assumes it negligible). Not used by production (mass normalisation comes from the caller's total mass)."
+
+[[equation]]
+id = "EQ-EFF-ASYMPTOTIC-MASS"
+name = "EFF asymptotic (untruncated) mass"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.14, printed p.66 (PDF page 13), M_inf=2 pi mu_0 a^2/(gamma-2) M/L"
+source_ids = ["elson1987eff"]
+symbol_ids = ["SYM-M", "SYM-mu_0", "SYM-a", "SYM-gamma_s", "SYM-Upsilon_ml"]
+expression = "2*pi*mu_0*a**2/(gamma_s-2)*Upsilon_ml"
+returns = "asymptotic_mass"
+note = "Valid only for gamma_s>2 (paper: 'for gamma>2'). Production truncates at r_t, so its total mass is the finite integral of EQ-EFF-DENSITY to r_t, not this limit; the two agree only as r_t/a->infinity for gamma_prod>3."

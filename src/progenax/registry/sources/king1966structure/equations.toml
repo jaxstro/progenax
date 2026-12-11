@@ -1,0 +1,119 @@
+[[equation]]
+id = "EQ-KING-ESCAPE-SPEED"
+name = "Local escape speed to the cluster surface"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.5, printed p.65 (PDF page 2), v_e^2=-2V"
+source_ids = ["king1966structure"]
+symbol_ids = ["SYM-V_kg"]
+expression = "-2*V_kg"
+returns = "escape_speed_squared"
+note = "King sets V=0 at the cluster surface (tidal boundary), so V<=0 inside and v_e is the speed needed to reach the boundary, not to reach infinity. Production uses the same potential zero (W=0 at r_t) and the escape speed sigma*sqrt(2 W)."
+
+[[equation]]
+id = "EQ-KING-DF-ENERGY"
+name = "King distribution function at the centre in terms of energy"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.6, printed p.65 (PDF page 2), f(0,v)=k exp(2j^2 V_0)[exp(-2j^2 E)-1]"
+source_ids = ["king1966structure"]
+symbol_ids = ["SYM-k_kg", "SYM-j2_kg", "SYM-V0_kg", "SYM-E_kg"]
+expression = "k_kg*exp(2*j2_kg*V0_kg)*(exp(-2*j2_kg*E_kg)-1)"
+returns = "distribution_function"
+note = "Energy E=v^2/2+V per unit mass (Eq.4) with V=0 at the surface, so bound stars have E<0 and f=0 for E>=0. Production uses the relative energy Erel=-E=Psi-v^2/2>0, f proportional to exp(Erel/sigma^2)-1 with j^2=1/(2 sigma^2); that identification of j^2 follows from comparing exp(-j^2 v^2) with the Maxwellian exp(-v^2/2 sigma^2) and is not stated in the paper."
+
+[[equation]]
+id = "EQ-KING-DF"
+name = "King lowered-Maxwellian distribution function at radius r"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.7, printed p.65 (PDF page 2), f(r,v)=k exp[-2j^2(V-V_0)][exp(-j^2 v^2)-exp(-j^2 v_e^2)]"
+source_ids = ["king1966structure"]
+symbol_ids = ["SYM-k_kg", "SYM-j2_kg", "SYM-V_kg", "SYM-V0_kg", "SYM-v_speed", "SYM-ve2_kg"]
+expression = "k_kg*exp(-2*j2_kg*(V_kg-V0_kg))*(exp(-j2_kg*v_speed**2)-exp(-j2_kg*ve2_kg))"
+returns = "distribution_function"
+note = "Jeans-theorem form of Eq.6 with v_e^2=-2V (Eq.5); f=0 above v_e. Production KingVelocityDF draws the speed from v^2 f at the local W (speed shape proportional to exp(W-v^2/2 sigma^2)-1, a constant factor exp(-W_0) dropped); directions are isotropic. The paper calls this Michie's approximation (Maxwellian minus a constant), not an exact Fokker-Planck solution."
+
+[[equation]]
+id = "EQ-KING-W-DEFINITION"
+name = "Dimensionless potential W"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.9, printed p.65 (PDF page 2), W=-2j^2 V"
+source_ids = ["king1966structure"]
+symbol_ids = ["SYM-j2_kg", "SYM-V_kg"]
+expression = "-2*j2_kg*V_kg"
+returns = "dimensionless_potential"
+note = "Production psi(xi)=W, with W=0 at the tidal radius and W=W_0 at the centre."
+
+[[equation]]
+id = "EQ-KING-DENSITY-ENERGY-INTEGRAL"
+name = "King density as an integral over the lowered Maxwellian (first line)"
+representation = "symbolic"
+emits = ["latex"]
+equation_ref = "Eq.11 first line, printed p.65 (PDF page 2)"
+source_ids = ["king1966structure"]
+symbol_ids = ["SYM-k_kg", "SYM-j2_kg", "SYM-W_kg", "SYM-W0_kg", "SYM-eta_kg"]
+expression = "2*pi*k_kg*j2_kg**(-3/2)*exp(W_kg-W0_kg)*Integral((exp(-eta_kg)-exp(-W_kg))*eta_kg**(1/2),(eta_kg,0,W_kg))"
+returns = "density"
+note = "rho=int f 4 pi v^2 dv (Eq.8) with Eqs.7, 9, 10. Written with j^-3=(j^2)^(-3/2). Equal to the second line by integration by parts (tested)."
+
+[[equation]]
+id = "EQ-KING-DENSITY"
+name = "King density as a function of W"
+representation = "symbolic"
+emits = ["latex"]
+equation_ref = "Eq.11 second line, printed p.65 (PDF page 2)"
+source_ids = ["king1966structure"]
+symbol_ids = ["SYM-k_kg", "SYM-j2_kg", "SYM-W_kg", "SYM-W0_kg", "SYM-eta_kg"]
+expression = "4*pi/3*k_kg*j2_kg**(-3/2)*exp(W_kg-W0_kg)*Integral(exp(-eta_kg)*eta_kg**(3/2),(eta_kg,0,W_kg))"
+returns = "density"
+note = "Integration by parts of the first line. The density is a function of W only; its radial dependence needs the Poisson equation (Eq.16)."
+
+[[equation]]
+id = "EQ-KING-DENSITY-SHAPE"
+name = "King tabulated density function Psi(W)"
+representation = "symbolic"
+emits = ["latex"]
+equation_ref = "Eq.17, printed p.66 (PDF page 3), Psi=e^W int_0^W e^-eta eta^(3/2) d eta"
+source_ids = ["king1966structure"]
+symbol_ids = ["SYM-W_kg", "SYM-eta_kg"]
+expression = "exp(W_kg)*Integral(exp(-eta_kg)*eta_kg**(3/2),(eta_kg,0,W_kg))"
+returns = "density_shape"
+note = "King: proportional to the density. Production king_lowered_maxwellian_density(W) = e^W erf(sqrt W) - (2/sqrt(pi)) sqrt(W)(1+2W/3) equals 4/(3 sqrt(pi)) times this (closed form via the lower incomplete gamma function gamma(5/2,W); tested); production switches to a 12-term series for W<=0.1 to avoid cancellation and returns 0 for W<=0. The ratio rho/rho_0=Psi(W)/Psi(W_0) is independent of the constant."
+
+[[equation]]
+id = "EQ-KING-CORE-RADIUS"
+name = "King core-radius scale from the central density"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.15, printed p.66 (PDF page 3), 8 pi G j^2 r_c^2 rho_0 = 9"
+source_ids = ["king1966structure"]
+symbol_ids = ["SYM-G", "SYM-j2_kg", "SYM-rho0_kg"]
+expression = "3/sqrt(8*pi*G*j2_kg*rho0_kg)"
+returns = "core_radius"
+note = "Solved for r_c. With j^2=1/(2 sigma^2) this is r_c^2=9 sigma^2/(4 pi G rho_0), the production core radius. Production fixes sigma from the total mass by sigma^2=G M/(9 r_c mu(W_0)), mu=int rho_tilde xi^2 d xi, which follows from this equation with M=4 pi rho_0 r_c^3 mu (a local derivation, tested; not stated in the paper)."
+
+[[equation]]
+id = "EQ-KING-POISSON"
+name = "King dimensionless Poisson equation"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.16, printed p.66 (PDF page 3), W''+(2/R)W'=-9 rho/rho_0"
+source_ids = ["king1966structure"]
+symbol_ids = ["SYM-rhoratio_kg", "SYM-dW_kg", "SYM-R_kg"]
+expression = "-9*rhoratio_kg-2*dW_kg/R_kg"
+returns = "second_derivative_of_W"
+note = "Right-hand side for W''(R), R=r/r_c. Production _king_poisson_rhs uses rho/rho_0=Psi(W)/Psi(W_0) and the exact R=0 limit -3 (Eq.18). King integrates in W as the independent variable; production integrates in xi with diffrax (Tsit5, rtol 1e-10) from xi=1e-6 on the regular series, which is a numerical choice not in the paper."
+
+[[equation]]
+id = "EQ-KING-CENTRAL-LIMIT"
+name = "King regular-centre limit"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.18, printed p.66 (PDF page 3), lim_{R->0} (2/R) dW/dR = -6"
+source_ids = ["king1966structure"]
+symbol_ids = []
+expression = "-6"
+returns = "central_limit_value"
+note = "The value of the limit. With dW/dR=0 at R=0 it gives W''(0)=-3, hence W=W_0-3R^2/2 and W'=-3R, which production regular_center_state uses (tested)."

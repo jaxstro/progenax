@@ -1,0 +1,11 @@
+[[equation]]
+id = "EQ-WISDOM2015-BETA"
+name = "Kepler energy constant beta (inverse semi-major axis)"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.5, printed p.3016 (PDF page 2), beta = k/a = 2k/r - xdot.xdot"
+source_ids = ["wisdom2015universalkepler"]
+symbol_ids = ["SYM-k_kepler", "SYM-r_kepler", "SYM-v_kepler_sq"]
+expression = "2*k_kepler/r_kepler - v_kepler_sq"
+returns = "beta"
+note = "k=G(m1+m2) for the relative two-body orbit (Eq.2). beta>0 elliptic (a=k/beta), <0 hyperbolic, 0 parabolic. Production kepler_inverse._semimajor_axis returns a=-GM/(2E) with E=v^2/2-GM/r, i.e. a=k/beta for E<0, and +inf otherwise; the paper's relation is identical but does not itself set the unbound a=inf convention."

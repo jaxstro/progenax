@@ -1,0 +1,7 @@
+[source]
+id = "elson1987eff"
+reference = "Elson, Fall & Freeman (1987), ApJ 323, 54-78"
+verification = "cross-verified"
+source_version = "Rendered PDF pages 8 (printed p.61, Eqs.1-2) and 13 (printed p.66, Eqs.13a, 13b, 14) inspected 2026-12-11; surface-brightness law and its deprojection only. The paper fits gamma to LMC surface brightness (Table 1: 2.2 to 3.2); it gives no truncation radius and no equilibrium DF."
+pdf_sha256 = "2bf27b2903d9b0549557117a30c073bc71de1dcb32c8dd906e7cad661e662a93"
+source_note_ref = "src-elson1987eff"
