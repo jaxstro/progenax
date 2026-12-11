@@ -78,9 +78,12 @@ PROVENANCE: dict[str, str] = {
     "bounds alpha3 to the physical [0.5, canonical] range. Batch-1 ✅ (consumer of "
     "coefficients.py).",
     # ============================ Binaries: Moe & Di Stefano (2017) ==================
-    "imf/binary/moe_di_stefano.py::Table 13 grids (gamma_largeq, gamma_smallq, F_twin, f_logP)": "Moe & Di Stefano (2017) ApJS 230, 15, Table 13 (p. 52) — ALL 80 cells match exactly "
-    "(incl. the '<0.03 -> 0' twin convention and the -1.1/-2.0 tail). Batch-2 ✅.",
-    "imf/binary/moe_di_stefano.py::_MOE_EVAL_MASSES [1,3.5,7,12,28], _LOGP_NODES [1,3,5,7]": "Moe & Di Stefano (2017) ApJS 230, 15, p. 35: fits evaluated at M1 = 1, 3.5, 7, 12, "
+    "imf/binary/moe_di_stefano.py::Table 13 grids (f_logP, 1 - F_n=0)": "Moe & Di Stefano (2017) ApJS 230, 15, Table 13 (p. 52); cells cross-verified "
+    "against the rendered page 2026-12-11 (registry bundle moe2017).",
+    "imf/binary/moe_di_stefano.py::q-law fits (gamma_largeq, gamma_smallq, F_twin)": "Moe & Di Stefano (2017) ApJS 230, 15, Eqs. 5-7 (pp. 34-35), 9-11 and 13-15 "
+    "(pp. 36-37), linear in M1 between 1.2, 3.5 and 6.0 Msun as prescribed on pp. 36-37; "
+    "registered and cross-verified 2026-12-11 (registry bundle moe2017).",
+    "imf/binary/moe_di_stefano.py::_MOE_EVAL_MASSES [1,3.5,7,12,28], _LOGP_NODES [1,3,5,7]": "Moe & Di Stefano (2017) ApJS 230, 15, p. 36: fits evaluated at M1 = 1, 3.5, 7, 12, "
     "28 Msun ('the average primary mass within each spectral subtype interval') for the "
     "Solar/A-lateB/MidB/EarlyB/O bins of Table 13; logP rows of Table 13. Re-verified "
     "2026-12-10 (O node was 20, now 28).",

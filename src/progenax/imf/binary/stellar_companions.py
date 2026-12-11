@@ -7,8 +7,9 @@ the mass-ratio floor is ``q_min(M1) = max(0.1, 0.08 / M1)``.
 Sources and how they are joined
 -------------------------------
 * M1 >= 0.8 Msun: Moe & Di Stefano (2017) ApJS 230, 15, Table 13: multiplicity
-  fraction, period distribution, two-slope + twin mass-ratio law conditional on the
-  period (:mod:`progenax.imf.binary.moe_di_stefano`).
+  fraction and period distribution; two-slope + twin mass-ratio law conditional on
+  the period from the paper's analytic fits, Eqs. 5-7, 9-11, 13-15
+  (:mod:`progenax.imf.binary.moe_di_stefano`).
 * M1 < 0.8 Msun: Duchene & Kraus (2013) ARA&A 51, Table 1 and Sec. 3.2. For
   M1 <~ 0.1 Msun: multiplicity 22%, p(q) ~ q^4.2, separations log-normal about
   a = 4.5 AU with sigma_logP = 0.5. For 0.1-0.5 Msun: 26%, q^0.4, a = 5.3 AU,
@@ -45,6 +46,7 @@ from jaxstro.numerics.rootfinding import certified_ppf
 from jaxtyping import Array, Float, PRNGKeyArray
 
 from .moe_di_stefano import (
+    _GAMMA_MASS_KNOTS,
     _MASS_NODES_LOG,
     _MOE_EVAL_MASSES,
     _MULTIPLICITY_FRACTION,
@@ -52,6 +54,7 @@ from .moe_di_stefano import (
     MoeDiStefano2017Full,
     MoePeriod,
     _panel_integral,
+    twin_period_kink,
 )
 
 __all__ = [
@@ -79,7 +82,8 @@ _DK_SIGMA_LOGP = np.array([0.5, 1.3])
 _MDS_LOWER_EDGE = 0.8
 
 #: Primary masses [Msun] where the companion law has a kink: the companion floor, the
-#: Duchene & Kraus nodes, the bridge edge, the Moe & Di Stefano evaluation masses, and
+#: Duchene & Kraus nodes, the bridge edge, the Moe & Di Stefano evaluation masses and
+#: fit-interpolation knots (1.2, 3.5, 6.0 Msun) and the Eq. 7 switch at 6.5 Msun, and
 #: the masses where the floor q = 0.08/M1 crosses the q-law breaks 0.3 and 0.95.
 COMPANION_LAW_MASS_BREAKS = (
     M2_MIN_STELLAR,
@@ -88,6 +92,8 @@ COMPANION_LAW_MASS_BREAKS = (
     *(float(10.0**x) for x in _DK_NODES_LOG),
     _MDS_LOWER_EDGE,
     *_MOE_EVAL_MASSES,
+    *_GAMMA_MASS_KNOTS,
+    6.5,  # Eq. 7: log P_twin switches from 8 - M1 to 1.5
 )
 
 # provenance: IAU day = 86400 s (SI definition).
@@ -221,7 +227,11 @@ class StellarCompanionJoint(eqx.Module):
             return self.period.shape(t, st.m1) * self._mds_surv(st, t)
 
         mds = st.c_mds * _panel_integral(
-            mds_integrand, self.period.logP_min, self.period.logP_max, x
+            mds_integrand,
+            self.period.logP_min,
+            self.period.logP_max,
+            x,
+            twin_period_kink(st.m1),
         )
         return dk + mds
 
@@ -335,6 +345,7 @@ class StellarCompanionJoint(eqx.Module):
                 lo,
                 hi,
                 hi,
+                twin_period_kink(st.m1),
             )
 
         mds = st.c_mds * jax.vmap(mds_one)(qq.ravel()).reshape(qq.shape)
@@ -361,6 +372,7 @@ class StellarCompanionJoint(eqx.Module):
                 lo,
                 hi,
                 hi,
+                twin_period_kink(st.m1),
             )
             f = self._logp_cumulative(st, hi)
             return jnp.where(f > 0, (dk + mds) / jnp.where(f > 0, f, 1.0), 1.0)

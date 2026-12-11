@@ -2,8 +2,8 @@
 
 p_q(q | M1, P) = (1 - F_twin) * [two-slope power law, continuous at q=0.3]
                  + F_twin * Uniform[0.95, 1.0]
-with gamma_smallq, gamma_largeq, F_twin bilinearly interpolated over Table 13
-(verified against the PDF p.52). RED tests pin: Table-13 cell recovery, the pdf
+with gamma_smallq, gamma_largeq, F_twin from the paper's fits (Eqs. 5-7, 9-11,
+13-15), which Table 13 tabulates. Tests pin: Table-13 cell recovery, the pdf
 shape (slopes + twin + normalization + q=0.3 continuity), the sampler, and grads.
 """
 
@@ -49,8 +49,14 @@ class TestTable13Interpolation:
 
     def test_ftwin_cells(self):
         moe = _full()
-        # solar logP=1 -> 0.30 ; O logP=1 -> 0.08 ; midB logP=3 -> 0 (<0.03); solar logP=5 -> 0.10
-        cases = [(1.0, 1.0, 0.30), (1.0, 28.0, 0.08), (3.0, 7.0, 0.0), (5.0, 1.0, 0.10)]
+        # Eqs. 5-7: solar logP=1 -> 0.30; O logP=1 -> 0.30-0.15 log10 28 (printed 0.08);
+        # midB logP=3 -> 0 (<0.03); solar logP=5 -> 0.10
+        cases = [
+            (1.0, 1.0, 0.30),
+            (1.0, 28.0, 0.30 - 0.15 * float(jnp.log10(28.0))),
+            (3.0, 7.0, 0.0),
+            (5.0, 1.0, 0.10),
+        ]
         P = 10.0 ** jnp.array([c[0] for c in cases])
         M = jnp.array([c[1] for c in cases])
         exp = jnp.array([c[2] for c in cases])
@@ -58,7 +64,7 @@ class TestTable13Interpolation:
 
     def test_clamped_outside_grid(self):
         moe = _full()
-        # below logP=1 and above logP=7 clamp to edge rows; below 1 Msun clamps to solar
+        # Eq. 9 is -0.5 below log P = 5; below 0.8 Msun the solar-type fit holds
         g_lo = moe.gamma_largeq(
             jnp.array([10.0**0.2]), jnp.array([0.5])
         )  # logP<1, M<1 -> solar logP=1

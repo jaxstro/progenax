@@ -12,6 +12,7 @@ toward Release Candidate. Finding IDs (R*, J*, S*, A*, T*, D*, M*) refer to that
 
 ### December 2026 submission-readiness fixes
 
+- **Moe & Di Stefano (2017) mass-ratio law from the paper's analytic fits** (Eqs. 5-7, 9-11, 13-15; linear in $M_1$ between 1.2, 3.5 and 6.0 Msun as the paper prescribes) in place of linear interpolation of Table 13 in $\log P$ and $\log M_1$, which was off the fits between nodes by up to 0.3 in $\gamma_{\rm largeq}$ and a factor 1.7 in $F_{\rm twin}$. `DifferentiableBinaryModel.moe2017` refitted to the updated law: $\gamma = -0.1872 - 0.8691\log_{10} M_1$ (was $-0.2103 - 0.8020\log_{10} M_1$).
 - **`energy_sorted_segregation` now implements the Baumgardt, De Marchi & Kroupa (2008) recipe as published**: a random entry of each star's cumulative-mass slice of an energy-sorted pool longer than $N\langle m\rangle/m_{\rm low}$ (new `baumgardt_pool_size`; shorter pools raise `ValueError`). Removes the deterministic bin-centre rounding with running-maximum and clamp, which patched coincident stars caused by a too-short $4N$ pool. The key now drives the within-slice draws. Found by the equation registry.
 - **`ChabrierIMF` default characteristic mass is Chabrier (2003) Table 1's 0.079 Msun** (was 0.08, which made the lognormal 1.3% high at 1 Msun). The tail amplitude stays set by continuity at 1 Msun: 4.410e-2 in log space, 0.46% below the printed 4.43e-2, which is not continuous with the printed lognormal. Found by the equation registry.
 - **`MoeEccentricity` uses the Roche ceiling of Moe & Di Stefano (2017) Eq. 3

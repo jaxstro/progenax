@@ -170,33 +170,67 @@ def test_table13_eta_cells_vs_eqs17_18_as_production_applies_them():
 
 
 # ---------------------------------------------------------------- production grids
-def test_production_grids_equal_table13_cells():
+def test_production_table_grids_equal_table13_cells():
+    """The statistics production still reads from Table 13: companion frequency per
+    dex and the multiplicity fraction 1 - F_n=0."""
     for i, lp in enumerate(LOGP):
-        np.testing.assert_array_equal(np.asarray(md._GAMMA_LARGEQ[i]), row(f"GL{lp}"))
-        np.testing.assert_array_equal(np.asarray(md._GAMMA_SMALLQ[i]), row(f"GS{lp}"))
         np.testing.assert_array_equal(
             np.asarray(md._COMPANION_FREQ[i]), row(f"FLOGP{lp}")
         )
-        ft = [
-            0.0 if cell(f"FTWIN{lp}", c)[2] else cell(f"FTWIN{lp}", c)[0] for c in COLS
-        ]
-        np.testing.assert_array_equal(np.asarray(md._F_TWIN[i]), ft)  # "<0.03" -> 0
     np.testing.assert_allclose(
         np.asarray(md._MULTIPLICITY_FRACTION), 1 - row("FN0"), atol=1e-15
     )
     assert md._MOE_EVAL_MASSES == tuple(MASSES)
 
 
-def test_departure_bilinear_grid_between_nodes():
-    """Production interpolates the Table 13 cells linearly in log P; the paper's
-    statistics between nodes are its fits. Two measured differences."""
+def _bridge(m1, solar, ab, early):
+    """The paper's M1 prescription (pp.36-37): solar fit to 1.2 Msun, linear in M1 to
+    the A/late-B fit at 3.5, linear to the early-type fit at 6.0, early above."""
+    if m1 <= 1.2:
+        return solar
+    if m1 <= 3.5:
+        w = (m1 - 1.2) / 2.3
+        return (1 - w) * solar + w * ab
+    if m1 <= 6.0:
+        w = (m1 - 3.5) / 2.5
+        return (1 - w) * ab + w * early
+    return early
+
+
+@pytest.mark.parametrize("m1", [0.9, 1.2, 2.0, 3.5, 4.7, 6.0, 6.4, 7.0, 15.0, 28.0])
+@pytest.mark.parametrize("logp", [0.3, 1.0, 1.25, 2.0, 2.7, 3.0, 4.2, 5.0, 5.55, 6.8])
+def test_production_q_law_parameters_are_the_registered_fits(m1, logp):
+    q = md.MoeDiStefano2017Full()
+    P, M = jnp.array([10.0**logp]), jnp.array([m1])
+    eq = {
+        k: f(k, "logP_md")
+        for k in (
+            "EQ-MOE-GLARGEQ-SOLAR",
+            "EQ-MOE-GLARGEQ-AB",
+            "EQ-MOE-GLARGEQ-EARLY",
+            "EQ-MOE-GSMALLQ-SOLAR",
+            "EQ-MOE-GSMALLQ-AB",
+            "EQ-MOE-GSMALLQ-EARLY",
+        )
+    }
+    gl = _bridge(
+        m1, *(float(eq[f"EQ-MOE-GLARGEQ-{s}"](logp)) for s in ("SOLAR", "AB", "EARLY"))
+    )
+    gs = _bridge(
+        m1, *(float(eq[f"EQ-MOE-GSMALLQ-{s}"](logp)) for s in ("SOLAR", "AB", "EARLY"))
+    )
+    assert float(q.gamma_largeq(P, M)[0]) == pytest.approx(gl, abs=1e-13)
+    assert float(q.gamma_smallq(P, M)[0]) == pytest.approx(gs, abs=1e-13)
+    assert float(q.f_twin(P, M)[0]) == pytest.approx(_ftwin_fit(m1, logp), abs=1e-13)
+
+
+def test_between_nodes_production_follows_the_fits_not_the_table():
+    """Two points where linear interpolation of Table 13 would be off the fits."""
     q = md.MoeDiStefano2017Full()
     gl = float(q.gamma_largeq(jnp.array([100.0]), jnp.array([12.0]))[0])
-    assert gl == pytest.approx(-1.1, abs=1e-12)
-    assert _gl_fit(12.0, 2.0) == pytest.approx(-1.4, abs=1e-12)
+    assert gl == pytest.approx(-1.4, abs=1e-12)  # Eq. 11; table interpolation -1.1
     ft = float(q.f_twin(jnp.array([10**1.25]), jnp.array([7.0]))[0])
-    assert ft == pytest.approx(0.14875, abs=1e-12)
-    assert _ftwin_fit(7.0, 1.25) == pytest.approx(0.0866, abs=1e-3)
+    assert ft == pytest.approx(_ftwin_fit(7.0, 1.25), abs=1e-13)  # 0.0866; table 0.149
 
 
 def test_period_shape_integral_reproduces_fmult():

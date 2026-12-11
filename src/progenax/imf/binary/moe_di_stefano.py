@@ -25,16 +25,11 @@ if TYPE_CHECKING:
 # Faithful two-slope, period-dependent model (Batch 4i)
 # =============================================================================
 
-# Table 13 (Moe & Di Stefano 2017, p.52), transcribed + verified 2026-06-04.
-# Rows = log P {1,3,5,7}; cols = mass bins {Solar 0.8-1.2, A/late-B 2-5, Mid-B 5-9,
-# Early-B 9-16, O > 16 Msun}. Nodes are the masses at which Moe & Di Stefano
-# evaluate their own fits, M1 = 1, 3.5, 7, 12, 28 Msun ("the average primary mass
-# within each spectral subtype interval", p.35). Between nodes each statistic is
-# linear in log10 M1, as their continuous fits are. Above 28 Msun the O-star values
-# hold: their O-type bin (M1 > 16 Msun) is one population with no measured mass
-# trend, and Sana et al. (2012, Science 337, 444) find the same for O stars above
-# 15 Msun. Below 1 Msun the solar-type values hold down to the bin edge 0.8 Msun.
-# "<0.03" twin cells -> 0.
+# Table 13 (Moe & Di Stefano 2017, p.52). Columns = mass bins {Solar 0.8-1.2, A/late-B
+# 2-5, Mid-B 5-9, Early-B 9-16, O > 16 Msun}, evaluated by the paper at the average
+# primary mass of each bin, M1 = 1, 3.5, 7, 12, 28 Msun (p.36). The multiplicity
+# fraction and the period shape below are read from the table (linear in log10 M1
+# between these masses); the mass-ratio parameters use the paper's analytic fits.
 _MOE_EVAL_MASSES = (1.0, 3.5, 7.0, 12.0, 28.0)
 _MASS_NODES_LOG = jnp.log10(jnp.array(_MOE_EVAL_MASSES))
 # Multiplicity fraction 1 - F_{n=0;q>0.1} (Table 13 single-star fraction row:
@@ -42,45 +37,116 @@ _MASS_NODES_LOG = jnp.log10(jnp.array(_MOE_EVAL_MASSES))
 # with q > 0.1 and 0.2 < log P [d] < 8.
 _MULTIPLICITY_FRACTION = jnp.array([0.40, 0.59, 0.76, 0.84, 0.94])
 _LOGP_NODES = jnp.array([1.0, 3.0, 5.0, 7.0])
-_GAMMA_LARGEQ = jnp.array(
-    [  # Moe & Di Stefano (2017) ApJS 230, 15, Table 13 (p.52)
-        [-0.5, -0.5, -0.5, -0.5, -0.5],
-        [-0.5, -0.9, -1.7, -1.7, -1.7],
-        [-0.5, -1.4, -2.0, -2.0, -2.0],
-        [-1.1, -2.0, -2.0, -2.0, -2.0],
-    ]
-)
-_GAMMA_SMALLQ = jnp.array(
-    [  # Moe & Di Stefano (2017) ApJS 230, 15, Table 13 (p.52)
-        [0.3, 0.2, 0.1, 0.1, 0.1],
-        [0.3, 0.1, -0.2, -0.2, -0.2],
-        [0.3, -0.5, -1.2, -1.2, -1.2],
-        [0.3, -1.0, -1.5, -1.5, -1.5],
-    ]
-)
-_F_TWIN = jnp.array(
-    [  # Moe & Di Stefano (2017) ApJS 230, 15, Table 13 (p.52), F_twin(logP=1)
-        [0.30, 0.22, 0.17, 0.14, 0.08],
-        [0.20, 0.10, 0.0, 0.0, 0.0],
-        [0.10, 0.0, 0.0, 0.0, 0.0],
-        [0.0, 0.0, 0.0, 0.0, 0.0],
-    ]
-)
+
+# provenance: Moe & Di Stefano (2017) sample range: solar-type bin lower edge 0.8 Msun
+# and the O-type bin's average mass 28 Msun. Outside it the fits are evaluated at the
+# edge: below 0.8 Msun the solar-type statistics hold, and above 28 Msun the O-type
+# ones (one population with no measured mass trend; Sana et al. 2012, Science 337,
+# 444 find none among O stars above 15 Msun). Inside it the fits are used as printed.
+_FIT_M1_RANGE = (0.8, 28.0)
+# provenance: Moe & Di Stefano (2017) pp.36-37: Eq. 9/13 hold for 0.8-1.2 Msun, Eqs.
+# 10/14 at 3.5 Msun, Eqs. 11/15 above 6.0 Msun; linear in M1 between ("we interpolate
+# ... according to M1").
+_GAMMA_MASS_KNOTS = (1.2, 3.5, 6.0)
+# provenance: log P kinks of Eqs. 9-11 and 13-15, plus the Table 13 period nodes of the
+# companion frequency; Gauss-Legendre panels in log P break at all of them.
+_LOGP_KINKS = jnp.array([1.0, 2.0, 2.5, 3.0, 4.0, 4.5, 5.0, 5.5, 5.6, 6.5, 7.0])
 
 
-def _bilinear(grid: Float[Array, "4 5"], logP, logm1):
-    """Bilinear interpolation of a (logP, mass) grid, clamped outside (jnp.interp)."""
-    logP, logm1 = jnp.broadcast_arrays(
-        jnp.asarray(logP, dtype=jnp.float64), jnp.asarray(logm1, dtype=jnp.float64)
+def _fit_mass(m1):
+    lo, hi = _FIT_M1_RANGE
+    return jnp.clip(jnp.asarray(m1, dtype=jnp.float64), lo, hi)
+
+
+def _gamma_largeq_solar(x):
+    """Moe & Di Stefano (2017) ApJS 230, 15, Eq. 9, p. 36: gamma_largeq for 0.8-1.2 Msun."""
+    return jnp.where(x < 5.0, -0.5, -0.5 - 0.3 * (x - 5.0))
+
+
+def _gamma_largeq_ab(x):
+    """Moe & Di Stefano (2017) ApJS 230, 15, Eq. 10, p. 36: gamma_largeq at M1 = 3.5 Msun."""
+    return jnp.where(
+        x < 1.0,
+        -0.5,
+        jnp.where(
+            x < 4.5,
+            -0.5 - 0.2 * (x - 1.0),
+            jnp.where(x < 6.5, -1.2 - 0.4 * (x - 4.5), -2.0),
+        ),
     )
-    shape = logP.shape
-    fp = logP.reshape(-1)
-    fm = logm1.reshape(-1)
-    rows = jnp.stack(
-        [jnp.interp(fm, _MASS_NODES_LOG, grid[i]) for i in range(4)], axis=0
+
+
+def _gamma_largeq_early(x):
+    """Moe & Di Stefano (2017) ApJS 230, 15, Eq. 11, p. 36: gamma_largeq for M1 > 6.0 Msun."""
+    return jnp.where(
+        x < 1.0,
+        -0.5,
+        jnp.where(
+            x < 2.0,
+            -0.5 - 0.9 * (x - 1.0),
+            jnp.where(x < 4.0, -1.4 - 0.3 * (x - 2.0), -2.0),
+        ),
     )
-    out = jax.vmap(lambda lp, col: jnp.interp(lp, _LOGP_NODES, col))(fp, rows.T)
-    return out.reshape(shape)
+
+
+def _gamma_smallq_solar(x):
+    """Moe & Di Stefano (2017) ApJS 230, 15, Eq. 13, p. 36: gamma_smallq for 0.8-1.2 Msun."""
+    return jnp.full_like(x, 0.3)
+
+
+def _gamma_smallq_ab(x):
+    """Moe & Di Stefano (2017) ApJS 230, 15, Eq. 14, p. 37: gamma_smallq at M1 = 3.5 Msun."""
+    return jnp.where(
+        x < 2.5,
+        0.2,
+        jnp.where(x < 5.5, 0.2 - 0.3 * (x - 2.5), -0.7 - 0.2 * (x - 5.5)),
+    )
+
+
+def _gamma_smallq_early(x):
+    """Moe & Di Stefano (2017) ApJS 230, 15, Eq. 15, p. 37: gamma_smallq for M1 > 6.0 Msun."""
+    return jnp.where(
+        x < 1.0,
+        0.1,
+        jnp.where(
+            x < 3.0,
+            0.1 - 0.15 * (x - 1.0),
+            jnp.where(x < 5.6, -0.2 - 0.5 * (x - 3.0), -1.5),
+        ),
+    )
+
+
+def _blend_in_mass(m1, x, solar, ab, early):
+    """Moe & Di Stefano's M1 prescription: solar fit to 1.2 Msun, linear in M1 to the
+    A/late-B fit at 3.5 Msun, linear to the early-type fit at 6.0 Msun, early above."""
+    m1_a, m1_b, m1_c = _GAMMA_MASS_KNOTS
+    w1 = jnp.clip((m1 - m1_a) / (m1_b - m1_a), 0.0, 1.0)
+    w2 = jnp.clip((m1 - m1_b) / (m1_c - m1_b), 0.0, 1.0)
+    lower = (1.0 - w1) * solar(x) + w1 * ab(x)
+    upper = (1.0 - w2) * ab(x) + w2 * early(x)
+    return jnp.where(m1 <= m1_b, lower, upper)
+
+
+def _logp_twin(m1):
+    """Moe & Di Stefano (2017) ApJS 230, 15, Eq. 7, p. 35: log P_twin(M1) [d], where the twin excess vanishes."""
+    return jnp.where(m1 <= 6.5, 8.0 - m1, 1.5)
+
+
+def twin_period_kink(m1):
+    """log P_twin(M1) [d] of Eq. 7 at the fit mass: where F_twin reaches zero (a kink
+    of the q law in log P that Gauss-Legendre panels must break at)."""
+    return _logp_twin(_fit_mass(m1))
+
+
+def _f_twin_fit(m1, x):
+    """Moe & Di Stefano (2017) ApJS 230, 15, Eqs. 5-6, pp. 34-35: excess twin fraction F_twin(M1, log P)."""
+    short = 0.30 - 0.15 * jnp.log10(m1)
+    lpt = _logp_twin(m1)
+    return jnp.where(
+        x < 1.0,
+        short,
+        jnp.where(x < lpt, short * (1.0 - (x - 1.0) / (lpt - 1.0)), 0.0),
+    )
 
 
 def _pl_integral(a, b, gamma):
@@ -97,17 +163,20 @@ _PANEL_X, _PANEL_W = (jnp.asarray(a) for a in np.polynomial.legendre.leggauss(24
 _Q_TWIN = 0.95
 
 
-def _logp_panels(lo, hi, x):
-    """Edges of the log P panels on [lo, x], x in [lo, hi]: the Table 13 nodes that lie
-    inside, clipped (zero-width panels add nothing). Between edges the companion
-    frequency is linear in log P and the q-law parameters are smooth."""
-    edges = jnp.concatenate([jnp.atleast_1d(lo), _LOGP_NODES, jnp.atleast_1d(hi)])
+def _logp_panels(lo, hi, x, extra=None):
+    """Edges of the log P panels on [lo, x], x in [lo, hi]: every log P kink of the
+    period shape and the q-law fits (plus ``extra``, e.g. log P_twin(M1)), sorted and
+    clipped (zero-width panels add nothing). Between edges the integrands are smooth."""
+    parts = [jnp.atleast_1d(lo), _LOGP_KINKS, jnp.atleast_1d(hi)]
+    if extra is not None:
+        parts.append(jnp.atleast_1d(extra))
+    edges = jnp.sort(jnp.concatenate(parts))
     return jnp.clip(edges, lo, x)
 
 
-def _panel_integral(fn, lo, hi, x):
+def _panel_integral(fn, lo, hi, x, extra=None):
     """∫_lo^x fn(t) dt by Gauss-Legendre on each log P panel (fn vectorized in t)."""
-    e = _logp_panels(lo, hi, x)
+    e = _logp_panels(lo, hi, x, extra)
     a, b = e[:-1, None], e[1:, None]
     t = a + 0.5 * (b - a) * (_PANEL_X[None] + 1.0)
     return jnp.sum(0.5 * (b - a) * _PANEL_W[None] * fn(t))
@@ -129,8 +198,10 @@ class MoeDiStefano2017Full(eqx.Module):
     [0.3, 1]), so twin/(twin + I_B) = ft exactly (see `_components`). The pre-fix
     code mixed ft against the whole [q_min, 1] population, over-weighting twins
     by ~22% at solar logP=1 (realized 0.367 vs Table-13 0.300) — audit R3.
-    γsmallq, γlargeq, F_twin are bilinearly interpolated (clamped) over
-    Table 13 (verified against the PDF p.52). η(P,M1) for eccentricity is handled by
+    γsmallq, γlargeq and F_twin are the paper's analytic fits, continuous in log P
+    and M1: Eqs. 9-11 and 13-15 (linear in M1 between 1.2, 3.5 and 6.0 Msun, as the
+    paper prescribes) and Eqs. 5-7; Table 13 is these fits evaluated at
+    M1 = 1, 3.5, 7, 12, 28 Msun. Outside 0.8-28 Msun the edge values hold. η(P,M1) for eccentricity is handled by
     `progenax.binaries.MoeEccentricity` (which reproduces Table 13's η).
 
     This is period-dependent (sample takes periods AND masses) — it does NOT fit the
@@ -138,7 +209,7 @@ class MoeDiStefano2017Full(eqx.Module):
     q | M1 integrated over period is `StellarCompanionMassRatio`, the BinaryIMF default.
 
     Reference:
-        Moe & Di Stefano (2017) ApJS 230, 15, §9.1 Eqs. 2-3, Table 13 (p.52), Fig. 2.
+        Moe & Di Stefano (2017) ApJS 230, 15, Eq. 2, Eqs. 5-7, 9-11, 13-15, Fig. 2.
 
     Parameters:
         q_min: Minimum mass ratio for the normalized range (default: 0.1).
@@ -148,16 +219,23 @@ class MoeDiStefano2017Full(eqx.Module):
     q_break: float = 0.3
 
     def gamma_smallq(self, periods, masses):
-        """Power-law slope across 0.1<q<0.3 (Table 13, bilinear in logM1, logP)."""
-        return _bilinear(_GAMMA_SMALLQ, jnp.log10(periods), jnp.log10(masses))
+        """Power-law slope across 0.1<q<0.3 (Eqs. 13-15, linear in M1 between fits)."""
+        x, m = jnp.broadcast_arrays(jnp.log10(periods), _fit_mass(masses))
+        return _blend_in_mass(
+            m, x, _gamma_smallq_solar, _gamma_smallq_ab, _gamma_smallq_early
+        )
 
     def gamma_largeq(self, periods, masses):
-        """Power-law slope across 0.3<q<1.0 (Table 13, bilinear in logM1, logP)."""
-        return _bilinear(_GAMMA_LARGEQ, jnp.log10(periods), jnp.log10(masses))
+        """Power-law slope across 0.3<q<1.0 (Eqs. 9-11, linear in M1 between fits)."""
+        x, m = jnp.broadcast_arrays(jnp.log10(periods), _fit_mass(masses))
+        return _blend_in_mass(
+            m, x, _gamma_largeq_solar, _gamma_largeq_ab, _gamma_largeq_early
+        )
 
     def f_twin(self, periods, masses):
-        """Excess twin fraction at q>0.95 (Table 13, bilinear; <0.03 cells -> 0)."""
-        return _bilinear(_F_TWIN, jnp.log10(periods), jnp.log10(masses))
+        """Excess twin fraction of q>0.3 companions, at q>0.95 (Eqs. 5-7)."""
+        x, m = jnp.broadcast_arrays(jnp.log10(periods), _fit_mass(masses))
+        return _f_twin_fit(m, x)
 
     def _two_slope(self, periods, masses):
         gs = self.gamma_smallq(periods, masses)
@@ -180,7 +258,7 @@ class MoeDiStefano2017Full(eqx.Module):
         p_lo = jnp.power(q, gs)
         p_hi = C * jnp.power(q, gl)
         p_pl_unnorm = jnp.where(q < self.q_break, p_lo, p_hi)
-        twin_mass = ft / (1.0 - ft) * I_B  # Table 13 F_twin <= 0.30
+        twin_mass = ft / (1.0 - ft) * I_B  # Eq. 6: F_twin <= 0.3145 on 0.8-28 Msun
         twin_unnorm = twin_mass * jnp.where(
             (q >= _Q_TWIN) & (q <= 1.0), 1.0 / (1.0 - _Q_TWIN), 0.0
         )
@@ -202,7 +280,7 @@ class MoeDiStefano2017Full(eqx.Module):
     def _blocks(self, masses, periods):
         gs, gl, C, I_A, I_B = self._two_slope(periods, masses)
         ft = self.f_twin(periods, masses)
-        twin_mass = ft / (1.0 - ft) * I_B  # Table 13 F_twin <= 0.30
+        twin_mass = ft / (1.0 - ft) * I_B  # Eq. 6: F_twin <= 0.3145 on 0.8-28 Msun
         return gs, gl, C, twin_mass, I_A + I_B + twin_mass
 
     def cdf(self, q, masses, periods):
@@ -267,7 +345,7 @@ _COMPANION_FREQ = jnp.array(
 class MoePeriod(eqx.Module):
     """Mass-dependent orbital-period distribution from Moe & Di Stefano (2017) Table 13.
 
-    The companion-frequency anchors f_logP;q>0.1(M1) at logP={1,3,5,7} (bilinear in
+    The companion-frequency anchors f_logP;q>0.1(M1) at logP={1,3,5,7} (linear in log M1,
     M1) define the period-distribution *shape*; we sample logP by inverting the
     normalized cumulative of the piecewise-linear density over [logP_min, logP_max]
     (held constant outside the nodes): the CDF is exact and piecewise quadratic, and
@@ -318,8 +396,9 @@ class MoePeriod(eqx.Module):
                 uu,
                 self.logP_min,
                 self.logP_max,
-                pdf=lambda x, p: p[0].shape(x, p[1])
-                / p[0].shape_integral(p[0].logP_max, p[1]),
+                pdf=lambda x, p: (
+                    p[0].shape(x, p[1]) / p[0].shape_integral(p[0].logP_max, p[1])
+                ),
             )
 
         return 10.0 ** jax.vmap(one)(masses, u)

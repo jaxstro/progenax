@@ -23,11 +23,11 @@ from jaxtyping import Array, Float
 from progenax.imf.binary.stellar_companions import M2_MIN_STELLAR
 from progenax.numerics import power_integral_stable, power_ppf_stable
 
-# provenance: fitted 2026-12-10 to StellarCompanionJoint (Moe & Di Stefano 2017;
+# provenance: refitted 2026-12-11 (Moe & Di Stefano q law from the paper fits) to StellarCompanionJoint (Moe & Di Stefano 2017;
 # Duchene & Kraus 2013) by scripts/fit_differentiable_binary.py; see
 # DifferentiableBinaryModel.moe2017.
-_FIT_LOGIT = (-0.3951, 1.1036, 0.7455)
-_FIT_GAMMA = (-0.2103, -0.8020)
+_FIT_LOGIT = (-0.3972, 1.1222, 0.7276)
+_FIT_GAMMA = (-0.1872, -0.8691)
 
 
 class DifferentiableBinaryFraction(eqx.Module):
@@ -213,9 +213,9 @@ class DifferentiableBinaryModel(eqx.Module):
         Fit on 60 masses log-spaced over 0.085-28 Msun, in two steps:
         (c, d) minimise the mean KL divergence from the law's period-integrated
         p(q | M1); then (a, b, c) of the logit minimise the squared error of f_b(M1).
-        Measured agreement: KS distance of the q law median 0.058, max 0.12 (at
-        0.14 Msun, where Duchene & Kraus's q^4.2 is steeper than a single slope in
-        log M1 can follow); |f_b - f| <= 0.048. A one-slope q law cannot carry Moe &
+        Measured agreement: KS distance of the q law median 0.064, max 0.117 (at
+        0.13 Msun, where Duchene & Kraus's q^4.2 is steeper than a single slope in
+        log M1 can follow); |f_b - f| <= 0.046. A one-slope q law cannot carry Moe &
         Di Stefano's break at q = 0.3 or the twin excess; use :class:`MoeCompanions`
         for forward models that need them.
 

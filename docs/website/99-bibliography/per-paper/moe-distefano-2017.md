@@ -85,8 +85,9 @@ tabulated in the supplementary Table S3 (paywalled, not in the held main report)
 
 - [](../../10-theory/imfs/mass-ratio-distributions.md), [](../../10-theory/imfs/binary.md).
 - `progenax.imf.MoeDiStefano2017Full` / `MoePeriod` / `MoeJointOrbit` (Batch 4i) — the
-  **faithful** two-slope, period-dependent $q\,|\,(M_1,P)$ from Table 13 (bilinear
-  interpolation, grid inverse-CDF) and the joint $(P,q,e)$ interrelation sampler.
+  **faithful** two-slope, period-dependent $q\,|\,(M_1,P)$ from the paper's analytic
+  fits (Eqs. 5-7, 9-11, 13-15, linear in $M_1$ between 1.2, 3.5 and 6.0 $M_\odot$ as
+  prescribed; Table 13 is these fits at five masses; exact-CDF inverse) and the joint $(P,q,e)$ interrelation sampler.
 - `progenax.binaries.MoeCompanions` (Batch 4k) — wires `MoeJointOrbit` + Moe's own
   $f_b(M_1)$ into `build_binary_cluster` as a `CompanionModel`; the same $q$ sets
   $m_2 = q\,m_1$, so the P–q correlation is **self-consistent** in the secondary masses.
