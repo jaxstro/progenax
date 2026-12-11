@@ -32,4 +32,4 @@ source_ids = ["kroupa2001imf"]
 symbol_ids = ["SYM-m_imf", "SYM-xi_imf"]
 expression = "xi_imf*log(10)*m_imf"
 returns = "imf_per_dlog10m"
-note = "xi_L dlog10 m is the number of stars in the logarithmic interval; xi_L proportional to m^Gamma_i=m^-x_i with x=alpha-1."
+note = "xi_L dlog10 m is the number of stars in the logarithmic interval; xi_L proportional to m^Gamma_i=m^-x_i with x=alpha-1 (local algebra from Eqs.1 and 3; Eq.3 does not print it)."

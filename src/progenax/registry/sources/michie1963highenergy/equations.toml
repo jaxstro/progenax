@@ -56,7 +56,7 @@ source_ids = ["michie1963highenergy"]
 symbol_ids = ["SYM-C_mi", "SYM-z_mi", "SYM-eta_mi", "SYM-mu_cos"]
 expression = "exp(-C_mi*z_mi**2*eta_mi**2*(1-mu_cos**2))"
 returns = "angular_weight"
-note = "The factor exp(-beta J^2 m/m0) of Eq.5.0 written in Michie's dimensionless variables (Eqs.5.4-5.6, 5.9). Eq.5.8 is the Poisson equation (1/z^2) d/dz(z^2 dphi/dz) = e^-phi int int e^-eta^2 exp[...] Q eta^2 d mu d eta; production solves King's factor-of-9 normalized Poisson equation with the anisotropic density rho_hat(psi, r/r_a) instead, so Michie's Poisson normalization is not used."
+note = "The factor exp(-beta J^2 m/m0) of Eq.5.0 in Michie's dimensionless variables (Eqs.5.5, 5.6, 5.9), which give beta J^2 = C z^2 eta^2 (1-mu^2)/m0; the printed Eq.5.8 weight corresponds to m = m0 with mass in units of m0 (not printed). Eq.5.8 is the Poisson equation (1/z^2) d/dz(z^2 dphi/dz) = e^-phi int int e^-eta^2 exp[...] Q eta^2 d mu d eta; production solves King's factor-of-9 normalized Poisson equation with the anisotropic density rho_hat(psi, r/r_a) instead, so Michie's Poisson normalization is not used."
 
 [[equation]]
 id = "EQ-MICHIE-KING-DF-PRODUCTION"

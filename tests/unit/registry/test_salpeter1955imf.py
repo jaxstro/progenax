@@ -16,7 +16,7 @@ SRC = "salpeter1955imf"
 
 def test_pinned():
     s = load_source(registry_root(), SRC).source
-    assert s.verification == "agent-verified" and s.pdf_sha256.startswith("ecf6f3fc")
+    assert s.verification == "cross-verified" and s.pdf_sha256.startswith("ecf6f3fc")
 
 
 def test_linear_density_is_original_function_over_m_ln10_with_slope_2p35():

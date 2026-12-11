@@ -51,7 +51,7 @@ def psi_registered(W):
 
 def test_source_is_pinned():
     source = load_source(registry_root(), SRC).source
-    assert source.verification == "agent-verified"
+    assert source.verification == "cross-verified"
     assert source.pdf_sha256.startswith("d06094b9e08e5d33")
     if PDF.exists():
         import hashlib

@@ -1,7 +1,0 @@
-[source]
-id = "merritt1985anisotropyom"
-reference = "Merritt (1985), AJ 90, 1027-1037"
-verification = "agent-verified"
-source_version = "Rendered PDF pages 1 (printed p.1027, Eqs.1-2), 2 (printed p.1028, Eqs.3-7 and the dispersion-ratio statement), 3 (printed p.1029, Eqs.8-11) and 4 (printed p.1030, Eqs.12-17) inspected 2026-12-11; spherical Eddington inversion and the Type I (Osipkov-Merritt) generalization. Same PDF as the sibling bundle merritt1985anisotropy (Plummer Eqs.39-47, written concurrently by another agent); a separate directory is used only to avoid editing that bundle, and the two should be merged. Osipkov (1979) is not held; the Osipkov-Merritt name is attached here only to what Merritt (1985) itself states."
-pdf_sha256 = "5086be05a1c28ce301d626f3b3a1381691f2a5bf3523fc07f23783aab842551d"
-source_note_ref = "src-merritt1985anisotropy"

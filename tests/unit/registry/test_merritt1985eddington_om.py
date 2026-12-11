@@ -27,7 +27,7 @@ from progenax.profiles import PlummerProfile
 from progenax.profiles.shared_poisson import SharedPoissonSolution
 from progenax.registry import registry_root
 
-SRC = "merritt1985anisotropyom"
+SRC = "merritt1985anisotropy"
 PDF = Path("/Users/anna/brain/knowledge/library/merritt1985anisotropy.pdf")
 mp.mp.dps = 50
 
@@ -69,7 +69,7 @@ def flt(x):
 
 def test_source_is_pinned():
     source = load_source(registry_root(), SRC).source
-    assert source.verification == "agent-verified"
+    assert source.verification == "cross-verified"
     assert source.pdf_sha256.startswith("5086be05a1c28ce3")
     if PDF.exists():
         assert hashlib.sha256(PDF.read_bytes()).hexdigest() == source.pdf_sha256

@@ -17,7 +17,7 @@ BREAKS = (0.08, 0.5)
 
 def test_pinned():
     s = load_source(registry_root(), SRC).source
-    assert s.verification == "agent-verified" and s.pdf_sha256.startswith("e1993dc7")
+    assert s.verification == "cross-verified" and s.pdf_sha256.startswith("e1993dc7")
 
 
 def test_log_form_relation():

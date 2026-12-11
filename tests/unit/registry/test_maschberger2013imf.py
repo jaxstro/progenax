@@ -21,7 +21,7 @@ CASES = [
 
 def test_pinned():
     s = load_source(registry_root(), SRC).source
-    assert s.verification == "agent-verified" and s.pdf_sha256.startswith("71270a11")
+    assert s.verification == "cross-verified" and s.pdf_sha256.startswith("71270a11")
 
 
 def test_pdf_is_derivative_of_cdf_and_normalized():

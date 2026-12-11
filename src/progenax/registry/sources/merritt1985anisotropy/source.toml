@@ -2,6 +2,6 @@
 id = "merritt1985anisotropy"
 reference = "Merritt (1985), AJ 90, 1027-1037"
 verification = "cross-verified"
-source_version = "Rendered PDF pages 6 (printed p.1032, Eqs.39-42) and 7 (printed p.1033, Eqs.44-47) inspected 2026-12-11; Plummer/Osipkov-Merritt Type I (radially anisotropic) relations used by PlummerVelocityDF. Plummer (1911) itself gives density and projected quantities only (no velocity DF or dispersion), so the velocity relations are registered here, not under plummer1911distribution."
+source_version = "Rendered PDF pages 1-4 (printed pp.1027-1030, Eqs.1-17: Eddington inversion and the Osipkov-Merritt generalization) and Rendered PDF pages 6 (printed p.1032, Eqs.39-42) and 7 (printed p.1033, Eqs.44-47) inspected 2026-12-11; Plummer/Osipkov-Merritt Type I (radially anisotropic) relations used by PlummerVelocityDF. Plummer (1911) itself gives density and projected quantities only (no velocity DF or dispersion), so the velocity relations are registered here, not under plummer1911distribution."
 pdf_sha256 = "5086be05a1c28ce301d626f3b3a1381691f2a5bf3523fc07f23783aab842551d"
 source_note_ref = "src-merritt1985anisotropy"

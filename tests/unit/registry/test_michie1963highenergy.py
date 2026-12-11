@@ -51,7 +51,7 @@ def f_unit(f, W, s, u, c):
 
 def test_source_is_pinned():
     source = load_source(registry_root(), SRC).source
-    assert source.verification == "agent-verified"
+    assert source.verification == "cross-verified"
     assert source.pdf_sha256.startswith("80d58253aa6fbfdae3410d69f9b52a1c")
     if PDF.exists():
         assert hashlib.sha256(PDF.read_bytes()).hexdigest() == source.pdf_sha256

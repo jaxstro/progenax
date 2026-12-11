@@ -1,7 +1,7 @@
 [source]
 id = "chabrier2003imf"
 reference = "Chabrier (2003), PASP 115, 763-795"
-verification = "agent-verified"
+verification = "cross-verified"
 source_version = "Rendered PDF pages 7 (printed p.769, Table 1 and Eq.17) and 8 (printed p.770, Eq.18) inspected 2026-12-11. Table 1 gives the disk IMF for single objects; the printed values carry asymmetric uncertainties that the registry's single-sigma field cannot hold, so they are recorded in the coefficient notes."
 pdf_sha256 = "b2411d0f2d57610f4763f0cf281fff9313aa51ed278c6ecd85d6db65eb1815ed"
 source_note_ref = "src-chabrier2003imf"

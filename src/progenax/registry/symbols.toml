@@ -771,7 +771,7 @@ id = "SYM-A_mi"
 name = "A_mi"
 latex = 'A'
 unit = "dimensionless"
-description = "Michie (1963) time-dependent amplitude A of the distribution function (Eq.4.0)"
+description = "Michie (1963) time-dependent amplitude A of the distribution function (Eq.4.0); Michie states no unit convention, so the unit here is a normalization placeholder"
 assumptions = ["positive"]
 
 [[symbol]]

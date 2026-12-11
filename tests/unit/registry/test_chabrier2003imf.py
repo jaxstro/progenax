@@ -33,7 +33,7 @@ def pdf(imf, m):
 
 def test_pinned_and_table1_values():
     s = load_source(registry_root(), SRC).source
-    assert s.verification == "agent-verified" and s.pdf_sha256.startswith("b2411d0f")
+    assert s.verification == "cross-verified" and s.pdf_sha256.startswith("b2411d0f")
     assert (
         coeff("A_ch"),
         coeff("mc_ch"),

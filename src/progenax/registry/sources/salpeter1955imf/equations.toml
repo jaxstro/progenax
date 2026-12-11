@@ -8,7 +8,7 @@ source_ids = ["salpeter1955imf"]
 symbol_ids = ["SYM-m_imf"]
 expression = "3/100*m_imf**(-27/20)"
 returns = "imf_per_dlog10m"
-note = "xi is the number of stars created per pc^3 per unit log10 M per unit dt/T0 (Eq.2). The paper gives it as an approximation for log10(M/Msun) from -0.4 to +1.0 and says it steepens above 10 Msun; below 0.4 Msun it is not given. m_imf=M/Msun; 0.03 and 1.35 are the paper's decimals (27/20=1.35)."
+note = "xi is the number of stars created per pc^3 per unit log10 M per unit dt/T0 (Eq.2). The paper gives it as an approximation for log10(M/Msun) from -0.4 to +1.0 and notes that the steeper drop of xi above 10 Msun may not be a real effect (p.165); Eq.5 is not stated below 0.4 Msun (Fig.2 and Table 2 plot xi down to log M = -0.5). m_imf=M/Msun; 0.03 and 1.35 are the paper's decimals (27/20=1.35)."
 
 [[equation]]
 id = "EQ-SALPETER-LINEAR-MASS-DENSITY"
