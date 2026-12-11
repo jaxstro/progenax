@@ -62,7 +62,7 @@ and $\sigma=0.57$ dex, where $m_c$ is the lognormal characteristic mass
 and $\sigma$ is its width in $\log_{10}m$. Its draws represent system
 masses, whereas the other examples use individual-star distributions.
 `ChabrierIMF()` instead defaults to the single-star disk form
-($m_c=0.08\,\Msun$, $\sigma=0.69$ dex). Match that distinction to the
+($m_c=0.079\,\Msun$, $\sigma=0.69$ dex). Match that distinction to the
 intended catalogue; see [](../10-theory/imfs/classic.md).
 
 ```python

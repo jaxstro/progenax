@@ -176,11 +176,11 @@ with a lognormal:
 [↗ model card](#card-imf-chabrier)
 
 with the {cite:t}`Chabrier2003` Table 1 **single-star (disk)** values
-$m_c \approx 0.08\,\Msun$ ($0.079$), $\sigma_{\log m} = 0.69$, and
+$m_c = 0.079\,\Msun$, $\sigma_{\log m} = 0.69$, and
 $\alpha_3 = 2.3$, joined continuously at $m = 1\,\Msun$. (The
 often-quoted $m_c = 0.22$, $\sigma = 0.57$ are the *system* IMF;
 progenax's `ChabrierIMF` defaults to the single-star disk form — its
-defaults are `m_c=0.08, sigma=0.69, alpha=2.3, m_trans=1.0`.) The
+defaults are `m_c=0.079, sigma=0.69, alpha=2.3, m_trans=1.0`.) The
 lognormal provides a smoother low-mass description than the broken
 power-law, which matters for unresolved-population integrated
 luminosities and colours. `ChabrierIMF` is the standard implementation;
