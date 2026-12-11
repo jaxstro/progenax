@@ -31,6 +31,40 @@ MassRatioSamplerCallable = Callable[
 ]
 
 
+def mean_mass_ratio(q_dist, m: Float[Array, "K"]) -> Float[Array, "K"]:
+    """Mean mass ratio E[q | m1] of a mass-ratio law at primary masses m [Msun]."""
+    m = jnp.asarray(m)
+    if isinstance(q_dist, PowerLawMassRatio):
+        # E[q] = int q^(gamma+1) dq / int q^gamma dq. The stable integral carries the
+        # logarithmic gamma=-2 and gamma=-1 limits. At q_min=0 the distribution
+        # requires gamma>-1 and the ratio is (gamma+1)/(gamma+2); both masked
+        # branches stay finite.
+        positive_cutoff = q_dist.q_min > 0.0
+        safe_q_min = jnp.where(positive_cutoff, q_dist.q_min, 0.5)
+        numerator = power_integral_stable(safe_q_min, 1.0, q_dist.gamma + 2.0)
+        denominator = power_integral_stable(safe_q_min, 1.0, q_dist.gamma + 1.0)
+        zero_cutoff_gamma = jnp.where(positive_cutoff, 0.0, q_dist.gamma)
+        mean = jnp.where(
+            positive_cutoff,
+            numerator / denominator,
+            (zero_cutoff_gamma + 1.0) / (zero_cutoff_gamma + 2.0),
+        )
+        return jnp.full_like(m, mean)
+    if isinstance(q_dist, FlatMassRatio):
+        return jnp.full_like(m, 0.5 * (1.0 + q_dist.q_min))
+    if hasattr(q_dist, "mean_given_primary"):
+        # Exact E[q | m1] on each primary's own support [q_lo(m1), 1].
+        return q_dist.mean_given_primary(m)
+    if hasattr(q_dist, "ppf"):
+        # E[q] = int_0^1 F^{-1}(u) du (Gauss-Legendre, 128 nodes).
+        x, w = np.polynomial.legendre.leggauss(128)
+        mean = 0.5 * jnp.sum(jnp.asarray(w) * q_dist.ppf(0.5 * (jnp.asarray(x) + 1.0)))
+        return jnp.full_like(m, mean)
+    raise NotImplementedError(
+        "mean_mass_ratio needs a mass-ratio law with ppf or mean_given_primary"
+    )
+
+
 # =============================================================================
 # Binary IMF Class
 # =============================================================================
@@ -259,38 +293,7 @@ class BinaryIMF(eqx.Module):
 
     def _mean_q(self, m: Float[Array, "K"]) -> Float[Array, "K"]:
         """Mean mass ratio E[q | m1] of the companion law at primary masses m [Msun]."""
-        q_dist = self._get_q_distribution()
-        if isinstance(q_dist, PowerLawMassRatio):
-            # E[q] = int q^(gamma+1) dq / int q^gamma dq. The stable integral carries the
-            # logarithmic gamma=-2 and gamma=-1 limits. At q_min=0 the distribution
-            # requires gamma>-1 and the ratio is (gamma+1)/(gamma+2); both masked
-            # branches stay finite.
-            positive_cutoff = q_dist.q_min > 0.0
-            safe_q_min = jnp.where(positive_cutoff, q_dist.q_min, 0.5)
-            numerator = power_integral_stable(safe_q_min, 1.0, q_dist.gamma + 2.0)
-            denominator = power_integral_stable(safe_q_min, 1.0, q_dist.gamma + 1.0)
-            zero_cutoff_gamma = jnp.where(positive_cutoff, 0.0, q_dist.gamma)
-            mean = jnp.where(
-                positive_cutoff,
-                numerator / denominator,
-                (zero_cutoff_gamma + 1.0) / (zero_cutoff_gamma + 2.0),
-            )
-            return jnp.full_like(m, mean)
-        if isinstance(q_dist, FlatMassRatio):
-            return jnp.full_like(m, 0.5 * (1.0 + q_dist.q_min))
-        if hasattr(q_dist, "mean_given_primary"):
-            # Exact E[q | m1] on each primary's own support [q_lo(m1), 1].
-            return q_dist.mean_given_primary(m)
-        if hasattr(q_dist, "ppf"):
-            # E[q] = int_0^1 F^{-1}(u) du (Gauss-Legendre, 128 nodes).
-            x, w = np.polynomial.legendre.leggauss(128)
-            mean = 0.5 * jnp.sum(
-                jnp.asarray(w) * q_dist.ppf(0.5 * (jnp.asarray(x) + 1.0))
-            )
-            return jnp.full_like(m, mean)
-        raise NotImplementedError(
-            "mean_system_mass needs a mass-ratio law with ppf or pdf_given_primary"
-        )
+        return mean_mass_ratio(self._get_q_distribution(), m)
 
     def mean_system_mass(self) -> Float[Array, ""]:
         """Expected total mass per system [Msun].

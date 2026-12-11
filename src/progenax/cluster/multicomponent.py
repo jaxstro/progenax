@@ -426,6 +426,27 @@ class MultiComponentCluster(eqx.Module):
         The adjoint keyword selects the ODE mode: None for checkpointed reverse (default),
         diffrax.ForwardMode() for forward.
         """
+        m_j, M_j = _bin_imf(imf, n_comp, m_range)
+        return cls._from_mass_budgets(
+            m_j,
+            M_j,
+            W0,
+            g,
+            delta,
+            r_c=r_c,
+            r_a=r_a,
+            eta=eta,
+            n_iter=n_iter,
+            rtol=rtol,
+            adjoint=adjoint,
+            fit_tol=fit_tol,
+        )
+
+    @classmethod
+    def _from_mass_budgets(
+        cls, m_j, M_j, W0, g, delta, *, r_c, r_a, eta, n_iter, rtol, adjoint, fit_tol
+    ):
+        """Solve for alpha_j given component masses m_j and mass budgets M_j."""
         fit_tol_array = jnp.asarray(fit_tol)
         fit_tol_array = eqx.error_if(
             fit_tol_array,
@@ -433,7 +454,6 @@ class MultiComponentCluster(eqx.Module):
             "fit_tol must be finite and nonnegative.",
             on_error="raise",
         )
-        m_j, M_j = _bin_imf(imf, n_comp, m_range)
         ra_hat = None if r_a is None else r_a / r_c
         alpha_j, residual = find_alpha_for_masses(
             m_j,

@@ -9,7 +9,7 @@ description: Auto-generated API reference for `progenax.binaries` — signatures
 
 Import path: `progenax.binaries`
 
-Public symbols: **34**
+Public symbols: **32**
 
 ## Contents
 
@@ -28,8 +28,6 @@ Public symbols: **34**
 - [`LogisticThermalEccentricity`](#api-binaries-logisticthermaleccentricity)
 - [`MoeEccentricity`](#api-binaries-moeeccentricity)
 - [`sample_isotropic_orientations`](#api-binaries-sample_isotropic_orientations)
-- [`RadialBinaryFraction`](#api-binaries-radialbinaryfraction)
-- [`CombinedBinaryFraction`](#api-binaries-combinedbinaryfraction)
 - [`MassDependentBinaryConfig`](#api-binaries-massdependentbinaryconfig)
 - [`sample_mass_dependent_orbits`](#api-binaries-sample_mass_dependent_orbits)
 - [`ResolvedBinaries`](#api-binaries-resolvedbinaries)
@@ -1257,166 +1255,6 @@ Reference:
 
 *Source: [`src/progenax/binaries/orientation.py#L16`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/orientation.py#L16)*
 
-(api-binaries-radialbinaryfraction)=
-## `binaries.RadialBinaryFraction`
-
-*class*
-
-```python
-RadialBinaryFraction(fb0: 'float' = 0.5, A: 'float' = 0.5, alpha: 'float' = 1.0, r_scale: 'float' = 1.0) -> None
-```
-
-Phenomenological radially-varying binary fraction.
-
-A simple parametric knob for a spatially varying binary fraction:
-
-    f_b(r) = fb0 × (1 + A × (r/r_scale)^(-α)),  clipped to [0, 1]
-
-where:
-    - A > 0: core-enhanced (more binaries in center)
-    - A < 0: core-depleted (fewer binaries in center)
-    - A = 0: constant binary fraction everywhere
-
-NOTE: this functional form is a PHENOMENOLOGICAL model, NOT taken from any
-specific paper. The references below establish that the binary fraction
-*varies* with primary mass / environment (motivating a spatial knob), but none
-provides this closed-form radial f_b(r) profile. The (r/r_scale)^(-α) term
-diverges as r -> 0 for α > 0; the clip to [0, 1] caps it (so the core value is
-set by the clip, not the power law) — intended for r > 0.
-
-References (motivation only — not the source of this functional form):
-    Raghavan et al. (2010) ApJS 190, 1 - solar-neighborhood multiplicity census.
-    Sana et al. (2012) Science 337, 444 - O-star binary fraction.
-    Moe & Di Stefano (2017) ApJS 230, 15 - binary statistics review.
-
-**Parameters**
-
-| Parameter | Description |
-|---|---|
-| `fb0` | Baseline binary fraction (default: 0.5) |
-| `A` | Amplitude of radial variation (default: 0.5 for core-enhanced) |
-| `alpha` | Power-law index (default: 1.0) |
-| `r_scale` | Scale radius for radial variation (default: 1.0) |
-
-**Examples**
-
-```pycon
->>> # Core-enhanced: more binaries in center
->>> rbf = RadialBinaryFraction(fb0=0.5, A=0.5, alpha=1.0, r_scale=1.0)
->>> radii = jnp.array([0.1, 1.0, 5.0])
->>> fb_r = rbf.compute(radii)  # Higher at r=0.1, lower at r=5.0
->>>
->>> # Sample binary membership
->>> key = jax.random.PRNGKey(42)
->>> is_binary = rbf.sample_membership(radii, key)
-```
-
-*Source: [`src/progenax/binaries/mass_dependent.py#L34`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/mass_dependent.py#L34)*
-
-(api-binaries-radialbinaryfraction-compute)=
-### `RadialBinaryFraction.compute`
-
-*method*
-
-```python
-compute(self, radii: "Float[Array, 'N']") -> "Float[Array, 'N']"
-```
-
-Compute binary fraction at given radii.
-
-**Args**
-
-| Parameter | Description |
-|---|---|
-| `radii` | Radial distances (shape N,) |
-
-**Returns**
-
-Binary fraction at each radius, clipped to [0, 1] (shape N,)
-
-*Source: [`src/progenax/binaries/mass_dependent.py#L80`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/mass_dependent.py#L80)*
-
-(api-binaries-radialbinaryfraction-probability)=
-### `RadialBinaryFraction.probability`
-
-*method*
-
-```python
-probability(self, masses: "Float[Array, 'N']", radii: "Float[Array, 'N'] | None" = None) -> "Float[Array, 'N']"
-```
-
-BinaryFractionModel protocol: f_b(radii) (masses ignored).
-
-Requires `radii` (the radial fraction is undefined without positions).
-
-*Source: [`src/progenax/binaries/mass_dependent.py#L96`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/mass_dependent.py#L96)*
-
-(api-binaries-radialbinaryfraction-sample_membership)=
-### `RadialBinaryFraction.sample_membership`
-
-*method*
-
-```python
-sample_membership(self, radii: "Float[Array, 'N']", key: 'PRNGKeyArray') -> "Bool[Array, 'N']"
-```
-
-Sample binary membership based on radial binary fraction.
-
-Each particle becomes a binary with probability f_b(r) where r is its radius.
-
-**Args**
-
-| Parameter | Description |
-|---|---|
-| `radii` | Radial distances for each particle (shape N,) |
-| `key` | JAX random key |
-
-**Returns**
-
-Boolean array indicating binary membership (shape N,)
-True = particle is a binary, False = single star
-
-*Source: [`src/progenax/binaries/mass_dependent.py#L109`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/mass_dependent.py#L109)*
-
-(api-binaries-combinedbinaryfraction)=
-## `binaries.CombinedBinaryFraction`
-
-*class*
-
-```python
-CombinedBinaryFraction(mass_model: 'eqx.Module', radial_model: 'eqx.Module') -> None
-```
-
-Binary fraction that modulates a mass-based fraction by a radial one.
-
-f_bin(m, r) = clip(mass_model.probability(m) * radial_model.probability(m, r), 0, 1).
-
-Lets a Moe/Raghavan mass-dependent fraction vary spatially (e.g. core-enhanced
-binarity) without conflating the two effects. Both sub-models are duck-typed
-BinaryFractionModel instances. Requires radii at evaluation.
-
-**Parameters**
-
-| Parameter | Description |
-|---|---|
-| `mass_model` | a mass-based BinaryFractionModel (ignores radii). |
-| `radial_model` | a RadialBinaryFraction-like BinaryFractionModel (uses radii). |
-
-*Source: [`src/progenax/binaries/mass_dependent.py#L129`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/mass_dependent.py#L129)*
-
-(api-binaries-combinedbinaryfraction-probability)=
-### `CombinedBinaryFraction.probability`
-
-*method*
-
-```python
-probability(self, masses: "Float[Array, 'N']", radii: "Float[Array, 'N'] | None" = None) -> "Float[Array, 'N']"
-```
-
-Product of the mass and radial fractions, clipped to [0, 1].
-
-*Source: [`src/progenax/binaries/mass_dependent.py#L146`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/mass_dependent.py#L146)*
-
 (api-binaries-massdependentbinaryconfig)=
 ## `binaries.MassDependentBinaryConfig`
 
@@ -1463,7 +1301,7 @@ Duquennoy & Mayor (1991) A&A 248, 485 - Solar-type binary periods
 >>> periods, ecc = sample_mass_dependent_orbits(masses, config, key)
 ```
 
-*Source: [`src/progenax/binaries/mass_dependent.py#L161`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/mass_dependent.py#L161)*
+*Source: [`src/progenax/binaries/mass_dependent.py#L33`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/mass_dependent.py#L33)*
 
 (api-binaries-sample_mass_dependent_orbits)=
 ## `binaries.sample_mass_dependent_orbits`
@@ -1518,7 +1356,7 @@ the config type hints.
 >>> periods, ecc = sample_mass_dependent_orbits(masses, config, key)
 ```
 
-*Source: [`src/progenax/binaries/mass_dependent.py#L200`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/mass_dependent.py#L200)*
+*Source: [`src/progenax/binaries/mass_dependent.py#L72`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/mass_dependent.py#L72)*
 
 (api-binaries-resolvedbinaries)=
 ## `binaries.ResolvedBinaries`
@@ -1679,6 +1517,32 @@ Entropy layout (the equivalence contract): `split(key, 5)` ->
 
 *Source: [`src/progenax/binaries/companions.py#L87`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/companions.py#L87)*
 
+(api-binaries-independentcompanions-companion_probability)=
+### `IndependentCompanions.companion_probability`
+
+*method*
+
+```python
+companion_probability(self, m1: "Float[Array, 'N']") -> "Float[Array, 'N']"
+```
+
+Probability f(m1) that a primary of mass m1 [Msun] has a companion.
+
+*Source: [`src/progenax/binaries/companions.py#L157`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/companions.py#L157)*
+
+(api-binaries-independentcompanions-mean_mass_ratio)=
+### `IndependentCompanions.mean_mass_ratio`
+
+*method*
+
+```python
+mean_mass_ratio(self, m1: "Float[Array, 'N']") -> "Float[Array, 'N']"
+```
+
+Mean mass ratio E[q | m1] of the companion law [dimensionless].
+
+*Source: [`src/progenax/binaries/companions.py#L161`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/companions.py#L161)*
+
 (api-binaries-independentcompanions-sample)=
 ### `IndependentCompanions.sample`
 
@@ -1702,6 +1566,22 @@ term (`jaxstro.numerics.gradient_estimators.bernoulli_label_surrogate`;
 `DifferentiableBinaryModel.expectation_surrogate` wires it up).
 
 *Source: [`src/progenax/binaries/companions.py#L104`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/companions.py#L104)*
+
+(api-binaries-independentcompanions-sample_given_binary)=
+### `IndependentCompanions.sample_given_binary`
+
+*method*
+
+```python
+sample_given_binary(self, key: 'PRNGKeyArray', m1: "Float[Array, 'N']", *, G: 'float', day_in_time_units: 'float') -> 'CompanionElements'
+```
+
+Companion elements for primaries known to have a companion.
+
+The same draws as `sample` with every system a binary (same key
+layout, the multiplicity stream unused). Units as in `sample`.
+
+*Source: [`src/progenax/binaries/companions.py#L142`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/companions.py#L142)*
 
 (api-binaries-moecompanions)=
 ## `binaries.MoeCompanions`
@@ -1727,7 +1607,33 @@ carry larger q than long-period ones.
 
 Reference: Moe & Di Stefano (2017) ApJS 230, 15; Duchene & Kraus (2013) ARA&A 51.
 
-*Source: [`src/progenax/binaries/companions.py#L141`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/companions.py#L141)*
+*Source: [`src/progenax/binaries/companions.py#L168`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/companions.py#L168)*
+
+(api-binaries-moecompanions-companion_probability)=
+### `MoeCompanions.companion_probability`
+
+*method*
+
+```python
+companion_probability(self, m1: "Float[Array, 'N']") -> "Float[Array, 'N']"
+```
+
+Probability f(m1) of a stellar companion for primaries m1 [Msun].
+
+*Source: [`src/progenax/binaries/companions.py#L246`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/companions.py#L246)*
+
+(api-binaries-moecompanions-mean_mass_ratio)=
+### `MoeCompanions.mean_mass_ratio`
+
+*method*
+
+```python
+mean_mass_ratio(self, m1: "Float[Array, 'N']") -> "Float[Array, 'N']"
+```
+
+Mean mass ratio E[q | m1] of the joint law (exact to rounding).
+
+*Source: [`src/progenax/binaries/companions.py#L250`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/companions.py#L250)*
 
 (api-binaries-moecompanions-sample)=
 ### `MoeCompanions.sample`
@@ -1750,7 +1656,22 @@ gradients at a fixed key, but multiplicity is a DISCRETE draw
 (`is_binary = u < f_b`) whose gradient w.r.t. the binary fraction is
 exactly zero — infer `f_b` via a likelihood, not through this sampler.
 
-*Source: [`src/progenax/binaries/companions.py#L170`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/companions.py#L170)*
+*Source: [`src/progenax/binaries/companions.py#L197`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/companions.py#L197)*
+
+(api-binaries-moecompanions-sample_given_binary)=
+### `MoeCompanions.sample_given_binary`
+
+*method*
+
+```python
+sample_given_binary(self, key: 'PRNGKeyArray', m1: "Float[Array, 'N']", *, G: 'float', day_in_time_units: 'float') -> 'CompanionElements'
+```
+
+Correlated (P, q, e) companion elements for primaries known to have a
+stellar companion: the same draws as `sample` with every system a binary
+(same key layout, the multiplicity stream unused). Units as in `sample`.
+
+*Source: [`src/progenax/binaries/companions.py#L232`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/companions.py#L232)*
 
 (api-binaries-relative_energy)=
 ## `binaries.relative_energy`

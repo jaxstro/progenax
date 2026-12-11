@@ -62,8 +62,8 @@ class DifferentiableBinaryFraction(eqx.Module):
         log_odds = self.a + self.b * log_m + self.c * log_m**2
         return jax.nn.sigmoid(log_odds)
 
-    def probability(self, masses, radii=None):
-        """BinaryFractionModel protocol: f_bin(masses) (radii ignored)."""
+    def probability(self, masses):
+        """BinaryFractionModel protocol: f_bin(masses)."""
         return self(masses)
 
     @classmethod

@@ -660,6 +660,73 @@ def _bin_imf(imf, n_comp: int, m_range):
     return M_j / N_j, M_j
 
 
+def _bin_binary_population(primary_imf, companions, n_comp: int, m_range):
+    """Bin a binary population into single and binary-system components.
+
+    Primary masses are binned on n_comp log-spaced edges. Each primary bin gives
+    two components of the multimass model: single stars (no stellar companion,
+    probability 1 - f(m1)) and binary systems, which move as one point mass
+    m1 (1 + q). Per bin, with xi the primary IMF density, f(m1) the companion
+    model's ``companion_probability`` and <q>(m1) its ``mean_mass_ratio``:
+
+        singles:  N = int (1 - f) xi dm1,   M = int (1 - f) m1 xi dm1
+        binaries: N = int f xi dm1,         M = int f m1 (1 + <q>) xi dm1
+
+    by Gauss-Legendre in ln m1 on panels split at the IMF breaks and every kink of
+    the companion law. Representative mass m_j = M_j / N_j.
+
+    Returns (m_j, M_j, is_binary_j, edges): 2 n_comp components, singles in bins
+    0..n_comp-1 then binaries in the same bins; edges are the primary-mass edges.
+    Raises if any component carries no systems (its representative mass is 0/0).
+    """
+    from progenax.imf.binary.stellar_companions import COMPANION_LAW_MASS_BREAKS
+
+    imf = primary_imf
+    edges = np.geomspace(m_range[0], m_range[1], n_comp + 1)
+    breaks = (
+        tuple(getattr(imf, "mass_breaks", ()))
+        + tuple(getattr(imf, "breakpoints", ()))
+        + COMPANION_LAW_MASS_BREAKS
+    )
+
+    def pdf(m):
+        return jnp.exp(imf.logpdf(m))
+
+    def f(m):
+        return companions.companion_probability(m.ravel()).reshape(m.shape)
+
+    def mean_q(m):
+        return companions.mean_mass_ratio(m.ravel()).reshape(m.shape)
+
+    integrands = (
+        lambda m: 1.0 - f(m),
+        lambda m: (1.0 - f(m)) * m,
+        f,
+        lambda m: f(m) * m * (1.0 + mean_q(m)),
+    )
+    N_s, M_s, N_b, M_b = (
+        jnp.stack(
+            [
+                ln_mass_expectation(pdf, g, e0, e1, breaks)
+                for e0, e1 in zip(edges[:-1], edges[1:])
+            ]
+        )
+        for g in integrands
+    )
+    N_j = jnp.concatenate([N_s, N_b])
+    M_j = jnp.concatenate([M_s, M_b])
+    N_j = eqx.error_if(
+        N_j,
+        ~(N_j > 0.0),
+        "A single or binary component holds no systems in its primary-mass bin "
+        "(binary fraction 0 or 1 there); choose a mass range or binning where "
+        "both populations are present.",
+        on_error="raise",
+    )
+    is_binary = np.concatenate([np.zeros(n_comp, bool), np.ones(n_comp, bool)])
+    return M_j / N_j, M_j, is_binary, edges
+
+
 __all__ = [
     "AlphaSolveDiagnostics",
     "MultiComponentSolution",

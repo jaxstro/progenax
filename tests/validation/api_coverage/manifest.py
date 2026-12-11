@@ -69,8 +69,6 @@ SYMBOL_TESTS: dict[str, str] = {
     # --- Binary-fraction models ---
     "ConstantBinaryFraction": "tests/unit/imf/test_binary.py::TestBinaryFractionModels::test_constant_returns_constant",  # assert model(masses) == const
     "MassDependentBinaryFraction": "tests/unit/imf/test_binary.py::TestBinaryFractionModels::test_mass_dependent_increases_with_mass",  # assert f_low < f_solar < f_massive
-    "RadialBinaryFraction": "tests/unit/binaries/test_population.py::TestRadialBinaryFraction::test_A_positive_core_enhanced",  # assert fb(center) > fb(outer)
-    "CombinedBinaryFraction": "tests/unit/binaries/test_fraction_unification.py::TestCombinedBinaryFraction::test_product_clipped",  # assert_allclose combined probability == expected
     # --- Period distributions ---
     "LogNormalPeriod": "tests/unit/binaries/test_population.py::TestLogNormalPeriod::test_mean_log_period",  # assert <log P> ~ 4.0
     "LogUniformPeriod": "tests/unit/binaries/test_population.py::TestLogUniformPeriod::test_log_uniform_distribution",  # assert <log P> ~ 4.0
@@ -119,6 +117,7 @@ SYMBOL_TESTS: dict[str, str] = {
     "ClusterParams": "tests/unit/builders/test_cluster_builders.py::test_cluster_params_wrapper_identical_to_build_cluster",  # ClusterParams drives the wrapper; assert wrapper IC == build_cluster IC
     "RotationSpec": "tests/unit/builders/test_cluster_builders.py::test_rotation_spec_solid_matches_float",  # RotationSpec(omega) drives overlay; assert IC == float-omega IC
     "MultiComponentCluster": "tests/unit/cluster/test_multicomponent.py::TestFromComponents::test_unit_w_recovers_single_mass_density",  # assert_allclose multi-component density recovers single-mass
+    "BinaryPopulationCluster": "tests/unit/cluster/test_binary_population.py::TestMassSegregation::test_profile_averages_to_global_fraction",  # assert_allclose number-weighted f_b(r) == global binary fraction
     # --- IC result containers (asserted via type + field) ---
     "ICResult": "tests/unit/cluster/test_multicomponent.py::TestSampleClusterICResult::test_icresult_fields_and_component_id",  # assert isinstance(ic, ICResult) + field shapes on sample_cluster output
     "Systems": "tests/unit/binaries/test_target_budget.py::TestTargetTypes::test_construct_and_fields",  # assert Systems(10).n == 10

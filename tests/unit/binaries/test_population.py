@@ -146,64 +146,6 @@ class TestIsotropicOrientations:
             assert jnp.abs(mean_angle - expected_mean) < 0.05
 
 
-class TestRadialBinaryFraction:
-    """Test radially varying binary fraction."""
-
-    def test_A_positive_core_enhanced(self):
-        """A > 0 gives higher fb at small radii (core-enhanced)."""
-        from progenax.binaries import RadialBinaryFraction
-
-        rbf = RadialBinaryFraction(fb0=0.5, A=0.5, alpha=1.0, r_scale=1.0)
-        r_center = jnp.array([0.1])
-        r_outer = jnp.array([5.0])
-
-        fb_center = rbf.compute(r_center)
-        fb_outer = rbf.compute(r_outer)
-
-        # Core should have MORE binaries
-        assert fb_center[0] > fb_outer[0]
-
-    def test_A_negative_core_depleted(self):
-        """A < 0 gives lower fb at small radii (core-depleted)."""
-        from progenax.binaries import RadialBinaryFraction
-
-        rbf = RadialBinaryFraction(fb0=0.5, A=-0.5, alpha=1.0, r_scale=1.0)
-        r_center = jnp.array([0.1])
-        r_outer = jnp.array([5.0])
-
-        fb_center = rbf.compute(r_center)
-        fb_outer = rbf.compute(r_outer)
-
-        # Core should have FEWER binaries
-        assert fb_center[0] < fb_outer[0]
-
-    def test_A_zero_constant(self):
-        """A = 0 gives constant binary fraction everywhere."""
-        from progenax.binaries import RadialBinaryFraction
-
-        rbf = RadialBinaryFraction(fb0=0.6, A=0.0, alpha=1.0, r_scale=1.0)
-        radii = jnp.linspace(0.01, 10.0, 50)
-        fb_r = rbf.compute(radii)
-
-        # All should equal fb0
-        assert jnp.allclose(fb_r, 0.6, atol=1e-6)
-
-    def test_sample_membership_statistics(self):
-        """Sample membership statistics match theoretical fb(r)."""
-        from progenax.binaries import RadialBinaryFraction
-
-        rbf = RadialBinaryFraction(fb0=0.5, A=0.0, alpha=1.0, r_scale=1.0)
-        radii = jnp.ones(10000) * 1.0  # All at same radius
-        key = jax.random.PRNGKey(42)
-
-        is_binary = rbf.sample_membership(radii, key)
-        fb_measured = jnp.mean(is_binary)
-        fb_expected = rbf.compute(jnp.array([1.0]))[0]
-
-        # Should be close for large N
-        assert jnp.abs(fb_measured - fb_expected) < 0.02
-
-
 class TestSanaOBPeriod:
     """Test Sana+2012 O/B star period distribution."""
 

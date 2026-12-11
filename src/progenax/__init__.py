@@ -34,7 +34,6 @@ from .binaries import (
     BinaryState,
     CartesianState,
     CatalogedBinaryClusterIC,
-    CombinedBinaryFraction,
     CompanionElements,
     IndependentCompanions,
     KeplerElements,
@@ -45,7 +44,6 @@ from .binaries import (
     MoeCompanions,
     MoeEccentricity,
     PrimordialSystemCatalog,
-    RadialBinaryFraction,
     ResolvedBinaries,
     SanaOBPeriod,
     ThermalEccentricity,
@@ -88,7 +86,11 @@ from .builders_cluster import (
     build_plummer_cluster,
     matched_velocity_df,
 )
-from .cluster import MultiComponentCluster, energy_sorted_segregation
+from .cluster import (
+    BinaryPopulationCluster,
+    MultiComponentCluster,
+    energy_sorted_segregation,
+)
 from .defaults import DEFAULT_UNITS
 
 # IMF / binary statistics (audit R7: documented but not previously root-exported)
@@ -180,6 +182,7 @@ __all__ = [
     "LIMEPYProfile",
     "UniformSphereProfile",
     "MultiComponentCluster",
+    "BinaryPopulationCluster",
     "solve_king_profile",
     "solve_michie_profile",
     "solve_limepy_profile",
@@ -289,8 +292,6 @@ __all__ = [
     "LogisticThermalEccentricity",
     "MoeEccentricity",
     "sample_isotropic_orientations",
-    "RadialBinaryFraction",
-    "CombinedBinaryFraction",
     "MassDependentBinaryConfig",
     "sample_mass_dependent_orbits",
     # Tidal physics

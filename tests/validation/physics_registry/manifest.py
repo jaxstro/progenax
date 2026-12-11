@@ -136,6 +136,15 @@ MODEL_INVARIANTS: dict[str, dict[str, str]] = {
         "Engine-B: OM anisotropy realized in sampled velocities beta_halo(r)=r^2/(r^2+r_a^2)": "tests/validation/test_engine_b_physics.py::test_om_beta_profile_realized",
         "Engine-B: DF-density inversion fidelity (rho_DF,j == augmented rho_presc,j interior)": "tests/validation/test_engine_b_physics.py::test_df_density_fidelity_interior",
     },
+    "BinaryPopulationCluster": {
+        # Singles + binary systems in one shared-potential equilibrium; hand-listed
+        # like MultiComponentCluster (an equilibrium model, not a protocol-conformer).
+        "exact single/binary budgets sum to the population (mean system mass, F)": "tests/unit/cluster/test_binary_population.py::TestBudgets::test_moe_budgets_sum_to_population",
+        "Engine-A: number-weighted f_b(r) equals the global binary fraction": "tests/unit/cluster/test_binary_population.py::TestMassSegregation::test_profile_averages_to_global_fraction",
+        "Engine-B: number-weighted f_b(r) equals the global binary fraction": "tests/unit/cluster/test_binary_population.py::TestPrimordialProfiles::test_profile_averages_to_global_fraction",
+        "Engine-B: identical profiles give a constant f_b": "tests/unit/cluster/test_binary_population.py::TestPrimordialProfiles::test_identical_profiles_give_constant_fraction",
+        "in-bin primary-mass inverse is exact (F(x(u)) = u)": "tests/unit/cluster/test_binary_population.py::TestMassSegregation::test_inverse_cdf_round_trip",
+    },
     # =========================== Cluster builders (build_*_cluster) ===================
     "build_cluster": {
         "bit-identical to the manual build_spatial_ic composition (pure sugar, no drift)": "tests/unit/builders/test_cluster_builders.py::test_build_cluster_is_bit_identical_to_manual_base_case",
@@ -230,8 +239,6 @@ EXEMPT_NON_MODEL: dict[str, str] = {
     # --- Binary-fraction models (per-star f_bin, not stellar-structure models) ---
     "ConstantBinaryFraction": "per-star binary-fraction model, not a stellar-structure model",
     "MassDependentBinaryFraction": "f_bin(m) model, not a stellar-structure model",
-    "RadialBinaryFraction": "f_bin(r) model, not a stellar-structure model",
-    "CombinedBinaryFraction": "f_bin(m)xf_bin(r) model, not a stellar-structure model",
     # --- Binary IMF + companion samplers (composition layers, not protocol IMFs) ---
     "BinaryIMF": "primary-IMF + binary-statistics composition; not an IMFProtocol conformer "
     "(lacks mean_mass at class level) and not a spatial/velocity model. Its "

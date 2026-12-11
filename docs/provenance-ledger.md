@@ -330,3 +330,15 @@ API (design commit `0a7a424`), implementation pending.
 build_plummer_cluster repoint; low-priority hygiene). Needs-fetch deferred (Tier-3/experimental +
 textbooks): BT08, Larson 1981, Solomon 1987, Federrath 2013, Kainulainen 2014, Hurley 2000 paper PDF,
 Allison MNRAS 395,1449.
+
+## Radial binary fraction (2026-12-11)
+
+`RadialBinaryFraction` (an unsourced power law $f_b(r)=f_{b0}[1+A(r/r_s)^{-\alpha}]$ clipped to
+$[0,1]$) and `CombinedBinaryFraction` (its clipped product with a mass law) are removed. The
+radial binary fraction now follows from equilibrium models in
+`progenax.cluster.binary_population.BinaryPopulationCluster`: dynamical mass segregation (binaries as
+single bodies of mass $m_1+m_2$ in a Gieles & Zocchi 2015 multimass model) and primordial
+concentration (two populations with Eddington DFs in one potential). Observational motivation:
+Milone et al. (2016, MNRAS 455, 3009) and Motherway et al. (2024, ApJL 962, L9), both held in the
+brain library. `BinaryFractionModel.probability` takes masses only.
+

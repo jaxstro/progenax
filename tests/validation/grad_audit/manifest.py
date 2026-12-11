@@ -270,6 +270,9 @@ SYMBOL_CATEGORY: dict[str, str] = {
     "MichieProfile": AUDITED,
     "EFFProfile": AUDITED,
     "MultiComponentCluster": AUDITED,
+    # f_b(r) derivatives (delta; binary profile radius) vs central differences:
+    # tests/unit/cluster/test_binary_population.py::TestGradients
+    "BinaryPopulationCluster": EXEMPT_COVERED_ELSEWHERE,
     "PowerLawIMF": AUDITED,
     "ChabrierIMF": AUDITED,
     "Maschberger": AUDITED,
@@ -387,8 +390,6 @@ SYMBOL_CATEGORY: dict[str, str] = {
     "MoeJointOrbit": EXEMPT_COVERED_ELSEWHERE,
     "ConstantBinaryFraction": EXEMPT_COVERED_ELSEWHERE,
     "MassDependentBinaryFraction": EXEMPT_COVERED_ELSEWHERE,
-    "RadialBinaryFraction": EXEMPT_COVERED_ELSEWHERE,
-    "CombinedBinaryFraction": EXEMPT_COVERED_ELSEWHERE,
     "LIMEPYProfile": EXEMPT_COVERED_ELSEWHERE,
     "LIMEPYVelocityDF": EXEMPT_COVERED_ELSEWHERE,
     "UniformSphereProfile": EXEMPT_COVERED_ELSEWHERE,

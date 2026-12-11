@@ -1,6 +1,8 @@
-"""Radial and mass-dependent binary prescriptions.
+"""Mass-dependent binary prescriptions.
 
-- :class:`RadialBinaryFraction` — a phenomenological radial binary-fraction knob.
+The radial binary fraction is no longer a prescribed law: it follows from an
+equilibrium model, :class:`progenax.cluster.binary_population.BinaryPopulationCluster`.
+
 - :class:`MassDependentBinaryConfig` / :func:`sample_mass_dependent_orbits` —
   route stars to low-/high-mass period+eccentricity distributions by primary mass.
 
@@ -12,12 +14,12 @@ References:
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Tuple, cast
+from typing import Tuple
 
 import equinox as eqx
 import jax
 import jax.numpy as jnp
-from jaxtyping import Array, Bool, Float, PRNGKeyArray
+from jaxtyping import Array, Float, PRNGKeyArray
 
 from .eccentricity import (
     LogisticThermalEccentricity,
@@ -26,136 +28,6 @@ from .eccentricity import (
     UniformEccentricity,
 )
 from .period import LogNormalPeriod, LogUniformPeriod, SanaOBPeriod
-
-if TYPE_CHECKING:
-    from ..protocols import BinaryFractionModel
-
-
-class RadialBinaryFraction(eqx.Module):
-    """Phenomenological radially-varying binary fraction.
-
-    A simple parametric knob for a spatially varying binary fraction:
-
-        f_b(r) = fb0 × (1 + A × (r/r_scale)^(-α)),  clipped to [0, 1]
-
-    where:
-        - A > 0: core-enhanced (more binaries in center)
-        - A < 0: core-depleted (fewer binaries in center)
-        - A = 0: constant binary fraction everywhere
-
-    NOTE: this functional form is a PHENOMENOLOGICAL model, NOT taken from any
-    specific paper. The references below establish that the binary fraction
-    *varies* with primary mass / environment (motivating a spatial knob), but none
-    provides this closed-form radial f_b(r) profile. The (r/r_scale)^(-α) term
-    diverges as r -> 0 for α > 0; the clip to [0, 1] caps it (so the core value is
-    set by the clip, not the power law) — intended for r > 0.
-
-    References (motivation only — not the source of this functional form):
-        Raghavan et al. (2010) ApJS 190, 1 - solar-neighborhood multiplicity census.
-        Sana et al. (2012) Science 337, 444 - O-star binary fraction.
-        Moe & Di Stefano (2017) ApJS 230, 15 - binary statistics review.
-
-    Parameters:
-        fb0: Baseline binary fraction (default: 0.5)
-        A: Amplitude of radial variation (default: 0.5 for core-enhanced)
-        alpha: Power-law index (default: 1.0)
-        r_scale: Scale radius for radial variation (default: 1.0)
-
-    Examples:
-        >>> # Core-enhanced: more binaries in center
-        >>> rbf = RadialBinaryFraction(fb0=0.5, A=0.5, alpha=1.0, r_scale=1.0)
-        >>> radii = jnp.array([0.1, 1.0, 5.0])
-        >>> fb_r = rbf.compute(radii)  # Higher at r=0.1, lower at r=5.0
-        >>>
-        >>> # Sample binary membership
-        >>> key = jax.random.PRNGKey(42)
-        >>> is_binary = rbf.sample_membership(radii, key)
-    """
-
-    fb0: float = 0.5
-    A: float = 0.5
-    alpha: float = 1.0
-    r_scale: float = 1.0
-
-    def compute(self, radii: Float[Array, "N"]) -> Float[Array, "N"]:
-        """Compute binary fraction at given radii.
-
-        Args:
-            radii: Radial distances (shape N,)
-
-        Returns:
-            Binary fraction at each radius, clipped to [0, 1] (shape N,)
-        """
-        # f_b(r) = fb0 × (1 + A × (r/r_scale)^(-α))
-        r_normalized = radii / self.r_scale
-        fb_r = self.fb0 * (1.0 + self.A * jnp.power(r_normalized, -self.alpha))
-
-        # Clip to valid range [0, 1]
-        return jnp.clip(fb_r, 0.0, 1.0)
-
-    def probability(
-        self,
-        masses: Float[Array, "N"],
-        radii: Float[Array, "N"] | None = None,
-    ) -> Float[Array, "N"]:
-        """BinaryFractionModel protocol: f_b(radii) (masses ignored).
-
-        Requires `radii` (the radial fraction is undefined without positions).
-        """
-        if radii is None:
-            raise ValueError("RadialBinaryFraction.probability requires radii.")
-        return self.compute(radii)
-
-    def sample_membership(
-        self, radii: Float[Array, "N"], key: PRNGKeyArray
-    ) -> Bool[Array, "N"]:
-        """Sample binary membership based on radial binary fraction.
-
-        Each particle becomes a binary with probability f_b(r) where r is its radius.
-
-        Args:
-            radii: Radial distances for each particle (shape N,)
-            key: JAX random key
-
-        Returns:
-            Boolean array indicating binary membership (shape N,)
-            True = particle is a binary, False = single star
-        """
-        fb_r = self.compute(radii)
-        u = jax.random.uniform(key, radii.shape)
-        return u < fb_r
-
-
-class CombinedBinaryFraction(eqx.Module):
-    """Binary fraction that modulates a mass-based fraction by a radial one.
-
-    f_bin(m, r) = clip(mass_model.probability(m) * radial_model.probability(m, r), 0, 1).
-
-    Lets a Moe/Raghavan mass-dependent fraction vary spatially (e.g. core-enhanced
-    binarity) without conflating the two effects. Both sub-models are duck-typed
-    BinaryFractionModel instances. Requires radii at evaluation.
-
-    Parameters:
-        mass_model: a mass-based BinaryFractionModel (ignores radii).
-        radial_model: a RadialBinaryFraction-like BinaryFractionModel (uses radii).
-    """
-
-    mass_model: eqx.Module
-    radial_model: eqx.Module
-
-    def probability(
-        self,
-        masses: Float[Array, "N"],
-        radii: Float[Array, "N"] | None = None,
-    ) -> Float[Array, "N"]:
-        """Product of the mass and radial fractions, clipped to [0, 1]."""
-        # Both sub-models are duck-typed BinaryFractionModel instances (the field is
-        # declared as the generic eqx.Module base); narrow for the type checker.
-        f_mass = cast("BinaryFractionModel", self.mass_model).probability(masses)
-        f_radial = cast("BinaryFractionModel", self.radial_model).probability(
-            masses, radii
-        )
-        return jnp.clip(f_mass * f_radial, 0.0, 1.0)
 
 
 class MassDependentBinaryConfig(eqx.Module):
@@ -270,8 +142,6 @@ def sample_mass_dependent_orbits(
 
 
 __all__ = [
-    "RadialBinaryFraction",
-    "CombinedBinaryFraction",
     "MassDependentBinaryConfig",
     "sample_mass_dependent_orbits",
 ]

@@ -12,6 +12,10 @@ Main Entry Points:
         inversion) — Plummer/EFF/King density components in one shared
         potential (.from_density_profiles), optional per-component
         Osipkov-Merritt anisotropy. Differentiable; samples to ICResult.
+    BinaryPopulationCluster: single stars and binary systems in one
+        equilibrium, so the radial binary fraction follows from the model --
+        dynamical segregation (.from_mass_segregation, Engine A) or primordial
+        concentration (.from_density_profiles, Engine B).
     energy_sorted_segregation: Baumgardt+2008-style PRIMORDIAL segregation —
         energy-ordered orbit assignment (not an equilibrium construction; the
         fully-ordered state is a clean per-group equilibrium).
@@ -30,6 +34,7 @@ References:
 """
 
 # Physical constants
+from progenax.cluster.binary_population import BinaryPopulationCluster
 from progenax.cluster.constants import (
     ALPHA_LARSON,
     B_DEFAULT,
@@ -60,6 +65,8 @@ __all__ = [
     # Unified multi-component equilibrium model (Engine A: DF-defined
     # LIMEPY family; Engine B: density-defined Eddington inversion)
     "MultiComponentCluster",
+    # Singles + binary systems in one equilibrium (radial binary fraction)
+    "BinaryPopulationCluster",
     # Primordial (non-equilibrium) mass segregation
     "energy_sorted_segregation",
     # Physical constants

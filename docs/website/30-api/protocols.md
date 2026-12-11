@@ -441,18 +441,16 @@ Sample one eccentricity per (period [days], primary mass [Msun]).
 BinaryFractionModel(*args, **kwargs)
 ```
 
-Protocol for binary-fraction models — uniform across mass and environment.
+Protocol for binary-fraction models: f_bin as a function of primary mass.
 
-`probability(masses, radii=None) -> f_bin` returns the per-star binary fraction.
-Mass-based models (ConstantBinaryFraction, MassDependentBinaryFraction,
-DifferentiableBinaryFraction) ignore `radii`; RadialBinaryFraction ignores
-`masses`; CombinedBinaryFraction modulates one by the other.
+`probability(masses) -> f_bin` returns each primary's probability of a
+companion. A radial binary fraction is not a prescribed law here; it follows
+from an equilibrium model
+([`progenax.cluster.binary_population.BinaryPopulationCluster`](cluster.md#api-cluster-binarypopulationcluster)).
 
 Example implementations:
-    - ConstantBinaryFraction, MassDependentBinaryFraction (Moe Table 13)
+    - ConstantBinaryFraction, MassDependentBinaryFraction (stellar companions)
     - DifferentiableBinaryFraction
-    - RadialBinaryFraction (phenomenological f_b(r))
-    - CombinedBinaryFraction (mass x radial)
 
 *Source: [`src/progenax/protocols.py#L233`](https://github.com/jaxstro/progenax/blob/main/src/progenax/protocols.py#L233)*
 
@@ -462,12 +460,12 @@ Example implementations:
 *method*
 
 ```python
-probability(self, masses: Float[Array, 'N'], radii: Float[Array, 'N'] | None = None) -> Float[Array, 'N']
+probability(self, masses: Float[Array, 'N']) -> Float[Array, 'N']
 ```
 
 Binary fraction f_bin in [0, 1] for each star.
 
-*Source: [`src/progenax/protocols.py#L249`](https://github.com/jaxstro/progenax/blob/main/src/progenax/protocols.py#L249)*
+*Source: [`src/progenax/protocols.py#L247`](https://github.com/jaxstro/progenax/blob/main/src/progenax/protocols.py#L247)*
 
 (api-protocols-companionmodel)=
 ## `protocols.CompanionModel`
@@ -491,7 +489,7 @@ Example implementations (progenax.binaries):
     - MoeCompanions(q_min) — faithful Moe+2017 joint (P, q, e) with Moe's own
       mass-dependent f_b; the same q sets m2 (self-consistent).
 
-*Source: [`src/progenax/protocols.py#L258`](https://github.com/jaxstro/progenax/blob/main/src/progenax/protocols.py#L258)*
+*Source: [`src/progenax/protocols.py#L252`](https://github.com/jaxstro/progenax/blob/main/src/progenax/protocols.py#L252)*
 
 (api-protocols-companionmodel-sample)=
 ### `CompanionModel.sample`
@@ -508,4 +506,4 @@ Companion masses use M_sun. G uses the chosen length/time units per
 M_sun, and day_in_time_units converts sampled periods from days.
 Binary-cluster wrappers perform the mass-unit conversion for dynamics.
 
-*Source: [`src/progenax/protocols.py#L274`](https://github.com/jaxstro/progenax/blob/main/src/progenax/protocols.py#L274)*
+*Source: [`src/progenax/protocols.py#L268`](https://github.com/jaxstro/progenax/blob/main/src/progenax/protocols.py#L268)*

@@ -45,9 +45,9 @@ distribution; the mass-ratio distribution favours near-equal pairs. This is the 
 
 - `progenax.binaries.LogNormalPeriod` — the docstring notes Raghavan (2010) as the modern revision
   of the DM91 defaults ($\mu_{\log P}=4.8$, $\sigma=2.3$). See [](duquennoy-mayor-1991.md).
-- `progenax.binaries.RadialBinaryFraction` — cited (with Sana 2012, Moe & Di Stefano 2017) only to
-  **motivate** that the binary fraction varies with primary mass / environment. Raghavan is a field
-  census and provides **no** radial $f_b(r)$ law; the implemented form is phenomenological.
+- Formerly cited by `RadialBinaryFraction` (removed 2026-12-11), a phenomenological $f_b(r)$ law
+  that no source provides. The radial binary fraction now follows from an equilibrium model; see
+  [](../../10-theory/binaries/radial-binary-fraction.md).
 
 ## Notes
 

@@ -9,13 +9,14 @@ description: Auto-generated API reference for `progenax.cluster` — signatures 
 
 Import path: `progenax.cluster`
 
-Public symbols: **17**
+Public symbols: **18**
 
 ## Contents
 
 - [`exact_control_means`](#api-cluster-exact_control_means)
 - [`rqmc_expectation_and_gradient`](#api-cluster-rqmc_expectation_and_gradient)
 - [`MultiComponentCluster`](#api-cluster-multicomponentcluster)
+- [`BinaryPopulationCluster`](#api-cluster-binarypopulationcluster)
 - [`energy_sorted_segregation`](#api-cluster-energy_sorted_segregation)
 - [`G_KMS`](#api-cluster-g_kms)
 - [`C_S_DEFAULT`](#api-cluster-c_s_default)
@@ -190,7 +191,7 @@ Engine A: the ODE states nu_j(<r/r_c)/nu_j of the coupled solve (exact to
 its tolerance; 1 beyond r_t). Engine B: M_j(<r)/f_j from the continuous
 shared solution (the profile the sampler inverts).
 
-*Source: [`src/progenax/cluster/multicomponent.py#L563`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L563)*
+*Source: [`src/progenax/cluster/multicomponent.py#L583`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L583)*
 
 (api-cluster-multicomponentcluster-component_virial_ratios)=
 ### `MultiComponentCluster.component_virial_ratios`
@@ -222,7 +223,7 @@ Engine B models dispatch to `engine_b_component_virials`: the same
 Clausius statement with <v^2>_j from the per-component Eddington DF
 speed moments, integrated in r to a converged tolerance.
 
-*Source: [`src/progenax/cluster/multicomponent.py#L513`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L513)*
+*Source: [`src/progenax/cluster/multicomponent.py#L533`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L533)*
 
 (api-cluster-multicomponentcluster-estimate_expectation)=
 ### `MultiComponentCluster.estimate_expectation`
@@ -260,7 +261,7 @@ example hard spatial cuts) need their own boundary treatment and are
 not made differentiable by this estimator. Constructor AD mode and
 fit-convergence requirements still apply.
 
-*Source: [`src/progenax/cluster/multicomponent.py#L623`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L623)*
+*Source: [`src/progenax/cluster/multicomponent.py#L643`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L643)*
 
 (api-cluster-multicomponentcluster-estimate_mass_squared_and_kinetic)=
 ### `MultiComponentCluster.estimate_mass_squared_and_kinetic`
@@ -293,7 +294,7 @@ and 4-point Gauss-Legendre radial quadrature (deterministic; `key`,
 Higher derivatives are unsupported. Existing constructor AD-mode and
 fit-convergence requirements apply.
 
-*Source: [`src/progenax/cluster/multicomponent.py#L756`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L756)*
+*Source: [`src/progenax/cluster/multicomponent.py#L776`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L776)*
 
 (api-cluster-multicomponentcluster-estimate_population_moments)=
 ### `MultiComponentCluster.estimate_population_moments`
@@ -344,7 +345,7 @@ radius 3 pc, isotropic core), including first derivatives in the mass
 fraction, both component scales and finite halo anisotropy radius. Broader population-moment coverage remains
 under qualification.
 
-*Source: [`src/progenax/cluster/multicomponent.py#L696`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L696)*
+*Source: [`src/progenax/cluster/multicomponent.py#L716`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L716)*
 
 (api-cluster-multicomponentcluster-from_components)=
 ### `MultiComponentCluster.from_components`
@@ -402,7 +403,7 @@ quantities (W0, g, r_c, mu_tot, alpha_j, w_j, ra_hat_j, xi_grid,
 psi_grid, residual) do not exist here (`engine_a` is None) -- accessing
 them raises an informative AttributeError naming the engine.
 
-*Source: [`src/progenax/cluster/multicomponent.py#L469`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L469)*
+*Source: [`src/progenax/cluster/multicomponent.py#L489`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L489)*
 
 (api-cluster-multicomponentcluster-from_imf)=
 ### `MultiComponentCluster.from_imf`
@@ -566,7 +567,7 @@ compiled kernel). ICResult is assembled outside the JIT boundary.
 
 G is REQUIRED (explicit-units policy; e.g. `STELLAR.G`).
 
-*Source: [`src/progenax/cluster/multicomponent.py#L576`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L576)*
+*Source: [`src/progenax/cluster/multicomponent.py#L596`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L596)*
 
 (api-cluster-multicomponentcluster-solution)=
 ### `MultiComponentCluster.solution`
@@ -598,7 +599,7 @@ engines' amplitudes are therefore DIFFERENT dimensionless conventions
 (A: unit central density; B: unit total mass) -- shapes are comparable,
 amplitudes are not.
 
-*Source: [`src/progenax/cluster/multicomponent.py#L541`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L541)*
+*Source: [`src/progenax/cluster/multicomponent.py#L561`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L561)*
 
 (api-cluster-multicomponentcluster-w_j)=
 ### `MultiComponentCluster.w_j`
@@ -608,6 +609,124 @@ amplitudes are not.
 Per-component velocity-scale ratios s_j/s (Engine A).
 
 *Source: [`src/progenax/cluster/multicomponent.py#L109`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/multicomponent.py#L109)*
+
+(api-cluster-binarypopulationcluster)=
+## `cluster.BinaryPopulationCluster`
+
+*class*
+
+```python
+BinaryPopulationCluster(model: 'MultiComponentCluster', primary_imf: 'Any', companions: 'Any', is_binary_j: "Bool[Array, 'n_comp2']", panel_edges_j: "Float[Array, 'n_comp2 n_edges']", panel_cumulative_j: "Float[Array, 'n_comp2 n_edges']", n_comp: 'int') -> None
+```
+
+Single stars and binary systems in one shared-potential equilibrium.
+
+Two constructors, for the two physical origins of a radial binary fraction:
+
+* [`from_mass_segregation`](cluster.md#api-cluster-binarypopulationcluster-from_mass_segregation) (dynamical segregation, Engine A): each binary
+  moves as one body of mass m1 + m2 in a multimass lowered-isothermal model;
+  binaries concentrate through the model's mass segregation, with no extra
+  parameter. `model` has 2 n_comp components: singles in 0..n_comp-1,
+  binary systems in n_comp..2 n_comp-1, both ordered by primary-mass bin.
+* [`from_density_profiles`](cluster.md#api-cluster-binarypopulationcluster-from_density_profiles) (primordial concentration, Engine B): singles
+  and binaries are two populations with prescribed density profiles in one
+  self-consistent potential, each with its own Eddington distribution
+  function; the concentration ratio is set by the profiles. `model` has
+  two components, singles (0) and binaries (1).
+
+The radial binary fraction is [`binary_fraction_profile`](cluster.md#api-cluster-binarypopulationcluster-binary_fraction_profile); see the module
+docstring for sampling.
+
+*Source: [`src/progenax/cluster/binary_population.py#L133`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/binary_population.py#L133)*
+
+(api-cluster-binarypopulationcluster-binary_fraction_profile)=
+### `BinaryPopulationCluster.binary_fraction_profile`
+
+*method*
+
+```python
+binary_fraction_profile(self, r: "Float[Array, '...']") -> "Float[Array, '...']"
+```
+
+Fraction of systems at radius r that are binaries, f_b(r).
+
+The binary components' number density over the total,
+f_b = sum_binary rho_j / m_j / sum_all rho_j / m_j, with rho_j each
+component's mass density in the shared potential and m_j its mean system
+mass. Its number-weighted mean over the cluster is the global binary
+fraction. r in the model's length unit, inside r_t.
+
+*Source: [`src/progenax/cluster/binary_population.py#L268`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/binary_population.py#L268)*
+
+(api-cluster-binarypopulationcluster-from_density_profiles)=
+### `BinaryPopulationCluster.from_density_profiles`
+
+*classmethod*
+
+```python
+from_density_profiles(primary_imf, companions, single_profile, binary_profile, r_a_j=None, r_t=None, f_enc: 'float' = 0.995, m_range=None)
+```
+
+Singles and binaries with their own density profiles (primordial concentration).
+
+The two populations share one self-consistent potential; each gets its
+Eddington distribution function there (Osipkov-Merritt with `r_a_j`,
+one radius per population). Mass fractions are the populations' exact
+mass budgets over the primary IMF: singles int (1 - f) m1 xi dm1, binary
+systems int f m1 (1 + <q>) xi dm1. A pair of profiles whose distribution
+function would be negative raises, naming the population.
+
+**Args**
+
+| Parameter | Description |
+|---|---|
+| `primary_imf, companions` | as in [`from_mass_segregation`](cluster.md#api-cluster-binarypopulationcluster-from_mass_segregation). |
+| `single_profile, binary_profile` | PlummerProfile, EFFProfile or KingProfile shapes of the two populations' mass densities. |
+| `r_a_j, r_t, f_enc` | as in `MultiComponentCluster.from_density_profiles`. |
+| `m_range` | primary-mass range [Msun]; default the IMF's own range. |
+
+*Source: [`src/progenax/cluster/binary_population.py#L222`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/binary_population.py#L222)*
+
+(api-cluster-binarypopulationcluster-from_mass_segregation)=
+### `BinaryPopulationCluster.from_mass_segregation`
+
+*classmethod*
+
+```python
+from_mass_segregation(primary_imf, companions, n_comp, W0, g, delta, m_range=None, r_c=1.0, r_a=None, eta=0.0, n_iter: 'int' = 200, *, rtol: 'float' = 1e-10, adjoint=None, fit_tol: 'float' = 1e-10)
+```
+
+Binaries as single heavy bodies in a multimass model (dynamical segregation).
+
+**Args**
+
+| Parameter | Description |
+|---|---|
+| `primary_imf` | IMF of primary stars [Msun], with `logpdf`. |
+| `companions` | companion model with `companion_probability(m1)`, `mean_mass_ratio(m1)` and `sample_given_binary` (e.g. `MoeCompanions`, `IndependentCompanions`). |
+| `n_comp` | number of primary-mass bins (2 n_comp model components). |
+| `W0, g, delta, r_c, r_a, eta, n_iter, rtol, adjoint, fit_tol` | as in `MultiComponentCluster.from_imf`. |
+| `m_range` | primary-mass range [Msun]; default the IMF's own range. |
+
+*Source: [`src/progenax/cluster/binary_population.py#L161`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/binary_population.py#L161)*
+
+(api-cluster-binarypopulationcluster-sample_cluster)=
+### `BinaryPopulationCluster.sample_cluster`
+
+*method*
+
+```python
+sample_cluster(self, key: 'PRNGKeyArray', n_systems: 'int', *, units) -> 'ICResult'
+```
+
+Sample n_systems single and binary systems, binaries resolved into stars.
+
+Returns an eagerly compacted `ICResult` (real stars only) with
+`component_id` (the generating component of each star's system),
+`primordial_system_id` and `is_primordial_secondary`. Masses are in
+the dynamical mass unit of `units`; stellar radii in R_sun.
+
+*Source: [`src/progenax/cluster/binary_population.py#L315`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/binary_population.py#L315)*
 
 (api-cluster-energy_sorted_segregation)=
 ## `cluster.energy_sorted_segregation`

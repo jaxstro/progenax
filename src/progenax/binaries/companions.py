@@ -123,19 +123,46 @@ class IndependentCompanions(eqx.Module):
         ``DifferentiableBinaryModel.expectation_surrogate`` wires it up).
         """
         n = m1.shape[0]
-        kb, kq, kP, ke, ko = jax.random.split(key, 5)
-
+        kb = jax.random.split(key, 5)[0]
         f_bin = _eval_binary_fraction(self.binary_fraction, m1)
         is_binary = jax.random.uniform(kb, (n,)) < f_bin
+        return is_binary, self._elements(key, m1, is_binary, G, day_in_time_units)
 
+    def _elements(self, key, m1, is_binary, G, day_in_time_units):
+        n = m1.shape[0]
+        _, kq, kP, ke, ko = jax.random.split(key, 5)
         q = _sample_mass_ratio(self.q_distribution, kq, m1)
         m2 = jnp.where(is_binary, m1 * q, 0.0)
-
         P_days = self.period_distribution.sample(kP, n)
         a = period_to_semimajor_axis(P_days * day_in_time_units, m1 + m2, G)
         e = self.eccentricity_distribution.sample(ke, n)
         inc, Omega, omega, M_anom = sample_isotropic_orientations(ko, n)
-        return is_binary, CompanionElements(m2, a, e, inc, Omega, omega, M_anom)
+        return CompanionElements(m2, a, e, inc, Omega, omega, M_anom)
+
+    def sample_given_binary(
+        self,
+        key: PRNGKeyArray,
+        m1: Float[Array, "N"],
+        *,
+        G: float,
+        day_in_time_units: float,
+    ) -> CompanionElements:
+        """Companion elements for primaries known to have a companion.
+
+        The same draws as ``sample`` with every system a binary (same key
+        layout, the multiplicity stream unused). Units as in ``sample``.
+        """
+        return self._elements(key, m1, jnp.ones(m1.shape, bool), G, day_in_time_units)
+
+    def companion_probability(self, m1: Float[Array, "N"]) -> Float[Array, "N"]:
+        """Probability f(m1) that a primary of mass m1 [Msun] has a companion."""
+        return _eval_binary_fraction(self.binary_fraction, jnp.asarray(m1))
+
+    def mean_mass_ratio(self, m1: Float[Array, "N"]) -> Float[Array, "N"]:
+        """Mean mass ratio E[q | m1] of the companion law [dimensionless]."""
+        from ..imf.binary.imf import mean_mass_ratio
+
+        return mean_mass_ratio(self.q_distribution, jnp.asarray(m1))
 
 
 class MoeCompanions(eqx.Module):
@@ -188,17 +215,41 @@ class MoeCompanions(eqx.Module):
         exactly zero — infer ``f_b`` via a likelihood, not through this sampler.
         """
         n = m1.shape[0]
-        kb, kj, ko = jax.random.split(key, 3)
-
-        joint = self._joint()
-        f_bin = joint.binary_probability(m1)
+        kb = jax.random.split(key, 3)[0]
+        f_bin = self._joint().binary_probability(m1)
         is_binary = jax.random.uniform(kb, (n,)) < f_bin
+        return is_binary, self._elements(key, m1, is_binary, G, day_in_time_units)
 
-        P_days, q, e = joint.sample(kj, m1)
+    def _elements(self, key, m1, is_binary, G, day_in_time_units):
+        n = m1.shape[0]
+        _, kj, ko = jax.random.split(key, 3)
+        P_days, q, e = self._joint().sample(kj, m1)
         m2 = jnp.where(is_binary, m1 * q, 0.0)
         a = period_to_semimajor_axis(P_days * day_in_time_units, m1 + m2, G)
         inc, Omega, omega, M_anom = sample_isotropic_orientations(ko, n)
-        return is_binary, CompanionElements(m2, a, e, inc, Omega, omega, M_anom)
+        return CompanionElements(m2, a, e, inc, Omega, omega, M_anom)
+
+    def sample_given_binary(
+        self,
+        key: PRNGKeyArray,
+        m1: Float[Array, "N"],
+        *,
+        G: float,
+        day_in_time_units: float,
+    ) -> CompanionElements:
+        """Correlated (P, q, e) companion elements for primaries known to have a
+        stellar companion: the same draws as ``sample`` with every system a binary
+        (same key layout, the multiplicity stream unused). Units as in ``sample``.
+        """
+        return self._elements(key, m1, jnp.ones(m1.shape, bool), G, day_in_time_units)
+
+    def companion_probability(self, m1: Float[Array, "N"]) -> Float[Array, "N"]:
+        """Probability f(m1) of a stellar companion for primaries m1 [Msun]."""
+        return self._joint().binary_probability(jnp.asarray(m1))
+
+    def mean_mass_ratio(self, m1: Float[Array, "N"]) -> Float[Array, "N"]:
+        """Mean mass ratio E[q | m1] of the joint law (exact to rounding)."""
+        return self._joint().mean_q(jnp.asarray(m1))
 
 
 __all__ = ["CompanionElements", "IndependentCompanions", "MoeCompanions"]

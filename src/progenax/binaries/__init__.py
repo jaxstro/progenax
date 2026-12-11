@@ -11,7 +11,7 @@ Modules:
     period:         LogUniformPeriod, LogNormalPeriod, SanaOBPeriod
     eccentricity:   ThermalEccentricity, UniformEccentricity, MoeEccentricity
     orientation:    sample_isotropic_orientations
-    mass_dependent: RadialBinaryFraction, MassDependentBinaryConfig,
+    mass_dependent: MassDependentBinaryConfig,
                     sample_mass_dependent_orbits
 """
 
@@ -48,9 +48,7 @@ from .kepler import (
 )
 from .kepler_period import compute_period, period_to_semimajor_axis
 from .mass_dependent import (
-    CombinedBinaryFraction,
     MassDependentBinaryConfig,
-    RadialBinaryFraction,
     sample_mass_dependent_orbits,
 )
 from .orbital_state import (
@@ -81,9 +79,7 @@ __all__ = [
     "MoeEccentricity",
     # Orientation
     "sample_isotropic_orientations",
-    # Radial / mass-dependent prescriptions
-    "RadialBinaryFraction",
-    "CombinedBinaryFraction",
+    # Mass-dependent prescriptions
     "MassDependentBinaryConfig",
     "sample_mass_dependent_orbits",
     # Binary -> spatial-IC connector

@@ -12,6 +12,21 @@ toward Release Candidate. Finding IDs (R*, J*, S*, A*, T*, D*, M*) refer to that
 
 ### December 2026 submission-readiness fixes
 
+- **Radial binary fraction from equilibrium models (`BinaryPopulationCluster`).**
+  Replaces `RadialBinaryFraction` (an unsourced power law clipped to [0, 1]) and
+  `CombinedBinaryFraction` (its clipped product with a mass law), both removed.
+  `from_mass_segregation` (Engine A) enters each binary as one body of mass
+  m1 + m2 in a multimass LIMEPY model, so binaries concentrate by the model's own
+  mass segregation with no extra parameter; `from_density_profiles` (Engine B)
+  gives singles and binaries their own profiles and Eddington DFs in one potential
+  (primordial concentration). Single/binary number and mass budgets per
+  primary-mass bin are exact (totals match the population's mean system mass and
+  binary fraction to 2e-16); primary masses are drawn by the exact in-bin inverse
+  (F(x(u)) = u to 2e-16) and binaries take (q, P, e) from the companion law's joint
+  draw, keeping the Moe & Di Stefano P-q correlation. Checked at 20,000 systems:
+  binary fraction and five radial shells agree with f_b(r) within 2 sigma.
+  Companion models gain `sample_given_binary`, `companion_probability` and
+  `mean_mass_ratio`; `BinaryFractionModel.probability` takes masses only.
 - **Reverse-mode gradients through anisotropic speed draws use about 6x less memory.**
   `lowered_exponential` and the angular integral T(beta) now carry custom JVPs
   (dE/dW = E + W^(a-1)/Gamma(a) in closed form; dE/da and dT/dbeta by forward mode,

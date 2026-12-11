@@ -232,25 +232,19 @@ class MassPeriodEccentricityDistribution(Protocol):
 
 @runtime_checkable
 class BinaryFractionModel(Protocol):
-    """Protocol for binary-fraction models — uniform across mass and environment.
+    """Protocol for binary-fraction models: f_bin as a function of primary mass.
 
-    `probability(masses, radii=None) -> f_bin` returns the per-star binary fraction.
-    Mass-based models (ConstantBinaryFraction, MassDependentBinaryFraction,
-    DifferentiableBinaryFraction) ignore `radii`; RadialBinaryFraction ignores
-    `masses`; CombinedBinaryFraction modulates one by the other.
+    `probability(masses) -> f_bin` returns each primary's probability of a
+    companion. A radial binary fraction is not a prescribed law here; it follows
+    from an equilibrium model
+    (:class:`progenax.cluster.binary_population.BinaryPopulationCluster`).
 
     Example implementations:
-        - ConstantBinaryFraction, MassDependentBinaryFraction (Moe Table 13)
+        - ConstantBinaryFraction, MassDependentBinaryFraction (stellar companions)
         - DifferentiableBinaryFraction
-        - RadialBinaryFraction (phenomenological f_b(r))
-        - CombinedBinaryFraction (mass x radial)
     """
 
-    def probability(
-        self,
-        masses: Float[Array, "N"],
-        radii: Float[Array, "N"] | None = None,
-    ) -> Float[Array, "N"]:
+    def probability(self, masses: Float[Array, "N"]) -> Float[Array, "N"]:
         """Binary fraction f_bin in [0, 1] for each star."""
         ...
 

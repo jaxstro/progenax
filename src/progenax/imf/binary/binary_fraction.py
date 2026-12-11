@@ -28,8 +28,8 @@ class ConstantBinaryFraction(eqx.Module):
         """Return binary fraction (constant)."""
         return jnp.full_like(m, self.f_bin)
 
-    def probability(self, masses, radii=None):
-        """BinaryFractionModel protocol: f_bin(masses) (radii ignored)."""
+    def probability(self, masses):
+        """BinaryFractionModel protocol: f_bin(masses)."""
         return self(masses)
 
 
@@ -59,6 +59,6 @@ class MassDependentBinaryFraction(eqx.Module):
         joint = StellarCompanionJoint(MoePeriod(), MoeDiStefano2017Full(), None)
         return joint.binary_probability(m.reshape(-1)).reshape(m.shape)
 
-    def probability(self, masses, radii=None):
-        """BinaryFractionModel protocol: f_bin(masses) (radii ignored)."""
+    def probability(self, masses):
+        """BinaryFractionModel protocol: f_bin(masses)."""
         return self(masses)

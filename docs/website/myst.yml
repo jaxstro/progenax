@@ -92,6 +92,7 @@ project:
             - file: 10-theory/binaries/kepler-elements.md
             - file: 10-theory/binaries/period-distributions.md
             - file: 10-theory/binaries/eccentricity.md
+            - file: 10-theory/binaries/radial-binary-fraction.md
         - title: Tidal & substructure
           children:
             - file: 10-theory/tidal-and-substructure/index.md

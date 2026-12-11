@@ -18,7 +18,6 @@ from progenax.binaries import (
     LogNormalPeriod,
     LogUniformPeriod,
     MassDependentBinaryConfig,
-    RadialBinaryFraction,
     SanaOBPeriod,
     ThermalEccentricity,
     UniformEccentricity,
@@ -70,7 +69,6 @@ REFS = {
         0.7799522037083727,
         0.7260963733245235,
     ],
-    "radial": [1.0, 0.75, 0.55, 0.525],
     "iso_inc": [
         0.3484707345497839,
         1.9494138738695883,
@@ -140,11 +138,8 @@ def test_eccentricity_samplers_bit_identical():
     )
 
 
-def test_orientation_radial_massdep_bit_identical():
+def test_orientation_massdep_bit_identical():
     k = jax.random.PRNGKey(0)
-    _assert_eq(
-        "radial", RadialBinaryFraction().compute(jnp.array([0.1, 1.0, 5.0, 10.0]))
-    )
     inc, _Omega, _omega, M = sample_isotropic_orientations(k, 4)
     _assert_eq("iso_inc", inc)
     _assert_eq("iso_M", M)

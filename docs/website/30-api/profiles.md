@@ -687,7 +687,7 @@ by its certified inverse.
 | `solution` | the Poisson solution, continuous in xi = r/r_c (W, W', enclosed mass; `solve_limepy_profile`). |
 | `is_aniso` | static flag selecting the anisotropic density path. |
 
-*Source: [`src/progenax/profiles/limepy.py#L332`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L332)*
+*Source: [`src/progenax/profiles/limepy.py#L384`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L384)*
 
 (api-profiles-limepyprofile-cdf)=
 ### `LIMEPYProfile.cdf`
@@ -700,7 +700,7 @@ cdf(self, r: Float[Array, '...']) -> Float[Array, '...']
 
 Mass fraction M(<r)/M = mu(<r/r_c)/mu, exact by Gauss's theorem.
 
-*Source: [`src/progenax/profiles/limepy.py#L419`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L419)*
+*Source: [`src/progenax/profiles/limepy.py#L471`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L471)*
 
 (api-profiles-limepyprofile-characteristic_radius)=
 ### `LIMEPYProfile.characteristic_radius`
@@ -713,7 +713,7 @@ characteristic_radius(self) -> Float[Array, '']
 
 Truncation radius r_t (the model's outer scale).
 
-*Source: [`src/progenax/profiles/limepy.py#L468`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L468)*
+*Source: [`src/progenax/profiles/limepy.py#L520`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L520)*
 
 (api-profiles-limepyprofile-density)=
 ### `LIMEPYProfile.density`
@@ -726,7 +726,7 @@ density(self, r: Float[Array, '...']) -> Float[Array, '...']
 
 Normalized radial density rho(r)/rho_0 (general-g; anisotropic if r_a set).
 
-*Source: [`src/progenax/profiles/limepy.py#L441`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L441)*
+*Source: [`src/progenax/profiles/limepy.py#L493`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L493)*
 
 (api-profiles-limepyprofile-from_w0_rc)=
 ### `LIMEPYProfile.from_W0_rc`
@@ -749,7 +749,7 @@ Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode()
 for forward AD. Keep this choice
 static under JIT; it does not change the physical equations or tolerances.
 
-*Source: [`src/progenax/profiles/limepy.py#L373`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L373)*
+*Source: [`src/progenax/profiles/limepy.py#L425`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L425)*
 
 (api-profiles-limepyprofile-mu)=
 ### `LIMEPYProfile.mu`
@@ -762,7 +762,7 @@ mu(self) -> Float[Array, '']
 
 Dimensionless mass int_0^xi_t rho_tilde xi^2 dxi = -xi_t^2 W'(xi_t)/9.
 
-*Source: [`src/progenax/profiles/limepy.py#L464`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L464)*
+*Source: [`src/progenax/profiles/limepy.py#L516`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L516)*
 
 (api-profiles-limepyprofile-potential)=
 ### `LIMEPYProfile.potential`
@@ -776,7 +776,7 @@ potential(self, xi: Float[Array, '...']) -> Float[Array, '...']
 Dimensionless potential W(xi) >= 0, xi = r/r_c, from the ODE's continuous
 solution; 0 at and beyond the truncation radius.
 
-*Source: [`src/progenax/profiles/limepy.py#L459`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L459)*
+*Source: [`src/progenax/profiles/limepy.py#L511`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L511)*
 
 (api-profiles-limepyprofile-radial_pdf)=
 ### `LIMEPYProfile.radial_pdf`
@@ -789,7 +789,7 @@ radial_pdf(self, r: Float[Array, '...']) -> Float[Array, '...']
 
 dF/dr = rho_tilde(r) xi^2 / (mu r_c), the radius density of the mass CDF.
 
-*Source: [`src/progenax/profiles/limepy.py#L424`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L424)*
+*Source: [`src/progenax/profiles/limepy.py#L476`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L476)*
 
 (api-profiles-limepyprofile-sample_positions)=
 ### `LIMEPYProfile.sample_positions`
@@ -803,7 +803,7 @@ sample_positions(self, masses: Float[Array, 'N'], key: PRNGKeyArray) -> Float[Ar
 Positions: radii by the certified inverse of the exact mass CDF, directions
 uniform on the sphere. Only the length of `masses` is used.
 
-*Source: [`src/progenax/profiles/limepy.py#L399`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L399)*
+*Source: [`src/progenax/profiles/limepy.py#L451`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L451)*
 
 (api-profiles-solve_limepy_profile)=
 ## `profiles.solve_limepy_profile`
@@ -849,7 +849,7 @@ Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode()
 for forward AD. Keep this choice
 static under JIT; it does not change the physical equations or tolerances.
 
-*Source: [`src/progenax/profiles/limepy.py#L276`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L276)*
+*Source: [`src/progenax/profiles/limepy.py#L328`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy.py#L328)*
 
 (api-profiles-solve_multimass_limepy)=
 ## `profiles.solve_multimass_limepy`

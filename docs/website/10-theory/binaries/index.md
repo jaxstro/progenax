@@ -34,6 +34,8 @@ positions and velocities that an N-body integrator consumes.
   - Log-uniform (Öpik), solar-type log-normal ({cite:t}`DuquennoyMayor1991`), the {cite:t}`Sana2012` OB fit, and the mass-dependent {cite:t}`MoeDiStefano2017` period shape.
 * - [](eccentricity.md)
   - Three eccentricity-distribution families: thermal ($f(e) = 2e$), uniform, period-dependent {cite:t}`MoeDiStefano2017`. Tidal-circularisation effects at short period.
+* - [](radial-binary-fraction.md)
+  - Why binaries concentrate toward the centre, and the two equilibrium models (dynamical mass segregation, primordial concentration) that give $f_b(r)$.
 ```
 
 ## What a "binary" is in progenax

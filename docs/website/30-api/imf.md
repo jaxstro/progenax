@@ -2000,10 +2000,10 @@ Reference:
 *method*
 
 ```python
-probability(self, masses, radii=None)
+probability(self, masses)
 ```
 
-BinaryFractionModel protocol: f_bin(masses) (radii ignored).
+BinaryFractionModel protocol: f_bin(masses).
 
 *Source: [`src/progenax/imf/binary/binary_fraction.py#L31`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/binary_fraction.py#L31)*
 
@@ -2039,10 +2039,10 @@ drawn; higher-order multiples are not modelled.
 *method*
 
 ```python
-probability(self, masses, radii=None)
+probability(self, masses)
 ```
 
-BinaryFractionModel protocol: f_bin(masses) (radii ignored).
+BinaryFractionModel protocol: f_bin(masses).
 
 *Source: [`src/progenax/imf/binary/binary_fraction.py#L62`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/binary_fraction.py#L62)*
 
@@ -2135,7 +2135,7 @@ Reference:
 ... )
 ```
 
-*Source: [`src/progenax/imf/binary/imf.py#L39`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/imf.py#L39)*
+*Source: [`src/progenax/imf/binary/imf.py#L73`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/imf.py#L73)*
 
 (api-imf-binaryimf-binary_fraction_overall)=
 ### `BinaryIMF.binary_fraction_overall`
@@ -2148,7 +2148,7 @@ binary_fraction_overall(self) -> "Float[Array, '']"
 
 IMF-weighted fraction of primaries with a companion, E[f(M1)].
 
-*Source: [`src/progenax/imf/binary/imf.py#L314`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/imf.py#L314)*
+*Source: [`src/progenax/imf/binary/imf.py#L317`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/imf.py#L317)*
 
 (api-imf-binaryimf-massive_stars)=
 ### `BinaryIMF.massive_stars`
@@ -2178,7 +2178,7 @@ Reference:
 
 BinaryIMF configured for OB star populations
 
-*Source: [`src/progenax/imf/binary/imf.py#L376`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/imf.py#L376)*
+*Source: [`src/progenax/imf/binary/imf.py#L379`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/imf.py#L379)*
 
 (api-imf-binaryimf-mean_system_mass)=
 ### `BinaryIMF.mean_system_mass`
@@ -2195,7 +2195,7 @@ E[M_tot] = E[M1] + E[f(M1) M1 E[q | M1]], the second term integrated over the
 primary IMF. For a constant binary fraction and a mass-independent q law this
 is E[M1] (1 + f E[q]), using the IMF's own analytic mean.
 
-*Source: [`src/progenax/imf/binary/imf.py#L295`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/imf.py#L295)*
+*Source: [`src/progenax/imf/binary/imf.py#L298`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/imf.py#L298)*
 
 (api-imf-binaryimf-moe2017)=
 ### `BinaryIMF.moe2017`
@@ -2222,7 +2222,7 @@ Moe & Di Stefano (2017) ApJS 230, 15 for M1 >= 0.8 Msun, Duchene & Kraus
 
 BinaryIMF with mass-dependent q and f_bin
 
-*Source: [`src/progenax/imf/binary/imf.py#L327`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/imf.py#L327)*
+*Source: [`src/progenax/imf/binary/imf.py#L330`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/imf.py#L330)*
 
 (api-imf-binaryimf-sample_all_masses)=
 ### `BinaryIMF.sample_all_masses`
@@ -2244,7 +2244,7 @@ Tuple of:
 Note: The returned masses array has length n + n_binary where
 n_binary is the number of binary systems.
 
-*Source: [`src/progenax/imf/binary/imf.py#L215`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/imf.py#L215)*
+*Source: [`src/progenax/imf/binary/imf.py#L249`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/imf.py#L249)*
 
 (api-imf-binaryimf-sample_mass_ratios)=
 ### `BinaryIMF.sample_mass_ratios`
@@ -2261,7 +2261,7 @@ For StellarCompanionMassRatio, the distribution depends on primary mass.
 For other distributions, it's independent.
 For custom callables, passes (key, m1) directly.
 
-*Source: [`src/progenax/imf/binary/imf.py#L159`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/imf.py#L159)*
+*Source: [`src/progenax/imf/binary/imf.py#L193`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/imf.py#L193)*
 
 (api-imf-binaryimf-sample_primaries)=
 ### `BinaryIMF.sample_primaries`
@@ -2274,7 +2274,7 @@ sample_primaries(self, key: 'PRNGKeyArray', n: 'int') -> "Float[Array, 'n']"
 
 Sample n primary masses from the IMF.
 
-*Source: [`src/progenax/imf/binary/imf.py#L155`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/imf.py#L155)*
+*Source: [`src/progenax/imf/binary/imf.py#L189`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/imf.py#L189)*
 
 (api-imf-binaryimf-sample_systems)=
 ### `BinaryIMF.sample_systems`
@@ -2294,7 +2294,7 @@ Tuple of:
     - m2: Secondary masses (n,) - 0 for single stars
     - is_binary: Boolean mask (n,) - True for binaries
 
-*Source: [`src/progenax/imf/binary/imf.py#L187`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/imf.py#L187)*
+*Source: [`src/progenax/imf/binary/imf.py#L221`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/imf.py#L221)*
 
 (api-imf-binaryimf-simple)=
 ### `BinaryIMF.simple`
@@ -2325,7 +2325,7 @@ Reference:
 
 BinaryIMF with flat q distribution and constant f_bin
 
-*Source: [`src/progenax/imf/binary/imf.py#L347`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/imf.py#L347)*
+*Source: [`src/progenax/imf/binary/imf.py#L350`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/imf.py#L350)*
 
 (api-imf-imfparams)=
 ## `imf.IMFParams`
