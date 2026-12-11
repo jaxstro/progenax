@@ -82,9 +82,12 @@ def test_production_defaults_and_continuity_amplitude():
     """Defaults equal Table 1 (m_c = 0.079, sigma = 0.69, A = 0.158); the tail amplitude
     is set by continuity at 1 Msun: 4.4096e-2, 0.46 per cent below the printed 4.43e-2."""
     d = ChabrierIMF()
-    assert d.m_c == coeff("mc_ch") and d.sigma == coeff("sig_ch") and d.A_ln == coeff("A_ch")
+    assert (
+        d.m_c == coeff("mc_ch")
+        and d.sigma == coeff("sig_ch")
+        and d.A_ln == coeff("A_ch")
+    )
     assert float(d.A_pl) * np.log(10.0) == pytest.approx(4.4096e-2, abs=2e-6)
     assert float(d.A_pl) * np.log(10.0) / coeff("At_ch") - 1.0 == pytest.approx(
         -0.0046, abs=1e-4
     )
-

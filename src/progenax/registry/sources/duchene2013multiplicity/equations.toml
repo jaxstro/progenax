@@ -1,0 +1,22 @@
+[[equation]]
+id = "EQ-DK13-TABLE1-LOWMASS"
+name = "Low-mass multiplicity statistics (Table 1, two rows)"
+representation = "literal-coefficient"
+emits = ["latex"]
+equation_ref = "Table 1, preprint p.19 (PDF page 19), rows M <~ 0.1 Msun and M = 0.1-0.5 Msun: MF, gamma, a_bar, sigma_logP"
+source_ids = ["duchene2013multiplicity"]
+symbol_ids = []
+coefficient_ids = ["DK13-T1-MF-VLM", "DK13-T1-MF-MD", "DK13-T1-GAMMA-VLM", "DK13-T1-GAMMA-MD", "DK13-T1-ABAR-VLM", "DK13-T1-ABAR-MD", "DK13-T1-SIGLOGP-VLM", "DK13-T1-SIGLOGP-MD"]
+note = "Production StellarCompanionJoint arrays _DK_MULTIPLICITY, _DK_GAMMA, 10**_DK_LOG_A_PEAK_AU and _DK_SIGMA_LOGP equal these 8 values (tested). Departures and choices that are not in the paper: (a) the rows are bins; production places them at the logarithmic bin centres sqrt(0.08*0.1)=0.0894 and sqrt(0.1*0.5)=0.224 Msun and interpolates every parameter linearly in log10 M1 (Anna's decision, 2026-12-10), and mixes with Moe & Di Stefano (2017) linearly in log10 M1 from 0.224 to 0.8 Msun, where no data constrain it; (b) a_bar (a median separation, printed as approximate) is used as the centre of a log-normal in separation, converted to log P by Kepler's third law at the system mass M1(1+q), giving a Gaussian in log P of width sigma_logP; the paper itself marks the log-normal shape with a question mark; (c) MF counts brown-dwarf companions; production keeps only m2 >= 0.08 Msun, i.e. MF times the q-law probability above q=0.08/M1; (d) the log-normal is restricted to 0.2 < log P[d] < 8 (Moe & Di Stefano window) without renormalizing, so companions outside the window are dropped; measured loss at q=0.5: 2e-14 at the 0.089 Msun node and 0.31 per cent at the 0.224 Msun node (test_period_window_loss)."
+
+[[equation]]
+id = "EQ-DK13-QLAW"
+name = "Low-mass mass-ratio power law (unnormalized)"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Preprint p.2 (PDF page 2), f(q) proportional to q^gamma; gamma values from Table 1, p.19"
+source_ids = ["duchene2013multiplicity"]
+symbol_ids = ["SYM-q_dk", "SYM-gamma_dk"]
+expression = "q_dk**gamma_dk"
+returns = "mass_ratio_density_unnormalized"
+note = "Production normalizes on 0<q<1 as (gamma+1) q^gamma and keeps q >= 0.08/M1 (stellar companions); the paper's range is the observed one and does not fix the normalization interval. Tested: production's DK branch of q_marginal_pdf at the M-dwarf node is proportional to q^gamma times the closed-form period-window factor, and binary_probability there equals MF times the integral of (gamma+1) q^gamma times that window over q >= 0.08/M1."

@@ -1,0 +1,82 @@
+[[coefficient]]
+id = "DK13-T1-MF-VLM"
+symbol = "dk_mf_vlm"
+name = "Multiplicity frequency of primaries with M1 <~ 0.1 Msun"
+value = 0.22
+unit = "dimensionless"
+verification = "agent-verified"
+note = "Table 1, preprint p.19 (PDF page 19): MF = 22 (+6/-4) per cent, an asymmetric interval so no symmetric sigma is recorded. Counts brown-dwarf companions; production keeps only m2 >= 0.08 Msun."
+source_ids = ["duchene2013multiplicity"]
+
+[[coefficient]]
+id = "DK13-T1-MF-MD"
+symbol = "dk_mf_md"
+name = "Multiplicity frequency of primaries with M1 = 0.1-0.5 Msun"
+value = 0.26
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.03
+note = "Table 1, preprint p.19 (PDF page 19): MF = 26 +/- 3 per cent."
+source_ids = ["duchene2013multiplicity"]
+
+[[coefficient]]
+id = "DK13-T1-GAMMA-VLM"
+symbol = "dk_gamma_vlm"
+name = "Mass-ratio power-law index for M1 <~ 0.1 Msun"
+value = 4.2
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 1.0
+note = "Table 1, preprint p.19 (PDF page 19), gamma = 4.2 +/- 1.0; also p.9 text. f(q) proportional to q^gamma (p.2)."
+source_ids = ["duchene2013multiplicity"]
+
+[[coefficient]]
+id = "DK13-T1-GAMMA-MD"
+symbol = "dk_gamma_md"
+name = "Mass-ratio power-law index for M1 = 0.1-0.5 Msun"
+value = 0.4
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.2
+note = "Table 1, preprint p.19 (PDF page 19), gamma = 0.4 +/- 0.2."
+source_ids = ["duchene2013multiplicity"]
+
+[[coefficient]]
+id = "DK13-T1-ABAR-VLM"
+symbol = "dk_abar_vlm"
+name = "Characteristic separation for M1 <~ 0.1 Msun"
+value = 4.5
+unit = "AU"
+verification = "agent-verified"
+note = "Table 1, preprint p.19 (PDF page 19): a_bar ~ 4.5 AU, approximate (no uncertainty printed); Sec. 5.1.2 (p.19) calls it the median separation; Table 1 itself has no notes, and p.2 parametrizes the log-normal by P_bar and sigma_logP. Separation distribution marked 'Unimodal (log-normal?)': the log-normal shape is itself uncertain in the source."
+source_ids = ["duchene2013multiplicity"]
+
+[[coefficient]]
+id = "DK13-T1-ABAR-MD"
+symbol = "dk_abar_md"
+name = "Characteristic separation for M1 = 0.1-0.5 Msun"
+value = 5.3
+unit = "AU"
+verification = "agent-verified"
+note = "Table 1, preprint p.19 (PDF page 19), a_bar ~ 5.3 AU, approximate; also Sec.3.2.3, p.6."
+source_ids = ["duchene2013multiplicity"]
+
+[[coefficient]]
+id = "DK13-T1-SIGLOGP-VLM"
+symbol = "dk_siglogp_vlm"
+name = "Log-normal width in log10 P for M1 <~ 0.1 Msun"
+value = 0.5
+unit = "dex"
+verification = "agent-verified"
+note = "Table 1, preprint p.19 (PDF page 19), sigma_logP ~ 0.5, approximate."
+source_ids = ["duchene2013multiplicity"]
+
+[[coefficient]]
+id = "DK13-T1-SIGLOGP-MD"
+symbol = "dk_siglogp_md"
+name = "Log-normal width in log10 P for M1 = 0.1-0.5 Msun"
+value = 1.3
+unit = "dex"
+verification = "agent-verified"
+note = "Table 1, preprint p.19 (PDF page 19), sigma_logP ~ 1.3, approximate; also Sec.3.2.3, pp.6-7 (the value runs onto p.7)."
+source_ids = ["duchene2013multiplicity"]

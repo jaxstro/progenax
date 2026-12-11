@@ -1,0 +1,8 @@
+[source]
+id = "gieles2018erratum"
+reference = "Gieles & Zocchi (2018), MNRAS 474, 3997 (Erratum to MNRAS 454, 576)"
+doi = "10.1093/mnras/stx3144"
+verification = "cross-verified"
+source_version = "Rendered single-page PDF (printed p.3997) inspected 2026-12-11: corrected Eqs.20, 21 (Sec.2.1.5) and 41 (Sec.4.2) of Gieles & Zocchi (2015). The erratum states that the printed right-hand sides of Eqs.20 and 21 were the limits of I^rho and I^(rho sigma^2) rather than of rho_hat and rho_hat sigma_hat^2, and that the LIMEPY code had the correct sigma_S^2."
+pdf_sha256 = "7d22fb8c968282e7f9ded43d7ce1b8175d7453c0b5d0724e0c7213dc4a763ee8"
+source_note_ref = "src-gieles2018erratum"

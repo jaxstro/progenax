@@ -1,0 +1,7 @@
+[source]
+id = "gieles2015"
+reference = "Gieles & Zocchi (2015), MNRAS 454, 576-592"
+verification = "cross-verified"
+source_version = "Rendered PDF pages 2 (printed p.577, Eqs.1-2 and footnote 2), 3 (printed p.578, Eqs.3-13 and Sec.2.1.2 units), 4 (printed p.579, Eqs.14-26), 5 (printed p.580, Eqs.27-31) and 10 (printed p.585, Sec.4.1 multimass iteration) inspected 2026-12-11; printed page = PDF page + 575. Single-mass DF, lowered exponential, isotropic and anisotropic density integrals, dimensionless Poisson equation, normalization and the multimass relations. Eqs.20, 21 and 41 as printed here are wrong; the corrected forms are registered under gieles2018erratum. Zocchi et al. (2016, MNRAS 462, 696) is not cited by production and nothing is registered from it."
+pdf_sha256 = "e96cdb084301dcf00e8b2aa4e0504b3e19c1f0293217e2ade811129471bede2a"
+source_note_ref = "src-gieles2015"

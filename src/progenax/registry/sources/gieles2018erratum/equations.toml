@@ -1,0 +1,35 @@
+[[equation]]
+id = "EQ-GZ18-LIMIT-RHOHAT"
+name = "Corrected density limit near the truncation radius"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Erratum Eq.20, printed p.3997 (PDF page 1), lim_{phi_hat->0} rho_hat=phi_hat^(g+3/2)/(Gamma(g+5/2) E_gamma(g+3/2, phi_hat_0)); corrects Eq.20 of Gieles & Zocchi (2015), printed p.579"
+source_ids = ["gieles2018erratum", "gieles2015"]
+symbol_ids = ["SYM-g_gz", "SYM-phihat_gz", "SYM-phihat0_gz"]
+expression = "phihat_gz**(g_gz+3/2)/(Function('Gamma')(g_gz+5/2)*Function('E_gamma')(g_gz+3/2,phihat0_gz))"
+returns = "dimensionless_density_limit"
+note = "The 2015 printed form omits the denominator E_gamma(g+3/2, phi_hat_0): it is the limit of I^rho, not of rho_hat=I^rho/I^rho_0. Follows from Eq.8 with Eq.19 (tested symbolically). Production LIMEPYProfile density near r_t, limepy_density_hat(W,g)/limepy_density_hat(W0,g), approaches this form (tested at W=1e-4, relative difference of order W)."
+
+[[equation]]
+id = "EQ-GZ18-LIMIT-RHOSIG2"
+name = "Corrected pressure limit near the truncation radius"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Erratum Eq.21, printed p.3997 (PDF page 1), lim_{phi_hat->0} rho_hat sigma_hat^2=3 phi_hat^(g+5/2)/(Gamma(g+7/2) E_gamma(g+3/2, phi_hat_0)); corrects Eq.21 of Gieles & Zocchi (2015), printed p.579"
+source_ids = ["gieles2018erratum", "gieles2015"]
+symbol_ids = ["SYM-g_gz", "SYM-phihat_gz", "SYM-phihat0_gz"]
+expression = "3*phihat_gz**(g_gz+5/2)/(Function('Gamma')(g_gz+7/2)*Function('E_gamma')(g_gz+3/2,phihat0_gz))"
+returns = "dimensionless_pressure_limit"
+note = "rho_hat sigma_hat^2=I^(rho sigma^2)/I^rho_0 with Eq.9 and Eq.19. Production multimass isotropic kinetic source 3 E_gamma(g+5/2, W)/E_gamma(g+3/2, W0) approaches it (tested)."
+
+[[equation]]
+id = "EQ-GZ18-SIGMA-S"
+name = "Corrected projected-dispersion integrand"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Erratum Eq.41, printed p.3997 (PDF page 1), sigma_S^2(r)=sigma_r^2 [1-beta(r)(1-R^2/r^2)]; corrects Eq.41 of Gieles & Zocchi (2015), printed p.585"
+source_ids = ["gieles2018erratum", "gieles2015"]
+symbol_ids = ["SYM-sigr2_gz", "SYM-beta_gz", "SYM-Rproj_gz", "SYM-r"]
+expression = "sigr2_gz*(1-beta_gz*(1-Rproj_gz**2/r**2))"
+returns = "velocity_dispersion_squared"
+note = "Not implemented in production (no projected radial-component dispersion of LIMEPY models); registered because the task registers every erratum correction. Identity tested: with sigma_t^2=2 sigma_r^2 (1-beta) (Eq.32) it equals sigma_r^2 R^2/r^2+(sigma_t^2/2)(1-R^2/r^2)."

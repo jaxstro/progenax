@@ -1,0 +1,214 @@
+[[equation]]
+id = "EQ-MOE-TABLE13"
+name = "Multiplicity statistics versus primary mass (Table 13)"
+representation = "literal-coefficient"
+emits = ["latex"]
+equation_ref = "Table 13, printed p.52 (PDF page 52), 23 rows x 5 spectral-type columns; column evaluation masses M1=1, 3.5, 7, 12, 28 Msun from Sec.9.1, printed p.36"
+source_ids = ["moe2017"]
+symbol_ids = []
+coefficient_ids = ["MOE2017-T13-FMULT-SOL", "MOE2017-T13-FMULT-ALB", "MOE2017-T13-FMULT-MIDB", "MOE2017-T13-FMULT-EARLYB", "MOE2017-T13-FMULT-O", "MOE2017-T13-FCLOSE-SOL", "MOE2017-T13-FCLOSE-ALB", "MOE2017-T13-FCLOSE-MIDB", "MOE2017-T13-FCLOSE-EARLYB", "MOE2017-T13-FCLOSE-O", "MOE2017-T13-FN0-SOL", "MOE2017-T13-FN0-ALB", "MOE2017-T13-FN0-MIDB", "MOE2017-T13-FN0-EARLYB", "MOE2017-T13-FN0-O", "MOE2017-T13-FN1-SOL", "MOE2017-T13-FN1-ALB", "MOE2017-T13-FN1-MIDB", "MOE2017-T13-FN1-EARLYB", "MOE2017-T13-FN1-O", "MOE2017-T13-FN2P-SOL", "MOE2017-T13-FN2P-ALB", "MOE2017-T13-FN2P-MIDB", "MOE2017-T13-FN2P-EARLYB", "MOE2017-T13-FN2P-O", "MOE2017-T13-FLOGP1-SOL", "MOE2017-T13-FLOGP1-ALB", "MOE2017-T13-FLOGP1-MIDB", "MOE2017-T13-FLOGP1-EARLYB", "MOE2017-T13-FLOGP1-O", "MOE2017-T13-FLOGP3-SOL", "MOE2017-T13-FLOGP3-ALB", "MOE2017-T13-FLOGP3-MIDB", "MOE2017-T13-FLOGP3-EARLYB", "MOE2017-T13-FLOGP3-O", "MOE2017-T13-FLOGP5-SOL", "MOE2017-T13-FLOGP5-ALB", "MOE2017-T13-FLOGP5-MIDB", "MOE2017-T13-FLOGP5-EARLYB", "MOE2017-T13-FLOGP5-O", "MOE2017-T13-FLOGP7-SOL", "MOE2017-T13-FLOGP7-ALB", "MOE2017-T13-FLOGP7-MIDB", "MOE2017-T13-FLOGP7-EARLYB", "MOE2017-T13-FLOGP7-O", "MOE2017-T13-FTWIN1-SOL", "MOE2017-T13-FTWIN1-ALB", "MOE2017-T13-FTWIN1-MIDB", "MOE2017-T13-FTWIN1-EARLYB", "MOE2017-T13-FTWIN1-O", "MOE2017-T13-FTWIN3-SOL", "MOE2017-T13-FTWIN3-ALB", "MOE2017-T13-FTWIN3-MIDB-UL", "MOE2017-T13-FTWIN3-EARLYB-UL", "MOE2017-T13-FTWIN3-O-UL", "MOE2017-T13-FTWIN5-SOL", "MOE2017-T13-FTWIN5-ALB-UL", "MOE2017-T13-FTWIN5-MIDB-UL", "MOE2017-T13-FTWIN5-EARLYB-UL", "MOE2017-T13-FTWIN5-O-UL", "MOE2017-T13-FTWIN7-SOL-UL", "MOE2017-T13-FTWIN7-ALB-UL", "MOE2017-T13-FTWIN7-MIDB-UL", "MOE2017-T13-FTWIN7-EARLYB-UL", "MOE2017-T13-FTWIN7-O-UL", "MOE2017-T13-GL1-SOL", "MOE2017-T13-GL1-ALB", "MOE2017-T13-GL1-MIDB", "MOE2017-T13-GL1-EARLYB", "MOE2017-T13-GL1-O", "MOE2017-T13-GL3-SOL", "MOE2017-T13-GL3-ALB", "MOE2017-T13-GL3-MIDB", "MOE2017-T13-GL3-EARLYB", "MOE2017-T13-GL3-O", "MOE2017-T13-GL5-SOL", "MOE2017-T13-GL5-ALB", "MOE2017-T13-GL5-MIDB", "MOE2017-T13-GL5-EARLYB", "MOE2017-T13-GL5-O", "MOE2017-T13-GL7-SOL", "MOE2017-T13-GL7-ALB", "MOE2017-T13-GL7-MIDB", "MOE2017-T13-GL7-EARLYB", "MOE2017-T13-GL7-O", "MOE2017-T13-GS1-SOL", "MOE2017-T13-GS1-ALB", "MOE2017-T13-GS1-MIDB", "MOE2017-T13-GS1-EARLYB", "MOE2017-T13-GS1-O", "MOE2017-T13-GS3-SOL", "MOE2017-T13-GS3-ALB", "MOE2017-T13-GS3-MIDB", "MOE2017-T13-GS3-EARLYB", "MOE2017-T13-GS3-O", "MOE2017-T13-GS5-SOL", "MOE2017-T13-GS5-ALB", "MOE2017-T13-GS5-MIDB", "MOE2017-T13-GS5-EARLYB", "MOE2017-T13-GS5-O", "MOE2017-T13-GS7-SOL", "MOE2017-T13-GS7-ALB", "MOE2017-T13-GS7-MIDB", "MOE2017-T13-GS7-EARLYB", "MOE2017-T13-GS7-O", "MOE2017-T13-ETA2-SOL", "MOE2017-T13-ETA2-ALB", "MOE2017-T13-ETA2-MIDB", "MOE2017-T13-ETA2-EARLYB", "MOE2017-T13-ETA2-O", "MOE2017-T13-ETA4-SOL", "MOE2017-T13-ETA4-ALB", "MOE2017-T13-ETA4-MIDB", "MOE2017-T13-ETA4-EARLYB", "MOE2017-T13-ETA4-O"]
+note = "115 printed cells, all symmetric +/- uncertainties except 12 upper limits <0.03 in the F_twin rows (ids ending -UL, value=0.03 is the bound). The gamma and F_twin cells equal the analytic fits Eqs.5-7, 9-11, 13-15 evaluated at the column masses and log P=1, 3, 5, 7 to the printed rounding (tested), with one exception: A/late B F_twin(log P=3) is printed 0.10 while Eqs.5-7 give 0.0936. Production (src/progenax/imf/binary/moe_di_stefano.py) holds the gamma_largeq, gamma_smallq, F_twin and f_logP;q>0.1 rows and 1-F_n=0 as grids that equal these cells exactly (tested; upper limits set to 0). Departures: (a) production interpolates every grid linearly in log10 M1 between the evaluation masses and linearly in log P between the nodes 1, 3, 5, 7 (held constant outside), whereas the paper's statistics between nodes are its analytic fits, piecewise linear in log P with breaks at other periods and interpolated linearly 'according to M1' (form not stated); e.g. M1=12 Msun, log P=2: production gamma_largeq=-1.10, Eq.11 -1.40; M1=7 Msun, log P=1.25: production F_twin=0.149, Eqs.5-7 0.087. (b) f_logP=1..7 are bin averages over log P=0.5-1.5 etc., used by production as point values at the bin centres; the trapezoid integral of production's shape over 0.2<log P<8 reproduces f_mult;q>0.1 within its printed uncertainty in every column (0.503, 0.806, 1.312, 1.582, 2.122 vs 0.50, 0.84, 1.3, 1.6, 2.1; tested). (c) above 28 Msun production holds the O-type column; below 1 Msun down to 0.8 Msun the solar column. (d) production draws one companion per primary with probability 1-F_n=0 and gives it the period shape of the total companion frequency f_logP;q>0.1 (which includes tertiaries); the paper's frequencies count all companions."
+
+[[equation]]
+id = "EQ-MOE-MULT-FREQ-Q03"
+name = "Multiplicity frequency as the period integral of the companion frequency"
+representation = "symbolic"
+emits = ["latex"]
+equation_ref = "Eq.1, printed p.4 (PDF page 4), f_mult;q>0.3(M1)=int_0.2^8.0 f_logP;q>0.3(M1,P) dlogP"
+source_ids = ["moe2017"]
+symbol_ids = ["SYM-logP_md"]
+expression = "Integral(Function('f_logP')(logP_md),(logP_md,2/10,8))"
+returns = "companions_per_primary"
+note = "Stated for q>0.3; Table 13 gives the q>0.1 analogue f_mult;q>0.1 alongside f_logP;q>0.1 at log P=1,3,5,7. Production uses the q>0.1 companion frequency only as a normalized period shape; its integral is checked against Table 13 f_mult;q>0.1 (see EQ-MOE-TABLE13)."
+
+[[equation]]
+id = "EQ-MOE-QLAW"
+name = "Broken power-law mass-ratio distribution (unnormalized, continuous at q=0.3)"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.2, printed p.4 (PDF page 4), p_q proportional to q^gamma, gamma=gamma_smallq for 0.1<q<0.3, gamma_largeq for 0.3<q<1.0, p_q continuous at q=0.3"
+source_ids = ["moe2017"]
+symbol_ids = ["SYM-q_md", "SYM-gs_md", "SYM-gl_md"]
+expression = "Piecewise((q_md**gs_md, q_md<3/10), ((3/10)**(gs_md-gl_md)*q_md**gl_md, True))"
+returns = "mass_ratio_density_unnormalized"
+note = "The factor 0.3^(gs-gl) is the continuity condition the paper states, normalized so the small-q branch is q^gs. Fig.2 (p.4) normalizes int_0.3^1.0 p_q dq=1 over the power law plus twins. Domain 0.1<q<1.0 (Table 1); the twin excess is added on 0.95<q<1.0 (EQ-MOE-TWIN-DEFINITION). Production MoeDiStefano2017Full._components uses this power law with q_break=0.3 and q_min=0.1 (tested)."
+
+[[equation]]
+id = "EQ-MOE-TWIN-DEFINITION"
+name = "Excess twin fraction relative to the q>0.3 population"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Sec.2, printed p.5 left column (PDF page 5), F_twin is the excess fraction of twins with q>0.95 relative to the underlying gamma_largeq power law; Fig.2 caption, p.4, F_twin=red/(blue+red) with blue the power law across 0.3<q<1.0; Table 1, p.3"
+source_ids = ["moe2017"]
+symbol_ids = ["SYM-Ntwin_md", "SYM-Nlarge_md"]
+expression = "Ntwin_md/(Ntwin_md+Nlarge_md)"
+returns = "excess_twin_fraction"
+note = "N_large is the power-law component integrated over 0.3<q<1.0, N_twin the excess spread over 0.95<q<1.0. The paper's example: 90 per cent uniform over 0.3-1.0 and 10 per cent over 0.95-1.0 gives gamma_largeq=0, F_twin=0.1. The paper's p.5 example spreads the excess evenly across 0.95<q<1.0 (Fig.2 flat block); production likewise spreads it uniformly and gives it mass F_twin/(1-F_twin) times the power-law mass on [0.3,1], which satisfies this definition exactly (tested)."
+
+[[equation]]
+id = "EQ-MOE-EMAX"
+name = "Maximum eccentricity without Roche-lobe filling"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.3, printed p.5 (PDF page 5), e_max(P)=1-(P/2 days)^(-2/3) for P>2 days"
+source_ids = ["moe2017"]
+symbol_ids = ["SYM-P_md"]
+expression = "1-(P_md/2)**(-2/3)"
+returns = "maximum_eccentricity"
+note = "P in days. Roche-lobe fill factors <=70 per cent at periastron; binaries with P<=2 days are assumed circularized (p.5, right column). Production MoeEccentricity.e_max_of_period equals this for P>2 d and returns 0 for P<=2 d (tested)."
+
+[[equation]]
+id = "EQ-MOE-FTWIN"
+name = "Excess twin fraction versus period"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.5, printed p.34 right column (PDF page 34), F_twin=F_twin;logP<1 for logP<1; F_twin;logP<1 (1-(logP-1)/(logP_twin-1)) for 1<=logP<logP_twin; 0 for logP>=logP_twin"
+source_ids = ["moe2017"]
+symbol_ids = ["SYM-logP_md", "SYM-Ftwinshort_md", "SYM-logPtwin_md"]
+expression = "Piecewise((Ftwinshort_md, logP_md<1), (Ftwinshort_md*(1-(logP_md-1)/(logPtwin_md-1)), logP_md<logPtwin_md), (0, True))"
+returns = "excess_twin_fraction"
+note = "With Eqs.6-7. Evaluated at the Table 13 column masses and log P=1,3,5,7 it reproduces every F_twin cell to the printed rounding, and is exactly 0 in every <0.03 cell, except A/late B log P=3 (0.0936 vs printed 0.10). Production does not use this fit; it interpolates the Table 13 cells bilinearly (departure recorded on EQ-MOE-TABLE13). Uncertainty Eq.8 max(0.03, 0.3 F_twin) not registered."
+
+[[equation]]
+id = "EQ-MOE-FTWIN-SHORT"
+name = "Excess twin fraction at short periods"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.6, printed p.35 left column (PDF page 35), F_twin;logP<1(M1)=0.30-0.15 log(M1/Msun)"
+source_ids = ["moe2017"]
+symbol_ids = ["SYM-M1_md"]
+expression = "3/10-15/100*log10(M1_md)"
+returns = "excess_twin_fraction"
+note = "log is base 10: with log10 it gives 0.30, 0.218, 0.173, 0.138, 0.083 at M1=1, 3.5, 7, 12, 28, the Table 13 log P=1 row 0.30, 0.22, 0.17, 0.14, 0.08 (tested)."
+
+[[equation]]
+id = "EQ-MOE-LOGPTWIN"
+name = "Maximum period of the excess twins"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.7, printed p.35 right column (PDF page 35), logP_twin(M1)=8.0-M1/Msun for M1<=6.5 Msun, 1.5 for M1>6.5 Msun"
+source_ids = ["moe2017"]
+symbol_ids = ["SYM-M1_md"]
+expression = "Piecewise((8-M1_md, M1_md<=13/2), (3/2, True))"
+returns = "log10_period_days"
+note = "Continuous at 6.5 Msun."
+
+[[equation]]
+id = "EQ-MOE-GLARGEQ-SOLAR"
+name = "gamma_largeq of solar-type primaries"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.9, printed p.36 left column (PDF page 36), gamma_largeq(0.8<M1<1.2, P)=-0.5 for 0.2<=logP<5.0, -0.5-0.3(logP-5) for 5.0<=logP<8.0"
+source_ids = ["moe2017"]
+symbol_ids = ["SYM-logP_md"]
+expression = "Piecewise((-1/2, logP_md<5), (-1/2-3/10*(logP_md-5), True))"
+returns = "power_law_slope"
+note = "Domain 0.2<=logP<8.0. Uncertainty Eq.12: 0.3. Between 1.2 and 3.5 Msun the paper interpolates Eqs.9 and 10 'according to M1'."
+
+[[equation]]
+id = "EQ-MOE-GLARGEQ-AB"
+name = "gamma_largeq at the A/late B midpoint, M1=3.5 Msun"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.10, printed p.36 left column (PDF page 36), -0.5 (0.2<=logP<1.0); -0.5-0.2(logP-1.0) (1.0<=logP<4.5); -1.2-0.4(logP-4.5) (4.5<=logP<6.5); -2.0 (6.5<=logP<8.0)"
+source_ids = ["moe2017"]
+symbol_ids = ["SYM-logP_md"]
+expression = "Piecewise((-1/2, logP_md<1), (-1/2-2/10*(logP_md-1), logP_md<9/2), (-12/10-4/10*(logP_md-9/2), logP_md<13/2), (-2, True))"
+returns = "power_law_slope"
+note = "Continuous. Between 3.5 and 6.0 Msun the paper interpolates Eqs.10 and 11 according to M1."
+
+[[equation]]
+id = "EQ-MOE-GLARGEQ-EARLY"
+name = "gamma_largeq of mid-B, early-B and O-type primaries, M1>6 Msun"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.11, printed p.36 left column (PDF page 36), -0.5 (0.0<=logP<1.0); -0.5-0.9(logP-1) (1.0<=logP<2.0); -1.4-0.3(logP-2) (2.0<=logP<4.0); -2.0 (4.0<=logP<8.0)"
+source_ids = ["moe2017"]
+symbol_ids = ["SYM-logP_md"]
+expression = "Piecewise((-1/2, logP_md<1), (-1/2-9/10*(logP_md-1), logP_md<2), (-14/10-3/10*(logP_md-2), logP_md<4), (-2, True))"
+returns = "power_law_slope"
+note = "Continuous. At log P=2 this gives -1.4 where production's log P-linear grid interpolation gives -1.1 (tested; departure recorded on EQ-MOE-TABLE13)."
+
+[[equation]]
+id = "EQ-MOE-GSMALLQ-SOLAR"
+name = "gamma_smallq of solar-type primaries"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.13, printed p.36 right column (PDF page 36), gamma_smallq(0.8<M1<1.2, P)=0.3 for 0.2<logP<8.0"
+source_ids = ["moe2017"]
+symbol_ids = ["SYM-logP_md"]
+expression = "3/10+0*logP_md"
+returns = "power_law_slope"
+note = "Constant; written with 0*logP so the period argument is explicit. Uncertainty Eq.16."
+
+[[equation]]
+id = "EQ-MOE-GSMALLQ-AB"
+name = "gamma_smallq at the A/late B midpoint, M1=3.5 Msun"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.14, printed p.37 left column (PDF page 37), 0.2 (0.2<=logP<2.5); 0.2-0.3(logP-2.5) (2.5<=logP<5.5); -0.7-0.2(logP-5.5) (5.5<=logP<8.0)"
+source_ids = ["moe2017"]
+symbol_ids = ["SYM-logP_md"]
+expression = "Piecewise((2/10, logP_md<5/2), (2/10-3/10*(logP_md-5/2), logP_md<11/2), (-7/10-2/10*(logP_md-11/2), True))"
+returns = "power_law_slope"
+note = "At log P=3 it gives 0.05, printed 0.1 in Table 13; at log P=5, -0.55, printed -0.5 (both within the printed rounding to one decimal)."
+
+[[equation]]
+id = "EQ-MOE-GSMALLQ-EARLY"
+name = "gamma_smallq of mid-B, early-B and O-type primaries, M1>6 Msun"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.15, printed p.37 left column (PDF page 37), 0.1 (0.2<=logP<1.0); 0.1-0.15(logP-1) (1.0<=logP<3.0); -0.2-0.50(logP-3) (3.0<=logP<5.6); -1.5 (5.6<=logP<8.0)"
+source_ids = ["moe2017"]
+symbol_ids = ["SYM-logP_md"]
+expression = "Piecewise((1/10, logP_md<1), (1/10-15/100*(logP_md-1), logP_md<3), (-2/10-1/2*(logP_md-3), logP_md<28/5), (-3/2, True))"
+returns = "power_law_slope"
+note = "Continuous. Uncertainty Eq.16 (0.3-0.6 depending on log P)."
+
+[[equation]]
+id = "EQ-MOE-ETA-LATE"
+name = "Eccentricity power-law slope of late-type binaries"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.17, printed p.38 left column (PDF page 38), eta(0.8<M1<3 Msun, 0.5<logP<6.0)=0.6-0.7/(logP-0.5)"
+source_ids = ["moe2017"]
+symbol_ids = ["SYM-logP_md"]
+expression = "6/10-7/10/(logP_md-1/2)"
+returns = "eccentricity_power_law_slope"
+note = "p_e proportional to e^eta on 0<e<e_max (Eq.3). Production MoeEccentricity.eta equals this for M1<=3 Msun (tested). Production applies it over 0.5<logP<=8 (beyond the fitted 6.0; the paper suggests eta~0.5 may continue for solar-type, p.38) and returns a circular orbit where eta<=-1 or logP<=0.5 (the paper: eta not well defined for logP<~1). Below 0.8 Msun production extrapolates it (stated in stellar_companions.py). Uncertainty Eq.19: 0.3 for 1<logP<5."
+
+[[equation]]
+id = "EQ-MOE-ETA-EARLY"
+name = "Eccentricity power-law slope of early-type binaries"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.18, printed p.38 left column (PDF page 38), eta(M1>7 Msun, 0.5<logP<5.0)=0.9-0.2/(logP-0.5); interpolate across M1=3-7 Msun between Eqs.17 and 18"
+source_ids = ["moe2017"]
+symbol_ids = ["SYM-logP_md"]
+expression = "9/10-2/10/(logP_md-1/2)"
+returns = "eccentricity_power_law_slope"
+note = "Production uses it for M1>=7 Msun and a weight linear in M1 (not log M1) across 3-7 Msun; the paper says only 'interpolate across M1=3-7 Msun', so the linear-in-M1 form is production's choice (tested). Against the Table 13 eta cells, Eqs.17-18 as production applies them differ by at most 0.17 (mid-B, log P=2: 0.767 vs printed 0.6), within the 0.3 uncertainty of Eq.19 (tested)."
+
+[[equation]]
+id = "EQ-MOE-MULT-FREQ-Q01"
+name = "Total multiplicity frequency from multiplicity fractions"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.28, printed p.43 left column (PDF page 43), f_mult;q>0.1=F_n=1;q>0.1+2F_n=2;q>0.1+3F_n=3;q>0.1"
+source_ids = ["moe2017"]
+symbol_ids = ["SYM-Fn1_md", "SYM-Fn2_md", "SYM-Fn3_md"]
+expression = "Fn1_md+2*Fn2_md+3*Fn3_md"
+returns = "companions_per_primary"
+note = "For early types the fractions are derived by assuming a Poisson distribution truncated to n=[0,3] whose mean reproduces f_mult;q>0.1 (p.43, right column). Table 13 lumps n>=2; the truncated-Poisson model reproduces every Table 13 F_n=0 cell within its printed uncertainty (tested)."
+
+[[equation]]
+id = "EQ-MOE-SINGLE-FRACTION"
+name = "Single-star fraction"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.29, printed p.43 left column (PDF page 43), F_n=0;q>0.1=1-F_n=1;q>0.1-F_n=2;q>0.1-F_n=3;q>0.1"
+source_ids = ["moe2017"]
+symbol_ids = ["SYM-Fn1_md", "SYM-Fn2_md", "SYM-Fn3_md"]
+expression = "1-Fn1_md-Fn2_md-Fn3_md"
+returns = "single_star_fraction"
+note = "Table 13 rows F_n=0+F_n=1+F_n>=2 sum to 1.00 in every column (tested). Production stellar-companion probability above 0.8 Msun is 1-F_n=0;q>0.1 at the evaluation masses, linear in log10 M1 between them (tested: 0.40, 0.59, 0.76, 0.84, 0.94); the companion floor q>=max(0.1, 0.08/M1) equals the paper's q>0.1 there, so no truncation enters above 0.8 Msun."

@@ -1,0 +1,1252 @@
+[[coefficient]]
+id = "MOE2017-T13-FMULT-SOL"
+symbol = "md_fmult_sol"
+name = "Total multiplicity frequency f_mult;q>0.1, Solar-type M1=0.8-1.2 Msun"
+value = 0.5
+unit = "companions per primary"
+verification = "agent-verified"
+sigma = 0.04
+note = "Table 13, printed p.52 (PDF page 52): 0.5 +/- 0.04."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FMULT-ALB"
+symbol = "md_fmult_alb"
+name = "Total multiplicity frequency f_mult;q>0.1, A/late B M1=2-5 Msun"
+value = 0.84
+unit = "companions per primary"
+verification = "agent-verified"
+sigma = 0.11
+note = "Table 13, printed p.52 (PDF page 52): 0.84 +/- 0.11."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FMULT-MIDB"
+symbol = "md_fmult_midb"
+name = "Total multiplicity frequency f_mult;q>0.1, Mid-B M1=5-9 Msun"
+value = 1.3
+unit = "companions per primary"
+verification = "agent-verified"
+sigma = 0.2
+note = "Table 13, printed p.52 (PDF page 52): 1.3 +/- 0.2."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FMULT-EARLYB"
+symbol = "md_fmult_eb"
+name = "Total multiplicity frequency f_mult;q>0.1, Early B M1=9-16 Msun"
+value = 1.6
+unit = "companions per primary"
+verification = "agent-verified"
+sigma = 0.2
+note = "Table 13, printed p.52 (PDF page 52): 1.6 +/- 0.2."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FMULT-O"
+symbol = "md_fmult_o"
+name = "Total multiplicity frequency f_mult;q>0.1, O-type M1>16 Msun"
+value = 2.1
+unit = "companions per primary"
+verification = "agent-verified"
+sigma = 0.3
+note = "Table 13, printed p.52 (PDF page 52): 2.1 +/- 0.3."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FCLOSE-SOL"
+symbol = "md_fclose_sol"
+name = "Close binary frequency f_logP<3.7;q>0.1, Solar-type M1=0.8-1.2 Msun"
+value = 0.15
+unit = "companions per primary"
+verification = "agent-verified"
+sigma = 0.03
+note = "Table 13, printed p.52 (PDF page 52): 0.15 +/- 0.03."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FCLOSE-ALB"
+symbol = "md_fclose_alb"
+name = "Close binary frequency f_logP<3.7;q>0.1, A/late B M1=2-5 Msun"
+value = 0.37
+unit = "companions per primary"
+verification = "agent-verified"
+sigma = 0.08
+note = "Table 13, printed p.52 (PDF page 52): 0.37 +/- 0.08."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FCLOSE-MIDB"
+symbol = "md_fclose_midb"
+name = "Close binary frequency f_logP<3.7;q>0.1, Mid-B M1=5-9 Msun"
+value = 0.63
+unit = "companions per primary"
+verification = "agent-verified"
+sigma = 0.13
+note = "Table 13, printed p.52 (PDF page 52): 0.63 +/- 0.13."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FCLOSE-EARLYB"
+symbol = "md_fclose_eb"
+name = "Close binary frequency f_logP<3.7;q>0.1, Early B M1=9-16 Msun"
+value = 0.8
+unit = "companions per primary"
+verification = "agent-verified"
+sigma = 0.2
+note = "Table 13, printed p.52 (PDF page 52): 0.8 +/- 0.2."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FCLOSE-O"
+symbol = "md_fclose_o"
+name = "Close binary frequency f_logP<3.7;q>0.1, O-type M1>16 Msun"
+value = 1.0
+unit = "companions per primary"
+verification = "agent-verified"
+sigma = 0.2
+note = "Table 13, printed p.52 (PDF page 52): 1.0 +/- 0.2."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FN0-SOL"
+symbol = "md_fn0_sol"
+name = "Single-star fraction F_n=0;q>0.1, Solar-type M1=0.8-1.2 Msun"
+value = 0.6
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.04
+note = "Table 13, printed p.52 (PDF page 52): 0.6 +/- 0.04."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FN0-ALB"
+symbol = "md_fn0_alb"
+name = "Single-star fraction F_n=0;q>0.1, A/late B M1=2-5 Msun"
+value = 0.41
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.08
+note = "Table 13, printed p.52 (PDF page 52): 0.41 +/- 0.08."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FN0-MIDB"
+symbol = "md_fn0_midb"
+name = "Single-star fraction F_n=0;q>0.1, Mid-B M1=5-9 Msun"
+value = 0.24
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.08
+note = "Table 13, printed p.52 (PDF page 52): 0.24 +/- 0.08."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FN0-EARLYB"
+symbol = "md_fn0_eb"
+name = "Single-star fraction F_n=0;q>0.1, Early B M1=9-16 Msun"
+value = 0.16
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.09
+note = "Table 13, printed p.52 (PDF page 52): 0.16 +/- 0.09."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FN0-O"
+symbol = "md_fn0_o"
+name = "Single-star fraction F_n=0;q>0.1, O-type M1>16 Msun"
+value = 0.06
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.06
+note = "Table 13, printed p.52 (PDF page 52): 0.06 +/- 0.06."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FN1-SOL"
+symbol = "md_fn1_sol"
+name = "Binary-star fraction F_n=1;q>0.1, Solar-type M1=0.8-1.2 Msun"
+value = 0.3
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.04
+note = "Table 13, printed p.52 (PDF page 52): 0.3 +/- 0.04."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FN1-ALB"
+symbol = "md_fn1_alb"
+name = "Binary-star fraction F_n=1;q>0.1, A/late B M1=2-5 Msun"
+value = 0.37
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.06
+note = "Table 13, printed p.52 (PDF page 52): 0.37 +/- 0.06."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FN1-MIDB"
+symbol = "md_fn1_midb"
+name = "Binary-star fraction F_n=1;q>0.1, Mid-B M1=5-9 Msun"
+value = 0.36
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.08
+note = "Table 13, printed p.52 (PDF page 52): 0.36 +/- 0.08."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FN1-EARLYB"
+symbol = "md_fn1_eb"
+name = "Binary-star fraction F_n=1;q>0.1, Early B M1=9-16 Msun"
+value = 0.32
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.1
+note = "Table 13, printed p.52 (PDF page 52): 0.32 +/- 0.1."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FN1-O"
+symbol = "md_fn1_o"
+name = "Binary-star fraction F_n=1;q>0.1, O-type M1>16 Msun"
+value = 0.21
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.11
+note = "Table 13, printed p.52 (PDF page 52): 0.21 +/- 0.11."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FN2P-SOL"
+symbol = "md_fn2p_sol"
+name = "Triple- + quadruple-star fraction F_n>=2;q>0.1, Solar-type M1=0.8-1.2 Msun"
+value = 0.1
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.02
+note = "Table 13, printed p.52 (PDF page 52): 0.1 +/- 0.02."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FN2P-ALB"
+symbol = "md_fn2p_alb"
+name = "Triple- + quadruple-star fraction F_n>=2;q>0.1, A/late B M1=2-5 Msun"
+value = 0.22
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.07
+note = "Table 13, printed p.52 (PDF page 52): 0.22 +/- 0.07."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FN2P-MIDB"
+symbol = "md_fn2p_midb"
+name = "Triple- + quadruple-star fraction F_n>=2;q>0.1, Mid-B M1=5-9 Msun"
+value = 0.4
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.1
+note = "Table 13, printed p.52 (PDF page 52): 0.4 +/- 0.1."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FN2P-EARLYB"
+symbol = "md_fn2p_eb"
+name = "Triple- + quadruple-star fraction F_n>=2;q>0.1, Early B M1=9-16 Msun"
+value = 0.52
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.13
+note = "Table 13, printed p.52 (PDF page 52): 0.52 +/- 0.13."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FN2P-O"
+symbol = "md_fn2p_o"
+name = "Triple- + quadruple-star fraction F_n>=2;q>0.1, O-type M1>16 Msun"
+value = 0.73
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.16
+note = "Table 13, printed p.52 (PDF page 52): 0.73 +/- 0.16."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FLOGP1-SOL"
+symbol = "md_flogp1_sol"
+name = "Companion frequency f_logP=1;q>0.1 across log P=0.5-1.5, Solar-type M1=0.8-1.2 Msun"
+value = 0.027
+unit = "companions per primary per dex"
+verification = "agent-verified"
+sigma = 0.009
+note = "Table 13, printed p.52 (PDF page 52): 0.027 +/- 0.009."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FLOGP1-ALB"
+symbol = "md_flogp1_alb"
+name = "Companion frequency f_logP=1;q>0.1 across log P=0.5-1.5, A/late B M1=2-5 Msun"
+value = 0.07
+unit = "companions per primary per dex"
+verification = "agent-verified"
+sigma = 0.02
+note = "Table 13, printed p.52 (PDF page 52): 0.07 +/- 0.02."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FLOGP1-MIDB"
+symbol = "md_flogp1_midb"
+name = "Companion frequency f_logP=1;q>0.1 across log P=0.5-1.5, Mid-B M1=5-9 Msun"
+value = 0.14
+unit = "companions per primary per dex"
+verification = "agent-verified"
+sigma = 0.04
+note = "Table 13, printed p.52 (PDF page 52): 0.14 +/- 0.04."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FLOGP1-EARLYB"
+symbol = "md_flogp1_eb"
+name = "Companion frequency f_logP=1;q>0.1 across log P=0.5-1.5, Early B M1=9-16 Msun"
+value = 0.19
+unit = "companions per primary per dex"
+verification = "agent-verified"
+sigma = 0.06
+note = "Table 13, printed p.52 (PDF page 52): 0.19 +/- 0.06."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FLOGP1-O"
+symbol = "md_flogp1_o"
+name = "Companion frequency f_logP=1;q>0.1 across log P=0.5-1.5, O-type M1>16 Msun"
+value = 0.29
+unit = "companions per primary per dex"
+verification = "agent-verified"
+sigma = 0.08
+note = "Table 13, printed p.52 (PDF page 52): 0.29 +/- 0.08."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FLOGP3-SOL"
+symbol = "md_flogp3_sol"
+name = "Companion frequency f_logP=3;q>0.1 across log P=2.5-3.5, Solar-type M1=0.8-1.2 Msun"
+value = 0.057
+unit = "companions per primary per dex"
+verification = "agent-verified"
+sigma = 0.016
+note = "Table 13, printed p.52 (PDF page 52): 0.057 +/- 0.016."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FLOGP3-ALB"
+symbol = "md_flogp3_alb"
+name = "Companion frequency f_logP=3;q>0.1 across log P=2.5-3.5, A/late B M1=2-5 Msun"
+value = 0.12
+unit = "companions per primary per dex"
+verification = "agent-verified"
+sigma = 0.04
+note = "Table 13, printed p.52 (PDF page 52): 0.12 +/- 0.04."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FLOGP3-MIDB"
+symbol = "md_flogp3_midb"
+name = "Companion frequency f_logP=3;q>0.1 across log P=2.5-3.5, Mid-B M1=5-9 Msun"
+value = 0.22
+unit = "companions per primary per dex"
+verification = "agent-verified"
+sigma = 0.07
+note = "Table 13, printed p.52 (PDF page 52): 0.22 +/- 0.07."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FLOGP3-EARLYB"
+symbol = "md_flogp3_eb"
+name = "Companion frequency f_logP=3;q>0.1 across log P=2.5-3.5, Early B M1=9-16 Msun"
+value = 0.26
+unit = "companions per primary per dex"
+verification = "agent-verified"
+sigma = 0.09
+note = "Table 13, printed p.52 (PDF page 52): 0.26 +/- 0.09."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FLOGP3-O"
+symbol = "md_flogp3_o"
+name = "Companion frequency f_logP=3;q>0.1 across log P=2.5-3.5, O-type M1>16 Msun"
+value = 0.32
+unit = "companions per primary per dex"
+verification = "agent-verified"
+sigma = 0.11
+note = "Table 13, printed p.52 (PDF page 52): 0.32 +/- 0.11."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FLOGP5-SOL"
+symbol = "md_flogp5_sol"
+name = "Companion frequency f_logP=5;q>0.1 across log P=4.5-5.5, Solar-type M1=0.8-1.2 Msun"
+value = 0.095
+unit = "companions per primary per dex"
+verification = "agent-verified"
+sigma = 0.018
+note = "Table 13, printed p.52 (PDF page 52): 0.095 +/- 0.018."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FLOGP5-ALB"
+symbol = "md_flogp5_alb"
+name = "Companion frequency f_logP=5;q>0.1 across log P=4.5-5.5, A/late B M1=2-5 Msun"
+value = 0.13
+unit = "companions per primary per dex"
+verification = "agent-verified"
+sigma = 0.03
+note = "Table 13, printed p.52 (PDF page 52): 0.13 +/- 0.03."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FLOGP5-MIDB"
+symbol = "md_flogp5_midb"
+name = "Companion frequency f_logP=5;q>0.1 across log P=4.5-5.5, Mid-B M1=5-9 Msun"
+value = 0.2
+unit = "companions per primary per dex"
+verification = "agent-verified"
+sigma = 0.06
+note = "Table 13, printed p.52 (PDF page 52): 0.2 +/- 0.06."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FLOGP5-EARLYB"
+symbol = "md_flogp5_eb"
+name = "Companion frequency f_logP=5;q>0.1 across log P=4.5-5.5, Early B M1=9-16 Msun"
+value = 0.23
+unit = "companions per primary per dex"
+verification = "agent-verified"
+sigma = 0.07
+note = "Table 13, printed p.52 (PDF page 52): 0.23 +/- 0.07."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FLOGP5-O"
+symbol = "md_flogp5_o"
+name = "Companion frequency f_logP=5;q>0.1 across log P=4.5-5.5, O-type M1>16 Msun"
+value = 0.3
+unit = "companions per primary per dex"
+verification = "agent-verified"
+sigma = 0.09
+note = "Table 13, printed p.52 (PDF page 52): 0.3 +/- 0.09."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FLOGP7-SOL"
+symbol = "md_flogp7_sol"
+name = "Companion frequency f_logP=7;q>0.1 across log P=6.5-7.5, Solar-type M1=0.8-1.2 Msun"
+value = 0.075
+unit = "companions per primary per dex"
+verification = "agent-verified"
+sigma = 0.015
+note = "Table 13, printed p.52 (PDF page 52): 0.075 +/- 0.015."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FLOGP7-ALB"
+symbol = "md_flogp7_alb"
+name = "Companion frequency f_logP=7;q>0.1 across log P=6.5-7.5, A/late B M1=2-5 Msun"
+value = 0.09
+unit = "companions per primary per dex"
+verification = "agent-verified"
+sigma = 0.02
+note = "Table 13, printed p.52 (PDF page 52): 0.09 +/- 0.02."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FLOGP7-MIDB"
+symbol = "md_flogp7_midb"
+name = "Companion frequency f_logP=7;q>0.1 across log P=6.5-7.5, Mid-B M1=5-9 Msun"
+value = 0.11
+unit = "companions per primary per dex"
+verification = "agent-verified"
+sigma = 0.03
+note = "Table 13, printed p.52 (PDF page 52): 0.11 +/- 0.03."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FLOGP7-EARLYB"
+symbol = "md_flogp7_eb"
+name = "Companion frequency f_logP=7;q>0.1 across log P=6.5-7.5, Early B M1=9-16 Msun"
+value = 0.13
+unit = "companions per primary per dex"
+verification = "agent-verified"
+sigma = 0.04
+note = "Table 13, printed p.52 (PDF page 52): 0.13 +/- 0.04."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FLOGP7-O"
+symbol = "md_flogp7_o"
+name = "Companion frequency f_logP=7;q>0.1 across log P=6.5-7.5, O-type M1>16 Msun"
+value = 0.18
+unit = "companions per primary per dex"
+verification = "agent-verified"
+sigma = 0.05
+note = "Table 13, printed p.52 (PDF page 52): 0.18 +/- 0.05."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FTWIN1-SOL"
+symbol = "md_ftwin1_sol"
+name = "Excess twin fraction F_twin at log P=1, Solar-type M1=0.8-1.2 Msun"
+value = 0.3
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.09
+note = "Table 13, printed p.52 (PDF page 52): 0.3 +/- 0.09."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FTWIN1-ALB"
+symbol = "md_ftwin1_alb"
+name = "Excess twin fraction F_twin at log P=1, A/late B M1=2-5 Msun"
+value = 0.22
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.07
+note = "Table 13, printed p.52 (PDF page 52): 0.22 +/- 0.07."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FTWIN1-MIDB"
+symbol = "md_ftwin1_midb"
+name = "Excess twin fraction F_twin at log P=1, Mid-B M1=5-9 Msun"
+value = 0.17
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.05
+note = "Table 13, printed p.52 (PDF page 52): 0.17 +/- 0.05."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FTWIN1-EARLYB"
+symbol = "md_ftwin1_eb"
+name = "Excess twin fraction F_twin at log P=1, Early B M1=9-16 Msun"
+value = 0.14
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.04
+note = "Table 13, printed p.52 (PDF page 52): 0.14 +/- 0.04."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FTWIN1-O"
+symbol = "md_ftwin1_o"
+name = "Excess twin fraction F_twin at log P=1, O-type M1>16 Msun"
+value = 0.08
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.03
+note = "Table 13, printed p.52 (PDF page 52): 0.08 +/- 0.03."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FTWIN3-SOL"
+symbol = "md_ftwin3_sol"
+name = "Excess twin fraction F_twin at log P=3, Solar-type M1=0.8-1.2 Msun"
+value = 0.2
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.06
+note = "Table 13, printed p.52 (PDF page 52): 0.2 +/- 0.06."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FTWIN3-ALB"
+symbol = "md_ftwin3_alb"
+name = "Excess twin fraction F_twin at log P=3, A/late B M1=2-5 Msun"
+value = 0.1
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.04
+note = "Table 13, printed p.52 (PDF page 52): 0.1 +/- 0.04."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FTWIN3-MIDB-UL"
+symbol = "md_ftwin3_midb_ul"
+name = "Excess twin fraction F_twin at log P=3, Mid-B M1=5-9 Msun: printed upper limit <0.03"
+value = 0.03
+unit = "dimensionless"
+verification = "agent-verified"
+note = "Table 13, printed p.52 (PDF page 52): printed <0.03, an upper limit, so value is the bound, not a measurement. Production sets this cell to 0; Eq.5 (with Eqs.6-7) evaluates to exactly 0 here."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FTWIN3-EARLYB-UL"
+symbol = "md_ftwin3_eb_ul"
+name = "Excess twin fraction F_twin at log P=3, Early B M1=9-16 Msun: printed upper limit <0.03"
+value = 0.03
+unit = "dimensionless"
+verification = "agent-verified"
+note = "Table 13, printed p.52 (PDF page 52): printed <0.03, an upper limit, so value is the bound, not a measurement. Production sets this cell to 0; Eq.5 (with Eqs.6-7) evaluates to exactly 0 here."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FTWIN3-O-UL"
+symbol = "md_ftwin3_o_ul"
+name = "Excess twin fraction F_twin at log P=3, O-type M1>16 Msun: printed upper limit <0.03"
+value = 0.03
+unit = "dimensionless"
+verification = "agent-verified"
+note = "Table 13, printed p.52 (PDF page 52): printed <0.03, an upper limit, so value is the bound, not a measurement. Production sets this cell to 0; Eq.5 (with Eqs.6-7) evaluates to exactly 0 here."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FTWIN5-SOL"
+symbol = "md_ftwin5_sol"
+name = "Excess twin fraction F_twin at log P=5, Solar-type M1=0.8-1.2 Msun"
+value = 0.1
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.03
+note = "Table 13, printed p.52 (PDF page 52): 0.1 +/- 0.03."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FTWIN5-ALB-UL"
+symbol = "md_ftwin5_alb_ul"
+name = "Excess twin fraction F_twin at log P=5, A/late B M1=2-5 Msun: printed upper limit <0.03"
+value = 0.03
+unit = "dimensionless"
+verification = "agent-verified"
+note = "Table 13, printed p.52 (PDF page 52): printed <0.03, an upper limit, so value is the bound, not a measurement. Production sets this cell to 0; Eq.5 (with Eqs.6-7) evaluates to exactly 0 here."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FTWIN5-MIDB-UL"
+symbol = "md_ftwin5_midb_ul"
+name = "Excess twin fraction F_twin at log P=5, Mid-B M1=5-9 Msun: printed upper limit <0.03"
+value = 0.03
+unit = "dimensionless"
+verification = "agent-verified"
+note = "Table 13, printed p.52 (PDF page 52): printed <0.03, an upper limit, so value is the bound, not a measurement. Production sets this cell to 0; Eq.5 (with Eqs.6-7) evaluates to exactly 0 here."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FTWIN5-EARLYB-UL"
+symbol = "md_ftwin5_eb_ul"
+name = "Excess twin fraction F_twin at log P=5, Early B M1=9-16 Msun: printed upper limit <0.03"
+value = 0.03
+unit = "dimensionless"
+verification = "agent-verified"
+note = "Table 13, printed p.52 (PDF page 52): printed <0.03, an upper limit, so value is the bound, not a measurement. Production sets this cell to 0; Eq.5 (with Eqs.6-7) evaluates to exactly 0 here."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FTWIN5-O-UL"
+symbol = "md_ftwin5_o_ul"
+name = "Excess twin fraction F_twin at log P=5, O-type M1>16 Msun: printed upper limit <0.03"
+value = 0.03
+unit = "dimensionless"
+verification = "agent-verified"
+note = "Table 13, printed p.52 (PDF page 52): printed <0.03, an upper limit, so value is the bound, not a measurement. Production sets this cell to 0; Eq.5 (with Eqs.6-7) evaluates to exactly 0 here."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FTWIN7-SOL-UL"
+symbol = "md_ftwin7_sol_ul"
+name = "Excess twin fraction F_twin at log P=7, Solar-type M1=0.8-1.2 Msun: printed upper limit <0.03"
+value = 0.03
+unit = "dimensionless"
+verification = "agent-verified"
+note = "Table 13, printed p.52 (PDF page 52): printed <0.03, an upper limit, so value is the bound, not a measurement. Production sets this cell to 0; Eq.5 (with Eqs.6-7) evaluates to exactly 0 here."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FTWIN7-ALB-UL"
+symbol = "md_ftwin7_alb_ul"
+name = "Excess twin fraction F_twin at log P=7, A/late B M1=2-5 Msun: printed upper limit <0.03"
+value = 0.03
+unit = "dimensionless"
+verification = "agent-verified"
+note = "Table 13, printed p.52 (PDF page 52): printed <0.03, an upper limit, so value is the bound, not a measurement. Production sets this cell to 0; Eq.5 (with Eqs.6-7) evaluates to exactly 0 here."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FTWIN7-MIDB-UL"
+symbol = "md_ftwin7_midb_ul"
+name = "Excess twin fraction F_twin at log P=7, Mid-B M1=5-9 Msun: printed upper limit <0.03"
+value = 0.03
+unit = "dimensionless"
+verification = "agent-verified"
+note = "Table 13, printed p.52 (PDF page 52): printed <0.03, an upper limit, so value is the bound, not a measurement. Production sets this cell to 0; Eq.5 (with Eqs.6-7) evaluates to exactly 0 here."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FTWIN7-EARLYB-UL"
+symbol = "md_ftwin7_eb_ul"
+name = "Excess twin fraction F_twin at log P=7, Early B M1=9-16 Msun: printed upper limit <0.03"
+value = 0.03
+unit = "dimensionless"
+verification = "agent-verified"
+note = "Table 13, printed p.52 (PDF page 52): printed <0.03, an upper limit, so value is the bound, not a measurement. Production sets this cell to 0; Eq.5 (with Eqs.6-7) evaluates to exactly 0 here."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-FTWIN7-O-UL"
+symbol = "md_ftwin7_o_ul"
+name = "Excess twin fraction F_twin at log P=7, O-type M1>16 Msun: printed upper limit <0.03"
+value = 0.03
+unit = "dimensionless"
+verification = "agent-verified"
+note = "Table 13, printed p.52 (PDF page 52): printed <0.03, an upper limit, so value is the bound, not a measurement. Production sets this cell to 0; Eq.5 (with Eqs.6-7) evaluates to exactly 0 here."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-GL1-SOL"
+symbol = "md_gl1_sol"
+name = "Power-law slope gamma_largeq across q=0.3-1.0 at log P=1, Solar-type M1=0.8-1.2 Msun"
+value = -0.5
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.3
+note = "Table 13, printed p.52 (PDF page 52): -0.5 +/- 0.3."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-GL1-ALB"
+symbol = "md_gl1_alb"
+name = "Power-law slope gamma_largeq across q=0.3-1.0 at log P=1, A/late B M1=2-5 Msun"
+value = -0.5
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.3
+note = "Table 13, printed p.52 (PDF page 52): -0.5 +/- 0.3."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-GL1-MIDB"
+symbol = "md_gl1_midb"
+name = "Power-law slope gamma_largeq across q=0.3-1.0 at log P=1, Mid-B M1=5-9 Msun"
+value = -0.5
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.3
+note = "Table 13, printed p.52 (PDF page 52): -0.5 +/- 0.3."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-GL1-EARLYB"
+symbol = "md_gl1_eb"
+name = "Power-law slope gamma_largeq across q=0.3-1.0 at log P=1, Early B M1=9-16 Msun"
+value = -0.5
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.3
+note = "Table 13, printed p.52 (PDF page 52): -0.5 +/- 0.3."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-GL1-O"
+symbol = "md_gl1_o"
+name = "Power-law slope gamma_largeq across q=0.3-1.0 at log P=1, O-type M1>16 Msun"
+value = -0.5
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.3
+note = "Table 13, printed p.52 (PDF page 52): -0.5 +/- 0.3."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-GL3-SOL"
+symbol = "md_gl3_sol"
+name = "Power-law slope gamma_largeq across q=0.3-1.0 at log P=3, Solar-type M1=0.8-1.2 Msun"
+value = -0.5
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.3
+note = "Table 13, printed p.52 (PDF page 52): -0.5 +/- 0.3."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-GL3-ALB"
+symbol = "md_gl3_alb"
+name = "Power-law slope gamma_largeq across q=0.3-1.0 at log P=3, A/late B M1=2-5 Msun"
+value = -0.9
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.3
+note = "Table 13, printed p.52 (PDF page 52): -0.9 +/- 0.3."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-GL3-MIDB"
+symbol = "md_gl3_midb"
+name = "Power-law slope gamma_largeq across q=0.3-1.0 at log P=3, Mid-B M1=5-9 Msun"
+value = -1.7
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.3
+note = "Table 13, printed p.52 (PDF page 52): -1.7 +/- 0.3."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-GL3-EARLYB"
+symbol = "md_gl3_eb"
+name = "Power-law slope gamma_largeq across q=0.3-1.0 at log P=3, Early B M1=9-16 Msun"
+value = -1.7
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.3
+note = "Table 13, printed p.52 (PDF page 52): -1.7 +/- 0.3."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-GL3-O"
+symbol = "md_gl3_o"
+name = "Power-law slope gamma_largeq across q=0.3-1.0 at log P=3, O-type M1>16 Msun"
+value = -1.7
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.3
+note = "Table 13, printed p.52 (PDF page 52): -1.7 +/- 0.3."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-GL5-SOL"
+symbol = "md_gl5_sol"
+name = "Power-law slope gamma_largeq across q=0.3-1.0 at log P=5, Solar-type M1=0.8-1.2 Msun"
+value = -0.5
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.3
+note = "Table 13, printed p.52 (PDF page 52): -0.5 +/- 0.3."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-GL5-ALB"
+symbol = "md_gl5_alb"
+name = "Power-law slope gamma_largeq across q=0.3-1.0 at log P=5, A/late B M1=2-5 Msun"
+value = -1.4
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.3
+note = "Table 13, printed p.52 (PDF page 52): -1.4 +/- 0.3."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-GL5-MIDB"
+symbol = "md_gl5_midb"
+name = "Power-law slope gamma_largeq across q=0.3-1.0 at log P=5, Mid-B M1=5-9 Msun"
+value = -2.0
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.3
+note = "Table 13, printed p.52 (PDF page 52): -2.0 +/- 0.3."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-GL5-EARLYB"
+symbol = "md_gl5_eb"
+name = "Power-law slope gamma_largeq across q=0.3-1.0 at log P=5, Early B M1=9-16 Msun"
+value = -2.0
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.3
+note = "Table 13, printed p.52 (PDF page 52): -2.0 +/- 0.3."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-GL5-O"
+symbol = "md_gl5_o"
+name = "Power-law slope gamma_largeq across q=0.3-1.0 at log P=5, O-type M1>16 Msun"
+value = -2.0
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.3
+note = "Table 13, printed p.52 (PDF page 52): -2.0 +/- 0.3."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-GL7-SOL"
+symbol = "md_gl7_sol"
+name = "Power-law slope gamma_largeq across q=0.3-1.0 at log P=7, Solar-type M1=0.8-1.2 Msun"
+value = -1.1
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.3
+note = "Table 13, printed p.52 (PDF page 52): -1.1 +/- 0.3."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-GL7-ALB"
+symbol = "md_gl7_alb"
+name = "Power-law slope gamma_largeq across q=0.3-1.0 at log P=7, A/late B M1=2-5 Msun"
+value = -2.0
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.3
+note = "Table 13, printed p.52 (PDF page 52): -2.0 +/- 0.3."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-GL7-MIDB"
+symbol = "md_gl7_midb"
+name = "Power-law slope gamma_largeq across q=0.3-1.0 at log P=7, Mid-B M1=5-9 Msun"
+value = -2.0
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.3
+note = "Table 13, printed p.52 (PDF page 52): -2.0 +/- 0.3."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-GL7-EARLYB"
+symbol = "md_gl7_eb"
+name = "Power-law slope gamma_largeq across q=0.3-1.0 at log P=7, Early B M1=9-16 Msun"
+value = -2.0
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.3
+note = "Table 13, printed p.52 (PDF page 52): -2.0 +/- 0.3."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-GL7-O"
+symbol = "md_gl7_o"
+name = "Power-law slope gamma_largeq across q=0.3-1.0 at log P=7, O-type M1>16 Msun"
+value = -2.0
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.3
+note = "Table 13, printed p.52 (PDF page 52): -2.0 +/- 0.3."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-GS1-SOL"
+symbol = "md_gs1_sol"
+name = "Power-law slope gamma_smallq across q=0.1-0.3 at log P=1, Solar-type M1=0.8-1.2 Msun"
+value = 0.3
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.4
+note = "Table 13, printed p.52 (PDF page 52): 0.3 +/- 0.4."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-GS1-ALB"
+symbol = "md_gs1_alb"
+name = "Power-law slope gamma_smallq across q=0.1-0.3 at log P=1, A/late B M1=2-5 Msun"
+value = 0.2
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.4
+note = "Table 13, printed p.52 (PDF page 52): 0.2 +/- 0.4."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-GS1-MIDB"
+symbol = "md_gs1_midb"
+name = "Power-law slope gamma_smallq across q=0.1-0.3 at log P=1, Mid-B M1=5-9 Msun"
+value = 0.1
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.4
+note = "Table 13, printed p.52 (PDF page 52): 0.1 +/- 0.4."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-GS1-EARLYB"
+symbol = "md_gs1_eb"
+name = "Power-law slope gamma_smallq across q=0.1-0.3 at log P=1, Early B M1=9-16 Msun"
+value = 0.1
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.4
+note = "Table 13, printed p.52 (PDF page 52): 0.1 +/- 0.4."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-GS1-O"
+symbol = "md_gs1_o"
+name = "Power-law slope gamma_smallq across q=0.1-0.3 at log P=1, O-type M1>16 Msun"
+value = 0.1
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.4
+note = "Table 13, printed p.52 (PDF page 52): 0.1 +/- 0.4."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-GS3-SOL"
+symbol = "md_gs3_sol"
+name = "Power-law slope gamma_smallq across q=0.1-0.3 at log P=3, Solar-type M1=0.8-1.2 Msun"
+value = 0.3
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.6
+note = "Table 13, printed p.52 (PDF page 52): 0.3 +/- 0.6."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-GS3-ALB"
+symbol = "md_gs3_alb"
+name = "Power-law slope gamma_smallq across q=0.1-0.3 at log P=3, A/late B M1=2-5 Msun"
+value = 0.1
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.6
+note = "Table 13, printed p.52 (PDF page 52): 0.1 +/- 0.6."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-GS3-MIDB"
+symbol = "md_gs3_midb"
+name = "Power-law slope gamma_smallq across q=0.1-0.3 at log P=3, Mid-B M1=5-9 Msun"
+value = -0.2
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.6
+note = "Table 13, printed p.52 (PDF page 52): -0.2 +/- 0.6."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-GS3-EARLYB"
+symbol = "md_gs3_eb"
+name = "Power-law slope gamma_smallq across q=0.1-0.3 at log P=3, Early B M1=9-16 Msun"
+value = -0.2
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.6
+note = "Table 13, printed p.52 (PDF page 52): -0.2 +/- 0.6."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-GS3-O"
+symbol = "md_gs3_o"
+name = "Power-law slope gamma_smallq across q=0.1-0.3 at log P=3, O-type M1>16 Msun"
+value = -0.2
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.6
+note = "Table 13, printed p.52 (PDF page 52): -0.2 +/- 0.6."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-GS5-SOL"
+symbol = "md_gs5_sol"
+name = "Power-law slope gamma_smallq across q=0.1-0.3 at log P=5, Solar-type M1=0.8-1.2 Msun"
+value = 0.3
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.4
+note = "Table 13, printed p.52 (PDF page 52): 0.3 +/- 0.4."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-GS5-ALB"
+symbol = "md_gs5_alb"
+name = "Power-law slope gamma_smallq across q=0.1-0.3 at log P=5, A/late B M1=2-5 Msun"
+value = -0.5
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.4
+note = "Table 13, printed p.52 (PDF page 52): -0.5 +/- 0.4."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-GS5-MIDB"
+symbol = "md_gs5_midb"
+name = "Power-law slope gamma_smallq across q=0.1-0.3 at log P=5, Mid-B M1=5-9 Msun"
+value = -1.2
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.4
+note = "Table 13, printed p.52 (PDF page 52): -1.2 +/- 0.4."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-GS5-EARLYB"
+symbol = "md_gs5_eb"
+name = "Power-law slope gamma_smallq across q=0.1-0.3 at log P=5, Early B M1=9-16 Msun"
+value = -1.2
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.4
+note = "Table 13, printed p.52 (PDF page 52): -1.2 +/- 0.4."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-GS5-O"
+symbol = "md_gs5_o"
+name = "Power-law slope gamma_smallq across q=0.1-0.3 at log P=5, O-type M1>16 Msun"
+value = -1.2
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.4
+note = "Table 13, printed p.52 (PDF page 52): -1.2 +/- 0.4."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-GS7-SOL"
+symbol = "md_gs7_sol"
+name = "Power-law slope gamma_smallq across q=0.1-0.3 at log P=7, Solar-type M1=0.8-1.2 Msun"
+value = 0.3
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.3
+note = "Table 13, printed p.52 (PDF page 52): 0.3 +/- 0.3."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-GS7-ALB"
+symbol = "md_gs7_alb"
+name = "Power-law slope gamma_smallq across q=0.1-0.3 at log P=7, A/late B M1=2-5 Msun"
+value = -1.0
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.3
+note = "Table 13, printed p.52 (PDF page 52): -1.0 +/- 0.3."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-GS7-MIDB"
+symbol = "md_gs7_midb"
+name = "Power-law slope gamma_smallq across q=0.1-0.3 at log P=7, Mid-B M1=5-9 Msun"
+value = -1.5
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.3
+note = "Table 13, printed p.52 (PDF page 52): -1.5 +/- 0.3."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-GS7-EARLYB"
+symbol = "md_gs7_eb"
+name = "Power-law slope gamma_smallq across q=0.1-0.3 at log P=7, Early B M1=9-16 Msun"
+value = -1.5
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.3
+note = "Table 13, printed p.52 (PDF page 52): -1.5 +/- 0.3."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-GS7-O"
+symbol = "md_gs7_o"
+name = "Power-law slope gamma_smallq across q=0.1-0.3 at log P=7, O-type M1>16 Msun"
+value = -1.5
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.3
+note = "Table 13, printed p.52 (PDF page 52): -1.5 +/- 0.3."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-ETA2-SOL"
+symbol = "md_eta2_sol"
+name = "Eccentricity power-law slope eta across e=0.0-0.8 e_max at log P=2, Solar-type M1=0.8-1.2 Msun"
+value = 0.1
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.3
+note = "Table 13, printed p.52 (PDF page 52): 0.1 +/- 0.3."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-ETA2-ALB"
+symbol = "md_eta2_alb"
+name = "Eccentricity power-law slope eta across e=0.0-0.8 e_max at log P=2, A/late B M1=2-5 Msun"
+value = 0.3
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.3
+note = "Table 13, printed p.52 (PDF page 52): 0.3 +/- 0.3."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-ETA2-MIDB"
+symbol = "md_eta2_midb"
+name = "Eccentricity power-law slope eta across e=0.0-0.8 e_max at log P=2, Mid-B M1=5-9 Msun"
+value = 0.6
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.3
+note = "Table 13, printed p.52 (PDF page 52): 0.6 +/- 0.3."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-ETA2-EARLYB"
+symbol = "md_eta2_eb"
+name = "Eccentricity power-law slope eta across e=0.0-0.8 e_max at log P=2, Early B M1=9-16 Msun"
+value = 0.7
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.3
+note = "Table 13, printed p.52 (PDF page 52): 0.7 +/- 0.3."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-ETA2-O"
+symbol = "md_eta2_o"
+name = "Eccentricity power-law slope eta across e=0.0-0.8 e_max at log P=2, O-type M1>16 Msun"
+value = 0.7
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.3
+note = "Table 13, printed p.52 (PDF page 52): 0.7 +/- 0.3."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-ETA4-SOL"
+symbol = "md_eta4_sol"
+name = "Eccentricity power-law slope eta across e=0.0-0.8 e_max at log P=4, Solar-type M1=0.8-1.2 Msun"
+value = 0.4
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.3
+note = "Table 13, printed p.52 (PDF page 52): 0.4 +/- 0.3."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-ETA4-ALB"
+symbol = "md_eta4_alb"
+name = "Eccentricity power-law slope eta across e=0.0-0.8 e_max at log P=4, A/late B M1=2-5 Msun"
+value = 0.5
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.3
+note = "Table 13, printed p.52 (PDF page 52): 0.5 +/- 0.3."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-ETA4-MIDB"
+symbol = "md_eta4_midb"
+name = "Eccentricity power-law slope eta across e=0.0-0.8 e_max at log P=4, Mid-B M1=5-9 Msun"
+value = 0.7
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.3
+note = "Table 13, printed p.52 (PDF page 52): 0.7 +/- 0.3."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-ETA4-EARLYB"
+symbol = "md_eta4_eb"
+name = "Eccentricity power-law slope eta across e=0.0-0.8 e_max at log P=4, Early B M1=9-16 Msun"
+value = 0.8
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.3
+note = "Table 13, printed p.52 (PDF page 52): 0.8 +/- 0.3."
+source_ids = ["moe2017"]
+
+[[coefficient]]
+id = "MOE2017-T13-ETA4-O"
+symbol = "md_eta4_o"
+name = "Eccentricity power-law slope eta across e=0.0-0.8 e_max at log P=4, O-type M1>16 Msun"
+value = 0.8
+unit = "dimensionless"
+verification = "agent-verified"
+sigma = 0.3
+note = "Table 13, printed p.52 (PDF page 52): 0.8 +/- 0.3."
+source_ids = ["moe2017"]

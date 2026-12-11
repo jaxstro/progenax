@@ -1,0 +1,7 @@
+[source]
+id = "moe2017"
+reference = "Moe & Di Stefano (2017), ApJS 230, 15 (55pp)"
+verification = "cross-verified"
+source_version = "Rendered PDF pages 3 (Table 1), 4 (Eqs.1-2, Fig.2), 5 (Eq.3 and the F_twin definition), 34-37 (Sec.9.1, Eqs.5-16), 38 (Sec.9.2, Eqs.17-19), 43 (Eqs.28-29) and 52 (Table 13, also at 300 dpi) inspected 2026-12-11; printed page = PDF page. Table 13 transcribed cell by cell from the render and cross-checked against the PDF text layer (all 115 cells agree). The evaluation masses M1=1, 3.5, 7, 12, 28 Msun are stated on printed p.36, left column (production comments cite p.35)."
+pdf_sha256 = "4328746e4da3b4363cdba9c17d15bb00c2c88406843516e0e65d0885289c94a9"
+source_note_ref = "src-moe2017"

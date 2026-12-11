@@ -1,0 +1,7 @@
+[source]
+id = "duchene2013multiplicity"
+reference = "Duchene & Kraus (2013), ARA&A 51, 269-310 (arXiv preprint version held)"
+verification = "cross-verified"
+source_version = "Rendered preprint PDF pages 2 (f(q) proportional to q^gamma convention), 6 (Sec.3.2.3, M dwarfs), 9 (gamma for M<~0.1 Msun) and 19 (Table 1, Population I main-sequence multiplicity) inspected 2026-12-11; page footer = PDF page. The preprint's page numbers differ from the journal's 269-310; locators cite the preprint page. Only the two low-mass Table 1 rows used by production (StellarCompanionJoint below 0.8 Msun) are registered."
+pdf_sha256 = "2aac4515df4dfea002ec85c4e1e269af2746ade3a43d1c53e63f04696786f046"
+source_note_ref = "src-duchene2013multiplicity"

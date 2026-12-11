@@ -1,0 +1,273 @@
+[[equation]]
+id = "EQ-GZ15-LOWERED-EXPONENTIAL"
+name = "Lowered exponential E_gamma(a, x) for a > 0"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.2 second branch, printed p.577 (PDF page 2), E_gamma(a,x)=exp(x) P(a,x), P=gamma(a,x)/Gamma(a)"
+source_ids = ["gieles2015"]
+symbol_ids = ["SYM-a_gz", "SYM-x_gz", "SYM-t_gz"]
+expression = "exp(x_gz)*Integral(t_gz**(a_gz-1)*exp(-t_gz),(t_gz,0,x_gz))/Integral(t_gz**(a_gz-1)*exp(-t_gz),(t_gz,0,oo))"
+returns = "lowered_exponential"
+note = "P(a,x) is the regularized lower incomplete gamma function (Appendix D1), written here as the ratio of its defining integrals so the expression evaluates without a special-function vocabulary. Footnote 2 gives E_gamma(1,x)=exp(x)-1 (King) and E_gamma(2,x)=exp(x)-1-x (Wilson); both are tested. Production lowered_exponential(a, W) evaluates this by a 46-term series below W=a+6 and a 14-term Legendre continued fraction above, and returns 0 for W<=0 (the paper's DF is 0 above the truncation energy, Eq.1). Agreement with this registered integral form is tested to 1e-13 relative for a in [0.5, 6], W in [0.01, 30]."
+
+[[equation]]
+id = "EQ-GZ15-LOWERED-EXPONENTIAL-A0"
+name = "Lowered exponential at a = 0 (Woolley branch)"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.2 first branch, printed p.577 (PDF page 2), E_gamma(0,x)=exp(x)"
+source_ids = ["gieles2015"]
+symbol_ids = ["SYM-x_gz"]
+expression = "exp(x_gz)"
+returns = "lowered_exponential"
+note = "The g=0 member is the Woolley (1954) truncated isothermal (p.577). Woolley (1954) itself is not in the library, so the g=0 corner is checked only against this branch and a direct velocity integral of the g=0 DF, not against Woolley's paper. Production lowered_exponential(0, W)=exp(W) for W>0 (tested), 0 for W<=0."
+
+[[equation]]
+id = "EQ-GZ15-DF"
+name = "LIMEPY single-mass distribution function"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.1, printed p.577 (PDF page 2), f(E,J^2)=A exp(-J^2/(2 r_a^2 s^2)) E_gamma(g, -(E-phi(r_t))/s^2) for E<=phi(r_t), 0 above"
+source_ids = ["gieles2015"]
+symbol_ids = ["SYM-A_gz", "SYM-J2_gz", "SYM-ra_gz", "SYM-s_gz", "SYM-g_gz", "SYM-E_gz", "SYM-phit_gz"]
+expression = "A_gz*exp(-J2_gz/(2*ra_gz**2*s_gz**2))*Function('E_gamma')(g_gz,-(E_gz-phit_gz)/s_gz**2)"
+returns = "distribution_function"
+note = "E=v^2/2+phi(r), J=|r x v|. E_gamma is EQ-GZ15-LOWERED-EXPONENTIAL (or its a=0 branch). In the dimensionless variables of Sec.2.1.2, -(E-phi(r_t))/s^2=phi_hat-k_hat and J^2/(2 r_a^2 s^2)=p_hat^2 k_hat (1-t^2) with t=cos theta, the exponent that appears in Eq.10. g=1 is Michie-King; isotropic g=1 is King (1966) Eq.7 up to a constant factor (tested against the registered king1966structure DF). Production samples this DF (kinematics/limepy_df.py) through its speed marginal v^2 E_gamma(g, W-v^2/2s^2) and the anisotropic factor; the samplers are not re-tested here."
+
+[[equation]]
+id = "EQ-GZ15-PHIHAT"
+name = "LIMEPY dimensionless potential; its zero defines the truncation radius"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Sec.2.1.2, printed p.578 (PDF page 3), phi_hat=(phi(r_t)-phi)/s^2"
+source_ids = ["gieles2015"]
+symbol_ids = ["SYM-phit_gz", "SYM-phi_gz", "SYM-s_gz"]
+expression = "(phit_gz-phi_gz)/s_gz**2"
+returns = "dimensionless_potential"
+note = "Positive inside the model, zero at r=r_t by construction: the truncation radius r_t is the radius where phi_hat=0, where the DF of Eq.1 vanishes. Boundary conditions phi_hat(0)=phi_hat_0 and dphi_hat/dr=0 at r=0 (p.578). Production W(xi) is phi_hat with W(0)=W0, and r_t=r_c xi_t with xi_t the root of W on the continuous ODE solution (tested: production W(xi_t)=0 and xi_t agrees with an independent integration of EQ-GZ15-POISSON)."
+
+[[equation]]
+id = "EQ-GZ15-KHAT"
+name = "LIMEPY dimensionless kinetic energy"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Sec.2.1.2, printed p.578 (PDF page 3), k_hat=v^2/(2 s^2)"
+source_ids = ["gieles2015"]
+symbol_ids = ["SYM-v_speed", "SYM-s_gz"]
+expression = "v_speed**2/(2*s_gz**2)"
+returns = "dimensionless_kinetic_energy"
+note = "E_hat=phi_hat-k_hat. Production speed variable is u=v/s, so k_hat=u^2/2."
+
+[[equation]]
+id = "EQ-GZ15-KING-RADIUS"
+name = "King radius r_s"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Sec.2.1.2, printed p.578 (PDF page 3), r_s^2=9 s^2/(4 pi G rho_0)"
+source_ids = ["gieles2015"]
+symbol_ids = ["SYM-s_gz", "SYM-G", "SYM-rho0_gz"]
+expression = "3*s_gz/sqrt(4*pi*G*rho0_gz)"
+returns = "king_radius"
+note = "Solved for r_s. With r_hat=r/r_s and rho_hat=rho/rho_0, Eq.3 becomes Eq.5 (tested). Production calls r_s the core radius r_c and fixes s from the total mass by s^2=G M/(9 r_c mu), mu=int rho_hat xi^2 dxi, which follows from this definition with M=4 pi rho_0 r_c^3 mu (local algebra, as for King)."
+
+[[equation]]
+id = "EQ-GZ15-POISSON"
+name = "LIMEPY dimensionless Poisson equation"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.5, printed p.578 (PDF page 3), (1/r_hat^2) d/dr_hat (r_hat^2 dphi_hat/dr_hat) = -9 rho_hat"
+source_ids = ["gieles2015"]
+symbol_ids = ["SYM-rhohat_gz", "SYM-dphihat_gz", "SYM-rhat_gz"]
+expression = "-9*rhohat_gz-2*dphihat_gz/rhat_gz"
+returns = "second_derivative_of_phihat"
+note = "Right-hand side for d^2 phi_hat/d r_hat^2. Production _limepy_poisson_rhs_iso/_aniso use rho_hat=I^rho(W)/I^rho(W0) (isotropic) or the anisotropic density normalized by its p=0 central value, and the regular limit -3 rho_hat(0) at r_hat=0; integration (Tsit5, rtol 1e-10, from xi=1e-6 on the regular series, stop at W=0) is a numerical method the paper does not use (it uses scipy dopri5, Sec.4.1)."
+
+[[equation]]
+id = "EQ-GZ15-DENSITY"
+name = "LIMEPY density in terms of the density integral"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.6, printed p.578 (PDF page 3), rho=(2 pi s^2)^(3/2) A I^rho"
+source_ids = ["gieles2015"]
+symbol_ids = ["SYM-s_gz", "SYM-A_gz", "SYM-Irho_gz"]
+expression = "(2*pi*s_gz**2)**(3/2)*A_gz*Irho_gz"
+returns = "density"
+note = "Eq.4 rho=int d^3v f with Eq.1 (isotropic). Tested by direct velocity quadrature of the registered DF for g=0 (Woolley branch), g=1 and non-integer g."
+
+[[equation]]
+id = "EQ-GZ15-IRHO-INTEGRAL"
+name = "Isotropic density integral, convolution form"
+representation = "symbolic"
+emits = ["latex"]
+equation_ref = "Eq.8 middle, printed p.578 (PDF page 3), I^rho=(2/sqrt(pi)) int_0^phi_hat dk k^(1/2) E_gamma(g, phi_hat-k)"
+source_ids = ["gieles2015"]
+symbol_ids = ["SYM-g_gz", "SYM-phihat_gz", "SYM-khat_gz"]
+expression = "2/sqrt(pi)*Integral(khat_gz**(1/2)*Function('E_gamma')(g_gz,phihat_gz-khat_gz),(khat_gz,0,phihat_gz))"
+returns = "density_integral"
+note = "Equal to EQ-GZ15-IRHO by the convolution formula Eq.D11 (tested by quadrature for g=0.5, 1.5, 2.7)."
+
+[[equation]]
+id = "EQ-GZ15-IRHO"
+name = "Isotropic density integral, closed form"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.8 right, printed p.578 (PDF page 3), I^rho=E_gamma(g+3/2, phi_hat)"
+source_ids = ["gieles2015"]
+symbol_ids = ["SYM-g_gz", "SYM-phihat_gz"]
+expression = "Function('E_gamma')(g_gz+3/2,phihat_gz)"
+returns = "density_integral"
+note = "The index is g+3/2 as printed (no misprint; the erratum's Eqs.20-21 normalize by the same E_gamma(g+3/2, phi_hat_0)). Production limepy_density_hat(W, g)=lowered_exponential(g+1.5, W) is this expression (tested, including g=0 and g=1). Independent check: at g=1, Gamma(5/2) E_gamma(5/2, W) equals King (1966) Eq.17 Psi(W) as registered in king1966structure (tested)."
+
+[[equation]]
+id = "EQ-GZ15-IRHOSIG2"
+name = "Isotropic pressure integral, closed form"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.9, printed p.578 (PDF page 3), I^(rho sigma^2)=(4/sqrt(pi)) int_0^phi_hat dk k^(3/2) E_gamma(g, phi_hat-k)=3 E_gamma(g+5/2, phi_hat)"
+source_ids = ["gieles2015"]
+symbol_ids = ["SYM-g_gz", "SYM-phihat_gz"]
+expression = "3*Function('E_gamma')(g_gz+5/2,phihat_gz)"
+returns = "pressure_integral"
+note = "Eq.7 rho sigma^2=(2 pi s^2)^(3/2) s^2 A I^(rho sigma^2), sigma^2=3 sigma_1d^2 the mean-square speed; sigma_hat^2=sigma^2/s^2=I^(rho sigma^2)/I^rho (p.578). The convolution form equals the closed form (tested by quadrature). Production multimass _unnormalized_sources returns (E_gamma(g+3/2,W_j), 3 E_gamma(g+5/2,W_j)) for the isotropic component sources (tested)."
+
+[[equation]]
+id = "EQ-GZ15-RHOHAT"
+name = "Dimensionless density as a ratio of density integrals"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Sec.2.1.3 text below Eq.9, printed p.578 (PDF page 3), rho_hat=I^rho/I^rho_0"
+source_ids = ["gieles2015"]
+symbol_ids = ["SYM-Irho_gz", "SYM-Irho0_gz"]
+expression = "Irho_gz/Irho0_gz"
+returns = "dimensionless_density"
+note = "I^rho_0 is Eq.8 at phi_hat=phi_hat_0. Anisotropic models normalize by the central value, where p_hat=0 and the anisotropic integral equals the isotropic one. Production LIMEPYProfile.density uses exactly this ratio (anisotropic: _aniso_density_scalar(W,p,g)/_aniso_density_scalar(W0,0,g))."
+
+[[equation]]
+id = "EQ-GZ15-IRHO-ANISO-INTEGRAL"
+name = "Anisotropic density integral, double-integral form"
+representation = "symbolic"
+emits = ["latex"]
+equation_ref = "Eq.10 first line, printed p.578 (PDF page 3), I^rho=(2/sqrt(pi)) int_0^phi_hat dk int_0^1 dt exp[k p^2 (t^2-1)] k^(1/2) E_gamma(g, phi_hat-k)"
+source_ids = ["gieles2015"]
+symbol_ids = ["SYM-g_gz", "SYM-phihat_gz", "SYM-khat_gz", "SYM-phat_gz", "SYM-tcos_gz"]
+expression = "2/sqrt(pi)*Integral(Integral(exp(khat_gz*phat_gz**2*(tcos_gz**2-1))*khat_gz**(1/2)*Function('E_gamma')(g_gz,phihat_gz-khat_gz),(tcos_gz,0,1)),(khat_gz,0,phihat_gz))"
+returns = "density_integral"
+note = "p_hat=r_hat/r_hat_a=r/r_a, t=cos theta. The second line of Eq.10 (Dawson's integral form) follows from the t integral; not registered separately. Production _aniso_density_scalar computes int_0^sqrt(2W) u^2 E_gamma(g, W-u^2/2) T(p^2 u^2/2) du with T(beta)=int_-1^1 exp[-beta(1-c^2)] dc; substituting k=u^2/2 gives exactly sqrt(2 pi) times this I^rho (tested against EQ-GZ15-IRHO-ANISO). The constant cancels in rho_hat."
+
+[[equation]]
+id = "EQ-GZ15-IRHO-ANISO"
+name = "Anisotropic density integral, closed form"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.11, printed p.578 (PDF page 3), I^rho=E_gamma(g+3/2,phi_hat)/(1+p^2)+p^2/(1+p^2) phi_hat^(g+3/2) 1F1(1, g+5/2, -phi_hat p^2)/Gamma(g+5/2)"
+source_ids = ["gieles2015"]
+symbol_ids = ["SYM-g_gz", "SYM-phihat_gz", "SYM-phat_gz"]
+expression = "Function('E_gamma')(g_gz+3/2,phihat_gz)/(1+phat_gz**2)+phat_gz**2/(1+phat_gz**2)*phihat_gz**(g_gz+3/2)*Function('hyp1f1')(1,g_gz+5/2,-phihat_gz*phat_gz**2)/Function('Gamma')(g_gz+5/2)"
+returns = "density_integral"
+note = "hyp1f1 is the confluent hypergeometric function 1F1(a,b,x) (Appendix D4), Gamma the gamma function. Equals the double integral of Eq.10 (tested by quadrature) and tends to Eq.8 as p_hat->0, i.e. r_a->infinity (tested). Departure (method only): production does NOT evaluate this closed form; it integrates the speed with a 203-node tanh-sinh rule and closes the angle integral with Dawson's function (the paper's own Sec.4.1 notes 1F1 instability for large arguments). Production limepy_density_aniso_hat equals sqrt(2 pi) times this expression to 1e-12 relative (tested at g=0.3-2.5, phi_hat=0.05-12, p_hat=0.2-5)."
+
+[[equation]]
+id = "EQ-GZ15-LIMIT-SMALL-PHI"
+name = "Lowered exponential near the truncation radius"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.19, printed p.579 (PDF page 4), lim_{phi_hat->0} E_gamma(a,phi_hat)=phi_hat^a/Gamma(a+1)"
+source_ids = ["gieles2015"]
+symbol_ids = ["SYM-a_gz", "SYM-phihat_gz"]
+expression = "phihat_gz**a_gz/Function('Gamma')(a_gz+1)"
+returns = "lowered_exponential_limit"
+note = "Polytropic behaviour near r_t. Combined with Eq.8 this gives the erratum's corrected Eq.20 (registered in gieles2018erratum). The printed Eqs.20 and 21 of this paper are wrong and are NOT registered here."
+
+[[equation]]
+id = "EQ-GZ15-LIMIT-LARGE-PHI"
+name = "Lowered exponential in deep cores"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.23, printed p.579 (PDF page 4), lim_{phi_hat->infinity} E_gamma(a,phi_hat)=exp(phi_hat)"
+source_ids = ["gieles2015"]
+symbol_ids = ["SYM-phihat_gz"]
+expression = "exp(phihat_gz)"
+returns = "lowered_exponential_limit"
+note = "Isothermal-sphere limit (tested: E_gamma(a,x)/e^x -> 1)."
+
+[[equation]]
+id = "EQ-GZ15-NORMALIZATION"
+name = "DF normalization from the central density"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.30, printed p.580 (PDF page 5), A=rho_0/((2 pi s^2)^(3/2) I^rho_0)"
+source_ids = ["gieles2015"]
+symbol_ids = ["SYM-rho0_gz", "SYM-s_gz", "SYM-Irho0_gz"]
+expression = "rho0_gz/((2*pi*s_gz**2)**(3/2)*Irho0_gz)"
+returns = "df_normalization"
+note = "Eq.6 at the centre solved for A (tested). Production never forms A: it works with rho_hat and fixes s from the total mass (EQ-GZ15-KING-RADIUS note)."
+
+[[equation]]
+id = "EQ-GZ15-VELOCITY-SCALE-J"
+name = "Multimass velocity scale of component j"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.24, printed p.579 (PDF page 4), s_j=s mu_j^(-delta)"
+source_ids = ["gieles2015"]
+symbol_ids = ["SYM-s_gz", "SYM-muj_gz", "SYM-delta_gz"]
+expression = "s_gz*muj_gz**(-delta_gz)"
+returns = "velocity_scale"
+note = "mu_j=m_j/m_bar (Eq.26). Component j rides the shared potential at depth phi_hat s^2/s_j^2=mu_j^(2 delta) phi_hat (Eq.29). Production solve_multimass_limepy uses rescale_j=mu_j^(2 delta)=(s/s_j)^2 (tested). Typical delta=1/2 (p.579)."
+
+[[equation]]
+id = "EQ-GZ15-ANISO-RADIUS-J"
+name = "Multimass anisotropy radius of component j"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.25, printed p.579 (PDF page 4), r_hat_a,j=r_hat_a mu_j^eta"
+source_ids = ["gieles2015"]
+symbol_ids = ["SYM-rahat_gz", "SYM-muj_gz", "SYM-eta_gz"]
+expression = "rahat_gz*muj_gz**eta_gz"
+returns = "anisotropy_radius"
+note = "Typical eta=0 (p.579). Production ra_hat_j=ra_hat*mu_j**eta (tested)."
+
+[[equation]]
+id = "EQ-GZ15-MEAN-MASS"
+name = "Central density-weighted mean mass"
+representation = "algorithmic"
+emits = ["latex"]
+equation_ref = "Eq.26, printed p.579 (PDF page 4), m_bar=sum_j m_j rho_0j / sum_j rho_0j"
+source_ids = ["gieles2015"]
+symbol_ids = []
+returns = "mean_mass"
+note = "A sum over components (the registry vocabulary has no Sum), so recorded with its locator and tested in Python. With alpha_j=rho_0j/rho_0 (Eq.28) this is m_bar=sum_j m_j alpha_j / sum_j alpha_j. Departure: production solve_multimass_limepy uses mu_j=m_j/sum_j(m_j alpha_j), which equals Eq.26 only when sum_j alpha_j=1 (Eq.28); the function does not enforce or renormalize Eq.28, so a caller passing unnormalized alpha_j gets m_bar off by the factor sum_j alpha_j (tested). find_alpha_for_masses always returns normalized alpha_j, so the Layer B path satisfies Eq.28."
+
+[[equation]]
+id = "EQ-GZ15-POISSON-MULTIMASS"
+name = "Multimass dimensionless Poisson equation"
+representation = "algorithmic"
+emits = ["latex"]
+equation_ref = "Eqs.27-28, printed p.580 (PDF page 5), nabla_hat^2 phi_hat=-9 sum_j alpha_j rho_hat_j, sum_j alpha_j=sum_j rho_0j/rho_0=1"
+source_ids = ["gieles2015"]
+symbol_ids = []
+returns = "second_derivative_of_phihat"
+note = "Sum over components; tested in Python. Production _coupled_rhs gives W''=-9 sum_j alpha_j rho_hat_j-2W'/xi (tested). The same caveat as EQ-GZ15-MEAN-MASS: Eq.28 is not enforced by solve_multicomponent_limepy; with sum alpha_j != 1 the King-radius unit of Eq.5 no longer applies (central curvature -3 sum alpha_j)."
+
+[[equation]]
+id = "EQ-GZ15-RHOHAT-J"
+name = "Multimass component density"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.29, printed p.580 (PDF page 5), rho_hat_j=rho_j/rho_0j=I^rho(mu_j^(2 delta) phi_hat, r_hat)/I^rho(mu_j^(2 delta) phi_hat_0, 0)"
+source_ids = ["gieles2015"]
+symbol_ids = ["SYM-muj_gz", "SYM-delta_gz", "SYM-phihat_gz", "SYM-phihat0_gz", "SYM-rhat_gz"]
+expression = "Function('I_rho')(muj_gz**(2*delta_gz)*phihat_gz,rhat_gz)/Function('I_rho')(muj_gz**(2*delta_gz)*phihat0_gz,0)"
+returns = "dimensionless_density"
+note = "I_rho(phi, r) is Eq.8 (isotropic) or Eq.11 with p_hat=r_hat/r_hat_a,j (anisotropic). Production MultiComponentSolution.density_components equals this with rescale_j=mu_j^(2 delta) (tested isotropic against Eq.8 and anisotropic against Eq.11)."
+
+[[equation]]
+id = "EQ-GZ15-ALPHA-UPDATE"
+name = "Stabilized multimass central-density iteration"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Sec.4.1, printed p.585 (PDF page 10): start alpha_j=M_j/sum_j M_j (also p.580 below Eq.29); multiply alpha_j by sqrt(M_j/M_j') and normalize again"
+source_ids = ["gieles2015"]
+symbol_ids = ["SYM-alpha_gz", "SYM-Mj_gz", "SYM-Mjp_gz"]
+expression = "alpha_gz*sqrt(Mj_gz/Mjp_gz)"
+returns = "central_density_fraction_unnormalized"
+note = "Gunn & Griffin (1979) multiply by M_j/M_j' (no square root); the paper says Gunn-Griffin does not always converge and the square-root rule is more reliable (p.585). Production _alpha_map uses fractions f_j=M_j/sum M and f_j'=realized fractions, alpha*sqrt(f_j/f_j') then renormalizes; the totals cancel in the renormalization, so this is the same map (tested). Production starts from alpha_j=f_j as the paper. Production additionally differentiates the converged fixed point by the implicit-function theorem (not in the paper)."
