@@ -4,12 +4,13 @@ These tests verify:
 1. Exact coefficient values from Marks+2012 and Jerabkova+2018
 2. Erratum-corrected negative thresholds for Marks and Jerabkova
 3. Gradient flow for inference applications
-4. Low-mass anchors, model routing and clipping contracts
+4. Low-mass anchors, model routing and domain contracts
 
 Published GC anchors and ordering have one owner in
 tests/validation/test_environment_physics.py.
 """
 
+import math
 import re
 from pathlib import Path
 
@@ -143,25 +144,23 @@ class TestJerabkovaCoefficients:
             alpha3, c["alpha3_canonical"], atol=0.01
         )  # CANONICAL KROUPA!
 
-    def test_smooth_transition(self):
-        """Smooth mode produces differentiable transition."""
-        log_mecl_6 = jnp.array(0.0)
-        FeH = jnp.array(0.0)
+    def test_published_switch(self):
+        """Canonical 2.3 below x = -0.87, the linear branch above (no blend)."""
+        c = JERABKOVA_COEFFICIENTS
+        below = alpha3_jerabkova_mecl(jnp.array(-1.85), jnp.array(0.0))
+        above = alpha3_jerabkova_mecl(jnp.array(-1.75), jnp.array(0.0))
+        x_above = c["logMecl_coeff"] * -1.75 + c["constant"]
+        assert float(below) == 2.3
+        assert float(above) == pytest.approx(-0.41 * x_above + 1.94, abs=1e-14)
 
-        alpha3_sharp = alpha3_jerabkova_mecl(log_mecl_6, FeH, smooth=False)
-        alpha3_smooth = alpha3_jerabkova_mecl(log_mecl_6, FeH, smooth=True)
-
-        # Should be close but not identical
-        assert jnp.isclose(alpha3_sharp, alpha3_smooth, atol=0.1)
-
-    def test_bounds_clipping(self):
-        """Output is clipped to [0.5, 2.3]."""
-        # Extreme case: very massive, very metal-poor → would give < 0.5
-        log_mecl_6 = jnp.array(2.0)  # 10^8 M_sun
-        FeH = jnp.array(-2.5)
-        alpha3 = alpha3_jerabkova_mecl(log_mecl_6, FeH)
-        assert float(alpha3) >= 0.5
-        assert float(alpha3) <= 2.3
+    def test_no_output_clip_and_density_domain(self):
+        """No clip inside the fitted density range; raises beyond it."""
+        c = JERABKOVA_COEFFICIENTS
+        a3 = alpha3_jerabkova_mecl(jnp.array(2.0), jnp.array(-2.28))
+        x = c["FeH_coeff"] * -2.28 + c["logMecl_coeff"] * 2.0 + c["constant"]
+        assert float(a3) == pytest.approx(-0.41 * x + 1.94, abs=1e-14)
+        with pytest.raises(Exception, match="alpha3 relation defined only"):
+            alpha3_jerabkova_mecl(jnp.array(4.0), jnp.array(-1.0))
 
 
 # =============================================================================
@@ -349,25 +348,10 @@ class TestEnvToIMFParams:
         assert jnp.isclose(params_without.alpha1, 1.3)
 
     def test_include_lowmass_variation_metal_poor_raises(self):
-        """Below Marks's tabulated range the low-mass relation raises."""
-        env = BirthEnvironment.from_cluster_mass(M_ecl=1e6, FeH=-2.3)
+        """Inside the alpha3 data but below Marks's Table 4 range: raises."""
+        env = BirthEnvironment.from_cluster_mass(M_ecl=1e6, FeH=-2.1)
         with pytest.raises(Exception, match="-2 <= .Fe/H. <= 1"):
             env_to_imf_params(env, include_lowmass_variation=True)
-
-    def test_include_lowmass_variation_uses_unclipped_feh(self):
-        """Above the alpha3 clip (+0.5) the low-mass slopes see the true [Fe/H]."""
-        env = BirthEnvironment.from_cluster_mass(M_ecl=1e6, FeH=1.0)
-        params = env_to_imf_params(env, include_lowmass_variation=True)
-        assert float(params.alpha1) == pytest.approx(1.8, abs=1e-12)
-
-    def test_smooth_alpha3(self):
-        """Smooth transition produces similar but differentiable output."""
-        env = BirthEnvironment.from_cluster_mass(M_ecl=1e6, FeH=-1.5)
-
-        params_sharp = env_to_imf_params(env, smooth_alpha3=False)
-        params_smooth = env_to_imf_params(env, smooth_alpha3=True)
-
-        assert jnp.isclose(params_sharp.alpha3, params_smooth.alpha3, atol=0.1)
 
 
 # =============================================================================
@@ -384,7 +368,7 @@ class TestGradientFlow:
 
         def nll(log_mecl, FeH):
             env = BirthEnvironment(metallicity=FeH, log_mecl=log_mecl)
-            params = env_to_imf_params(env, smooth_alpha3=True)
+            params = env_to_imf_params(env)
             return individual_mass_nll(observed_masses, params)
 
         grad_fn = jax.grad(nll, argnums=(0, 1))
@@ -401,7 +385,7 @@ class TestGradientFlow:
 
         def nll(log_mecl):
             env = BirthEnvironment(metallicity=jnp.array(-1.0), log_mecl=log_mecl)
-            params = env_to_imf_params(env, smooth_alpha3=True)
+            params = env_to_imf_params(env)
             return individual_mass_nll(massive_stars, params)
 
         # At low log_mecl, increasing it should decrease NLL
@@ -417,7 +401,7 @@ class TestGradientFlow:
         @jax.jit
         def compute_alpha3(log_mecl, FeH):
             env = BirthEnvironment(metallicity=FeH, log_mecl=log_mecl)
-            params = env_to_imf_params(env, smooth_alpha3=True)
+            params = env_to_imf_params(env)
             return params.alpha3
 
         result = compute_alpha3(jnp.array(6.0), jnp.array(-1.5))
@@ -449,17 +433,20 @@ class TestGCValidation:
 class TestNumericalStability:
     """Tests for numerical stability at edge cases."""
 
-    def test_extreme_metallicity(self):
-        """Extreme metallicity values don't cause NaN."""
-        for FeH in [-5.0, -3.0, 0.5, 2.0]:
-            alpha3 = alpha3_jerabkova_mecl(jnp.array(0.0), jnp.array(FeH))
-            assert jnp.isfinite(alpha3), f"NaN at FeH={FeH}"
+    def test_metallicity_outside_data_raises(self):
+        """[Fe/H] outside the fitted -2.28..0.2 raises; no clip."""
+        for FeH in [-5.0, -2.3, 0.25, 2.0]:
+            with pytest.raises(Exception, match="alpha3 relation defined only"):
+                alpha3_jerabkova_mecl(jnp.array(0.0), jnp.array(FeH))
 
     def test_extreme_mass(self):
-        """Extreme cluster mass values don't cause NaN."""
-        for log_mecl_6 in [-5.0, -2.0, 2.0, 5.0]:
+        """Low masses are canonical; above the densest fitted cloud it raises."""
+        for log_mecl_6 in [-5.0, -2.0]:
             alpha3 = alpha3_jerabkova_mecl(jnp.array(log_mecl_6), jnp.array(0.0))
-            assert jnp.isfinite(alpha3), f"NaN at log_mecl_6={log_mecl_6}"
+            assert float(alpha3) == 2.3
+        assert jnp.isfinite(alpha3_jerabkova_mecl(jnp.array(2.0), jnp.array(0.0)))
+        with pytest.raises(Exception, match="alpha3 relation defined only"):
+            alpha3_jerabkova_mecl(jnp.array(5.0), jnp.array(0.0))
 
     def test_zero_density(self):
         """Zero density (log_rho_6 → -∞) gives canonical IMF."""
@@ -490,16 +477,41 @@ class TestMarksTable3:
         with pytest.raises(ValueError, match="Unknown relation"):
             alpha3_marks_table3(jnp.array(0.0), relation="not_a_relation")
 
-    @pytest.mark.parametrize("relation", ["mcl", "mecl", "rho", "feh"])
-    def test_all_relations_clip_to_bounds(self, relation):
-        """Every relation returns a finite alpha3 in [0.5, 2.3]."""
-        # Sweep lambda across a wide range
-        lam = jnp.linspace(-3.0, 3.0, 25)
+    @pytest.mark.parametrize(
+        "relation,lo,hi",
+        [
+            ("mcl", -3.0, math.log10(23.10)),
+            ("mecl", -3.0, math.log10(0.25 * 23.10)),
+            ("rho", -3.0, math.log10(258.13)),
+            ("feh", -2.28, 0.2),
+        ],
+    )
+    def test_all_relations_in_domain(self, relation, lo, hi):
+        """Inside the fitted GC data alpha3 is finite in [0.82, 2.3], unclipped;
+        just outside it raises."""
+        lam = jnp.linspace(lo, hi, 25)
         a3 = alpha3_marks_table3(lam, relation=relation)
-        assert a3.shape == lam.shape
         assert jnp.all(jnp.isfinite(a3))
-        assert jnp.all(a3 >= 0.5 - 1e-9)
-        assert jnp.all(a3 <= 2.3 + 1e-9)
+        assert jnp.all((a3 >= 0.82) & (a3 <= 2.3))
+        with pytest.raises(Exception, match="alpha3 relation defined only"):
+            alpha3_marks_table3(jnp.array(hi + 0.01), relation=relation)
+
+    def test_switch_points_are_linear_values(self):
+        """Table 3 lambda_lim is M/1e6 or rho/1e6 itself (Figs 2-3: 6.8e5 Msun,
+        9.5e4 Msun pc^-3): at log10(lim) the fits meet 2.3 to their rounding."""
+        for relation in ("mcl", "rho"):
+            coef = MARKS_TABLE3_COEFFICIENTS[relation]
+            at = coef["p"] * math.log10(coef["lim"]) + coef["q"]
+            assert abs(at - 2.3) < 0.003, (relation, at)
+            just_above = alpha3_marks_table3(
+                jnp.array(math.log10(coef["lim"]) + 1e-9), relation=relation
+            )
+            assert float(just_above) == pytest.approx(at, abs=1e-8)
+        # The printed M_ecl limit (0.27e6) is not where its fit meets 2.3
+        # (that is 1.2e5 Msun): the published relation jumps 2.3 -> 2.03 there.
+        coef = MARKS_TABLE3_COEFFICIENTS["mecl"]
+        at = coef["p"] * math.log10(coef["lim"]) + coef["q"]
+        assert at == pytest.approx(2.0278, abs=1e-4)
 
     def test_feh_branch_less_than(self):
         """The '<' branch (feh): lambda < lim varies; lambda > lim stays canonical.
@@ -515,7 +527,7 @@ class TestMarksTable3:
         # Below lim (metal-poor): varied value
         feh_lo = jnp.array(-1.5)
         a3_lo = alpha3_marks_table3(feh_lo, relation="feh")
-        expected_lo = jnp.clip(p * feh_lo + q, 0.5, 2.3)  # = 1.64
+        expected_lo = p * feh_lo + q  # = 1.64
         assert jnp.isclose(a3_lo, expected_lo, atol=1e-6)
         assert float(a3_lo) < 2.3, "metal-poor should be top-heavy (below canonical)"
 
@@ -533,68 +545,32 @@ class TestMarksTable3:
         # Above lim (dense): varied
         lam_hi = jnp.array(2.0)
         a3_hi = alpha3_marks_table3(lam_hi, relation="rho")
-        expected_hi = jnp.clip(p * lam_hi + q, 0.5, 2.3)
+        expected_hi = p * lam_hi + q
         assert jnp.isclose(a3_hi, expected_hi, atol=1e-6)
 
-        # Below lim (diffuse): canonical
-        lam_lo = jnp.array(-1.0)
+        # Below lim (diffuse; lim = log10 0.095 = -1.022): canonical
+        lam_lo = jnp.array(-1.5)
         a3_lo = alpha3_marks_table3(lam_lo, relation="rho")
         assert jnp.isclose(a3_lo, 2.3, atol=1e-6)
 
-    def test_smooth_feh_branch_differentiable(self):
-        """smooth=True for the '<' (feh) branch is finite and gradient-friendly."""
-
-        def f(feh):
-            return alpha3_marks_table3(feh, relation="feh", smooth=True)
-
-        # Gradient near the transition (lim=-0.5) should be finite and non-zero
-        g = jax.grad(f)(jnp.array(-0.5))
-        assert jnp.isfinite(g)
-        # Smooth value at transition midpoint sits between canonical and varied
-        val = f(jnp.array(-0.5))
-        assert 0.5 <= float(val) <= 2.3
-
 
 # =============================================================================
-# Test _alpha3_from_x smooth/differentiable path
+# Test _alpha3_from_x: the published piecewise relation
 # =============================================================================
 
 
-class TestAlpha3FromXSmooth:
-    """Cover the smooth (tanh) branch of _alpha3_from_x and its clipping."""
+class TestAlpha3FromX:
+    """Canonical below the threshold, linear above, exact gradient in each."""
 
-    def test_smooth_is_differentiable_and_finite(self):
-        """jax.grad through the smooth tanh transition is finite."""
-
+    def test_branches_and_gradients(self):
         def f(x):
-            return _alpha3_from_x(
-                x, threshold=-0.87, slope=-0.41, intercept=1.94, smooth=True
-            )
+            return _alpha3_from_x(x, threshold=-0.87, slope=-0.41, intercept=1.94)
 
-        for x0 in [-2.0, -0.87, 0.0, 1.0]:
-            g = jax.grad(f)(jnp.array(x0))
-            assert jnp.isfinite(g), f"non-finite gradient at x={x0}"
-
-    def test_smooth_clipped_to_bounds(self):
-        """Smooth output is clipped to [0.5, 2.3] even for extreme x."""
-        x = jnp.linspace(-10.0, 20.0, 60)
-        a3 = _alpha3_from_x(
-            x, threshold=-0.87, slope=-0.41, intercept=1.94, smooth=True
-        )
-        assert jnp.all(a3 >= 0.5 - 1e-9)
-        assert jnp.all(a3 <= 2.3 + 1e-9)
-
-    def test_smooth_approaches_canonical_below_threshold(self):
-        """Far below threshold, smooth alpha3 -> canonical 2.3."""
-        a3 = _alpha3_from_x(
-            jnp.array(-5.0),
-            threshold=-0.87,
-            slope=-0.41,
-            intercept=1.94,
-            smooth=True,
-            smooth_width=0.2,
-        )
-        assert jnp.isclose(a3, 2.3, atol=0.05)
+        assert float(f(jnp.array(-2.0))) == 2.3
+        assert float(jax.grad(f)(jnp.array(-2.0))) == 0.0
+        for x0 in (-0.87, 0.0, 1.0):
+            assert float(f(jnp.array(x0))) == pytest.approx(-0.41 * x0 + 1.94)
+            assert float(jax.grad(f)(jnp.array(x0))) == -0.41
 
 
 # =============================================================================
@@ -606,23 +582,20 @@ class TestEnvToIMFParamsAllModels:
     """Cover every model dispatch branch in env_to_imf_params."""
 
     @pytest.mark.parametrize(
-        "model,smooth_alpha3,sfe,logrho",
+        "model,sfe,logrho",
         [
-            pytest.param("jerabkova_mecl", False, 0.1, 1.0, id="mass-only"),
-            pytest.param("marks_rho", False, 0.33, 1.0, id="density-override"),
-            pytest.param("marks_rho", True, 0.33, 0.095, id="smoothed-density"),
+            pytest.param("jerabkova_mecl", 0.1, 1.0, id="mass-only"),
+            pytest.param("marks_rho", 0.33, 1.0, id="density-override"),
+            pytest.param("marks_rho", 0.33, -0.5, id="low-density-override"),
         ],
     )
-    def test_mapping_route_value_and_derivative(
-        self, model, smooth_alpha3, sfe, logrho, tolerances
-    ):
+    def test_mapping_route_value_and_derivative(self, model, sfe, logrho, tolerances):
         """Unified routes match retained scalar algebra in the stated interiors.
 
         Coordinates are (log10 M_ecl/Msun, [Fe/H], SFE, log10 rho_cl/1e6).
         The host oracle uses the retained coefficients and analytic derivatives;
         it does not call a production mapping helper or validate those empirical
-        coefficients independently. The smooth-density case is at its blend
-        midpoint and away from output clipping.
+        coefficients independently.
         """
         point = np.array([6.0, -1.5, sfe, logrho], dtype=np.float64)
         expected_gradient = np.zeros(4, dtype=np.float64)
@@ -631,25 +604,14 @@ class TestEnvToIMFParamsAllModels:
             expected = -0.41 * x + 1.94
             expected_gradient[:2] = [-0.41 * 0.6039, -0.41 * -0.14]
         else:
-            varied = -0.43 * point[3] + 1.86
-            if smooth_alpha3:
-                tanh = np.tanh((point[3] - 0.095) / 0.2)
-                weight = 0.5 * (1.0 + tanh)
-                expected = (1.0 - weight) * 2.3 + weight * varied
-                expected_gradient[3] = (
-                    -0.43 * weight + (varied - 2.3) * (1.0 - tanh**2) / 0.4
-                )
-            else:
-                expected = varied
-                expected_gradient[3] = -0.43
+            expected = -0.43 * point[3] + 1.86
+            expected_gradient[3] = -0.43
 
         def slope(p):
             env = BirthEnvironment(
                 log_mecl=p[0], metallicity=p[1], sfe=p[2], log_rho_cl=p[3]
             )
-            return env_to_imf_params(
-                env, model=model, smooth_alpha3=smooth_alpha3
-            ).alpha3
+            return env_to_imf_params(env, model=model).alpha3
 
         p = jnp.asarray(point)
         for value in (slope(p), jax.jit(slope)(p)):
@@ -670,7 +632,7 @@ class TestEnvToIMFParamsAllModels:
         "model,logmass,feh,sfe",
         [
             pytest.param("marks_mcl", 6.0, -1.5, 0.1, id="cloud-mass"),
-            pytest.param("marks_mecl", 7.0, -2.0, 0.1, id="stellar-mass"),
+            pytest.param("marks_mecl", 6.5, -2.0, 0.1, id="stellar-mass"),
             pytest.param("marks_rho", 7.0, -2.0, 0.1, id="computed-density"),
             pytest.param("marks_feh", 7.0, -2.0, 0.1, id="metallicity"),
         ],
@@ -681,7 +643,7 @@ class TestEnvToIMFParamsAllModels:
         """Retained Table-3 interiors match host values and chain derivatives.
 
         Coordinates are (log10 M_ecl/Msun, [Fe/H], SFE), without a density
-        override. These existing fixtures avoid thresholds and output clips.
+        override. These fixtures sit inside the fitted data, away from thresholds.
         The oracle checks the retained laws, not their empirical calibration.
         """
         point = np.array([logmass, feh, sfe], dtype=np.float64)
@@ -751,8 +713,8 @@ class TestEnvToIMFParamsAllModels:
             "jerabkova_mecl": -0.41 * (-0.14 * -1.5 + 0.2161) + 1.94,
             "jerabkova_rho": -0.41 * (-0.14 * -1.5 + 0.99 * logrho) + 1.94,
             "marks_plane": -0.4072 * (-0.139 * -1.5 + 0.990 * logrho) + 1.9383,
-            "marks_mcl": 2.3,
-            "marks_mecl": 2.3,
+            "marks_mcl": -0.94 * np.log10(1.0 / 0.33) + 2.14,
+            "marks_mecl": 1.59,
             "marks_rho": -0.43 * logrho + 1.86,
             "marks_feh": 0.66 * -1.5 + 2.63,
         }
@@ -787,14 +749,14 @@ class TestEnvToIMFParamsAllModels:
         ],
     )
     def test_model_branch_returns_valid_params(self, model):
-        """Each model returns IMFParams with alpha3 in [0.5, 2.3] and fixed lows."""
-        # Massive, dense, metal-poor cluster exercises top-heavy branches
-        env = BirthEnvironment.from_cluster_mass(M_ecl=1e7, FeH=-2.0, sfe=0.1)
+        """Each model returns IMFParams with alpha3 in [0.82, 2.3] and fixed lows."""
+        # Massive, dense, metal-poor cluster inside the fitted data
+        env = BirthEnvironment.from_cluster_mass(M_ecl=3e6, FeH=-2.0, sfe=0.3)
         params = env_to_imf_params(env, model=model)
 
         assert jnp.isfinite(params.alpha3), f"{model}: alpha3 not finite"
-        assert 0.5 - 1e-9 <= float(params.alpha3) <= 2.3 + 1e-9, (
-            f"{model}: alpha3={float(params.alpha3)} out of [0.5, 2.3]"
+        assert 0.82 <= float(params.alpha3) <= 2.3, (
+            f"{model}: alpha3={float(params.alpha3)} out of [0.82, 2.3]"
         )
         # Without lowmass variation, alpha1/alpha2 stay canonical
         assert jnp.isclose(params.alpha0, 0.3)
@@ -812,7 +774,7 @@ class TestEnvToIMFParamsAllModels:
     def test_marks_mcl_uses_cloud_mass(self):
         """marks_mcl divides M_ecl by SFE (M_cl) before the table3 lookup."""
         # With high mass + low SFE, M_cl is large -> top-heavy via '>' branch
-        env = BirthEnvironment.from_cluster_mass(M_ecl=1e7, FeH=-1.0, sfe=0.05)
+        env = BirthEnvironment.from_cluster_mass(M_ecl=1e6, FeH=-1.0, sfe=0.1)
         params = env_to_imf_params(env, model="marks_mcl")
         M_ecl = 10.0**env.log_mecl
         log_mcl_6 = jnp.log10(M_ecl / env.sfe) - 6.0
@@ -845,21 +807,11 @@ class TestEnvToIMFParamsAllModels:
         # Metal-poor -> shallower than canonical 1.3
         assert float(params.alpha1) < 1.3
 
-    def test_clamp_domain_false_vs_true_out_of_range_feh(self):
-        """clamp_domain=False passes raw FeH; True clamps to [-2.5, 0.5]."""
-        # FeH = -4.0 is below the calibrated floor (-2.5)
+    def test_out_of_range_feh_raises(self):
+        """No clamp: [Fe/H] = -4 is outside the fitted data and raises."""
         env = BirthEnvironment.from_cluster_mass(M_ecl=1e6, FeH=-4.0)
-
-        params_clamped = env_to_imf_params(env, model="marks_feh", clamp_domain=True)
-        params_raw = env_to_imf_params(env, model="marks_feh", clamp_domain=False)
-
-        # Clamped uses FeH=-2.5; raw uses FeH=-4.0 -> different alpha3
-        a3_at_clamp = alpha3_marks_table3(jnp.array(-2.5), relation="feh")
-        a3_at_raw = alpha3_marks_table3(jnp.array(-4.0), relation="feh")
-        assert jnp.isclose(params_clamped.alpha3, a3_at_clamp, atol=1e-6)
-        assert jnp.isclose(params_raw.alpha3, a3_at_raw, atol=1e-6)
-        # They genuinely differ (clamping changed the result)
-        assert not jnp.isclose(params_clamped.alpha3, params_raw.alpha3, atol=1e-3)
+        with pytest.raises(Exception, match="alpha3 relation defined only"):
+            env_to_imf_params(env, model="marks_feh")
 
 
 # =============================================================================
@@ -887,35 +839,30 @@ class TestEnvGradients:
     """Autodiff env-parameter gradients match central finite differences.
 
     Evaluated in a top-heavy regime where the varied branch (slope*x+intercept) is
-    active and unclipped, so the gradient is non-zero. Uses smooth=True to
-    blend the threshold locally; output clipping is still not globally smooth.
+    active, so the gradient is non-zero; there is no clip or blend.
     """
 
     def test_jerabkova_generalized_grad_FeH(self):
         _assert_grad_matches_fd(
-            lambda fe: alpha3_jerabkova_generalized(fe, 1e6, 0.33, smooth=True), -1.0
+            lambda fe: alpha3_jerabkova_generalized(fe, 1e6, 0.33), -1.0
         )
 
     def test_jerabkova_generalized_grad_sfe(self):
         _assert_grad_matches_fd(
-            lambda s: alpha3_jerabkova_generalized(-1.0, 1e6, s, smooth=True),
+            lambda s: alpha3_jerabkova_generalized(-1.0, 1e6, s),
             0.33,
             h=1e-4,
         )
 
     def test_jerabkova_mecl_grad_logmass(self):
         # Mass dependence via the natural log-mass variable (O(0.1) gradient).
-        _assert_grad_matches_fd(
-            lambda lm: alpha3_jerabkova_mecl(lm, -1.0, smooth=True), 0.0
-        )
+        _assert_grad_matches_fd(lambda lm: alpha3_jerabkova_mecl(lm, -1.0), 0.0)
 
     def test_marks_plane_grad_logrho(self):
-        _assert_grad_matches_fd(lambda r: alpha3_marks_plane(r, -1.5, smooth=True), 1.0)
+        _assert_grad_matches_fd(lambda r: alpha3_marks_plane(r, -1.5), 1.0)
 
     def test_marks_plane_grad_FeH(self):
-        _assert_grad_matches_fd(
-            lambda fe: alpha3_marks_plane(1.0, fe, smooth=True), -1.5
-        )
+        _assert_grad_matches_fd(lambda fe: alpha3_marks_plane(1.0, fe), -1.5)
 
     def test_x_jerabkova_grad_FeH(self):
         # x is unconditional (no threshold): grad is exactly the FeH coefficient.
@@ -923,33 +870,27 @@ class TestEnvGradients:
 
 
 class TestSFEExtreme:
-    """alpha3 stays finite and clipped to [0.5, 2.3] at SFE extremes (no NaN)."""
+    """Low SFE means a denser cloud: beyond the fitted densities it raises;
+    high SFE is canonical."""
 
-    @pytest.mark.parametrize("sfe", [1e-6, 1e-3, 0.33, 100.0, 1e6])
-    def test_alpha3_finite_and_bounded(self, sfe):
+    @pytest.mark.parametrize("sfe", [0.33, 100.0, 1e6])
+    def test_alpha3_finite_inside(self, sfe):
         a3 = alpha3_jerabkova_generalized(
             jnp.array(-1.0), jnp.array(1e6), jnp.array(sfe)
         )
-        assert jnp.isfinite(a3), f"alpha3 non-finite at sfe={sfe}: {a3}"
-        assert 0.5 - 1e-9 <= float(a3) <= 2.3 + 1e-9, (
-            f"alpha3={float(a3)} out of [0.5,2.3] at sfe={sfe}"
-        )
+        assert jnp.isfinite(a3) and 0.82 <= float(a3) <= 2.3
 
-    def test_sfe_extremes_saturate(self):
-        # sfe -> 0 => most top-heavy (clips to 0.5); sfe -> inf => canonical (2.3)
-        a_low = float(
+    @pytest.mark.parametrize("sfe", [1e-6, 1e-3])
+    def test_dense_cloud_raises(self, sfe):
+        with pytest.raises(Exception, match="alpha3 relation defined only"):
             alpha3_jerabkova_generalized(
-                jnp.array(-1.0), jnp.array(1e6), jnp.array(1e-6)
+                jnp.array(-1.0), jnp.array(1e6), jnp.array(sfe)
             )
-        )
+
+    def test_high_sfe_canonical(self):
         a_high = float(
             alpha3_jerabkova_generalized(
                 jnp.array(-1.0), jnp.array(1e6), jnp.array(1e6)
             )
         )
-        assert a_low == pytest.approx(0.5, abs=1e-6), (
-            f"sfe->0 should clip to 0.5, got {a_low}"
-        )
-        assert a_high == pytest.approx(2.3, abs=1e-6), (
-            f"sfe->inf should be canonical 2.3, got {a_high}"
-        )
+        assert a_high == 2.3

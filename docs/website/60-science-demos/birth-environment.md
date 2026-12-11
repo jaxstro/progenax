@@ -217,7 +217,8 @@ passes through the truth ★, and every point on it is an equally good fit.
   low-mass-slope variation can add a second independent slope direction in
   active interiors. All three slopes still depend on at most metallicity and
   one density combination, so the three-parameter mass-only information has
-  rank at most two. Clipping can reduce that rank further.
+  rank at most two. Below the switch, where $\alpha_3$ is canonical, the
+  high-mass direction vanishes and the rank drops further.
 - **Clean Jerabkova relation.** Truth and fit share the same $\alpha_3(\text{env})$
   map; the demo isolates the *inverse-problem structure*, not relation
   uncertainty.

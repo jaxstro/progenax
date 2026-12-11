@@ -324,15 +324,15 @@
     - name: Fe_H
       meaning: "metallicity [Fe/H]"
       units: dex
-      typical_range: "-2 – +0.5"
+      typical_range: "alpha_3: -2.28 to +0.2 (raises outside); alpha_1,2: -2 to +1"
       code_arg: "BirthEnvironment(metallicity=...)"
     - name: log_mecl
       meaning: "required log10 embedded stellar mass in Msun; density is computed from this and sfe if no override is supplied"
       units: dex
-      typical_range: "mapping input guard [3,8], not an empirical validity certificate"
+      typical_range: "no lower limit; alpha_3 raises above the fitted cluster masses and densities"
       code_arg: "BirthEnvironment(log_mecl=...)"
     - name: sfe
-      meaning: "embedded stellar mass / total birth-cloud mass; mapping does not clip or validate this fraction"
+      meaning: "embedded stellar mass / total birth-cloud mass; not clipped; a low value raises the computed density, which can leave the fitted range"
       units: dimensionless
       typical_range: "default 0.33; wider domains unqualified"
       code_arg: "BirthEnvironment(sfe=...)"
@@ -369,7 +369,7 @@
     assumptions:
     - erratum-corrected threshold -0.87 (Jerabkova 2018 Eq. 6)
     - canonical 2.3 below threshold; retained coefficients give a 0.007436 jump at the default hard threshold
-    - implementation clips alpha_3 to [0.5,2.3]; smooth=True is an opt-in tanh blend, not the default
+    - no output clip and no blend; raises outside the fitted globular-cluster data
     theory_ref: 10-theory/imfs/environment.md#fundamental-fit
   - label: alpha3-marks-eq15
     registry_ref:
@@ -401,7 +401,7 @@
         units: dimensionless
     assumptions:
     - Marks Eq.11 and Table3, printed p.2251; equality takes canonical branch
-    - source expression excludes production output clip [0.5,2.3] and opt-in tanh blend
+    - lambda_lim is the linear value in units of 1e6, compared as log10(lambda_lim); no clip or blend; raises outside the fitted data
     - agent-checked transcription; no wider empirical-domain qualification
     theory_ref: 10-theory/imfs/environment.md#alpha3-lambda
   - label: environment-table3-mecl
@@ -416,7 +416,7 @@
         units: dimensionless
     assumptions:
     - Marks Eq.11 and Table3, printed p.2251; equality takes canonical branch
-    - source expression excludes production output clip [0.5,2.3] and opt-in tanh blend
+    - lambda_lim is the linear value in units of 1e6, compared as log10(lambda_lim); no clip or blend; raises outside the fitted data
     - agent-checked transcription; no wider empirical-domain qualification
     theory_ref: 10-theory/imfs/environment.md#alpha3-lambda
   - label: environment-table3-rho
@@ -431,7 +431,7 @@
         units: dimensionless
     assumptions:
     - Marks Eq.11 and Table3, printed p.2251; equality takes canonical branch
-    - source expression excludes production output clip [0.5,2.3] and opt-in tanh blend
+    - lambda_lim is the linear value in units of 1e6, compared as log10(lambda_lim); no clip or blend; raises outside the fitted data
     - agent-checked transcription; no wider empirical-domain qualification
     theory_ref: 10-theory/imfs/environment.md#alpha3-lambda
   - label: environment-table3-feh
@@ -446,7 +446,7 @@
         units: dimensionless
     assumptions:
     - Marks Eq.11 and Table3, printed p.2251; equality takes canonical branch
-    - source expression excludes production output clip [0.5,2.3] and opt-in tanh blend
+    - lambda_lim is the linear value in units of 1e6, compared as log10(lambda_lim); no clip or blend; raises outside the fitted data
     - agent-checked transcription; no wider empirical-domain qualification
     theory_ref: 10-theory/imfs/environment.md#alpha3-lambda
   - label: environment-lowmass
@@ -462,7 +462,7 @@
         units: dimensionless
     assumptions:
     - Marks Eq.12, printed p.2252; adopts the approximately 0.5 central estimate
-    - excludes production metallicity clip and slope floors; extrapolation below -0.5 is uncertain
+    - no clip and no slope floor; raises outside the Table 4 range -2 <= [Fe/H] <= +1
     theory_ref: 10-theory/imfs/environment.md#alpha-low
   - label: environment-marks-coordinate
     registry_ref:
@@ -487,7 +487,7 @@
         units: dimensionless
     assumptions:
     - printed Eq.6, PDF p.6
-    - production clips output to [0.5,2.3]; hard-switch derivative is undefined at the jump; smoothing is opt-in
+    - no clip or blend; hard-switch derivative is undefined at the jump; raises outside the fitted data
     theory_ref: 10-theory/imfs/environment.md#cluster-density-conversion
   - label: environment-jerabkova-coordinate
     registry_ref:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import TYPE_CHECKING, cast
 
 import equinox as eqx
@@ -21,6 +22,53 @@ from .coefficients import (
 from .density import (
     compute_log_rho_cl_6,
 )
+
+# =============================================================================
+# Domain of the alpha_3 relations: the data they were fitted to
+# =============================================================================
+# Marks et al. (2012, MNRAS 422, 2246) Table 1 globular clusters plus the Table 2
+# starburst clusters; Jerabkova et al. (2018, A&A 620, A39) Sect. 3.2. Below the
+# thresholds the IMF is the canonical field IMF, so no lower mass or density limit.
+ALPHA3_FEH_MIN = -2.28  # most metal-poor GC fitted, NGC 6341 (Table 1)
+ALPHA3_FEH_MAX = 0.2  # Jerabkova+2018 Sect. 3.2: populations up to [Fe/H] ~ +0.2
+# Densest object fitted: NGC 7078, rho_cl = 258.13e6 Msun pc^-3 (Table 1; UCDs in
+# Fig. 3 are below it).
+ALPHA3_LOG_RHO6_MAX = math.log10(258.13)
+# The Table 3 mass relations are fits to the GCs alone (the UCD models form a
+# separate, parallel sequence in Fig. 2): most massive cloud core NGC 5139,
+# M_cl = 23.10e6 Msun, stellar mass eps*M_cl = 0.25 * 23.10e6 Msun (Table 1).
+ALPHA3_LOG_MCL6_MAX = math.log10(23.10)
+ALPHA3_LOG_MECL6_MAX = math.log10(0.25 * 23.10)
+
+
+def _in_domain(value, lo, hi, what):
+    """``value``, raising (eagerly and under jit) where it is outside [lo, hi]."""
+    value = jnp.asarray(value)
+    bad = jnp.zeros(value.shape, dtype=bool)
+    if lo is not None:
+        bad = bad | (value < lo)
+    if hi is not None:
+        bad = bad | (value > hi)
+    return eqx.error_if(value, bad, f"alpha3 relation defined only for {what}")
+
+
+def _check_feh(FeH):
+    return _in_domain(FeH, ALPHA3_FEH_MIN, ALPHA3_FEH_MAX, "-2.28 <= [Fe/H] <= 0.2")
+
+
+_RHO_MSG = "alpha3 relation defined only for rho_cl <= 2.58e8 Msun pc^-3"
+
+
+def _check_log_rho6(log_rho_6):
+    return eqx.error_if(
+        jnp.asarray(log_rho_6), jnp.asarray(log_rho_6) > ALPHA3_LOG_RHO6_MAX, _RHO_MSG
+    )
+
+
+def _check_rho_through(x, log_rho_6):
+    """``x``, raising where the cloud density implied alongside it is too high."""
+    return eqx.error_if(x, jnp.asarray(log_rho_6) > ALPHA3_LOG_RHO6_MAX, _RHO_MSG)
+
 
 # =============================================================================
 # Generalized x Functions
@@ -111,47 +159,19 @@ def _alpha3_from_x(
     slope: float,
     intercept: float,
     canonical: float = 2.3,
-    smooth: bool = False,
-    smooth_width: float = 0.2,
 ) -> Float[Array, "..."]:
-    """Compute α₃ from x parameter with optional smoothing.
+    """α₃ from the x coordinate, the piecewise relation as published.
 
-    α₃(x) = {
-        slope × x + intercept,  if x ≥ threshold
-        canonical,               otherwise
-    }
-
-    Args:
-        x: x parameter (Jerabkova or Marks)
-        threshold: Transition threshold
-        slope: Linear slope
-        intercept: Linear intercept
-        canonical: Canonical α₃ value (2.3)
-        smooth: Use tanh smoothing for gradients
-        smooth_width: Width of tanh transition
-
-    Returns:
-        α₃, clipped to [0.5, 2.3]
+    α₃(x) = slope × x + intercept if x ≥ threshold, else canonical.
+    No output clip: inside the fitted domain α₃ stays within [0.82, 2.3].
     """
-    if smooth:
-        transition = 0.5 * (1.0 + jnp.tanh((x - threshold) / smooth_width))
-        alpha3_varied = slope * x + intercept
-        alpha3 = canonical * (1 - transition) + alpha3_varied * transition
-    else:
-        alpha3 = jnp.where(
-            x >= threshold,
-            slope * x + intercept,
-            canonical,
-        )
-    return jnp.clip(alpha3, 0.5, 2.3)
+    return jnp.where(x >= threshold, slope * x + intercept, canonical)
 
 
 def alpha3_jerabkova_generalized(
     FeH: Float[Array, "..."],
     M_ecl: Float[Array, "..."],
     sfe: Float[Array, "..."],
-    smooth: bool = False,
-    smooth_width: float = 0.2,
 ) -> Float[Array, "..."]:
     """α₃ from generalized Jerabkova with explicit ε (RECOMMENDED).
 
@@ -163,96 +183,93 @@ def alpha3_jerabkova_generalized(
     deliberately use the density-consistent 8π constant so the mass- and density-
     based paths agree; it does not reproduce Eq. 9 as literally printed.
 
+    Domain: -2.28 <= [Fe/H] <= 0.2 and the implied cloud density
+    rho_cl <= 2.58e8 M☉ pc⁻³ (the fitted data); raises outside.
+
     Args:
         FeH: Metallicity [Fe/H]
         M_ecl: Cluster stellar mass [M☉]
         sfe: Star formation efficiency
-        smooth: Use tanh smoothing
-        smooth_width: Smoothing width
 
     Returns:
-        α₃, clipped to [0.5, 2.3]
+        α₃
     """
     c = JERABKOVA_COEFFICIENTS
-    x = x_jerabkova_generalized(FeH, M_ecl, sfe)
+    FeH = _check_feh(FeH)
+    x = _check_rho_through(
+        x_jerabkova_generalized(FeH, M_ecl, sfe), compute_log_rho_cl_6(M_ecl, sfe)
+    )
     return _alpha3_from_x(
         x,
         c["x_threshold"],
         c["alpha3_slope"],
         c["alpha3_intercept"],
         c["alpha3_canonical"],
-        smooth,
-        smooth_width,
     )
 
 
 def alpha3_jerabkova_mecl(
     log_mecl_6: Float[Array, "..."],
     FeH: Float[Array, "..."],
-    smooth: bool = False,
-    smooth_width: float = 0.2,
 ) -> Float[Array, "..."]:
     """Mass-based α₃ from cluster mass (assumes ε = 0.33).
 
     x = -0.14 × [Fe/H] + 0.6039 × log₁₀(M_ecl/10⁶) + 0.2161
 
+    Domain (Marks+2012 Table 1; Jerabkova+2018 Sect. 3.2): -2.28 <= [Fe/H] <= 0.2
+    and the implied rho_cl <= 2.58e8 M☉ pc⁻³.
+
     Args:
         log_mecl_6: log₁₀(M_ecl / 10⁶ M☉)
         FeH: Metallicity [Fe/H]
-        smooth: Use tanh smoothing
-        smooth_width: Smoothing width
 
     Returns:
-        α₃, clipped to [0.5, 2.3]
+        α₃
     """
     c = JERABKOVA_COEFFICIENTS
+    FeH = _check_feh(FeH)
     x = c["FeH_coeff"] * FeH + c["logMecl_coeff"] * log_mecl_6 + c["constant"]
+    x = _check_rho_through(
+        x, compute_log_rho_cl_6(10.0 ** (jnp.asarray(log_mecl_6) + 6.0), DEFAULT_SFE)
+    )
     return _alpha3_from_x(
         x,
         c["x_threshold"],
         c["alpha3_slope"],
         c["alpha3_intercept"],
         c["alpha3_canonical"],
-        smooth,
-        smooth_width,
     )
 
 
 def alpha3_jerabkova_rho(
     log_rho_6: Float[Array, "..."],
     FeH: Float[Array, "..."],
-    smooth: bool = False,
-    smooth_width: float = 0.2,
 ) -> Float[Array, "..."]:
     """Jerabkova+2018 Eq. 7: α₃ from density.
+
+    Domain: -2.28 <= [Fe/H] <= 0.2 and rho_cl <= 2.58e8 M☉ pc⁻³.
 
     Args:
         log_rho_6: log₁₀(ρ_cl / 10⁶ M☉ pc⁻³)
         FeH: Metallicity [Fe/H]
-        smooth: Use tanh smoothing
-        smooth_width: Smoothing width
 
     Returns:
-        α₃, clipped to [0.5, 2.3]
+        α₃
     """
     c = JERABKOVA_COEFFICIENTS
-    x = x_jerabkova_rho(FeH, log_rho_6)
+    x = x_jerabkova_rho(_check_feh(FeH), _check_log_rho6(log_rho_6))
     return _alpha3_from_x(
         x,
         c["x_threshold"],
         c["alpha3_slope"],
         c["alpha3_intercept"],
         c["alpha3_canonical"],
-        smooth,
-        smooth_width,
     )
 
 
 def alpha3_marks_plane(
     log_rho_6: Float[Array, "..."],
     FeH: Float[Array, "..."],
-    smooth: bool = False,
-    smooth_width: float = 0.2,
 ) -> Float[Array, "..."]:
     """Marks+2012 Fundamental Plane (Eq. 14-15), with the 2014 erratum applied.
 
@@ -261,9 +278,11 @@ def alpha3_marks_plane(
 
     The adopted threshold is the 2014 erratum's -0.87 (Marks et al. 2014,
     MNRAS 442, 3315). With the retained coefficients, the varied branch is
-    2.292564 at that threshold, so the default hard switch has a 0.007436 jump
-    from the canonical 2.3. Derivatives apply within branches. Optional tanh
-    smoothing changes the mapping near the switch; the final clip remains.
+    2.292564 at that threshold, so the published hard switch has a 0.007436
+    jump from the canonical 2.3. Derivatives apply within branches.
+    Domain: -2.28 <= [Fe/H] <= 0.2 and rho_cl <= 2.58e8 M☉ pc⁻³ (the fitted
+    data); raises outside.
+
     The separate `alpha3_jerabkova_rho` uses rounded slope/intercept and a
     slightly different metallicity coefficient; the two helpers are close,
     rather than identical.
@@ -271,72 +290,68 @@ def alpha3_marks_plane(
     Args:
         log_rho_6: log₁₀(ρ_cl / 10⁶ M☉ pc⁻³)
         FeH: Metallicity [Fe/H]
-        smooth: Use tanh smoothing
-        smooth_width: Smoothing width
 
     Returns:
-        α₃, clipped to [0.5, 2.3]
+        α₃
     """
     c = MARKS_COEFFICIENTS
-    x_hat = x_hat_marks_plane(FeH, log_rho_6)
+    x_hat = x_hat_marks_plane(_check_feh(FeH), _check_log_rho6(log_rho_6))
     return _alpha3_from_x(
         x_hat,
         c["x_hat_threshold"],
         c["alpha3_slope"],
         c["alpha3_intercept"],
         c["alpha3_canonical"],
-        smooth,
-        smooth_width,
     )
+
+
+# Table 3 domains: limits in each relation's own coordinate.
+_TABLE3_DOMAIN = {
+    "mcl": (None, ALPHA3_LOG_MCL6_MAX, "M_cl <= 2.31e7 Msun"),
+    "mecl": (None, ALPHA3_LOG_MECL6_MAX, "M_ecl <= 5.78e6 Msun"),
+    "rho": (None, ALPHA3_LOG_RHO6_MAX, "rho_cl <= 2.58e8 Msun pc^-3"),
+    "feh": (ALPHA3_FEH_MIN, ALPHA3_FEH_MAX, "-2.28 <= [Fe/H] <= 0.2"),
+}
 
 
 def alpha3_marks_table3(
     lambda_param: Float[Array, "..."],
     relation: str,
-    smooth: bool = False,
-    smooth_width: float = 0.2,
 ) -> Float[Array, "..."]:
     """Marks+2012 Table 3: 1D relations for α₃.
 
-    α₃(λ) = p × λ + q, if λ ≷ λ_lim
+    α₃(λ) = p × λ + q, if λ ≷ λ_lim, else 2.3 (Eq. 11). For the mass and density
+    relations λ is a log₁₀ (of M/10⁶ M☉ or ρ/10⁶ M☉ pc⁻³) while the tabulated
+    λ_lim is the value itself in those units: Figs 2 and 3 place the switch at
+    M_cl = 6.8e5 M☉ and ρ_cl = 9.5e4 M☉ pc⁻³, so λ is compared with
+    log₁₀ λ_lim. For [Fe/H] λ_lim is used as printed (-0.5).
+    Domain: the GC data the relations were fitted to (see ``_TABLE3_DOMAIN``);
+    raises outside.
 
     Args:
-        lambda_param: Parameter value (log₁₀(M/10⁶), log₁₀(ρ/10⁶), or [Fe/H])
+        lambda_param: log₁₀(M/10⁶), log₁₀(ρ/10⁶), or [Fe/H]
         relation: One of "mcl", "mecl", "rho", "feh"
-        smooth: Use tanh smoothing
-        smooth_width: Smoothing width
 
     Returns:
-        α₃, clipped to [0.5, 2.3]
+        α₃
     """
     if relation not in MARKS_TABLE3_COEFFICIENTS:
         raise ValueError(
             f"Unknown relation: {relation}. Use 'mcl', 'mecl', 'rho', or 'feh'"
         )
-
     coef = MARKS_TABLE3_COEFFICIENTS[relation]
     # The table mixes float coefficients with a str branch flag, so mypy infers the
     # values as ``object``; cast the numeric ones back to float for the arithmetic.
     p = cast(float, coef["p"])
     q = cast(float, coef["q"])
     lim = cast(float, coef["lim"])
-    branch = coef["branch"]
-
+    lim = lim if relation == "feh" else math.log10(lim)
+    lo, hi, what = _TABLE3_DOMAIN[relation]
+    lambda_param = _in_domain(lambda_param, lo, hi, what)
     alpha3_varied = p * lambda_param + q
-
-    if smooth:
-        if branch == ">":
-            transition = 0.5 * (1.0 + jnp.tanh((lambda_param - lim) / smooth_width))
-        else:  # branch == "<"
-            transition = 0.5 * (1.0 - jnp.tanh((lambda_param - lim) / smooth_width))
-        alpha3 = 2.3 * (1 - transition) + alpha3_varied * transition
-    else:
-        if branch == ">":
-            alpha3 = jnp.where(lambda_param > lim, alpha3_varied, 2.3)
-        else:  # branch == "<"
-            alpha3 = jnp.where(lambda_param < lim, alpha3_varied, 2.3)
-
-    return jnp.clip(alpha3, 0.5, 2.3)
+    if coef["branch"] == ">":
+        return jnp.where(lambda_param > lim, alpha3_varied, 2.3)
+    return jnp.where(lambda_param < lim, alpha3_varied, 2.3)
 
 
 # =============================================================================
@@ -393,15 +408,14 @@ def env_to_imf_params(
     env: BirthEnvironment,
     model: str = "jerabkova_generalized",
     include_lowmass_variation: bool = False,
-    smooth_alpha3: bool = False,
-    smooth_width: float = 0.2,
-    clamp_domain: bool = True,
 ) -> IMFParams:
     """Convert birth environment to 4-segment IMF parameters.
 
-    Gradients flow through the active smooth branches. Hard thresholds and
-    clipping boundaries are not globally differentiable; clipped inputs can
-    have zero derivatives. Model and Boolean options are static under JIT.
+    The α₃ relations are the published piecewise fits: canonical 2.3 below a
+    threshold, linear above. Gradients are exact within each branch; on the
+    canonical side α₃ does not depend on the environment. Inputs outside the
+    data the relations were fitted to raise (eagerly and under jit); there are
+    no clips. Model and Boolean options are static under JIT.
 
     Models:
         - "kroupa": Standard Kroupa (2001), ignores environment
@@ -418,19 +432,11 @@ def env_to_imf_params(
         env: BirthEnvironment with metallicity, log_mecl, sfe
         model: Model name (see above)
         include_lowmass_variation: Apply Marks Eq. 12 to α₁, α₂ (default False);
-            needs -2 <= [Fe/H] <= 1 (raises otherwise), and uses the environment's
-            own metallicity, never the clipped one.
-        smooth_alpha3: Opt-in tanh blending at the threshold; default False.
-            This changes the empirical piecewise prescription near the switch.
-        smooth_width: Width in the chosen relation's dimensionless coordinate;
-            default 0.2, used only when smooth_alpha3=True.
-        clamp_domain: By default, clip metallicity to [-2.5, +0.5] and log_mecl
-            to [3, 8]. SFE and explicit log_rho_cl are not clipped or validated.
-            These numerical guards do not certify empirical extrapolation.
+            needs -2 <= [Fe/H] <= 1 (raises otherwise).
 
     Returns:
         4-segment IMFParams (α₀, α₁, α₂, α₃), with the existing mass bounds and
-        breaks in solar masses. High-mass slopes are clipped to [0.5, 2.3].
+        breaks in solar masses.
 
     Example:
         >>> env = BirthEnvironment.from_cluster_mass(M_ecl=1e6, FeH=-1.5)
@@ -441,13 +447,8 @@ def env_to_imf_params(
         >>> env = BirthEnvironment.from_cluster_mass(M_ecl=1e6, FeH=-1.5, sfe=0.1)
         >>> params = env_to_imf_params(env, model="jerabkova_generalized")
     """
-    # Clamp to calibrated domain if requested
-    if clamp_domain:
-        FeH = jnp.clip(env.metallicity, -2.5, 0.5)
-        log_mecl = jnp.clip(env.log_mecl, 3.0, 8.0)
-    else:
-        FeH = env.metallicity
-        log_mecl = env.log_mecl
+    FeH = env.metallicity
+    log_mecl = env.log_mecl
 
     # Convert to paper units
     log_mecl_6 = log_mecl - 6.0
@@ -458,58 +459,42 @@ def env_to_imf_params(
         alpha3 = jnp.array(2.3)
 
     elif model == "jerabkova_generalized":
-        alpha3 = alpha3_jerabkova_generalized(
-            FeH, M_ecl, env.sfe, smooth=smooth_alpha3, smooth_width=smooth_width
-        )
+        alpha3 = alpha3_jerabkova_generalized(FeH, M_ecl, env.sfe)
 
     elif model == "jerabkova_mecl":
-        alpha3 = alpha3_jerabkova_mecl(
-            log_mecl_6, FeH, smooth=smooth_alpha3, smooth_width=smooth_width
-        )
+        alpha3 = alpha3_jerabkova_mecl(log_mecl_6, FeH)
 
     elif model == "jerabkova_rho":
         if env.log_rho_cl is None:
             log_rho_6 = compute_log_rho_cl_6(M_ecl, env.sfe)
         else:
             log_rho_6 = env.log_rho_cl
-        alpha3 = alpha3_jerabkova_rho(
-            log_rho_6, FeH, smooth=smooth_alpha3, smooth_width=smooth_width
-        )
+        alpha3 = alpha3_jerabkova_rho(log_rho_6, FeH)
 
     elif model == "marks_plane":
         if env.log_rho_cl is None:
             log_rho_6 = compute_log_rho_cl_6(M_ecl, env.sfe)
         else:
             log_rho_6 = env.log_rho_cl
-        alpha3 = alpha3_marks_plane(
-            log_rho_6, FeH, smooth=smooth_alpha3, smooth_width=smooth_width
-        )
+        alpha3 = alpha3_marks_plane(log_rho_6, FeH)
 
     elif model == "marks_mcl":
         # M_cl = M_ecl / ε
         log_mcl_6 = jnp.log10(M_ecl / env.sfe) - 6.0
-        alpha3 = alpha3_marks_table3(
-            log_mcl_6, "mcl", smooth=smooth_alpha3, smooth_width=smooth_width
-        )
+        alpha3 = alpha3_marks_table3(log_mcl_6, "mcl")
 
     elif model == "marks_mecl":
-        alpha3 = alpha3_marks_table3(
-            log_mecl_6, "mecl", smooth=smooth_alpha3, smooth_width=smooth_width
-        )
+        alpha3 = alpha3_marks_table3(log_mecl_6, "mecl")
 
     elif model == "marks_rho":
         if env.log_rho_cl is None:
             log_rho_6 = compute_log_rho_cl_6(M_ecl, env.sfe)
         else:
             log_rho_6 = env.log_rho_cl
-        alpha3 = alpha3_marks_table3(
-            log_rho_6, "rho", smooth=smooth_alpha3, smooth_width=smooth_width
-        )
+        alpha3 = alpha3_marks_table3(log_rho_6, "rho")
 
     elif model == "marks_feh":
-        alpha3 = alpha3_marks_table3(
-            FeH, "feh", smooth=smooth_alpha3, smooth_width=smooth_width
-        )
+        alpha3 = alpha3_marks_table3(FeH, "feh")
 
     else:
         valid_models = [
@@ -527,7 +512,7 @@ def env_to_imf_params(
 
     # Compute low-mass slopes
     if include_lowmass_variation and model != "kroupa":
-        alpha1, alpha2 = lowmass_slopes_metallicity(env.metallicity)
+        alpha1, alpha2 = lowmass_slopes_metallicity(FeH)
     else:
         alpha1 = jnp.array(1.3)
         alpha2 = jnp.array(2.3)

@@ -12,6 +12,27 @@ toward Release Candidate. Finding IDs (R*, J*, S*, A*, T*, D*, M*) refer to that
 
 ### December 2026 submission-readiness fixes
 
+- **High-mass IMF slope alpha_3 exactly as published, inside the fitted data.**
+  Every alpha_3 relation (Marks+2012 Fundamental Plane with the 2014 erratum
+  threshold, Marks+2012 Table 3, Jerabkova+2018 Eq. 6 and its mass and density
+  forms) clipped its output to [0.5, 2.3], offered a tanh blend of the threshold
+  (`smooth`, `smooth_alpha3`, `smooth_width`), and `env_to_imf_params` clipped [Fe/H]
+  to [-2.5, +0.5] and log M_ecl to [3, 8] (`clamp_domain`). All of these are
+  removed. Each relation now keeps its published hard threshold and raises, eagerly
+  and under jit, outside the globular-cluster data it was fitted to:
+  -2.28 <= [Fe/H] <= +0.2 (NGC 6341; Jerabkova+2018 Sect. 3.2),
+  rho_cl <= 2.58e8 Msun pc^-3 (NGC 7078), Table 3 M_cl <= 2.31e7 Msun and
+  M_ecl <= 5.78e6 Msun (NGC 5139). Below the switch the IMF is canonical, so there
+  is no lower limit. Inside, alpha_3 lies in [0.82, 2.3] and its branch gradients
+  are the published coefficients exactly (AD vs FD 8e-12).
+- **Table 3 switch-point units fixed.** Marks+2012 Table 3 prints lambda_lim for the
+  M_cl, M_ecl and rho_cl relations as the linear value in units of 1e6 (Figs. 2-3:
+  switches at M_cl = 6.8e5 Msun and rho_cl = 9.5e4 Msun pc^-3); the code compared
+  log10 of the mass or density with that linear number, moving the switches to
+  4.8e6 Msun, 1.9e6 Msun and 1.2e6 Msun pc^-3. It now compares with
+  log10(lambda_lim), where the M_cl and rho_cl fits meet 2.3 (2.297, 2.300). The
+  M_ecl fit is 2.028 at its printed limit, a jump of 0.27 that the paper itself
+  carries and that progenax keeps.
 - **Low-mass IMF slopes only inside their stated domain.** `lowmass_slopes_metallicity`
   (Marks+2012 Eq. 12, alpha_{1,2} = alpha_{1,2,c} + 0.5 [Fe/H]) clipped [Fe/H] to
   [-2.5, +0.5] and floored the slopes at alpha_1 >= 0, alpha_2 >= 0.5, so a fit outside

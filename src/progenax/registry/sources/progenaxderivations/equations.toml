@@ -212,7 +212,7 @@ source_ids = ["progenaxderivations", "marks2012topheavy", "marks2014erratum"]
 symbol_ids = ["SYM-x_env"]
 expression = "Piecewise((-4072/10000*x_env+19383/10000,x_env>=-87/100),(23/10,True))"
 returns = "imf_exponent"
-note = "Local combination of original Eq.14 slope/intercept and 2014 erratum threshold. Production output clip and opt-in tanh blend are excluded. Retains the 0.007436 hard jump."
+note = "Local combination of original Eq.14 slope/intercept and 2014 erratum threshold. Production has no clip or blend and retains the 0.007436 hard jump."
 
 [[equation]]
 id = "EQ-ENV-LOG-DENSITY"

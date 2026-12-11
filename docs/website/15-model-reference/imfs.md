@@ -281,9 +281,9 @@ The functional alpha_3(environment) relations: the high-mass IMF slope as a func
 | Name | Meaning | Units | Typical range | Code |
 |---|---|---|---|---|
 | `rho_cl` | birth-cloud density; optional constructor override is log10(rho_cl / (1e6 Msun pc^-3)) | Msun / pc^3 | 1e2–1e7 | `BirthEnvironment(log_rho_cl=...)` |
-| `Fe_H` | metallicity [Fe/H] | dex | -2 – +0.5 | `BirthEnvironment(metallicity=...)` |
-| `log_mecl` | required log10 embedded stellar mass in Msun; density is computed from this and sfe if no override is supplied | dex | mapping input guard [3,8], not an empirical validity certificate | `BirthEnvironment(log_mecl=...)` |
-| `sfe` | embedded stellar mass / total birth-cloud mass; mapping does not clip or validate this fraction | dimensionless | default 0.33; wider domains unqualified | `BirthEnvironment(sfe=...)` |
+| `Fe_H` | metallicity [Fe/H] | dex | alpha_3: -2.28 to +0.2 (raises outside); alpha_1,2: -2 to +1 | `BirthEnvironment(metallicity=...)` |
+| `log_mecl` | required log10 embedded stellar mass in Msun; density is computed from this and sfe if no override is supplied | dex | no lower limit; alpha_3 raises above the fitted cluster masses and densities | `BirthEnvironment(log_mecl=...)` |
+| `sfe` | embedded stellar mass / total birth-cloud mass; not clipped; a low value raises the computed density, which can leave the fitted range | dimensionless | default 0.33; wider domains unqualified | `BirthEnvironment(sfe=...)` |
 
 ### Equations
 
@@ -293,7 +293,7 @@ The functional alpha_3(environment) relations: the high-mass IMF slope as a func
 ```
 
 *Symbols:* $\hat x$: adopted rounded Marks density/metallicity coordinate [dimensionless].
-*Assumes:* erratum-corrected threshold -0.87 (Jerabkova 2018 Eq. 6); canonical 2.3 below threshold; retained coefficients give a 0.007436 jump at the default hard threshold; implementation clips alpha_3 to [0.5,2.3]; smooth=True is an opt-in tanh blend, not the default.
+*Assumes:* erratum-corrected threshold -0.87 (Jerabkova 2018 Eq. 6); canonical 2.3 below threshold; retained coefficients give a 0.007436 jump at the default hard threshold; no output clip and no blend; raises outside the fitted globular-cluster data.
 *Derivation:* [theory page](../10-theory/imfs/environment.md#fundamental-fit).
 
 ```{math}
@@ -307,29 +307,29 @@ The functional alpha_3(environment) relations: the high-mass IMF slope as a func
 
 ```{math}
 :label: card-environment-table3-mcl
-\alpha_3(\lambda) = \begin{cases} \frac{107}{50} - \frac{47 \lambda}{50} & \text{for}\: \lambda > \frac{17}{25} \\\frac{23}{10} & \text{otherwise} \end{cases}
+\alpha_3(\lambda) = \begin{cases} \frac{107}{50} - \frac{47 \lambda}{50} & \text{for}\: \lambda > \frac{\log{\left(\frac{17}{25} \right)}}{\log{\left(10 \right)}} \\\frac{23}{10} & \text{otherwise} \end{cases}
 ```
 
 *Symbols:* $\lambda$: log10(M_cl / (1e6 Msun)) [dimensionless].
-*Assumes:* Marks Eq.11 and Table3, printed p.2251; equality takes canonical branch; source expression excludes production output clip [0.5,2.3] and opt-in tanh blend; agent-checked transcription; no wider empirical-domain qualification.
+*Assumes:* Marks Eq.11 and Table3, printed p.2251; equality takes canonical branch; lambda_lim is the linear value in units of 1e6, compared as log10(lambda_lim); no clip or blend; raises outside the fitted data; agent-checked transcription; no wider empirical-domain qualification.
 *Derivation:* [theory page](../10-theory/imfs/environment.md#alpha3-lambda).
 
 ```{math}
 :label: card-environment-table3-mecl
-\alpha_3(\lambda) = \begin{cases} \frac{159}{100} - \frac{77 \lambda}{100} & \text{for}\: \lambda > \frac{27}{100} \\\frac{23}{10} & \text{otherwise} \end{cases}
+\alpha_3(\lambda) = \begin{cases} \frac{159}{100} - \frac{77 \lambda}{100} & \text{for}\: \lambda > -2 + \frac{\log{\left(27 \right)}}{\log{\left(10 \right)}} \\\frac{23}{10} & \text{otherwise} \end{cases}
 ```
 
 *Symbols:* $\lambda$: log10(M_ecl / (1e6 Msun)) [dimensionless].
-*Assumes:* Marks Eq.11 and Table3, printed p.2251; equality takes canonical branch; source expression excludes production output clip [0.5,2.3] and opt-in tanh blend; agent-checked transcription; no wider empirical-domain qualification.
+*Assumes:* Marks Eq.11 and Table3, printed p.2251; equality takes canonical branch; lambda_lim is the linear value in units of 1e6, compared as log10(lambda_lim); no clip or blend; raises outside the fitted data; agent-checked transcription; no wider empirical-domain qualification.
 *Derivation:* [theory page](../10-theory/imfs/environment.md#alpha3-lambda).
 
 ```{math}
 :label: card-environment-table3-rho
-\alpha_3(\lambda) = \begin{cases} \frac{93}{50} - \frac{43 \lambda}{100} & \text{for}\: \lambda > \frac{19}{200} \\\frac{23}{10} & \text{otherwise} \end{cases}
+\alpha_3(\lambda) = \begin{cases} \frac{93}{50} - \frac{43 \lambda}{100} & \text{for}\: \lambda > -2 + \frac{\log{\left(\frac{19}{2} \right)}}{\log{\left(10 \right)}} \\\frac{23}{10} & \text{otherwise} \end{cases}
 ```
 
 *Symbols:* $\lambda$: log10(rho_cl / (1e6 Msun pc^-3)) [dimensionless].
-*Assumes:* Marks Eq.11 and Table3, printed p.2251; equality takes canonical branch; source expression excludes production output clip [0.5,2.3] and opt-in tanh blend; agent-checked transcription; no wider empirical-domain qualification.
+*Assumes:* Marks Eq.11 and Table3, printed p.2251; equality takes canonical branch; lambda_lim is the linear value in units of 1e6, compared as log10(lambda_lim); no clip or blend; raises outside the fitted data; agent-checked transcription; no wider empirical-domain qualification.
 *Derivation:* [theory page](../10-theory/imfs/environment.md#alpha3-lambda).
 
 ```{math}
@@ -338,7 +338,7 @@ The functional alpha_3(environment) relations: the high-mass IMF slope as a func
 ```
 
 *Symbols:* $\lambda$: [Fe/H] in dex [dimensionless].
-*Assumes:* Marks Eq.11 and Table3, printed p.2251; equality takes canonical branch; source expression excludes production output clip [0.5,2.3] and opt-in tanh blend; agent-checked transcription; no wider empirical-domain qualification.
+*Assumes:* Marks Eq.11 and Table3, printed p.2251; equality takes canonical branch; lambda_lim is the linear value in units of 1e6, compared as log10(lambda_lim); no clip or blend; raises outside the fitted data; agent-checked transcription; no wider empirical-domain qualification.
 *Derivation:* [theory page](../10-theory/imfs/environment.md#alpha3-lambda).
 
 ```{math}
@@ -347,7 +347,7 @@ The functional alpha_3(environment) relations: the high-mass IMF slope as a func
 ```
 
 *Symbols:* $[\mathrm{Fe/H}]$: log10 iron/hydrogen abundance relative to solar, in dex [dimensionless]; $\alpha_{i,c}$: canonical low-mass exponent 1.3 (i=1) or 2.3 (i=2) [dimensionless].
-*Assumes:* Marks Eq.12, printed p.2252; adopts the approximately 0.5 central estimate; excludes production metallicity clip and slope floors; extrapolation below -0.5 is uncertain.
+*Assumes:* Marks Eq.12, printed p.2252; adopts the approximately 0.5 central estimate; no clip and no slope floor; raises outside the Table 4 range -2 <= [Fe/H] <= +1.
 *Derivation:* [theory page](../10-theory/imfs/environment.md#alpha-low).
 
 ```{math}
@@ -365,7 +365,7 @@ The functional alpha_3(environment) relations: the high-mass IMF slope as a func
 ```
 
 *Symbols:* $\hat x$: Jerabkova density/metallicity coordinate; distinct rounding from Marks [dimensionless].
-*Assumes:* printed Eq.6, PDF p.6; production clips output to [0.5,2.3]; hard-switch derivative is undefined at the jump; smoothing is opt-in.
+*Assumes:* printed Eq.6, PDF p.6; no clip or blend; hard-switch derivative is undefined at the jump; raises outside the fitted data.
 *Derivation:* [theory page](../10-theory/imfs/environment.md#cluster-density-conversion).
 
 ```{math}

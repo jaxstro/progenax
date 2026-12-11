@@ -152,14 +152,15 @@ def fig_fundamental_plane(output_dir):
     print("=" * 60)
     # extend below log_rho_6 = 0 to show the continuous canonical->top-heavy knee at
     # x_hat = -0.87 (the erratum-corrected transition; the +0.87 typo was discontinuous)
-    lr = np.linspace(-1.5, 3.0, 240)  # log10(rho / 1e6)
-    feh = np.linspace(-2.5, 0.5, 200)
+    # over the fitted data: [Fe/H] in [-2.28, 0.2], rho_cl <= 2.58e8 Msun pc^-3
+    lr = np.linspace(-1.5, np.log10(258.13), 240)  # log10(rho / 1e6)
+    feh = np.linspace(-2.28, 0.2, 200)
     LR, FEH = np.meshgrid(lr, feh)
     A3 = np.array(alpha3_marks_plane(jnp.asarray(LR), jnp.asarray(FEH)))
 
     # density vs metallicity response (1 dex each) at a representative point
-    d_rho = _a3(30.0, -1.5) - _a3(300.0, -1.5)
-    d_feh = _a3(30.0, -1.5) - _a3(30.0, -0.5)
+    d_rho = _a3(10.0, -1.5) - _a3(100.0, -1.5)
+    d_feh = _a3(10.0, -1.5) - _a3(10.0, -0.5)
     ratio = abs(d_rho) / abs(d_feh)
     dominates = ratio > 3.0
     print(
@@ -310,7 +311,7 @@ def fig_marks_vs_jerabkova(output_dir):
     print("\n" + "=" * 60)
     print("FIG 4: erratum-corrected Marks plane == Jeřábková IGIMF; the +0.87 typo")
     print("=" * 60)
-    lr = np.linspace(0.0, 3.0, 200)
+    lr = np.linspace(0.0, np.log10(258.13), 200)  # up to the densest fitted GC
     fig, ax = plt.subplots(figsize=(4.8, 3.5))
     max_gap = 0.0
     both_mono = True
@@ -391,24 +392,22 @@ def fig_gradient_validation(output_dir):
     print("\n" + "=" * 60)
     print("FIG 5: gradient validation (AD vs FD) -- alpha3 differentiability")
     print("=" * 60)
-    # smooth=True gives a tanh-smoothed threshold (continuous gradients everywhere)
+    # On the top-heavy branch of the published relation, inside the fitted data.
     specs = [
         (
             "FeH",
             r"[Fe/H]",
             r"$\partial\alpha_3/\partial$[Fe/H]",
-            lambda fe: alpha3_marks_plane(
-                jnp.log10(jnp.asarray(40.0)), fe, smooth=True
-            ),
-            np.linspace(-2.4, 0.4, 13),
+            lambda fe: alpha3_marks_plane(jnp.log10(jnp.asarray(40.0)), fe),
+            np.linspace(-2.2, 0.15, 13),
             1e-4,
         ),
         (
             "logrho",
             r"$\log_{10}\rho_6$",
             r"$\partial\alpha_3/\partial\log\rho$",
-            lambda lr: alpha3_marks_plane(lr, jnp.asarray(-1.5), smooth=True),
-            np.linspace(0.2, 2.8, 13),
+            lambda lr: alpha3_marks_plane(lr, jnp.asarray(-1.5)),
+            np.linspace(0.2, 2.35, 13),
             1e-4,
         ),
     ]

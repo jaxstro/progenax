@@ -73,7 +73,7 @@ class TestMarksTable1GlobularClusters:
     def test_density_dominates_metallicity(self):
         """Increasing density at fixed [Fe/H] makes alpha3 more top-heavy faster
         than the same dex change in [Fe/H] (Fundamental-Plane sin/cos ~ 7)."""
-        feh0, lr0 = -1.5, jnp.log10(jnp.asarray(30.0))
+        feh0, lr0 = -1.5, jnp.log10(jnp.asarray(10.0))
         base = float(alpha3_marks_plane(lr0, jnp.asarray(feh0)))
         d_rho = base - float(alpha3_marks_plane(lr0 + 1.0, jnp.asarray(feh0)))
         d_feh = base - float(alpha3_marks_plane(lr0, jnp.asarray(feh0 + 1.0)))
@@ -125,7 +125,7 @@ class TestErratumCorrectedPlane:
             alpha3_marks_plane,
         )
 
-        lr = jnp.linspace(-1.0, 3.0, 50)
+        lr = jnp.linspace(-1.0, jnp.log10(258.13), 50)
         for feh in (-2.0, -1.0, 0.0):
             am = alpha3_marks_plane(lr, jnp.full_like(lr, feh))
             aj = alpha3_jerabkova_rho(lr, jnp.full_like(lr, feh))

@@ -26,7 +26,7 @@ chiefly by **density** in the active plane interior — a 1-dex change in $\rho_
 by $0.40$ versus only $0.06$ for a 1-dex change in $[\mathrm{Fe/H}]$ (a $7{:}1$ ratio,
 matching the Fundamental-Plane $\sin\theta/\cos\theta$). The metallicity-dependent
 low-mass slopes reproduce the selected Table 4 anchors. Derivative checks cover
-specified branch interiors and an opt-in smoothed mapping; they do not establish
+specified branch interiors of the published relations; they do not establish
 global differentiability or identifiable recovery of the birth environment.
 :::
 
@@ -73,11 +73,11 @@ not regenerated for the tracing repair. The test criteria remain unchanged.
   - {cite:t}`Marks2012` Table 4, Eq. 12
 * - Marks / Jeřábková density-relation comparison
   - max $|\Delta\alpha_3| < 0.05$
-  - $0.008$ (sampled figure comparison)
+  - $0.007$ (sampled figure comparison)
   - Shared $-0.87$ threshold; different rounded coefficients
-* - Opt-in smoothed $\alpha_3$ derivative (AD vs FD)
+* - $\alpha_3$ derivative on the top-heavy branch (AD vs FD)
   - rel err $< 10^{-3}$
-  - $9\times10^{-8}$
+  - $8\times10^{-12}$
   - Sampled interior derivatives in [Fe/H] and $\log\rho$
 ```
 
@@ -161,8 +161,8 @@ the artifact the erratum (and Marks+2012 Fig. 6) corrects.
 
 **Gradient validation.** Autodiff (line) vs central finite difference (circles) for
 (a) $\partial\alpha_3/\partial[\mathrm{Fe/H}]$ and (b) $\partial\alpha_3/\partial\log\rho$
-(opt-in smoothed-threshold mapping), with recorded max relative error
-$9\times10^{-8}$ on the sampled interior points. This checks local derivatives;
+on the top-heavy branch of the published plane, inside the fitted data, with
+recorded max relative error $8\times10^{-12}$ on the sampled points. This checks local derivatives;
 it does not demonstrate convergence or recovery of separate birth parameters.
 :::
 
@@ -174,7 +174,7 @@ Its regression checks the four slopes, three breaks, mass bounds and
 the existing 10000-draw Marks-plane sample's dtype, shape and support.
 Four additional Table-3 unit cases compare eager/JIT values and raw/JIT
 forward/reverse derivatives with analytic chain derivatives, in active
-unclipped interiors with computed density. They use the existing
+branch interiors with computed density. They use the existing
 `EXACT=1e-10` implementation budget. These checks do not recalibrate the
 empirical relations or qualify boundaries and wider domains.
 
@@ -224,8 +224,16 @@ JAX_ENABLE_X64=true PYTHONPATH=src .venv/bin/python scripts/validate_environment
   of the density-dependent $b$ prescription. Evidence is recorded in
   `docs/reviews/birth-environment-contract-review.md`.
 - Wider physical domains, higher derivatives and inference convergence remain
-  unqualified. The default hard threshold and output clipping retain their
-  boundary limitations; see the [theory page](../10-theory/imfs/environment.md).
+  unqualified. The published hard thresholds keep their jumps, and every
+  relation raises outside its fitted data; see the
+  [theory page](../10-theory/imfs/environment.md#input-guards-and-domain-of-validity).
+- Marks et al. Table 3 gives $\lambda_{\rm lim}$ as the linear value in units of
+  $10^6$ (their Figs. 2 and 3 switch at $M_{\rm cl}=6.8\times10^5\,\Msun$ and
+  $\rho_{\rm cl}=9.5\times10^4\,\Msun\,{\rm pc}^{-3}$), so the code compares
+  $\log_{10}\lambda_{\rm lim}$. There the $M_{\rm cl}$ and $\rho_{\rm cl}$ fits meet
+  $2.3$ to their rounding ($2.297$, $2.300$). The printed $M_{\rm ecl}$ limit
+  $0.27$ does not: the fit is $2.028$ there, so that published relation jumps
+  by $0.27$ at $M_{\rm ecl}=2.7\times10^5\,\Msun$.
 
 ## References
 

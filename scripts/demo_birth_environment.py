@@ -315,7 +315,7 @@ def make_figure(masses, a3_hat, sigma_a3, n_grid, sigma_grid, n_3sig, n_emp, sig
 
     # (c) environment degeneracy: alpha3 contours + ridge in (FeH, logM).
     ax = axes[2]
-    feh = np.linspace(-2.5, 0.0, 60)
+    feh = np.linspace(-2.28, 0.0, 60)  # the alpha3 relation's fitted range
     logm = np.linspace(4.0, 8.0, 60)
     FE, LM = np.meshgrid(feh, logm)
     a3_grid = np.vectorize(

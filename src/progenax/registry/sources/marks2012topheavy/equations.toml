@@ -6,9 +6,9 @@ emits = ["latex", "oracle"]
 equation_ref = "PDF p.6, printed p.2251, Eq.11 and Table3"
 source_ids = ["marks2012topheavy"]
 symbol_ids = ["SYM-lambda_env"]
-expression = "Piecewise((-94/100*lambda_env+214/100,lambda_env>68/100),(23/10,True))"
+expression = "Piecewise((-94/100*lambda_env+214/100,lambda_env>log(68/100,10)),(23/10,True))"
 returns = "imf_exponent"
-note = "Notation conversion of the published decimal coefficients and strict > branch. Equality is canonical 2.3, matching the retained helper. lambda is log10(M_cl/(1e6 Msun)). No output clip or opt-in smoothing is included in this source expression; production clips to [0.5,2.3]. Empirical calibration is not established by symbolic agreement."
+note = "Notation conversion of the published decimal coefficients and strict > branch. Equality is canonical 2.3, matching the retained helper. lambda is log10(M_cl/(1e6 Msun)). Table 3 lambda_lim is the linear value in units of 1e6 (Figs 2-3: switch at M_cl = 6.8e5 Msun, rho_cl = 9.5e4 Msun pc^-3), so the branch compares lambda with log10(lambda_lim). Production has no output clip or smoothing and raises outside the fitted GC data. Empirical calibration is not established by symbolic agreement."
 
 [[equation]]
 id = "EQ-MARKS-TABLE3-MECL"
@@ -18,9 +18,9 @@ emits = ["latex", "oracle"]
 equation_ref = "PDF p.6, printed p.2251, Eq.11 and Table3"
 source_ids = ["marks2012topheavy"]
 symbol_ids = ["SYM-lambda_env"]
-expression = "Piecewise((-77/100*lambda_env+159/100,lambda_env>27/100),(23/10,True))"
+expression = "Piecewise((-77/100*lambda_env+159/100,lambda_env>log(27/100,10)),(23/10,True))"
 returns = "imf_exponent"
-note = "Notation conversion of the published decimal coefficients and strict > branch. Equality is canonical 2.3, matching the retained helper. lambda is log10(M_ecl/(1e6 Msun)). No output clip or opt-in smoothing is included in this source expression; production clips to [0.5,2.3]. Empirical calibration is not established by symbolic agreement."
+note = "Notation conversion of the published decimal coefficients and strict > branch. Equality is canonical 2.3, matching the retained helper. lambda is log10(M_ecl/(1e6 Msun)). Table 3 lambda_lim is the linear value in units of 1e6 (Figs 2-3: switch at M_cl = 6.8e5 Msun, rho_cl = 9.5e4 Msun pc^-3), so the branch compares lambda with log10(lambda_lim). Production has no output clip or smoothing and raises outside the fitted GC data. Empirical calibration is not established by symbolic agreement."
 
 [[equation]]
 id = "EQ-MARKS-TABLE3-RHO"
@@ -30,9 +30,9 @@ emits = ["latex", "oracle"]
 equation_ref = "PDF p.6, printed p.2251, Eq.11 and Table3"
 source_ids = ["marks2012topheavy"]
 symbol_ids = ["SYM-lambda_env"]
-expression = "Piecewise((-43/100*lambda_env+186/100,lambda_env>95/1000),(23/10,True))"
+expression = "Piecewise((-43/100*lambda_env+186/100,lambda_env>log(95/1000,10)),(23/10,True))"
 returns = "imf_exponent"
-note = "Notation conversion of the published decimal coefficients and strict > branch. Equality is canonical 2.3, matching the retained helper. lambda is log10(rho_cl/(1e6 Msun pc^-3)). No output clip or opt-in smoothing is included in this source expression; production clips to [0.5,2.3]. Empirical calibration is not established by symbolic agreement."
+note = "Notation conversion of the published decimal coefficients and strict > branch. Equality is canonical 2.3, matching the retained helper. lambda is log10(rho_cl/(1e6 Msun pc^-3)). Table 3 lambda_lim is the linear value in units of 1e6 (Figs 2-3: switch at M_cl = 6.8e5 Msun, rho_cl = 9.5e4 Msun pc^-3), so the branch compares lambda with log10(lambda_lim). Production has no output clip or smoothing and raises outside the fitted GC data. Empirical calibration is not established by symbolic agreement."
 
 [[equation]]
 id = "EQ-MARKS-TABLE3-FEH"
@@ -44,7 +44,7 @@ source_ids = ["marks2012topheavy"]
 symbol_ids = ["SYM-lambda_env"]
 expression = "Piecewise((66/100*lambda_env+263/100,lambda_env<-1/2),(23/10,True))"
 returns = "imf_exponent"
-note = "Notation conversion of the published decimal coefficients and strict < branch. Equality is canonical 2.3, matching the retained helper. lambda is [Fe/H]. No output clip or opt-in smoothing is included in this source expression; production clips to [0.5,2.3]. Empirical calibration is not established by symbolic agreement."
+note = "Notation conversion of the published decimal coefficients and strict < branch. Equality is canonical 2.3, matching the retained helper. lambda is [Fe/H]. Production has no output clip or smoothing and raises outside the fitted GC data. Empirical calibration is not established by symbolic agreement."
 
 [[equation]]
 id = "EQ-MARKS-LOWMASS"

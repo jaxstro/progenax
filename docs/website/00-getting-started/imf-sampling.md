@@ -231,9 +231,9 @@ This block illustrates construction and sampling on $[0.01,150]\,\Msun$;
 it is not a recovered birth environment or a wider-domain validation.
 ```
 
-Keep `model` and Boolean mapping options static when using JIT. Hard
-thresholds and output clipping retain derivative boundaries; opting into
-`smooth_alpha3=True` changes the mapping near a threshold. The
+Keep `model` and Boolean mapping options static when using JIT. Each
+relation keeps its published hard threshold, has no clip, and raises outside
+the range of the data it was fitted to. The
 [API](../30-api/imf.md#api-imf-env_to_imf_params) owns these options, and
 [environment validation](../50-validation/environment-imf.md) records
 the named published anchors and bounded derivative checks.

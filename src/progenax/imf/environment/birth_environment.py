@@ -25,9 +25,10 @@ class BirthEnvironment(eqx.Module):
     All fields are JAX arrays for gradient-based inference.
 
     Attributes:
-        metallicity: [Fe/H], default 0.0 (solar). Mapping clips to [-2.5, +0.5]
-            when clamp_domain=True; this is not an empirical validity certificate.
-        log_mecl: log₁₀(M_ecl / M☉). Mapping clips to [3, 8] by default.
+        metallicity: [Fe/H], default 0.0 (solar). Not clipped: the alpha3
+            mapping raises outside -2.28 <= [Fe/H] <= 0.2 (the fitted data).
+        log_mecl: log₁₀(M_ecl / M☉). Not clipped: alpha3 raises above the
+            fitted cluster masses and densities.
         sfe: Star formation efficiency ε = M_ecl / M_cl, default 0.33
         log_rho_cl: Optional override for log₁₀(ρ_cl / 10⁶ M☉ pc⁻³)
 

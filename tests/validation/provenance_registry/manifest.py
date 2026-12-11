@@ -189,10 +189,8 @@ ALLOWLIST_NON_COEFFICIENT: dict[str, dict[float, str]] = {
         # (none — every citable literal here is a Marks/Jerabkova coefficient in PROVENANCE)
     },
     "src/progenax/imf/environment/mapping.py": {
-        # The 2.3 / [0.5, 2.3] clip is the Kroupa-canonical bound (in PROVENANCE). The one
-        # residual literal is a numerical-smoothing default, not a paper coefficient:
-        0.2: "smooth_width default — the sigmoid transition half-width for the soft alpha3 "
-        "step (a numerical-smoothing knob, not a Marks/Jerabkova coefficient)",
+        # (none — the alpha3 domain limits carry inline Marks+2012 Table 1 /
+        # Jerabkova+2018 citations; the smoothing default is gone)
     },
     "src/progenax/binaries/period.py": {
         4.8: "LogNormal/DM91 default mean log-period mu (a distribution default surfaced in "

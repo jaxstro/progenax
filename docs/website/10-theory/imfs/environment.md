@@ -170,6 +170,15 @@ slope $\alpha_3$ and four candidate environmental parameters $\lambda$:
   - $\lambda < \lambda_{\mathrm{lim}}$
 ```
 
+For the mass and density relations $\lambda_{\mathrm{lim}}$ is printed as the
+linear value in units of $10^6$, not as a logarithm: the switch in
+{cite:t}`Marks2012` Figs. 2 and 3 sits at $M_{\mathrm{cl}}=6.8\times10^5\,\Msun$
+and $\rho_{\mathrm{cl}}=9.5\times10^4\,\Msun\,\mathrm{pc}^{-3}$, where those fits
+equal $2.297$ and $2.300$. progenax therefore compares $\lambda$ with
+$\log_{10}\lambda_{\mathrm{lim}}$. The $M_{\mathrm{ecl}}$ fit is $2.028$ at its printed
+limit, so that published relation jumps by $0.27$ at
+$M_{\mathrm{ecl}}=2.7\times10^5\,\Msun$; progenax keeps the jump as printed.
+
 Mass and density become top-heavy *above* their thresholds (intuition:
 denser, more massive clouds form more massive stars). Metallicity is
 top-heavy *below* its threshold (intuition: metal-poor clouds fragment
@@ -215,8 +224,7 @@ progenax exposes the variation as the opt-in flag `include_lowmass_variation`
 (default off) and raises outside the domain, eagerly and under `jit`. Inside it
 the relation is linear, with exact gradients
 $\partial\alpha_{1,2}/\partial[\mathrm{Fe/H}] = 0.5$; there is no clip and no
-slope floor ($\alpha_1 \ge 0.3$ and $\alpha_2 \ge 1.3$ there). The slopes use
-the environment's own metallicity, not the value clipped by `clamp_domain`.
+slope floor ($\alpha_1 \ge 0.3$ and $\alpha_2 \ge 1.3$ there).
 ```
 
 ## The Fundamental Plane: $\alpha_3(\rho_{\mathrm{cl}}, [\mathrm{Fe/H}])$
@@ -249,9 +257,7 @@ with a weak negative metallicity contribution. The fit reads
 [Marks et al. (2012) per-paper note](../../99-bibliography/per-paper/marks-2012.md).
 With the retained coefficients, the line evaluates to $2.292564$ at this
 threshold, so the default hard branch has a jump of $0.007436$ from $2.3$.
-`alpha3_marks_plane` clips its output to $[0.5,2.3]$.
-Optional `smooth=True` blends the branches with a hyperbolic tangent;
-it changes the mapping near the threshold and does not remove the output clipping.
+progenax keeps this published jump: there is no output clip and no blend.
 ```
 
 Writing $R_\rho=\log_{10}(\rho_{\mathrm{cl}}/(10^6\,\Msun\,\mathrm{pc}^{-3}))$,
@@ -265,7 +271,7 @@ the paper also prints the following expanded form ({cite:t}`Marks2012` Eq. 15):
 valid when $\hat x \ge -0.87$, with $\alpha_3 = 2.3$ otherwise.
 This is the paper transcription. The kernel evaluates {eq}`fundamental-fit`
 using the rounded rotation $\hat x=-0.139[\mathrm{Fe/H}]+0.990\log_{10}
-(\rho_{\mathrm{cl}}/(10^6\,\Msun\,\mathrm{pc}^{-3}))$; its active, unclipped
+(\rho_{\mathrm{cl}}/(10^6\,\Msun\,\mathrm{pc}^{-3}))$; its active
 branch expands instead to coefficients $0.0566008$ and $-0.403128$.
 The printed Eq. 15 and the implemented rounded rotation are therefore
 close expressions, rather than algebraically identical ones. The discrepancy
@@ -369,38 +375,41 @@ rounded intercept; it does not implement a conjectured correction of Eq. 9.
 
 ## Input guards and domain of validity
 
-The published fits have limited empirical coverage. The implementation's
-numerical guards are listed separately below; they are not calibrated
-validity ranges. The [validation page](../../50-validation/environment-imf.md)
-records the named anchors and derivative checks. Wider empirical domains
-remain unqualified.
+Each relation is evaluated exactly as published, with its threshold, and
+raises an error (eagerly and under `jit`) outside the range of the data it was
+fitted to. There is no input clip, no output clip and no smoothing. The
+high-mass ranges are the globular-cluster sample of {cite:t}`Marks2012`
+(Table 1 and their Table 3 fits) together with the metallicity range quoted by
+{cite:t}`Jerabkova2018` (§3.2). Below the switch the IMF is the canonical field
+IMF, so no lower limit on mass or density applies.
 
 ```{list-table}
 :header-rows: 1
 
-* - Parameter
-  - `env_to_imf_params` guard (`clamp_domain=True`)
-  - Scope
-* - [Fe/H]
-  - $[-2.5, +0.5]$
-  - Input clipped; low-mass extrapolation especially uncertain below $-0.5$
-* - $M_{\mathrm{ecl}}$
-  - $\log_{10}(M_{\mathrm{ecl}}/\Msun)\in[3,8]$
-  - Logarithmic mass input clipped
-* - $\rho_{\mathrm{cl}}$
-  - No clipping of an explicit density override
-  - Otherwise computed from mass, radius and SFE
-* - SFE $\varepsilon$
-  - No clipping or validation
-  - Caller supplies a physically meaningful fraction
+* - Relation
+  - Domain (raises outside)
+  - Data that fixes it
+* - $\alpha_3$, every model: [Fe/H]
+  - $-2.28 \le [\mathrm{Fe/H}] \le +0.2$
+  - NGC 6341 ($-2.28$); Jeřábková et al. §3.2 ($+0.2$)
+* - $\alpha_3$ from $\rho_{\mathrm{cl}}$ (plane, Jeřábková, Table 3 $\rho$)
+  - $\rho_{\mathrm{cl}} \le 2.58\times10^{8}\,\Msun\,\mathrm{pc}^{-3}$
+  - NGC 7078, the densest cluster in the fit
+* - $\alpha_3$, Table 3 $M_{\mathrm{cl}}$
+  - $M_{\mathrm{cl}} \le 2.31\times10^{7}\,\Msun$
+  - NGC 5139, the most massive cluster
+* - $\alpha_3$, Table 3 $M_{\mathrm{ecl}}$
+  - $M_{\mathrm{ecl}} \le 5.78\times10^{6}\,\Msun$
+  - the same cluster at $\varepsilon = 0.25$
+* - $\alpha_1, \alpha_2$ (opt-in)
+  - $-2 \le [\mathrm{Fe/H}] \le +1$
+  - {cite:t}`Marks2012` Table 4
 ```
 
-`BirthEnvironment` and the individual helpers do not provide a complete
-physical-domain validator. Positive mass and density and a meaningful SFE
-remain caller responsibilities. `clamp_domain=False` disables the mapping's
-metallicity and mass-input clips; the high-mass slope helpers retain their
-output clips. The low-mass slopes have no clip or floor: they raise outside
-$-2 \le [\mathrm{Fe/H}] \le +1$. The public API is `env_to_imf_params()` plus the
+Inside these ranges $\alpha_3$ lies between $0.82$ and $2.3$. When the density
+is computed from mass, radius and SFE, a low SFE raises the cloud density and
+can leave the fitted range. Positive mass and density and $0 < \varepsilon$
+remain caller responsibilities. The public API is `env_to_imf_params()` plus the
 `alpha3_*` / `x_*` helpers.
 
 ## Implementation in progenax
@@ -415,11 +424,8 @@ a fixed-count draw does not constrain the catalogue's total mass.
 Within active branch interiors, gradients flow from `IMFParams` back to
 `BirthEnvironment`. The default Fundamental Plane uses `jnp.where` with the
 hard threshold in {eq}`fundamental-fit`; its derivative is not defined at the
-jump, and saturated branches have zero local slope. Set `smooth_alpha3=True`
-in `env_to_imf_params` to choose the tanh-blended mapping near the threshold;
-the individual `alpha3_*` helpers use `smooth=True`.
-Output clips still introduce boundaries, and mapping flags should remain
-static under JIT. These local derivative contracts do not qualify recovery
+jump, and the canonical branch has zero slope. Inside each branch the
+gradient is the published coefficient, exactly. These local derivative contracts do not qualify recovery
 of all birth parameters from a mass catalogue.
 
 See [](../../30-api/imf.md) for the full API and

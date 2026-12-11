@@ -8,7 +8,7 @@ source_ids = ["jerabkova2018igimf"]
 symbol_ids = ["SYM-x_env"]
 expression = "Piecewise((23/10,x_env<-87/100),(-41/100*x_env+194/100,True))"
 returns = "imf_exponent"
-note = "Transcription; production additionally clips to [0.5,2.3] and optionally smooths. Hard derivative is undefined at the jump; both endpoint value and branch-interior derivatives are distinct contracts."
+note = "Transcription; production has no clip or smoothing and raises outside the fitted data. Hard derivative is undefined at the jump; both endpoint value and branch-interior derivatives are distinct contracts."
 
 [[equation]]
 id = "EQ-JERABKOVA-X-RHO"

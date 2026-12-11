@@ -4,6 +4,8 @@ These are transcription, algebra and local implementation checks. They do not
 qualify empirical extrapolation or derivatives at hard/clipping boundaries.
 """
 
+import math
+
 import jax
 import jax.numpy as jnp
 import numpy as np
@@ -219,7 +221,7 @@ def test_coordinate_kernels_and_first_derivatives(equations, tolerances, route):
 
 
 @pytest.mark.parametrize(
-    "route,point", [("mcl", 1.0), ("mecl", 1.0), ("rho", 1.0), ("feh", -2.0)]
+    "route,point", [("mcl", 1.0), ("mecl", 0.5), ("rho", 1.0), ("feh", -2.0)]
 )
 def test_table3_source_branches_and_derivative(equations, tolerances, route, point):
     record = equations["EQ-MARKS-TABLE3-" + route.upper()]
@@ -229,15 +231,24 @@ def test_table3_source_branches_and_derivative(equations, tolerances, route, poi
         coordinate, sp.diff(record.expression, coordinate), "numpy"
     )
     kernel = lambda t: alpha3_marks_table3(t, route)
-    # Plateau, equality and saturation are value contracts, not boundary derivatives.
-    limit = {"mcl": 0.68, "mecl": 0.27, "rho": 0.095, "feh": -0.5}[route]
+    # Plateau and switch are value contracts, not boundary derivatives; no clip.
+    limit = {
+        "mcl": math.log10(0.68),
+        "mecl": math.log10(0.27),
+        "rho": math.log10(0.095),
+        "feh": -0.5,
+    }[route]
+    low = -2.28 if route == "feh" else -10.0
+    # The exact switch point only for [Fe/H]: log10(lambda_lim) is rounded
+    # differently by the symbolic oracle and by the production constant.
+    at_switch = [limit] if route == "feh" else []
     values = jnp.array(
-        [point, limit, limit - 0.01, limit + 0.01, -10.0, 10.0], dtype=jnp.float64
+        [point, *at_switch, limit - 0.01, limit + 0.01, low], dtype=jnp.float64
     )
     for evaluated in (kernel, jax.jit(kernel)):
         np.testing.assert_allclose(
             evaluated(values),
-            np.clip(oracle(np.asarray(values)), 0.5, 2.3),
+            oracle(np.asarray(values)),
             rtol=0,
             atol=tolerances.EXACT,
         )
