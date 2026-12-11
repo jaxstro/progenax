@@ -239,7 +239,23 @@ def pilot(args):
 def qualify(args, steps_rel):
     results = {}
     cells = []
+    # Per-domain checkpoints: a crash or restart loses at most the domain in flight.
+    # A checkpoint is reused only if it was written at the same commit and settings.
+    ckpt_dir = args.output.with_suffix(".partial")
+    ckpt_dir.mkdir(exist_ok=True)
     for name, (build, th, G) in DOMAINS.items():
+        ckpt = ckpt_dir / f"{name}.json"
+        if ckpt.exists():
+            saved = json.loads(ckpt.read_text())
+            if saved["key"] == args.checkpoint_key:
+                results[name] = saved["rec"]
+                cells.extend(
+                    (c[0], c[1], c[2], np.asarray(c[3]), c[4], c[5])
+                    for c in saved["cells"]
+                )
+                print(name, "loaded from checkpoint", flush=True)
+                continue
+        n_before = len(cells)
         t0 = time.perf_counter()
         obs_all = observables(G)
         refs = check_references(build, th, G)
@@ -311,6 +327,13 @@ def qualify(args, steps_rel):
             print(name, oname, f"{time.perf_counter() - t0:.0f}s", flush=True)
         rec["seconds"] = time.perf_counter() - t0
         results[name] = rec
+        mine = [
+            [c[0], c[1], c[2], np.asarray(c[3]).tolist(), float(c[4]), bool(c[5])]
+            for c in cells[n_before:]
+        ]
+        ckpt.write_text(
+            json.dumps(dict(key=args.checkpoint_key, rec=rec, cells=mine)) + "\n"
+        )
 
     n_cells = len(cells)
     R = args.replicates
@@ -361,6 +384,12 @@ def main():
         n_probes=N_PROBES,
         replicates=args.replicates,
         alpha_family=ALPHA,
+    )
+    args.checkpoint_key = dict(
+        progenax_sha=sha,
+        src_dirty=bool(dirty),
+        replicates=args.replicates,
+        steps=None if args.steps is None else json.loads(args.steps.read_text()),
     )
     if args.pilot:
         out = dict(head, pilot=pilot(args))
