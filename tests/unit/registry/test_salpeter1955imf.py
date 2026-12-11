@@ -2,7 +2,6 @@
 
 import jax.numpy as jnp
 import mpmath as mp
-import numpy as np
 import pytest
 import sympy as sp
 from jaxstro.registry import load_source

@@ -1,8 +1,6 @@
 """Maschberger (2013) L3 function: registered pdf/cdf/quantile versus production Maschberger."""
 
 import jax.numpy as jnp
-import mpmath as mp
-import numpy as np
 import pytest
 import sympy as sp
 from jaxstro.registry import load_source

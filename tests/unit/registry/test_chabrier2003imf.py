@@ -2,7 +2,6 @@
 production ChabrierIMF, including the documented code-vs-paper departures."""
 
 import jax.numpy as jnp
-import mpmath as mp
 import numpy as np
 import pytest
 import sympy as sp
@@ -46,7 +45,7 @@ def test_pinned_and_table1_values():
 
 
 def test_registered_lognormal_has_peak_at_mc_and_log_width_sigma():
-    e = equation(SRC, "EQ-CHABRIER-DISK-LOGNORMAL")
+    equation(SRC, "EQ-CHABRIER-DISK-LOGNORMAL")
     f = reg("EQ-CHABRIER-DISK-LOGNORMAL")
     mc, sig, A = coeff("mc_ch"), coeff("sig_ch"), coeff("A_ch")
     assert float(f(mc)) == pytest.approx(A, rel=1e-14)

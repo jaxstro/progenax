@@ -11,7 +11,7 @@ from progenax.kinematics import PlummerVelocityDF
 from progenax.kinematics.plummer_df import _om_speed_cdf, _om_speed_pdf
 from progenax.registry import registry_root
 
-from ._helpers import equation, fn, value
+from ._helpers import equation, fn
 
 SRC = "merritt1985anisotropy"
 

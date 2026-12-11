@@ -8,7 +8,6 @@ G=1 units in the production comparisons that need a mass scale.
 import math
 from pathlib import Path
 
-import jax
 import jax.numpy as jnp
 import mpmath as mp
 import numpy as np
