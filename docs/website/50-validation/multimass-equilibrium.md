@@ -48,23 +48,24 @@ $1.4\times10^{-11}W_0$. The continuum $Q_j$ equal $1/2$ to $1.3\times10^{-10}$
 radial observables (component mass inside $0.5\,r_c$, radius enclosing 2.5% of
 each component) have forward, reverse and direct-adjoint derivatives that agree
 with central differences to $2\times10^{-8}$; the previous radial grid met a
-$3\times10^{-3}$ gate. The sampled-moment figures and the derivative matrices
-below were measured with the previous grid solve and are regenerated at the
-next requalification.
+$3\times10^{-3}$ gate. The sampled-moment figures and the mean-speed
+derivative matrix below were re-measured on the current solve at progenax
+`314e5505`.
 ```
 
 ## Current validation checkpoint
 
-```{note} Retained configurations, 2026-09-28 (previous grid solve)
-The equilibrium-physics tests and the equilibrium and anisotropy figure scripts
-passed their gates with float64 enabled on production revision `fb2cfa1`, with
-the previous grid solve and density table. The figures below show that exposure.
-The checks establish initial-condition accuracy within their stated scope, not
-dynamical stability or full-domain qualification.
+```{note} Retained configurations, re-measured 2026-12-11 (current solve)
+The equilibrium and anisotropy figure scripts pass their gates with float64
+enabled at progenax `314e5505`: the coupled solve's continuous solution, the
+central-fraction fit to $10^{-10}$ and exact speed draws. The figures below show
+that exposure. The checks establish initial-condition accuracy within their
+stated scope, not dynamical stability or full-domain qualification.
 
 The sampled isotropic global virial ratios span 0.497–0.500 across the four
-retained segregation settings. The anisotropic global ratios span approximately
-0.499–0.500.
+retained segregation settings, against the continuum $1/2$. The anisotropic
+global ratios span 0.499–0.500 ($\pm0.001$–$0.002$ across seeds). The resolved
+light-component anisotropy bins agree with the DF within the absolute 0.04 gate.
 ```
 
 The anisotropy figure compares the sampled finite-width shells with
@@ -106,8 +107,8 @@ must differ from the density-weighted shell reference by less than 0.04.
 
 | Component | Passing shells | Covered radius / tidal radius | Maximum absolute error | Unresolved shells |
 |---|---|---|---|---|
-| Light | 8 | 0.06–0.772 | 0.01053 | 2 |
-| Heavy | 4 | 0.06–0.416 | 0.00740 | 6 |
+| Light | 8 | 0.06–0.772 | 0.01060 | 2 |
+| Heavy | 4 | 0.06–0.416 | 0.00748 | 6 |
 
 All 12 adequately populated shells pass. The remaining eight are unresolved,
 including shells whose measured error exceeds 0.04; they are not counted as passes.
@@ -122,8 +123,8 @@ radial inverse and conditional velocity sampler. Shell membership uses the model
 centre; subtracting a sampled centre would change the conditioning.
 
 All **20 component–shell comparisons pass** the same 0.04 budget over
-0.06–0.95 tidal radii. Maximum absolute errors are 0.01972 (light) and
-0.01987 (heavy). This checks conditional moments at rare outer radii; it does
+0.06–0.95 tidal radii. Maximum absolute errors are 0.01973 (light) and
+0.01990 (heavy), re-measured at `314e5505` (previously 0.01972 and 0.01987). This checks conditional moments at rare outer radii; it does
 not replace a natural-population occupancy test or cover radii outside that interval.
 
 :::{figure} figures/seg_multimass_stratified.png
@@ -131,7 +132,7 @@ not replace a natural-population occupancy test or cover radii outside that inte
 :width: 100%
 :alt: Two panels compare conditional shell anisotropy for light and heavy stars with density-weighted DF moments; all sample means lie within the absolute 0.04 budget.
 
-**Conditional shell anisotropy, 2026-09-28.** Points show the eight-seed mean and
+**Conditional shell anisotropy, re-measured 2026-12-11 at `314e5505`.** Points show the eight-seed mean and
 standard error; lines join density-weighted shell references at shell centres.
 Shading marks the approved absolute error budget, not a confidence band.
 Each component contributes 2,000 stars per shell per seed. This differs from the
@@ -166,7 +167,7 @@ cause of an offset or guarantee accuracy for a different population or sample si
 :label: val-multimass-equilibrium
 :width: 100%
 
-**Multi-mass equilibrium checks, 2026-09-28**
+**Multi-mass equilibrium checks, re-measured 2026-12-11 at `314e5505`**
 (`scripts/validate_multimass_equilibrium.py`). Component density and dispersion
 profiles, the half-mass-radius ratio across segregation strength, and theoretical
 and sampled virial ratios. The retained script gates pass; agreement of these
@@ -194,7 +195,7 @@ unresolved heavy-component shells rather than assigning them a passing result.
 :label: val-multimass-anisotropy
 :width: 100%
 
-**Anisotropic sampler checks, 2026-09-28**
+**Anisotropic sampler checks, re-measured 2026-12-11 at `314e5505`**
 (`scripts/validate_multimass_anisotropy.py`). (a) Seed-averaged anisotropy with
 standard errors and density-weighted shell references; the annotated heavy point
 uses only two of eight seeds. (b) Light-component radial and one-dimensional
@@ -250,22 +251,27 @@ $g$ sets the truncation shape, and $\delta$ sets mass-dependent velocity scales.
 
 Each case uses three seeds with 400 stars per seed, forward and reverse AD,
 and finite-difference steps $10^{-4}$ and $10^{-5}$ in float64. The
-$\delta=0$ comparison is one-sided. This matrix was measured with the previous
-grid solve (1,500 saved nodes to $\xi=800$, 600 radial intervals).
-The fit retains its $10^{-6}$ residual target and 60-iteration cap.
+$\delta=0$ comparison is one-sided. The model is the production construction:
+the coupled solve's continuous solution, exact speed draws, and the
+central-fraction fit to its default $10^{-10}$ residual (cap 200 iterations).
 
 :::{note} Bounded result
 All **216 derivative comparisons pass** the 0.3% relative-error budget.
-The maximum discrepancy is 0.28497%, at $W_0=7$, so that case has a narrow
-margin. The maximum fit residual is $8.414\times10^{-7}$; no component labels
-change in the finite-difference comparisons. Forward and reverse derivatives
-agree within $1.676\times10^{-12}$ absolute.
+With central differences the largest discrepancy is $0.00019\%$ ($g=0$).
+The largest overall is the one-sided $\delta=0$ case, $0.024\%$ at
+$h=10^{-4}$ and $0.0024\%$ at $h=10^{-5}$: it falls in proportion to $h$,
+the first-order truncation of a one-sided difference. The largest fit residual
+is $9.6\times10^{-11}$; no component labels change in the finite-difference
+comparisons. Forward and reverse derivatives agree within
+$2.6\times10^{-15}$ absolute.
 
-These measurements were made on the numerical prototype adopted into production
-at `fb2cfa1`. Numerical code identity was checked during adoption, and a fresh
-production run passed 21 radial, physical and expectation tests. This is not a
-second run of the full matrix. One-at-a-time cases do not certify joint parameter
-extremes, other IMF families, other observables or population-expectation precision.
+Before the fit moved to $10^{-10}$ (residual up to $8.4\times10^{-7}$) the
+largest discrepancy was $0.285\%$ at $W_0=7$, consistent with the fit
+residual divided by the finite-difference step; that attribution was not
+measured separately.
+Measured at progenax `314e5505`. One-at-a-time cases do not certify joint
+parameter extremes, other IMF families, other observables or
+population-expectation precision.
 :::
 
 ```{important} Differentiation scope

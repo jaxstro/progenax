@@ -42,6 +42,7 @@ References:
 import equinox as eqx
 import jax
 import jax.numpy as jnp
+from jax.custom_derivatives import SymbolicZero
 from jaxstro.numerics.rootfinding import certified_ppf
 from jaxstro.quad import tanh_sinh_nodes
 from jaxtyping import Array, ArrayLike, Float, PRNGKeyArray
@@ -99,6 +100,7 @@ def _lowered_exponential_parts(a, W):
     return lo, ys, yc, total * inv_gamma, inv_gamma * h
 
 
+@jax.custom_jvp
 def lowered_exponential(
     a: Float[Array, ""], W: Float[Array, "..."]
 ) -> Float[Array, "..."]:
@@ -117,15 +119,50 @@ def lowered_exponential(
     (16 ns per value on CPU, 2026-12-10, against about 0.8 us for
     ``jax.scipy.special.gammainc``).
     4.2e-15 against 30 digits for a in [0, 6], W in [1e-12, 100]. Both forms
-    are analytic in a at a = 0, so plain autodiff gives the a-derivative there
-    (-e^W E1(W)).
+    are analytic in a at a = 0, so autodiff of the series gives the a-derivative
+    there (-e^W E1(W)).
+
+    Derivative (custom JVP): dE/dW = E_gamma(a, W) + W^(a-1)/Gamma(a) in closed
+    form (e^W times the incomplete-gamma integrand; e^W at a = 0), and dE/da by
+    forward-mode through the series, computed only when a carries a tangent.
+    Reverse mode then keeps two partial values per evaluation, not the 60
+    unrolled terms: the anisotropic speed draw's reverse memory falls from about
+    0.7 MB per star (2026-12-11).
     """
+    return _lowered_exponential_value(a, W)
+
+
+def _lowered_exponential_value(a, W):
     W = jnp.asarray(W)
     lo, ys, yc, series_ratio, h_scaled = _lowered_exponential_parts(a, W)
     base = jnp.where(ys > 0.0, ys, 1.0)
     series = base**a * series_ratio
     upper = jnp.exp(yc) - a * jnp.exp(a * jnp.log(yc)) * h_scaled
     return jnp.where(W > 0.0, jnp.where(lo, series, upper), 0.0)
+
+
+def _lowered_exponential_jvp(primals, tangents):
+    a, W = primals
+    a_dot, W_dot = tangents
+    a = jnp.asarray(a)
+    W = jnp.asarray(W)
+    E = lowered_exponential(a, W)
+    pos = W > 0.0
+    Ws = jnp.where(pos, W, 1.0)
+    # W^(a-1)/Gamma(a) = a W^(a-1)/Gamma(a+1), which is 0 at a = 0 (E = e^W).
+    edge = a * jnp.exp((a - 1.0) * jnp.log(Ws) - jax.scipy.special.gammaln(a + 1.0))
+    tangent = jnp.zeros_like(E)
+    if not isinstance(W_dot, SymbolicZero):
+        tangent = tangent + jnp.where(pos, E + edge, 0.0) * W_dot
+    if not isinstance(a_dot, SymbolicZero):
+        dE_da = jax.jvp(
+            lambda aa: _lowered_exponential_value(aa, W), (a,), (jnp.ones_like(a),)
+        )[1]
+        tangent = tangent + dE_da * a_dot
+    return E, tangent
+
+
+lowered_exponential.defjvp(_lowered_exponential_jvp, symbolic_zeros=True)
 
 
 def lowered_exponential_ratio(
@@ -179,6 +216,7 @@ _SPEED_ONE_MINUS_T = (1.0 - _SPEED_X) / 2.0
 _SPEED_WEIGHTS = _SPEED_W / 2.0
 
 
+@jax.custom_jvp
 def _angle_integral_T(beta: Float[Array, "..."]) -> Float[Array, "..."]:
     """Angular integral T(beta) = integral exp[-beta(1-c^2)] dc over [-1, 1].
 
@@ -190,11 +228,25 @@ def _angle_integral_T(beta: Float[Array, "..."]) -> Float[Array, "..."]:
     quadrature: 4e-16 for beta in [0, 3e6]. Replaces a 64-node Gauss-Legendre rule
     (2026-12-10).
     """
+    return _angle_integral_T_value(beta)
+
+
+def _angle_integral_T_value(beta):
     beta = jnp.asarray(beta)
     small = beta < 1.0
     series = jnp.polyval(_DAWSON_RATIO_SERIES, jnp.where(small, beta, 0.0))
     root = jnp.sqrt(jnp.where(small, 1.0, beta))
     return 2.0 * jnp.where(small, series, jax.scipy.special.dawsn(root) / root)
+
+
+@_angle_integral_T.defjvp
+def _angle_integral_T_jvp(primals, tangents):
+    """dT/dbeta by forward mode, evaluated as a primal: reverse mode keeps one
+    value per node instead of the Dawson rational approximations' intermediates
+    (about 80 kB per star on the 203-node speed rule, 2026-12-11)."""
+    (beta,), (beta_dot,) = primals, tangents
+    T, dT = jax.jvp(_angle_integral_T_value, (beta,), (jnp.ones_like(beta),))
+    return T, dT * beta_dot
 
 
 def _aniso_density_scalar(

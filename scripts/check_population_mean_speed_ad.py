@@ -43,7 +43,7 @@ print(
             "cases": cases,
             "x64": jax.config.jax_enable_x64,
             "derivative_criterion": 0.003,
-            "fit_criterion": 1e-6,
+            "fit_criterion": "constructor default fit_tol (1e-10, cap 200)",
         }
     ),
     flush=True,
@@ -62,7 +62,6 @@ for config in cases:
             delta=theta[1],
             m_range=(0.1, 20.0),
             r_a=ra,
-            n_iter=60,
             adjoint=adjoint,
         )
         keys = jax.random.split(jax.random.PRNGKey(0), 3)
@@ -70,7 +69,7 @@ for config in cases:
         def sample(key):
             ic = m.sample_cluster(key, 400, G=STELLAR.G)
             return jnp.mean(
-                jnp.sqrt(jnp.sum(ic.velocities**2, axis=1) + 1e-30)
+                jnp.sqrt(jnp.sum(ic.velocities**2, axis=1))
             ), ic.component_id
 
         speeds, labels = jax.vmap(sample)(keys)

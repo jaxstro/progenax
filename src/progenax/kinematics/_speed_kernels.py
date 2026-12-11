@@ -51,7 +51,9 @@ def _costheta_cdf(c, beta):
     """
     return 0.5 * (
         1.0
-        + c * jnp.exp(-beta * (1.0 - c * c)) * _dawson_ratio_sq(beta * c * c)
+        + c
+        * jnp.exp(-beta * (1.0 - c * c))
+        * _dawson_ratio_sq(beta * c * c)
         / _dawson_ratio_sq(beta)
     )
 
@@ -105,7 +107,10 @@ _B = 1.5  # first beta parameter: the x^2 dx = z^(1/2) dz / 2 measure
 def _beta_increment(z, omz, b):
     """D(b) = I_z(3/2, b + 1) - I_z(3/2, b) = z^(3/2)(1-z)^b Gamma(b+3/2)/(Gamma(3/2)Gamma(b+1))."""
     return jnp.exp(
-        _B * jnp.log(z) + b * jnp.log(omz) + gammaln(b + _B) - gammaln(_B)
+        _B * jnp.log(z)
+        + b * jnp.log(omz)
+        + gammaln(b + _B)
+        - gammaln(_B)
         - gammaln(b + 1.0)
     )
 
@@ -117,7 +122,10 @@ def _beta_inc_32(z, omz, b):
     term c_n is at most c_n r/(1 - r): summed until that is below 2^-53 of the sum.
     """
     pre = jnp.exp(
-        _B * jnp.log(z) + b * jnp.log(omz) + gammaln(_B + b) - gammaln(_B + 1.0)
+        _B * jnp.log(z)
+        + b * jnp.log(omz)
+        + gammaln(_B + b)
+        - gammaln(_B + 1.0)
         - gammaln(b)
     )
 
@@ -148,9 +156,7 @@ def _iso_cdf_lower(z, omz, W, g):
     b0 = g + 1.0
     I0 = _beta_inc_32(z, omz, b0)
     D0 = _beta_increment(z, omz, b0)
-    U0 = jnp.exp(
-        _B * jnp.log(z) + gammaln(b0 + _B) - gammaln(_B + 1.0) - gammaln(b0)
-    )
+    U0 = jnp.exp(_B * jnp.log(z) + gammaln(b0 + _B) - gammaln(_B + 1.0) - gammaln(b0))
 
     def more(c):
         k, w, _, _, U, s_num, s_den = c
@@ -168,8 +174,13 @@ def _iso_cdf_lower(z, omz, W, g):
         w1 = w * W / (g + k + 2.5)
         I1 = I + D
         return (
-            k + 1.0, w1, I1, D * omz * (b + _B) / (b + 1.0), U * (b + _B) / b,
-            s_num + w1 * I1, s_den + w1,
+            k + 1.0,
+            w1,
+            I1,
+            D * omz * (b + _B) / (b + 1.0),
+            U * (b + _B) / b,
+            s_num + w1 * I1,
+            s_den + w1,
         )
 
     one = jnp.ones_like(z)
@@ -215,12 +226,8 @@ def _iso_cdf_value(x, W, g):
     z = x * x
     omz = (1.0 - x) * (1.0 + x)
     lower = z <= 0.5
-    lo = _iso_cdf_lower(
-        jnp.where(lower, z, 0.25), jnp.where(lower, omz, 0.75), W, g
-    )
-    up = _iso_ccdf_upper(
-        jnp.where(lower, 0.75, z), jnp.where(lower, 0.25, omz), W, g
-    )
+    lo = _iso_cdf_lower(jnp.where(lower, z, 0.25), jnp.where(lower, omz, 0.75), W, g)
+    up = _iso_ccdf_upper(jnp.where(lower, 0.75, z), jnp.where(lower, 0.25, omz), W, g)
     return jnp.where(lower, lo, 1.0 - up)
 
 
@@ -247,7 +254,10 @@ def _iso_speed_pdf(x, W, g):
     ... ) with rho(a, y) = E_gamma(a, y)/y^a, which keeps W -> 0 finite."""
     omz = (1.0 - x) * (1.0 + x)
     return (
-        2.0 * x * x * omz**g
+        2.0
+        * x
+        * x
+        * omz**g
         * lowered_exponential_ratio(g, W * omz)
         / (jnp.exp(gammaln(_B)) * lowered_exponential_ratio(g + _B, W))
     )
@@ -305,6 +315,7 @@ def _aniso_integrand(t, one_minus_t, W, g, p):
     return t * t * E * _angle_integral_T(p * p * W * t * t)
 
 
+@jax.checkpoint
 def _aniso_piece(x, head, W, g, p, nodes=(_TS_X, _TS_W)):
     """int_0^x (head) or int_x^1 of the speed integrand; 1 - t from the interval
     geometry, never as a difference of nearly equal numbers."""

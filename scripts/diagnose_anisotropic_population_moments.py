@@ -16,7 +16,7 @@ from progenax.cluster.sampling import _estimate_population_moments
 from progenax.imf.smooth import Maschberger
 
 OUT = Path(
-    "docs/reviews/plummer-om-artifacts/population-moment-anisotropic-mapped-pilot.json"
+    "docs/reviews/plummer-om-artifacts/population-moment-anisotropic-mapped-pilot-exact.json"
 )
 THETA = jnp.array([2.3, 0.4, 5.0, 10.0])
 

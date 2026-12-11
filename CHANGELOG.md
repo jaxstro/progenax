@@ -12,6 +12,20 @@ toward Release Candidate. Finding IDs (R*, J*, S*, A*, T*, D*, M*) refer to that
 
 ### December 2026 submission-readiness fixes
 
+- **Reverse-mode gradients through anisotropic speed draws use about 6x less memory.**
+  `lowered_exponential` and the angular integral T(beta) now carry custom JVPs
+  (dE/dW = E + W^(a-1)/Gamma(a) in closed form; dE/da and dT/dbeta by forward mode,
+  evaluated as primals), the speed-quadrature pieces are rematerialized, and the
+  population estimators rematerialize each realization. Reverse mode had kept every
+  unrolled series term and Dawson intermediate: about 0.7 MB per star, so a
+  100,000-star reverse replay ran out of memory on 64 GB. Now 80,000 stars take
+  7.8 GB; gradients agree with the previous ones to 1e-15 relative and run about
+  twice as fast. dE/dW and dE/da agree with 40-digit references to 3e-15 and 1.3e-13.
+- **Multimass (Engine A) requalified on the current solve.** The nine-case
+  mean-speed derivative matrix passes all 216 comparisons; the largest
+  central-difference discrepancy is 0.0002% (previously 0.285% at the old 1e-6 fit).
+  Equilibrium and anisotropy figures, conditional-component and shell-stratified
+  anisotropy checks re-measured (20/20 and 12/12 resolved shells pass the 0.04 gate).
 - **High-mass IMF slope alpha_3 exactly as published, inside the fitted data.**
   Every alpha_3 relation (Marks+2012 Fundamental Plane with the 2014 erratum
   threshold, Marks+2012 Table 3, Jerabkova+2018 Eq. 6 and its mass and density

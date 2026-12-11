@@ -22,7 +22,7 @@ OUT = Path(
     "docs/reviews/plummer-om-artifacts/anisotropic-population-qualification.json"
 )
 REF = Path(
-    "docs/reviews/plummer-om-artifacts/population-moment-anisotropic-mapped-pilot.json"
+    "docs/reviews/plummer-om-artifacts/population-moment-anisotropic-mapped-pilot-exact.json"
 )
 
 

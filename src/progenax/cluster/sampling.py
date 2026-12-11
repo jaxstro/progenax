@@ -82,9 +82,7 @@ def _sample_cluster_arrays(model, key: PRNGKeyArray, n_stars: int, G: float):
     shared with the conditional sampler used for discrete-mixture validation.
     """
     k_assign = jax.random.split(key, 5)[0]
-    c = jax.random.categorical(
-        k_assign, jnp.log(model.N_frac_j), shape=(n_stars,)
-    )
+    c = jax.random.categorical(k_assign, jnp.log(model.N_frac_j), shape=(n_stars,))
     return _sample_cluster_arrays_given_components(model, key, c, G)
 
 
@@ -363,14 +361,32 @@ def _coupled_discrete_gradient_term(
     u_probes = scrambled_sobol_6d(k_sobol, n_probes)
     offset = jax.random.randint(k_offset, (), 0, masses.shape[0])
     return _coupled_discrete_term_from_uniforms(
-        model, observable, u_probes, offset, G,
-        pos, vel, masses, radii, labels, pi,
+        model,
+        observable,
+        u_probes,
+        offset,
+        G,
+        pos,
+        vel,
+        masses,
+        radii,
+        labels,
+        pi,
     )
 
 
 def _coupled_discrete_term_from_uniforms(
-    model, observable, u_probes, offset, G,
-    pos, vel, masses, radii, labels, pi,
+    model,
+    observable,
+    u_probes,
+    offset,
+    G,
+    pos,
+    vel,
+    masses,
+    radii,
+    labels,
+    pi,
 ):
     """Replacement term from explicit probe uniforms ``(P, 6)`` and slot offset.
 
@@ -688,7 +704,11 @@ def _estimate_population_moments(
         )
         return pi @ (component_speed_squared * correction)
 
-    speed_squared = jax.lax.map(draw, jax.random.split(key, n_realizations))
+    # Rematerialized per realization: reverse mode keeps one realization's
+    # residuals at a time, not n_realizations of them.
+    speed_squared = jax.lax.map(
+        jax.checkpoint(draw), jax.random.split(key, n_realizations)
+    )
     return {
         "mean_mass": mean_mass,
         "mean_radius_squared": mean_radius_squared,
@@ -736,7 +756,9 @@ def _estimate_mass_squared_and_kinetic(
         )
         return jnp.sum(pi * model.m_j * speed * correction)
 
-    kinetic = jnp.mean(jax.lax.map(draw, jax.random.split(key, n_realizations)))
+    kinetic = jnp.mean(
+        jax.lax.map(jax.checkpoint(draw), jax.random.split(key, n_realizations))
+    )
     return {
         "total_mass_squared": mass_squared,
         "twice_kinetic_energy_per_star": kinetic,
