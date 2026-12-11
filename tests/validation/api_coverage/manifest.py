@@ -130,6 +130,7 @@ SYMBOL_TESTS: dict[str, str] = {
     "virial_scale": "tests/unit/test_builders.py::TestVirialScale::test_virial_ratio_is_target",  # assert |Q - 0.5| < 0.01 after virial_scale
     "compute_stellar_radii": "tests/unit/test_builders.py::TestComputeStellarRadii::test_solar",  # assert |R(1 Msun) - 1.06| < 0.01
     "energy_sorted_segregation": "tests/unit/cluster/test_mass_segregation.py::TestEnergySortedSegregation::test_no_orbit_reuse_for_any_mass_spectrum",  # assert n_unique == N (no orbit reuse)
+    "baumgardt_pool_size": "tests/unit/cluster/test_mass_segregation.py::test_orbit_array_shorter_than_n_prime_is_refused",  # assert n_prime == 26
     # --- ZAMS stellar relations (Tout+1996; asserting on published solar anchors / round-trip) ---
     "zams_luminosity": "tests/unit/stellar/test_zams.py::TestZAMSLuminosity::test_sun_anchor",  # assert zams_luminosity(1 Msun) ~ 0.698 Lsun (Tout+1996 Sun anchor)
     "zams_radius": "tests/unit/stellar/test_zams.py::TestZAMSRadius::test_sun_anchor",  # assert zams_radius(1 Msun) ~ 0.888 Rsun (Tout+1996 Sun anchor)

@@ -9,7 +9,7 @@ description: Auto-generated API reference for `progenax.cluster` — signatures 
 
 Import path: `progenax.cluster`
 
-Public symbols: **18**
+Public symbols: **19**
 
 ## Contents
 
@@ -17,6 +17,7 @@ Public symbols: **18**
 - [`rqmc_expectation_and_gradient`](#api-cluster-rqmc_expectation_and_gradient)
 - [`MultiComponentCluster`](#api-cluster-multicomponentcluster)
 - [`BinaryPopulationCluster`](#api-cluster-binarypopulationcluster)
+- [`baumgardt_pool_size`](#api-cluster-baumgardt_pool_size)
 - [`energy_sorted_segregation`](#api-cluster-energy_sorted_segregation)
 - [`G_KMS`](#api-cluster-g_kms)
 - [`C_S_DEFAULT`](#api-cluster-c_s_default)
@@ -728,6 +729,27 @@ the dynamical mass unit of `units`; stellar radii in R_sun.
 
 *Source: [`src/progenax/cluster/binary_population.py#L315`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/binary_population.py#L315)*
 
+(api-cluster-baumgardt_pool_size)=
+## `cluster.baumgardt_pool_size`
+
+*function*
+
+```python
+baumgardt_pool_size(masses) -> int
+```
+
+Smallest orbit-array length for the Baumgardt et al. (2008) recipe: the
+smallest integer N' strictly greater than N <m> / m_low = sum(m) / min(m).
+
+The paper asks for at least N <m> / m_low entries, so that the lowest-mass
+star's cumulative-mass slice (width N' m_low / M) holds an entry. Taking the
+strict inequality makes every slice strictly wider than one entry, so floating
+rounding of the slice boundaries cannot empty a slice (with equality, equal
+masses and N' = N give slices of width exactly one whose rounded boundaries
+can coincide). Needs concrete (non-traced) masses.
+
+*Source: [`src/progenax/cluster/mass_segregation.py#L39`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/mass_segregation.py#L39)*
+
 (api-cluster-energy_sorted_segregation)=
 ## `cluster.energy_sorted_segregation`
 
@@ -739,94 +761,38 @@ the dynamical mass unit of `units`; stellar radii in R_sun.
 energy_sorted_segregation(key: PRNGKeyArray, masses: Float[Array, 'N'], positions_pool: Float[Array, 'N_pool 3'], velocities_pool: Float[Array, 'N_pool 3'], potential_fn: Callable[[Float[Array, 'N_pool 3']], Float[Array, 'N_pool']]) -> Tuple[Float[Array, 'N'], Float[Array, 'N 3'], Float[Array, 'N 3']]
 ```
 
-Assign positions/velocities to masses using Baumgardt energy-ordered method.
+Assign pool orbits to stars by the Baumgardt et al. (2008) recipe (S = 1).
 
-This implements full energy-ordered segregation (S=1 at the bin level) —
-a PRIMORDIAL generator. For partial/continuous segregation use the
-equilibrium family (MultiComponentCluster.from_mass_segregation), not a
-blend of this function's output.
-
-:::{warning}
-Reassigning masses by energy rank changes the mass-weighted density, so it
-no longer matches the parent profile the orbit pool was drawn from — the
-self-consistent potential of the segregated system DIFFERS, and the output is
-not exactly in equilibrium (audit S6). Callers should finalize with a global
-virial rescale (`virial_scale`), as the validation suite does.
-:::
-
-Algorithm (Baumgardt+2008 Appendix, McLuster implementation):
-    1. Sort masses descending → m_sorted[i] for mass rank i
-    2. Cumulative-mass coordinate M_cum_norm[i] = sum(m_sorted[0:i+1]) / M_total,
-       and the bin-centre target energy-rank t[i] = floor(N_pool * M_cum_mid[i]),
-       M_cum_mid[i] = (M_cum_norm[i-1] + M_cum_norm[i]) / 2
-    3. Sort orbit pool by specific energy (most bound first)
-    4. Assign each mass rank a DISTINCT orbit by isotonic-rounding the targets to a
-       strictly increasing integer sequence in [0, N_pool-1]:
-           idx[i] = max(idx[i-1] + 1, min(t[i], N_pool - N + i))
-       (the per-rank upper clamp prevents overflow; the running max guarantees no
-       reuse). Most massive rank 0 -> smallest index -> most bound orbit.
-    5. Map back to original mass ordering
-
-This deterministic monotonic assignment replaced an earlier per-bin random sampler
-whose cumulative-mass bins collapsed below one orbit for steep IMFs, forcing many
-low-mass ranks onto the same orbit (coincident stars, V = -inf). See
-docs/website/50-validation/mass-segregation.md.
+Algorithm (Baumgardt+2008 Appendix):
+    1. Sort masses descending; M_cum(i) = sum_{k<=i} m_k / M, M_cum(-1) = 0.
+    2. Sort the orbit pool by specific energy E = v^2/2 + Phi, most bound first.
+    3. Star of rank i takes a uniformly random integer entry j of the half-open
+       slice [N_pool M_cum(i-1), N_pool M_cum(i)): j = ceil(a_i) +
+       floor(u_i (ceil(b_i) - ceil(a_i))), u_i ~ U[0, 1).
+    4. Map back to the caller's mass ordering.
 
 **Args**
 
 | Parameter | Description |
 |---|---|
-| `key` | JAX random key (retained for API stability; the assignment is now deterministic — realisation variety comes from the random orbit pool). |
-| `masses` | Stellar masses with shape (N,). Will be sorted internally; output preserves original ordering. |
-| `positions_pool` | Orbit pool positions with shape (N_pool, 3) from equilibrium distribution function. |
-| `velocities_pool` | Orbit pool velocities with shape (N_pool, 3) from equilibrium distribution function. Must use consistent units with potential_fn so that E = 0.5 * v² + Φ is meaningful. |
-| `potential_fn` | Callable computing specific potential Φ(r) (per unit mass) at positions. Must return shape (N_pool,) with same energy units as 0.5 * v². Should be the analytic profile potential (Plummer/King/EFF), NOT a direct N-body sum, ensuring consistency between the DF used to draw orbits and the energy ordering used for segregation. |
+| `key` | PRNG key for the within-slice draws. |
+| `masses` | Positive stellar masses, shape (N,). |
+| `positions_pool, velocities_pool` | Equilibrium orbit array drawn from the cluster's DF, shape (N_pool, 3), N_pool >= baumgardt_pool_size(masses). Every pool orbit stands for mass M/N_pool. |
+| `potential_fn` | Specific potential of the parent profile (analytic, the potential the DF equilibrates in), shape (N_pool,). |
 
 **Returns**
 
-Tuple of (masses_out, positions, velocities):
-    - masses_out: Masses in original order (N,) - unchanged from input
-    - positions: Assigned positions (N, 3)
-    - velocities: Assigned velocities (N, 3)
+(masses, positions, velocities) in the caller's mass ordering.
 
-Shape Expectations:
-    - masses: (N,)
-    - positions_pool: (N_pool, 3)
-    - velocities_pool: (N_pool, 3)
-    - potential_fn(positions_pool) must return: (N_pool,)
+**Raises**
 
-Pool Size Recommendations:
-    Set N_pool = pool_factor * N with pool_factor >= 4 so the assigned orbits are
-    a well-spread mass-weighted subsample of the pool and the segregation signal is
-    smooth. Any N_pool >= N yields a valid no-reuse assignment; small N_pool just
-    leaves fewer distinct orbits between mass ranks.
+ValueError: if N_pool < baumgardt_pool_size(masses) (checked when the masses
+    are concrete); the recipe is undefined for a shorter array.
 
-No-Orbit-Reuse Guarantee:
-    The isotonic-rounding assignment (Step 4) produces a strictly increasing integer
-    sequence in [0, N_pool-1] when N_pool >= N, so every mass rank receives a
-    DISTINCT pool index for any positive mass spectrum. Distinct indices
-    imply distinct positions only if the input pool positions are distinct. (The
-    previous per-bin sampler did NOT guarantee this: sub-orbit bins collapsed and
-    reused orbits.) Verified for uniform/bimodal/Kroupa/extreme-steep spectra in
-    tests/unit/cluster/test_mass_segregation.py.
+Not differentiable (sorting and integer selection); for gradients use the
+equilibrium family MultiComponentCluster.from_mass_segregation(delta).
 
-Non-Differentiability:
-    This function is NOT differentiable (argsort, floor) and is not meant to
-    be: it is a discrete primordial-assignment generator. For gradient-based
-    inference over segregation strength, use the first-principles equilibrium
-    knob instead — MultiComponentCluster.from_mass_segregation(delta), which
-    is differentiable in delta and a true shared-potential equilibrium at
-    every supported finite model. This does not qualify arbitrary parameter
-    domains or inference targets. (The historical lambda_seg catalog blend was retired: its
-    intermediate states drift from per-mass-group virial balance — see
-    per_group_virial_ratio and the mass-segregation validation page.)
-
-Segregation Strength:
-    Implements full Baumgardt-style energy ordering (S=1): the most massive
-    stars occupy the most bound orbits. The assignment is deterministic given
-    the pool; realisation variety comes from re-drawing the random orbit pool.
-
-*Source: [`src/progenax/cluster/mass_segregation.py#L45`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/mass_segregation.py#L45)*
+*Source: [`src/progenax/cluster/mass_segregation.py#L54`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/mass_segregation.py#L54)*
 
 (api-cluster-g_kms)=
 ## `cluster.G_KMS`

@@ -1050,7 +1050,7 @@ Inherited from [`BaseIMF.sample_n`](imf.md#api-imf-baseimf-sample_n).
 [📇 model card](../15-model-reference/imfs.md#card-chabrier) · [∇ gradient-verified — 4 audit cases](../50-validation/differentiability-audit.md)
 
 ```python
-ChabrierIMF(m_min: float = 0.08, m_max: float = 100.0, m_c: float = 0.08, sigma: float = 0.69, alpha: float = 2.3, m_trans: float = 1.0, A_ln: float = 0.158) -> None
+ChabrierIMF(m_min: float = 0.08, m_max: float = 100.0, m_c: float = 0.079, sigma: float = 0.69, alpha: float = 2.3, m_trans: float = 1.0, A_ln: float = 0.158) -> None
 ```
 
 Chabrier (2003) lognormal + power-law IMF.
@@ -1070,7 +1070,7 @@ Implements IMFProtocol for compatibility with BaseIMF framework.
 |---|---|
 | `m_min` | Minimum mass [M☉] (default: 0.08 - hydrogen burning limit) |
 | `m_max` | Maximum mass [M☉] (default: 100) |
-| `m_c` | Characteristic mass for lognormal [M☉] (default: 0.08, Chabrier 2003) |
+| `m_c` | Characteristic mass for lognormal [M☉] (default: 0.079, Chabrier 2003 Table 1) |
 | `sigma` | Width of lognormal in log-space (default: 0.69) |
 | `alpha` | High-mass slope for ξ(m)=dN/dm ∝ m^(-α) (default: 2.3, Chabrier 2003 Table 1 high-mass tail x=1.3 ⇒ α=2.3; the original Salpeter slope is 2.35, available via PowerLawIMF.salpeter()) |
 | `m_trans` | Transition mass between lognormal and power-law (default: 1.0) |

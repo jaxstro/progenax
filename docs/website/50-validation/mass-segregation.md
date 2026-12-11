@@ -121,15 +121,14 @@ $\Lambda \propto 1/\text{separation}$ (use binary centre-of-mass positions to av
 
 `progenax.cluster.mass_segregation.energy_sorted_segregation` is the
 **PRIMORDIAL** segregation generator: it assigns the most massive stars to the
-most bound orbits of an equilibrium pool, in the spirit of
-{cite:t}`Baumgardt2008` and McLuster (Küpper et al. 2011). One **deliberate,
-documented departure** from the published recipe: Baumgardt+2008 draw orbits
-*randomly within cumulative-mass bins*; progenax uses a deterministic isotonic
-rounding of the bin-centre targets, which guarantees a distinct orbit per star
-for ANY mass spectrum — the random per-bin sampler collapsed below one orbit
-per bin for steep IMFs, producing coincident stars and $V = -\infty$ (the
-orbit-reuse bug, fixed in this arc and regression-locked below). Realisation
-variety comes from re-drawing the random pool.
+most bound orbits of an equilibrium pool by the recipe of {cite:t}`Baumgardt2008`
+(Appendix): each star takes a random entry of its cumulative-mass slice of an
+energy-sorted pool of more than $N\langle m\rangle/m_{\rm low}$ orbits. With that
+pool size the slices are disjoint and each holds at least one orbit, so no two
+stars share an orbit for any mass spectrum (regression-locked below for uniform,
+bimodal, Kroupa-like and very bottom-heavy spectra). The earlier fixed $4N$ pool
+was too short for steep IMFs and produced coincident stars ($V = -\infty$); the
+deterministic rounding rule that patched it was removed on 2026-12-11.
 
 Physics suite `tests/validation/test_segregation_equilibrium_physics.py`
 (ported in the 2026-06 redesign from the retired blend's suite

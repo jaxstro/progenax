@@ -31,16 +31,12 @@ The canonical primordial segregation IC algorithm: most massive stars onto
 the most bound orbits of an equilibrium pool, with bin widths proportional
 to cumulative mass.
 
-**Deliberate, documented departure from the published recipe.**
-Baumgardt+2008 draw orbits *randomly within* cumulative-mass bins; progenax's
-`energy_sorted_segregation` instead uses a **deterministic isotonic rounding**
-of the bin-centre targets to a strictly increasing orbit-index sequence. The
-random per-bin draw fails for steep IMFs — cumulative-mass bins collapse
-below one orbit, forcing many low-mass ranks onto the same orbit (coincident
-stars, $V = -\infty$). The deterministic assignment guarantees a distinct
-orbit per star for any mass spectrum; realisation variety comes from
-re-drawing the random orbit pool. See the module docstring of
-`src/progenax/cluster/mass_segregation.py`.
+**Implementation.** progenax's `energy_sorted_segregation` follows the
+published recipe: a random entry of each star's cumulative-mass slice of an
+energy-sorted pool longer than $N\langle m\rangle/m_{\rm low}$ (shorter pools
+are refused). The paper's pool-size condition is what makes the slices disjoint
+and non-empty, so stars never share an orbit. Registered as
+`EQ-BAUMGARDT2008-*` in the equation registry.
 
 The historical λ_seg catalog blend that once smoothed this construction was
 retired in the 2026-06 unified redesign (its intermediate states drift from

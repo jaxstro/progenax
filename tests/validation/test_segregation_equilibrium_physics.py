@@ -26,7 +26,10 @@ import pytest
 from jaxstro.units import STELLAR
 
 from progenax import PlummerProfile, PlummerVelocityDF
-from progenax.cluster import energy_sorted_segregation
+from progenax.cluster.mass_segregation import (
+    baumgardt_pool_size,
+    energy_sorted_segregation,
+)
 from progenax.dynamics import (
     compute_potential_energy,
     compute_virial_ratio,
@@ -40,7 +43,6 @@ from progenax.profiles.api import compute_profile_potential
 G = STELLAR.G
 N_STARS = 800
 N_GROUPS = 4
-POOL_FACTOR = 4
 R_HALF = 1.0
 SOFT = 0.05  # ~ mean inter-particle spacing for r_h=1; suppresses close-pair noise
 SEEDS = range(10)
@@ -49,7 +51,7 @@ SEEDS = range(10)
 def _primordial_cluster(seed, N=N_STARS):
     """Fully-segregated primordial cluster from the protocol API.
 
-    Pool: 4N equilibrium Plummer orbits (positions from the profile, velocities
+    Pool: N' > N<m>/m_low equilibrium Plummer orbits (Baumgardt+2008) (positions from the profile, velocities
     from the DF at the cluster's total mass); energy ordering uses the ANALYTIC
     Plummer potential — the same potential the DF equilibrates in, as the
     energy_sorted_segregation docstring requires. Finalized with COM removal and
@@ -60,7 +62,7 @@ def _primordial_cluster(seed, N=N_STARS):
     M_total = float(N)
     masses = masses * (M_total / jnp.sum(masses))
 
-    N_pool = POOL_FACTOR * N
+    N_pool = baumgardt_pool_size(masses)
     pool_masses = jnp.full(N_pool, M_total / N_pool)
     profile = PlummerProfile(r_h=R_HALF)
     df = PlummerVelocityDF(r_h=R_HALF)

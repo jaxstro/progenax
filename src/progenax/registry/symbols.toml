@@ -1023,38 +1023,6 @@ description = "Cumulative mass fraction of the i-1 heaviest stars"
 assumptions = ["nonnegative"]
 
 [[symbol]]
-id = "SYM-Npool_ms"
-name = "Npool_ms"
-latex = 'N_{\mathrm{pool}}'
-unit = "dimensionless"
-description = "Production orbit-pool size (positions_pool.shape[0])"
-assumptions = ["positive"]
-
-[[symbol]]
-id = "SYM-tgt_ms"
-name = "tgt_ms"
-latex = 't_i'
-unit = "dimensionless"
-description = "Production target energy-rank (pool index) of mass rank i"
-assumptions = ["nonnegative"]
-
-[[symbol]]
-id = "SYM-idxprev_ms"
-name = "idxprev_ms"
-latex = '\iota_{i-1}'
-unit = "dimensionless"
-description = "Orbit index assigned to the previous mass rank (-1 at rank 0)"
-assumptions = ["real"]
-
-[[symbol]]
-id = "SYM-irank_ms"
-name = "irank_ms"
-latex = 'i'
-unit = "dimensionless"
-description = "Zero-based mass rank (0 = most massive)"
-assumptions = ["nonnegative"]
-
-[[symbol]]
 id = "SYM-lnorm_al"
 name = "lnorm_al"
 latex = '\langle l_{\mathrm{norm}}\rangle'

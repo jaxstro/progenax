@@ -282,6 +282,7 @@ EXEMPT_NON_MODEL: dict[str, str] = {
     "primordial_survival": "primordial-binary survival diagnostic, not a model",
     "binary_energy_budget": "binary energy-budget diagnostic, not a model",
     "energy_sorted_segregation": "primordial mass-segregation IC helper/diagnostic, not a model",
+    "baumgardt_pool_size": "integer pool length for the Baumgardt+2008 recipe, not a model",
     "compute_kinetic_energy": "T kernel, not a model",
     "compute_potential_energy": "V kernel, not a model",
     "to_com_frame": "COM-frame transform utility, not a model",

@@ -89,6 +89,7 @@ from .builders_cluster import (
 from .cluster import (
     BinaryPopulationCluster,
     MultiComponentCluster,
+    baumgardt_pool_size,
     energy_sorted_segregation,
 )
 from .defaults import DEFAULT_UNITS
@@ -299,6 +300,7 @@ __all__ = [
     "jacobi_radius_isothermal",
     "apply_tidal_truncation",
     "fill_factor_to_r_h",
-    # Primordial (non-equilibrium) mass segregation
+    # Primordial (Baumgardt+2008) mass segregation
+    "baumgardt_pool_size",
     "energy_sorted_segregation",
 ]

@@ -363,6 +363,7 @@ SYMBOL_CATEGORY: dict[str, str] = {
     "primordial_survival": EXEMPT_NON_FISHER_DIAGNOSTIC,
     "binary_energy_budget": EXEMPT_NON_FISHER_DIAGNOSTIC,
     "energy_sorted_segregation": EXEMPT_NON_FISHER_DIAGNOSTIC,
+    "baumgardt_pool_size": EXEMPT_NON_FISHER_DIAGNOSTIC,
     "compute_kinetic_energy": EXEMPT_NON_FISHER_DIAGNOSTIC,
     "compute_potential_energy": EXEMPT_NON_FISHER_DIAGNOSTIC,
     "to_com_frame": EXEMPT_NON_FISHER_DIAGNOSTIC,

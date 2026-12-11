@@ -103,17 +103,18 @@ pool in the range $[\mathrm{bin}_{\mathrm{low}}[i],\, \mathrm{bin}_{\mathrm{high
 The most massive star (rank 0) draws from the most-bound bin, the
 second-most from the second bin, and so on.
 
-```{admonition} Implementation departure (deliberate)
+```{admonition} Pool size and distinct orbits
 :class: note
-The released `energy_sorted_segregation` replaces Step 4's *random*
-per-bin draw with a **deterministic monotonic (isotonic-rounding)
-assignment** of distinct orbit indices to mass ranks. The random draw
-fails for steep IMFs: cumulative-mass bins collapse below one orbit,
-forcing many low-mass ranks onto the *same* orbit (coincident stars,
-$V = -\infty$). The deterministic assignment guarantees no orbit reuse
-for any mass spectrum; realisation variety comes from the random orbit
-pool. See the `energy_sorted_segregation` docstring and
-[](../../50-validation/mass-segregation.md).
+`energy_sorted_segregation` implements this recipe as published. The pool must
+hold more than $N\langle m\rangle/m_{\rm low}$ orbits (`baumgardt_pool_size`
+returns the smallest such integer, and a shorter pool is refused). Then the
+lightest star's slice is wider than one orbit, every heavier star's slice is
+wider still, and the half-open slices are disjoint, so no two stars share an
+orbit for any mass spectrum. An earlier release used a fixed $4N$ pool, which
+is too short for steep IMFs; the coincident stars that followed were patched
+with a deterministic rounding rule, now removed. For a Kroupa IMF over
+$0.08$ to $100\,M_\odot$ the required pool is about $N\langle m\rangle/m_{\rm low}
+\approx 7.5N$.
 ```
 
 ```{admonition} Why the orbit pool is oversized
@@ -324,7 +325,7 @@ potential energies rather than the energy-ranked orbit construction.
 The two prescriptions are distinct; equivalence is not established here. progenax
 adopts only the energy-ordered Baumgardt construction because:
 
-1. It avoids rejection sampling (deterministic given a fixed orbit pool).
+1. It avoids rejection sampling: one sort of the orbit pool and one random draw per star.
 2. It composes with any equilibrium orbit pool (Plummer, King, EFF,
    LIMEPY) through the protocol API.
 3. Continuous, differentiable segregation control is already provided by
@@ -349,6 +350,7 @@ from progenax import (
     PlummerVelocityDF,
     energy_sorted_segregation,
 )
+from progenax.cluster.mass_segregation import baumgardt_pool_size
 from progenax.profiles import compute_profile_potential
 
 # --- Route 1: equilibrium segregation (differentiable in delta) ---
@@ -361,10 +363,11 @@ ic = cluster.sample_cluster(jax.random.PRNGKey(42), n_stars=1000, G=STELLAR.G)
 
 # --- Route 2: primordial energy-ordered segregation (S = 1) ---
 key_pos, key_vel, key_seg = jax.random.split(jax.random.PRNGKey(0), 3)
-N, pool_factor = 1000, 4
+N = 1000
 masses = jnp.ones(N)  # or an IMF draw
-# The pool represents the final cluster mass, not N_pool unit-mass stars.
-pool_masses = jnp.full(N * pool_factor, jnp.sum(masses) / (N * pool_factor))
+# Baumgardt+2008: more than N<m>/m_low orbits, each standing for mass M/N_pool.
+N_pool = baumgardt_pool_size(masses)
+pool_masses = jnp.full(N_pool, jnp.sum(masses) / N_pool)
 profile = PlummerProfile(r_h=1.0)
 df = PlummerVelocityDF(r_h=1.0)
 pos_pool = profile.sample_positions(pool_masses, key_pos)

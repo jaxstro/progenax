@@ -12,6 +12,7 @@ toward Release Candidate. Finding IDs (R*, J*, S*, A*, T*, D*, M*) refer to that
 
 ### December 2026 submission-readiness fixes
 
+- **`energy_sorted_segregation` now implements the Baumgardt, De Marchi & Kroupa (2008) recipe as published**: a random entry of each star's cumulative-mass slice of an energy-sorted pool longer than $N\langle m\rangle/m_{\rm low}$ (new `baumgardt_pool_size`; shorter pools raise `ValueError`). Removes the deterministic bin-centre rounding with running-maximum and clamp, which patched coincident stars caused by a too-short $4N$ pool. The key now drives the within-slice draws. Found by the equation registry.
 - **`ChabrierIMF` default characteristic mass is Chabrier (2003) Table 1's 0.079 Msun** (was 0.08, which made the lognormal 1.3% high at 1 Msun). The tail amplitude stays set by continuity at 1 Msun: 4.410e-2 in log space, 0.46% below the printed 4.43e-2, which is not continuous with the printed lognormal. Found by the equation registry.
 - **`MoeEccentricity` uses the Roche ceiling of Moe & Di Stefano (2017) Eq. 3
   as its only upper limit.** The 0.99 numerical cap (field `e_max`, removed) cut

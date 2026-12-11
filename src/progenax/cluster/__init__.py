@@ -16,9 +16,10 @@ Main Entry Points:
         equilibrium, so the radial binary fraction follows from the model --
         dynamical segregation (.from_mass_segregation, Engine A) or primordial
         concentration (.from_density_profiles, Engine B).
-    energy_sorted_segregation: Baumgardt+2008-style PRIMORDIAL segregation —
-        energy-ordered orbit assignment (not an equilibrium construction; the
-        fully-ordered state is a clean per-group equilibrium).
+    energy_sorted_segregation: Baumgardt+2008 PRIMORDIAL segregation — random
+        entry of each star's cumulative-mass slice of an energy-sorted orbit
+        pool (equilibrium in expectation over draws).
+    baumgardt_pool_size: the orbit-pool length that recipe requires.
 
 Smooth single-population ICs are built with ``progenax.build_spatial_ic``
 (any SpatialProfile × VelocityDF). The legacy string-dispatch generator
@@ -44,7 +45,10 @@ from progenax.cluster.constants import (
     G_KMS,
     SIGMA_V0_DEFAULT,
 )
-from progenax.cluster.mass_segregation import energy_sorted_segregation
+from progenax.cluster.mass_segregation import (
+    baumgardt_pool_size,
+    energy_sorted_segregation,
+)
 from progenax.cluster.multicomponent import MultiComponentCluster
 from progenax.cluster.rqmc import exact_control_means, rqmc_expectation_and_gradient
 
@@ -68,6 +72,7 @@ __all__ = [
     # Singles + binary systems in one equilibrium (radial binary fraction)
     "BinaryPopulationCluster",
     # Primordial (non-equilibrium) mass segregation
+    "baumgardt_pool_size",
     "energy_sorted_segregation",
     # Physical constants
     "G_KMS",

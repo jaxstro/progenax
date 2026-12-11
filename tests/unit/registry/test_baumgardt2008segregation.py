@@ -1,27 +1,29 @@
 """Baumgardt, De Marchi and Kroupa (2008) Appendix recipe versus production energy_sorted_segregation.
 
-Production departs from the paper (deterministic bin-centre target, isotonic rounding, caller-sized
-pool); the departures are registered in progenaxmasssegregation and tested here against the code.
+Production implements the paper's recipe: each star takes a random entry of its cumulative-mass
+slice of the energy-sorted orbit array, which must be longer than N<m>/m_Low.
 """
 
 import jax
 import jax.numpy as jnp
 import numpy as np
+import pytest
 from jaxstro.registry import load_source
 
-from progenax.cluster.mass_segregation import energy_sorted_segregation
+from progenax.cluster.mass_segregation import (
+    baumgardt_pool_size,
+    energy_sorted_segregation,
+)
 from progenax.registry import registry_root
 
 from ._helpers import equation, fn
 
 PAPER = "baumgardt2008segregation"
-LOCAL = "progenaxmasssegregation"
 
 
 def test_pinned():
     s = load_source(registry_root(), PAPER).source
     assert s.pdf_sha256.startswith("2478e57c") and s.verification == "cross-verified"
-    assert load_source(registry_root(), LOCAL).source.verification == "self-verified"
     b = load_source(registry_root(), PAPER)
     assert b.equations["EQ-BAUMGARDT2008-RECIPE"].representation == "algorithmic"
 
@@ -56,107 +58,68 @@ def _phi(x):
     return -1.0 / jnp.sqrt(jnp.sum(x**2, axis=1) + 1.0)
 
 
-def _expected_indices(masses, N_pool):
-    """Orbit index per ORIGINAL star from the registered local relations."""
-    tgt = equation(LOCAL, "EQ-PROGENAX-SEGREGATION-BIN-CENTRE-TARGET")
-    iso = equation(LOCAL, "EQ-PROGENAX-SEGREGATION-ISOTONIC-INDEX")
-    f_t = fn(tgt, "Npool_ms", "Mcumprev_bg", "Mcum_bg")
-    f_i = fn(iso, "idxprev_ms", "tgt_ms", "Npool_ms", "Nstars_bg", "irank_ms")
-    N = len(masses)
+def _slices(masses, N_pool):
+    """Registered slice bounds [N' M_Cum(i-1), N' M_Cum(i)) per mass rank, N' = N_pool."""
+    up = fn(equation(PAPER, "EQ-BAUMGARDT2008-BIN-UPPER"), "Nprime_bg", "Mcum_bg")
+    lo = fn(equation(PAPER, "EQ-BAUMGARDT2008-BIN-LOWER"), "Nprime_bg", "Mcumprev_bg")
     order = np.argsort(-masses)
     cum = np.cumsum(masses[order]) / masses.sum()
     prev = np.concatenate([[0.0], cum[:-1]])
-    idx = np.empty(N, dtype=int)
-    last = -1
-    for i in range(N):
-        t = int(np.floor(float(f_t(N_pool, prev[i], cum[i]))))
-        last = int(f_i(last, t, N_pool, N, i))
-        idx[i] = last
-    out = np.empty(N, dtype=int)
-    out[order] = idx
-    return out, idx
+    lows = np.array([float(lo(N_pool, c)) for c in prev])
+    highs = np.array([float(up(N_pool, c)) for c in cum])
+    return order, lows, highs
 
 
-def _run(masses, N_pool, seed=0):
+def _entries(masses, N_pool, key, seed=0):
+    """Energy-array entry taken by each mass rank (rank 0 = most massive)."""
     pos, vel = _pool(N_pool, seed)
-    m_out, p, v = energy_sorted_segregation(
-        jax.random.PRNGKey(0), jnp.asarray(masses), pos, vel, _phi
-    )
+    _, p, _ = energy_sorted_segregation(key, jnp.asarray(masses), pos, vel, _phi)
     e = 0.5 * np.sum(np.asarray(vel) ** 2, axis=1) + np.asarray(_phi(pos))
-    order = np.argsort(e)
-    return (
-        np.asarray(m_out),
-        np.asarray(p),
-        np.asarray(v),
-        np.asarray(pos)[order],
-        np.asarray(vel)[order],
-    )
+    rank_of_orbit = np.argsort(np.argsort(e))
+    hit = np.all(np.asarray(p)[:, None, :] == np.asarray(pos)[None, :, :], axis=2)
+    entry = rank_of_orbit[np.argmax(hit, axis=1)]
+    return entry[np.argsort(-masses)]
 
 
-def test_production_matches_registered_bin_centre_and_isotonic_rule_large_pool():
-    rng = np.random.default_rng(11)
-    N = 120
-    masses = rng.uniform(0.2, 5.0, N)
-    N_pool = 50 * N
-    expect_idx, rank_idx = _expected_indices(masses, N_pool)
-    _, p, v, sp_, sv = _run(masses, N_pool)
-    np.testing.assert_array_equal(p, sp_[expect_idx])
-    np.testing.assert_array_equal(v, sv[expect_idx])
-    # large pool: the isotonic device is inactive, the targets are returned unchanged
-    tgt = equation(LOCAL, "EQ-PROGENAX-SEGREGATION-BIN-CENTRE-TARGET")
-    f_t = fn(tgt, "Npool_ms", "Mcumprev_bg", "Mcum_bg")
-    order = np.argsort(-masses)
-    cum = np.cumsum(masses[order]) / masses.sum()
-    prev = np.concatenate([[0.0], cum[:-1]])
-    raw = np.array([int(np.floor(float(f_t(N_pool, a, b)))) for a, b in zip(prev, cum)])
-    np.testing.assert_array_equal(rank_idx, raw)
-    # heaviest star on the most bound region of the pool, lightest on the least bound
-    assert rank_idx[0] < rank_idx[-1] and np.all(np.diff(rank_idx) > 0)
-
-
-def test_production_matches_registered_isotonic_rule_when_it_binds():
-    """Steep spectrum and a pool only slightly above N: the running max and the clamp are active."""
+def test_production_takes_an_entry_of_the_registered_slice():
     rng = np.random.default_rng(5)
-    N = 100
-    masses = 0.1 + rng.pareto(1.3, N) * 0.1
-    N_pool = N + 7
-    expect_idx, rank_idx = _expected_indices(masses, N_pool)
-    _, p, v, sp_, sv = _run(masses, N_pool)
-    np.testing.assert_array_equal(p, sp_[expect_idx])
-    assert len(set(rank_idx.tolist())) == N  # every star gets a distinct orbit
-    assert rank_idx.min() >= 0 and rank_idx.max() <= N_pool - 1
-    # the raw bin-centre targets alone WOULD collide here, which is why production needs the device
-    tgt = equation(LOCAL, "EQ-PROGENAX-SEGREGATION-BIN-CENTRE-TARGET")
-    f_t = fn(tgt, "Npool_ms", "Mcumprev_bg", "Mcum_bg")
-    order = np.argsort(-masses)
-    cum = np.cumsum(masses[order]) / masses.sum()
-    prev = np.concatenate([[0.0], cum[:-1]])
-    raw = [int(np.floor(float(f_t(N_pool, a, b)))) for a, b in zip(prev, cum)]
-    assert len(set(raw)) < N
+    masses = 0.1 + rng.pareto(1.3, 100) * 0.1  # steep spectrum
+    N_pool = baumgardt_pool_size(masses)
+    _, lows, highs = _slices(masses, N_pool)
+    j = _entries(masses, N_pool, jax.random.PRNGKey(0))
+    assert np.all(j >= np.ceil(lows - 1e-9)) and np.all(j < highs + 1e-9)
+    assert len(set(j.tolist())) == len(masses)  # disjoint slices: distinct orbits
 
 
-def test_production_ignores_the_key_and_is_deterministic_unlike_the_paper_recipe():
-    rng = np.random.default_rng(2)
-    masses = rng.uniform(0.2, 5.0, 50)
-    pos, vel = _pool(400)
-    a = energy_sorted_segregation(
-        jax.random.PRNGKey(0), jnp.asarray(masses), pos, vel, _phi
+def test_entry_within_a_slice_is_uniform():
+    """The paper's random choice: over keys, the entry of a wide slice is uniform."""
+    masses = np.array(
+        [4.0, 1.0, 1.0, 1.0, 1.0]
+    )  # rank 0 slice holds about half the array
+    N_pool = baumgardt_pool_size(masses)  # 9
+    _, lows, highs = _slices(masses, N_pool)
+    cells = np.arange(int(np.ceil(lows[0])), int(np.ceil(highs[0])))
+    draws = np.array(
+        [
+            _entries(masses, N_pool, k)[0]
+            for k in jax.random.split(jax.random.PRNGKey(3), 800)
+        ]
     )
-    b = energy_sorted_segregation(
-        jax.random.PRNGKey(99), jnp.asarray(masses), pos, vel, _phi
-    )
-    np.testing.assert_array_equal(np.asarray(a[1]), np.asarray(b[1]))
+    counts = np.array([np.sum(draws == c) for c in cells])
+    assert counts.sum() == 800
+    chi2 = float(np.sum((counts - 800 / len(cells)) ** 2 / (800 / len(cells))))
+    assert chi2 < 18.5  # chi-square, len(cells)-1 = 4 dof, p = 0.001
 
 
-def test_pool_size_departure_from_the_paper_n_prime():
-    """Production accepts a pool far below the paper's N'=N<m>/m_Low (only N_pool>=N is required)."""
+def test_orbit_array_not_longer_than_n_prime_is_refused():
     n_eq = equation(PAPER, "EQ-BAUMGARDT2008-ORBIT-ARRAY-SIZE")
-    rng = np.random.default_rng(4)
-    masses = 0.1 + rng.pareto(1.3, 100) * 0.1
-    Nprime = float(
-        fn(n_eq, "Nstars_bg", "mmean_bg", "mlow_bg")(100, masses.mean(), masses.min())
+    masses = np.array([0.25, 1.0, 5.0, 2.0])
+    n_prime = float(
+        fn(n_eq, "Nstars_bg", "mmean_bg", "mlow_bg")(4, masses.mean(), 0.25)
     )
-    assert (
-        Nprime > 107
-    )  # the pool of the previous test (N+7) is below the paper's minimum
-    _run(masses, 107)  # and production still returns an assignment without raising
+    assert n_prime == 33.0 and baumgardt_pool_size(masses) == 34
+    pos, vel = _pool(33)
+    with pytest.raises(ValueError, match="N'"):
+        energy_sorted_segregation(
+            jax.random.PRNGKey(0), jnp.asarray(masses), pos, vel, _phi
+        )

@@ -27,7 +27,7 @@ Smooth single-population ICs are built with `progenax.build_spatial_ic` (any
 | `multicomponent.py` | `MultiComponentCluster` — the unified equilibrium model. Engine A constructors: `from_components`, `from_mass_segregation` (w_j = μ_j^(−δ)), `from_imf`. Engine B constructor: `from_density_profiles`. `sample_cluster` → `ICResult` with `component_id`; `component_virial_ratios` is the quadrature oracle. |
 | `sampling.py` | JIT-compiled per-star sampling kernel for `sample_cluster` (Engines A and B). |
 | `eddington_engine.py` | Engine B internals: shared-potential assembly, per-component Eddington inversion, realizability gate, `engine_b_component_virials`. |
-| `mass_segregation.py` | `energy_sorted_segregation` — PRIMORDIAL energy-ordered orbit assignment (deterministic monotonic; documented departure from Baumgardt+2008's random per-bin draw). |
+| `mass_segregation.py` | `energy_sorted_segregation` — PRIMORDIAL energy-ordered orbit assignment by the Baumgardt+2008 Appendix recipe (random entry of each cumulative-mass slice; pool longer than N<m>/m_low, see `baumgardt_pool_size`). |
 | `turbulence.py` | Federrath+2010 / Larson / Kim & Ryu turbulence relations (below). |
 | `constants.py` | Turbulence constants (`B_DEFAULT`, `BETA_KOLMOGOROV`, `SIGMA_V0_DEFAULT`, `ALPHA_LARSON`, …). |
 
