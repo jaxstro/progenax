@@ -235,7 +235,7 @@ equation_ref = "Eq.26, printed p.579 (PDF page 4), m_bar=sum_j m_j rho_0j / sum_
 source_ids = ["gieles2015"]
 symbol_ids = []
 returns = "mean_mass"
-note = "A sum over components (the registry vocabulary has no Sum), so recorded with its locator and tested in Python. With alpha_j=rho_0j/rho_0 (Eq.28) this is m_bar=sum_j m_j alpha_j / sum_j alpha_j. Departure: production solve_multimass_limepy uses mu_j=m_j/sum_j(m_j alpha_j), which equals Eq.26 only when sum_j alpha_j=1 (Eq.28); the function does not enforce or renormalize Eq.28, so a caller passing unnormalized alpha_j gets m_bar off by the factor sum_j alpha_j (tested). find_alpha_for_masses always returns normalized alpha_j, so the Layer B path satisfies Eq.28."
+note = "A sum over components (the registry vocabulary has no Sum), so recorded with its locator and tested in Python. With alpha_j=rho_0j/rho_0 (Eq.28) this is m_bar=sum_j m_j alpha_j / sum_j alpha_j. Production central_mean_mass evaluates this form, exact for normalized or relative central densities (tested)."
 
 [[equation]]
 id = "EQ-GZ15-POISSON-MULTIMASS"
@@ -246,7 +246,7 @@ equation_ref = "Eqs.27-28, printed p.580 (PDF page 5), nabla_hat^2 phi_hat=-9 su
 source_ids = ["gieles2015"]
 symbol_ids = []
 returns = "second_derivative_of_phihat"
-note = "Sum over components; tested in Python. Production _coupled_rhs gives W''=-9 sum_j alpha_j rho_hat_j-2W'/xi (tested). The same caveat as EQ-GZ15-MEAN-MASS: Eq.28 is not enforced by solve_multicomponent_limepy; with sum alpha_j != 1 the King-radius unit of Eq.5 no longer applies (central curvature -3 sum alpha_j)."
+note = "Sum over components; tested in Python. Production _coupled_rhs gives W''=-9 sum_j alpha_j rho_hat_j-2W'/xi (tested). solve_multicomponent_limepy normalizes the given central densities to alpha_j=rho_0j/sum_k rho_0k (Eq.28), so sum_j alpha_j=1 and xi is in King radii (Eq.5) (tested)."
 
 [[equation]]
 id = "EQ-GZ15-RHOHAT-J"

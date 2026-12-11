@@ -433,15 +433,17 @@ def test_multimass_isotropic_eq29_and_eq27_rhs():
     assert d2 == pytest.approx(float(ref), rel=1e-12)
 
 
-def test_departure_unnormalized_alpha_breaks_eq26():
-    """Production mu_j=m_j/sum(m alpha) equals Eq.26 only if sum alpha=1 (Eq.28)."""
+def test_relative_central_densities_follow_eqs26_and_28():
+    """Relative central densities give Eq. 26's mean mass and Eq. 28's fractions."""
     m, delta = np.array([0.5, 1.5]), 0.5
-    alpha = np.array([0.9, 0.3])  # sums to 1.2
+    alpha = np.array([0.9, 0.3])  # relative rho_0j; sum 1.2
     sol = solve_multimass_limepy(alpha, m, 3.0, 1.0, delta)
-    prod = (m / np.sum(m * alpha)) ** (2 * delta)
+    ref = solve_multimass_limepy(alpha / 1.2, m, 3.0, 1.0, delta)
     paper = (m / _mbar_eq26(m, alpha)) ** (2 * delta)
-    np.testing.assert_allclose(np.asarray(sol.rescale_j), prod, rtol=1e-14)
-    np.testing.assert_allclose(np.asarray(sol.rescale_j) / paper, 1 / 1.2, rtol=1e-14)
+    np.testing.assert_allclose(np.asarray(sol.rescale_j), paper, rtol=1e-14)
+    np.testing.assert_allclose(np.asarray(sol.alpha_j), alpha / 1.2, rtol=1e-15)
+    assert float(jnp.sum(sol.alpha_j)) == pytest.approx(1.0, abs=4e-16)
+    np.testing.assert_allclose(float(sol.xi_t), float(ref.xi_t), rtol=1e-13)
 
 
 def test_alpha_iteration_is_the_registered_sqrt_update():

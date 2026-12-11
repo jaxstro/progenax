@@ -288,12 +288,17 @@ def solve_multicomponent_limepy(
     p_j = xi/ra_hat_j and rescaled potential rescale_j W, evaluated by its speed and
     angle quadrature (converged to machine precision) at every solver stage.
 
+    alpha_j may be given as any positive relative central densities rho_0j; they
+    are normalized to the fractions alpha_j = rho_0j / sum_k rho_0k of Gieles &
+    Zocchi (2015) Eq. 28, so sum_j alpha_j = 1 and xi is in King radii (Eq. 5).
+
     ``rtol`` is the relative tolerance of the adaptive integration (absolute
     1e-4 rtol W0). Use adjoint=None for checkpointed reverse AD (default),
     diffrax.ForwardMode() for forward AD; keep it
     static under JIT.
     """
     alpha_j = jnp.asarray(alpha_j, dtype=jnp.result_type(float))
+    alpha_j = alpha_j / jnp.sum(alpha_j)  # Eq. 28: alpha_j = rho_0j / rho_0
     rescale = jnp.asarray(rescale_j, dtype=alpha_j.dtype)
     W0 = jnp.asarray(W0, dtype=alpha_j.dtype)
     g = jnp.asarray(g, dtype=alpha_j.dtype)
@@ -340,6 +345,16 @@ def solve_multicomponent_limepy(
     )
 
 
+def central_mean_mass(alpha_j, m_j) -> Array:
+    """Central density-weighted mean mass, Gieles & Zocchi (2015) Eq. 26.
+
+    bar_m = sum_j m_j rho_0j / sum_j rho_0j = sum_j m_j alpha_j / sum_j alpha_j,
+    exact for normalized or relative central densities alpha_j.
+    """
+    alpha_j = jnp.asarray(alpha_j)
+    return jnp.sum(jnp.asarray(m_j) * alpha_j) / jnp.sum(alpha_j)
+
+
 def solve_multimass_limepy(
     alpha_j: Float[Array, "n_comp"],
     m_j: Float[Array, "n_comp"],
@@ -355,15 +370,15 @@ def solve_multimass_limepy(
     """Mass-segregation convenience over solve_multicomponent_limepy (Engine A).
 
     The Gieles & Zocchi (2015) equipartition parametrization: per-component rescaling
-    rescale_j = mu_j^(2 delta), mu_j = m_j / bar_m, bar_m = sum_j m_j alpha_j (central
-    density-weighted mean mass, Eq. 26), and per-component anisotropy radius
+    rescale_j = mu_j^(2 delta), mu_j = m_j / bar_m, bar_m = sum_j m_j alpha_j /
+    sum_j alpha_j (central density-weighted mean mass, Eq. 26), and per-component anisotropy radius
     hat_r_{a,j} = ra_hat * mu_j^eta (eta=0 = mass-independent, the paper default). At
     delta=0 every rescaling is 1 -- identical to solve_limepy_profile. ra_hat=None is
     the isotropic case. JIT/grad-safe in (alpha_j, m_j, W0, g, delta, ra_hat, eta).
     """
     alpha_j = jnp.asarray(alpha_j)
     m_j = jnp.asarray(m_j)
-    mu_j = m_j / jnp.sum(m_j * alpha_j)
+    mu_j = m_j / central_mean_mass(alpha_j, m_j)
     rescale_j = mu_j ** (2.0 * delta)
     ra_hat_j = None if ra_hat is None else ra_hat * mu_j**eta
     return solve_multicomponent_limepy(

@@ -49,6 +49,7 @@ from progenax.cluster.sampling import (
 from progenax.profiles.limepy_multimass import (
     MultiComponentSolution,
     _bin_imf,
+    central_mean_mass,
     find_alpha_for_masses,
     solve_multicomponent_limepy,
 )
@@ -250,7 +251,8 @@ class MultiComponentCluster(eqx.Module):
             for name, val in _fields.items():
                 object.__setattr__(self, name, val)
             return
-        alpha_j = jnp.asarray(alpha_j, dtype=jnp.float64)
+        # The solve holds alpha_j normalized to Eq. 28 (sum_j alpha_j = 1).
+        alpha_j = solution.alpha_j
         w_j = jnp.asarray(w_j, dtype=jnp.float64)
         m_j = jnp.asarray(m_j, dtype=jnp.float64)
         r_c = jnp.asarray(r_c, dtype=jnp.float64)
@@ -358,8 +360,8 @@ class MultiComponentCluster(eqx.Module):
     ):
         """Equipartition constructor: w_j = mu_j^(-delta) (Gieles & Zocchi 2015).
 
-        mu_j = m_j / bar_m with bar_m = sum_j m_j alpha_j (central density-weighted
-        mean mass, Eq. 26); heavier components are colder and sink. Optional
+        mu_j = m_j / bar_m with bar_m = sum_j m_j alpha_j / sum_j alpha_j (central
+        density-weighted mean mass, Eq. 26); heavier components are colder and sink. Optional
         anisotropy r_{a,j} = r_a mu_j^eta (eta=0 = mass-independent, the paper
         default). delta=0 is the unsegregated single-mass corner.
         ``rtol`` is the Poisson solve's relative tolerance.
@@ -371,7 +373,7 @@ class MultiComponentCluster(eqx.Module):
         _validate_component_shapes(alpha_j=alpha_j, m_j=m_j)
         alpha_arr = jnp.asarray(alpha_j, dtype=jnp.float64)
         m_arr = jnp.asarray(m_j, dtype=jnp.float64)
-        mu_j = m_arr / jnp.sum(m_arr * alpha_arr)
+        mu_j = m_arr / central_mean_mass(alpha_arr, m_arr)
         w_j = mu_j ** (-delta)
         ra_hat_j = None if r_a is None else (r_a / r_c) * mu_j**eta
         return cls.from_components(
@@ -468,7 +470,7 @@ class MultiComponentCluster(eqx.Module):
             rtol=rtol,
             adjoint=adjoint,
         )
-        mu_j = m_j / jnp.sum(m_j * alpha_j)
+        mu_j = m_j / central_mean_mass(alpha_j, m_j)
         w_j = mu_j ** (-delta)
         ra_hat_j = None if r_a is None else ra_hat * mu_j**eta
         solution = solve_multicomponent_limepy(
