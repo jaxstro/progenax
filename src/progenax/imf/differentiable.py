@@ -202,7 +202,6 @@ def sample_masses_from_params(
     m_b0 = params.m_break0
     m_b1 = params.m_break1
     m_b2 = params.m_break2
-    m_max = params.m_max
 
     a0 = params.alpha0
     a1 = params.alpha1
