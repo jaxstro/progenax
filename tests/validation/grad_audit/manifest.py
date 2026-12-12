@@ -187,16 +187,16 @@ MUST_AUDIT: dict[tuple[str, str], str] = {
     (
         "build_king_cluster",
         "r_c",
-    ): "King family THROUGH the alias (r_c; W0 concrete -> consistent ODE domain)",
+    ): "King family THROUGH the alias (r_c)",
     ("build_eff_cluster", "gamma"): "EFF family through the alias (density slope)",
     (
         "build_michie_cluster",
         "W0",
-    ): "Michie family through the alias (fixed xi_max=800 -> W0 consistent)",
+    ): "Michie family through the alias (W0)",
     (
         "build_limepy_cluster",
         "W0",
-    ): "LIMEPY family through the alias (fixed xi_max=300 -> W0 consistent)",
+    ): "LIMEPY family through the alias (W0)",
     (
         "build_cluster_from_params[ClusterParams]",
         "r_h",

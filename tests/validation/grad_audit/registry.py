@@ -112,44 +112,31 @@ _OM_EDGE = _OM_BOUND + 2e-3  # ~= 0.57682, lower FD probe (h=1e-4) stays >= boun
 # ---------------------------------------------------------------------------
 # King (1966) profile + DF (Task 1.2)
 # ---------------------------------------------------------------------------
-# The King ODE auto-sizes its integration domain from a CONCRETE W0
-# (_auto_ode_domain), but under jax.grad W0 is a tracer and the domain falls
-# back to the historical default (xi_max=300, n=2000) -- which is too small for
-# W0 >= ~10 and trips the eager pinned-r_t ValueError. So the W0-parameterised
-# closure passes an EXPLICIT domain sized for the largest probed W0 (the W0=12
-# edge needs xi_t ~ 548), keeping both the W0=7 baseline and the W0=12 edge valid
-# under tracing. The r_c closure fixes W0=7.0 (concrete) so it can auto-size.
-_KING_XI_MAX = 700.0  # > xi_t(W0=12) ~ 548, with margin
-_KING_N_ODE = 5000
+# The King profile and DF come from the continuous, error-controlled Poisson solve
+# integrated to the potential's zero, so the same closure is valid for a traced W0
+# at the W0=7 baseline and the W0=12 edge; no integration domain is chosen here.
 
 
 def _king_positions_W0(W0):
-    profile = KingProfile.from_W0_rc(
-        W0=W0, r_c=1.0, xi_max=_KING_XI_MAX, n_ode_points=_KING_N_ODE
-    )
+    profile = KingProfile.from_W0_rc(W0=W0, r_c=1.0)
     return profile.sample_positions(_MASSES, _KEY_POS)
 
 
 def _king_positions_rc(r_c):
-    # W0 fixed (concrete) -> auto-sized ODE domain is valid; r_c is the audited param.
     profile = KingProfile.from_W0_rc(W0=7.0, r_c=r_c)
     return profile.sample_positions(_MASSES, _KEY_POS)
 
 
 def _king_velocities_W0(W0):
-    profile = KingProfile.from_W0_rc(
-        W0=W0, r_c=1.0, xi_max=_KING_XI_MAX, n_ode_points=_KING_N_ODE
-    )
+    profile = KingProfile.from_W0_rc(W0=W0, r_c=1.0)
     positions = profile.sample_positions(_MASSES, _KEY_POS)
-    df = KingVelocityDF(W0=W0, r_c=1.0, xi_max=_KING_XI_MAX, n_ode_points=_KING_N_ODE)
+    df = KingVelocityDF(W0=W0, r_c=1.0)
     return df.sample_velocities(positions, _MASSES, _KEY_VEL, G=STELLAR.G)
 
 
 def _king_velocities_rc(r_c):
-    # r_c channel of the King lowered-Maxwellian velocity DF (Task 4.2a). W0 fixed
-    # CONCRETE at 7.0 so the King ODE auto-sizes its integration domain (no explicit
-    # xi_max/n_ode needed -- the W0-tracing domain-overflow problem only afflicts the
-    # _king_velocities_W0 closure). r_c is the audited param; it sets the spatial scale
+    # r_c channel of the King lowered-Maxwellian velocity DF (Task 4.2a), W0 = 7.
+    # r_c is the audited param; it sets the spatial scale
     # that maps into the velocity normalisation sigma ~ sqrt(G M / r_c). MEASURED at
     # r_c=1.0: AD=-1.906048e-1 vs FD=-1.906048e-1 (|ratio-1|=6.3e-9) -- machine-exact.
     # This is the registry replacement for test_df_gradients.py::TestKingDFGradients's
@@ -161,23 +148,18 @@ def _king_velocities_rc(r_c):
 
 
 def _king_r_t(W0):
-    # The King tidal radius r_t = r_c * xi_t, with xi_t from _find_tidal_radius's
-    # linear-interpolation crossing. Task 1.2b feeds UNCLAMPED psi to the interp,
-    # so d r_t/dW0 now flows through the diffrax solve (the implicit-function-
-    # theorem result to grid accuracy). A FINE explicit grid (xi_max=400,
-    # n=8000) makes the linear-interp FD estimate grid-converged so AD~FD.
-    return jnp.atleast_1d(
-        KingProfile.from_W0_rc(W0=W0, r_c=1.0, xi_max=400.0, n_ode_points=8000).r_t
-    )
+    # The King tidal radius r_t = r_c * xi_t, with xi_t the zero of the potential
+    # located by the error-controlled solve (crossing step re-integrated to exactly
+    # r_t), so d r_t/dW0 is the implicit-function-theorem derivative.
+    return jnp.atleast_1d(KingProfile.from_W0_rc(W0=W0, r_c=1.0).r_t)
 
 
 # ---------------------------------------------------------------------------
 # Michie-King anisotropic profile + DF (Task 1.3)
 # ---------------------------------------------------------------------------
-# solve_michie_profile RAISES (concrete-input guard) if the model does not truncate
-# within xi_max -- i.e. if r_a/r_c is too small (over-anisotropic, 1/r^2 radial-orbit
-# tail, infinite mass / no finite r_t). The prompt's suggested r_a=2.0 trips this at
-# W0=7 (measured psi(xi_max)=1.13 > 0). r_a=8.0 (ra_hat=8) is comfortably inside the
+# solve_michie_profile RAISES if the potential has no zero, i.e. if r_a/r_c is too
+# small (over-anisotropic, 1/r^2 radial-orbit tail, infinite mass, no finite r_t);
+# r_a=2.0 does so at W0=7. r_a=8.0 (ra_hat=8) is comfortably inside the
 # truncating regime: r_t ~ 56, stable across W0=7 +- h (no guard trips on the FD probes).
 _MICHIE_R_A = 8.0
 
@@ -537,19 +519,14 @@ _CLUSTER_N_STARS = 400
 
 
 def _cluster_engine_a(W0, g, delta):
-    # n_comp=3 log-spaced bins; the eigenvalue solve auto-sizes from CONCRETE
-    # other params, but ALL THREE of (W0, g, delta) appear traced across the three
-    # cases, so pass the default xi_max=300/n_ode=2000 explicitly (the W0/g/delta
-    # baselines are mild — xi_t(W0=5)~9 — so the historical default domain is ample;
-    # no W0>=10 domain-overflow as in the King cases).
+    # n_comp=3 log-spaced bins; W0, g and delta are each traced in one case, and the
+    # continuous solve integrates to the potential's zero for any of them.
     return MultiComponentCluster.from_imf(
         _CLUSTER_IMF,
         n_comp=_CLUSTER_N_COMP,
         W0=W0,
         g=g,
         delta=delta,
-        xi_max=300.0,
-        n_ode_points=2000,
     )
 
 
@@ -592,7 +569,7 @@ def _cluster_sample_delta(delta):
 # This perturbs the physically-meaningful RATIO w_j[1]/w_j[0] (uniform-scaling all of
 # w_j would be a near-degenerate global rescale); w0=1.0 fixed, w1 (heavy) is theta.
 # Config from tests/unit/cluster/test_multicomponent.py::test_differentiable_in_w_j
-# (alpha_j=[0.6,0.4], m_j=[0.5,2.0], W0=7, g=1, r_c=1, n_ode=1500, n_grid=600) — the
+# (alpha_j=[0.6,0.4], m_j=[0.5,2.0], W0=7, g=1, r_c=1) — the
 # known-clean-sampling config. reduce=mean_speed (w_j sets the velocity scales, so the
 # speeds carry the gradient).
 #
@@ -619,8 +596,6 @@ def _cluster_a_w_j(w1):
         W0=7.0,
         g=1.0,
         r_c=1.0,
-        n_ode_points=1500,
-        n_grid=600,
     )
     return model.sample_cluster(_KEY, _CLUSTER_N_STARS, G=STELLAR.G).velocities
 
@@ -639,11 +614,7 @@ _CLUSTER_A_RA_CFG = dict(
     delta=0.4,
     eta=0.0,
     r_c=1.0,
-    xi_max=800.0,
-    n_ode_points=2000,
-    n_grid=600,
     rtol=1e-12,
-    atol=1e-14,
 )
 
 
@@ -763,11 +734,8 @@ def _build_cataloged_binary_cluster_rh(r_h):
 # tested in tests/unit/kinematics/test_rotation.py). The per-FAMILY alias cases prove King/EFF/Michie/LIMEPY flow THROUGH the
 # new builder path (build_cluster's own cases are Plummer-only).
 #
-# KING audits r_c (NOT W0): KingProfile.from_W0_rc AUTO-sizes its ODE domain, so a TRACED
-# W0 (AD, fallback grid) and a CONCRETE W0 (FD, auto grid) would use different grids (a grid
-# artifact, not a real gradient bug). With W0 concrete=7.0 the domain is consistent for both
-# AD and FD, and r_c is machine-exact (4.9e-12). Michie (fixed xi_max=800) and LIMEPY (fixed
-# xi_max=300) use FIXED domains, so their W0 IS consistent (measured clean).
+# KING audits r_c here (W0 is audited through the King profile and DF cases above);
+# Michie and LIMEPY audit W0. All three come from the continuous Poisson solve.
 #
 # TIDAL_RADIUS is an FD-consistent Case: build_cluster draws radii from the Plummer profile
 # truncated at r_t, r_i = F^{-1}(u_i F(r_t)), smooth in r_t at fixed key (2026-12-09).
@@ -815,14 +783,14 @@ def _beff_gamma(gamma):
 
 
 def _bmich_W0(W0):
-    # Michie family through the alias; fixed xi_max=800 -> W0 grid consistent for AD and FD.
+    # Michie family through the alias, W0 through the continuous solve.
     return build_michie_cluster(
         masses=_MASSES, W0=W0, r_c=1.0, r_a=8.0, key=_KEY
     ).positions
 
 
 def _blim_W0(W0):
-    # LIMEPY family through the alias; fixed xi_max=300 -> W0 grid consistent for AD and FD.
+    # LIMEPY family through the alias, W0 through the continuous solve.
     return build_limepy_cluster(
         masses=_MASSES, W0=W0, g=1.0, r_c=1.0, key=_KEY
     ).positions
@@ -1532,10 +1500,9 @@ def _df_moment_dispersion_M(M):
 
 # W0 gradient (NOT deferred — confirmed AD-correct by the 2026-06-18 discriminating
 # experiment; fixed xi_grid nodes => no moving-node kink, unlike the jeans path).
-# Build the DF inside so W0 flows through solve_michie_profile; fixed xi_max=800 keeps
-# the ODE domain W0-consistent. radii [2,13,25] span interior->near-r_t (r_t~27.9 @ W0=6).
+# Build the DF inside so W0 flows through solve_michie_profile. radii [2,13,25] span interior->near-r_t (r_t~27.9 @ W0=6).
 def _df_moment_dispersion_W0(W0):
-    df = MichieVelocityDF(W0=W0, r_c=1.0, r_a=5.0, xi_max=800.0, n_ode_points=3000)
+    df = MichieVelocityDF(W0=W0, r_c=1.0, r_a=5.0)
     return df_moment_dispersion(
         df, jnp.array([2.0, 13.0, 25.0]), 400.0, STELLAR.G
     ).sigma_r
@@ -2519,8 +2486,7 @@ REGISTRY: list[Case] = [
         tol=1e-3,
     ),  # |ratio-1|=1.8e-5
     # tol=1e-3 is the tightest margin (2.7x over measured): the Michie W0 channel runs
-    # through the diffrax ODE solve, so its FD floor tracks the solver tolerance / n_ode_points
-    # default. If those defaults change this case is the most likely to flicker (King sidesteps
+    # through the diffrax ODE solve, so its FD floor tracks the solver tolerance. If those defaults change this case is the most likely to flicker (King sidesteps
     # this by auditing the non-ODE r_c channel; Michie has no comparably clean non-ODE scale).
     Case(
         id="build_michie_cluster",
