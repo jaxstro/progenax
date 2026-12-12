@@ -1,0 +1,22 @@
+[[equation]]
+id = "EQ-LB60-ODD-DF"
+name = "Rotating spherical cluster by velocity reversal"
+representation = "algorithmic"
+emits = ["latex"]
+equation_ref = "Eq.4 and following paragraph, printed p.206 (PDF page 3); demon's cluster Delta f = Sgn(varpi_3) f_2, printed p.207 (PDF page 4)"
+source_ids = ["lyndenbell1960"]
+symbol_ids = []
+returns = "distribution_function"
+note = "Any Delta f odd in the angular-momentum vector varpi = r x c integrates to zero over velocities at every r, so f_2 + Delta f has the density (and potential) of f_2 and is an equilibrium if non-negative. Production apply_lynden_bell_rotation reverses the azimuthal velocity of each star with L_z < 0 with probability lam (0 <= lam <= 1), which samples f = f_2 [1 + lam Sgn(L_z)] = f_2 + lam x (the demon's Delta f) from a sample of any spherical f_2(E, L^2). Departure in the mechanism, not the distribution: the paper's demon reverses the whole velocity c -> -c; production reflects only v_phi (v -> v - 2 (v.e_phi) e_phi), which also preserves E and L^2 and flips L_z, and in addition keeps v_r, so the reversed star stays on the same side of its radial motion. Both maps send f_2 to the same f because f_2 depends on (E, L^2) only and both are measure-preserving involutions on {L_z<0} <-> {L_z>0} (tested: v_r, L^2, |v| preserved star by star). The v_phi reflection is continuous at L_z = 0, so pathwise derivatives in profile and DF parameters are exact; lam acts through labels, its derivative is the label-replacement surrogate lynden_bell_rotation_surrogate (tested against the exact expectation)."
+
+[[equation]]
+id = "EQ-LB60-PLUMMER-MEAN-LZ"
+name = "Demon's Schuster (Plummer) cluster: mean angular momentum per unit mass"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Printed p.207 (PDF page 4), H = 2048/(49 99 sqrt 2) m_bar (M/m_bar) a (gamma M/a)^(1/2)"
+source_ids = ["lyndenbell1960"]
+symbol_ids = ["SYM-G", "SYM-M", "SYM-a"]
+expression = "2048/(49*99*sqrt(2))*sqrt(G*M*a)"
+returns = "specific_angular_momentum"
+note = "The paper gives the total angular momentum H of the Schuster model (isotropic Plummer, scale radius a, gamma = G) when every star moves in the chosen sense (lam = 1); dividing by M gives the mean L_z per unit mass, 0.298527 sqrt(G M a). Production oracle: tests/unit/kinematics/test_rotation.py builds a lam = 1 Plummer cluster with N = 2e5 and finds mean L_z = 0.13 per cent below this value, 0.5 standard errors (measured 2026-12-11). Independent check: quadrature of <|v_phi|> R over the isotropic Plummer DF ((-E)^(7/2), <|v_phi|> = <v>/2, <sin theta> = pi/4) reproduces the printed fraction to 9e-11 (test_printed_coefficient_matches_independent_quadrature). For 0 < lam < 1 the mean is lam times this value."

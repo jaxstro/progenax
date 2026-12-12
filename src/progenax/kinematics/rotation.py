@@ -1,143 +1,210 @@
-"""Rotation velocity transforms for star cluster ICs.
+"""Rotation of spherical equilibria by Lynden-Bell's (1960) velocity reversal.
 
-Adds streaming rotation to velocity distributions.
+A spherical cluster can rotate without leaving equilibrium. By Jeans' theorem a
+steady distribution function in a spherical potential is a function of the energy
+and the angular-momentum vector, and the density fixes only its part even in that
+vector. Any part odd in it integrates to zero over velocities, so it adds rotation
+while leaving the density, the potential and hence the equilibrium unchanged
+(Lynden-Bell 1960, MNRAS 120, 204, p. 206, Eq. 4 and the paragraph after it).
 
-.. warning::
-   These functions add a prescribed streaming field to existing velocities.
-   They do not solve for a stationary rotating distribution function.
-   The kinetic-energy change includes both the streaming energy and the
-   cross term with the original velocities; its sign is realization-dependent.
-   A uniform speed rescale sets Q but does not establish stationarity.
-   Nonzero angular momentum alone does not rule out a stationary rotating DF.
+Lynden-Bell's "demon" reverses the motions of stars that circulate against a chosen
+axis. Here each star with ``L_z < 0`` about the axis is reversed with probability
+``lam``. The reversal reflects the azimuthal velocity, ``v_phi -> -v_phi``. That
+maps ``L_z -> -L_z`` and keeps ``|v|``, the energy and ``L^2 = r^2 (v_theta^2 +
+v_phi^2)``. Applied to a non-rotating spherical DF ``f_2(E, L^2)``, it gives
+
+    f = f_2(E, L^2) [1 + lam Sgn(L_z)],        0 <= lam <= 1,
+
+which is ``f_2`` plus ``lam`` times the demon's antisymmetric deviation
+``Sgn(L_z) f_2`` (p. 207). The result is non-negative and an exact equilibrium for
+every spherical profile and DF in progenax: Plummer, EFF, King, Michie, LIMEPY,
+Osipkov-Merritt, multimass, and Engine B. ``lam = 1`` is the demon's cluster, with
+every star prograde.
+
+Two properties make the construction exact for inference.
+
+- Reflecting ``v_phi`` is continuous across ``L_z = 0``, where ``v_phi = 0``. A
+  parameter that moves positions or velocities therefore has an exact pathwise
+  derivative, with no boundary term. Reversing the whole velocity, as in the
+  paper's wording, would jump in ``v_r`` at ``L_z = 0``.
+- ``lam`` reaches a catalogue only through the discrete reversal labels. Its exact
+  derivative is the single-label replacement term,
+  :func:`lynden_bell_rotation_surrogate`. Differentiating the reversal itself in
+  ``lam`` raises instead of returning a silent zero.
 
 References:
-    Lynden-Bell (1960) MNRAS 120, 204 - Rotating stellar systems
-    Binney & Tremaine (2008) "Galactic Dynamics" Section 4.8
+    Lynden-Bell (1960) MNRAS 120, 204 -- spherical clusters can rotate
+    Mohamed et al. (2020) JMLR 21, 132, Sec. 6 -- measure-valued derivatives
 """
 
 import jax
 import jax.numpy as jnp
-from jaxtyping import Array, Float
+from jax.custom_derivatives import SymbolicZero
+from jaxstro.numerics.gradient_estimators import bernoulli_label_surrogate
+from jaxtyping import Array, Bool, Float
 
 
 def _normalized_rotation_axis(axis: Float[Array, "3"]) -> Float[Array, "3"]:
-    """Unit rotation axis. A CONCRETE zero axis raises (it has no rotation
-    direction — the old `/max(mag,1e-30)` silently returned a 0 axis, a no-op,
-    which the stale 'result will be NaN' comment mis-described — audit S15). A
-    TRACED zero axis cannot be checked; it gives NaN velocities, never a silent no-op."""
+    """Unit rotation axis. A concrete zero axis raises; a traced zero axis gives NaN."""
     axis_mag = jnp.linalg.norm(axis)
     try:
         if float(axis_mag) == 0.0:
             raise ValueError(
-                "rotation axis is the zero vector — it has no rotation "
-                "direction. Pass a nonzero axis (e.g. jnp.array([0., 0., 1.]))."
+                "rotation axis is the zero vector; it has no rotation direction. "
+                "Pass a nonzero axis (e.g. jnp.array([0., 0., 1.]))."
             )
     except (jax.errors.ConcretizationTypeError, jax.errors.TracerArrayConversionError):
-        pass  # traced axis: cannot check; a zero axis yields NaN below
+        pass  # traced axis cannot be checked; a zero axis then gives NaN, not a no-op
     return axis / axis_mag
 
 
-def apply_solid_body_rotation(
+def specific_angular_momentum_z(
     velocities: Float[Array, "N 3"],
     positions: Float[Array, "N 3"],
-    omega: float,
     axis: Float[Array, "3"],
-) -> Float[Array, "N 3"]:
-    """Add solid body rotation to velocities.
-
-    Adds streaming velocity v_rot = omega x r to existing velocities.
-
-    For solid body rotation, all particles rotate with the same
-    angular velocity omega, giving v_phi = omega * R (cylindrical R).
-
-    .. warning::
-       Adds a streaming field without solving a rotating equilibrium.
-       The energy change includes a cross term with the original velocities;
-       setting a target virial ratio does not establish stationarity.
-
-    Args:
-        velocities: Input velocities (N, 3)
-        positions: Particle positions (N, 3)
-        omega: Angular velocity magnitude [rad/time]
-        axis: Rotation axis vector (3,), will be normalized. Must be nonzero.
-
-    Returns:
-        Velocities with rotation added (N, 3)
-
-    Example:
-        >>> # Add rotation around z-axis with omega = 0.1 rad/Myr
-        >>> v_rot = apply_solid_body_rotation(
-        ...     velocities, positions,
-        ...     omega=0.1,
-        ...     axis=jnp.array([0., 0., 1.])
-        ... )
-
-    Reference:
-        Binney & Tremaine (2008) Section 4.8
-    """
-    axis_norm = _normalized_rotation_axis(axis)  # raises on a concrete zero axis
-
-    # Rotation velocity: v_rot = omega x r = omega * (axis x r)
-    omega_vec = omega * axis_norm  # (3,)
-
-    # Cross product omega x r for each particle
-    v_rotation = jnp.cross(omega_vec, positions)  # (N, 3)
-
-    return velocities + v_rotation
+) -> Float[Array, "N"]:
+    """``L_z = (r x v) . n = v . (n x r)`` per unit mass about the unit axis ``n``."""
+    n = _normalized_rotation_axis(axis)
+    return jnp.sum(velocities * jnp.cross(n, positions), axis=1)
 
 
-def apply_differential_rotation(
+def _reflect_azimuthal(
     velocities: Float[Array, "N 3"],
     positions: Float[Array, "N 3"],
-    v_peak: float,
-    R_peak: float,
     axis: Float[Array, "3"],
 ) -> Float[Array, "N 3"]:
-    """Add differential rotation with peaked rotation curve.
+    """``v - 2 v_phi phi_hat`` with ``phi_hat = (n x r)/R``; identity on the axis.
 
-    Rotation curve: v_phi(R) = v_peak * (R/R_peak) * exp(1 - R/R_peak)
+    With ``c = n x r`` (``|c| = R``), ``v_phi phi_hat = (v . c) c / R^2``. On the
+    axis itself (``R = 0``, a set of measure zero) ``L_z = 0`` and nothing is
+    reflected; the denominator is sanitized only in that unselected branch.
+    """
+    c = jnp.cross(_normalized_rotation_axis(axis), positions)
+    R2 = jnp.sum(c * c, axis=1, keepdims=True)
+    off_axis = R2 > 0.0
+    vc = jnp.sum(velocities * c, axis=1, keepdims=True)
+    step = jnp.where(off_axis, 2.0 * vc / jnp.where(off_axis, R2, 1.0), 0.0)
+    return velocities - step * c
 
-    This gives:
-        - v_phi(0) = 0 (no rotation at center)
-        - v_phi(R_peak) = v_peak (maximum rotation)
-        - v_phi -> 0 as R -> infinity (decreasing at large R)
 
-    .. warning::
-       Adds a streaming field without solving a rotating equilibrium.
-       The energy change includes a cross term with the original velocities;
-       setting a target virial ratio does not establish stationarity.
+@jax.custom_jvp
+def _reversal_probability(lam: Float[Array, ""]) -> Float[Array, ""]:
+    """``lam`` where it only sets discrete labels: a non-zero tangent raises."""
+    return lam
+
+
+def _reversal_probability_jvp(primals, tangents):
+    (lam,) = primals
+    (lam_dot,) = tangents
+    if not isinstance(lam_dot, SymbolicZero):
+        raise ValueError(
+            "Lynden-Bell rotation: lam sets discrete reversal labels, so a catalogue "
+            "has no pathwise derivative in lam (it would be a silent zero). For "
+            "d E[observable] / d lam use lynden_bell_rotation_surrogate, the exact "
+            "single-label replacement term."
+        )
+    return lam, jnp.zeros_like(lam)
+
+
+_reversal_probability.defjvp(_reversal_probability_jvp, symbolic_zeros=True)
+
+
+def lynden_bell_reversal_labels(
+    velocities: Float[Array, "N 3"],
+    positions: Float[Array, "N 3"],
+    u_reverse: Float[Array, "N"],
+    lam: Float[Array, ""],
+    axis: Float[Array, "3"],
+) -> Bool[Array, "N"]:
+    """Stars the demon reverses: ``L_z < 0`` and ``u_reverse < lam``."""
+    lz = specific_angular_momentum_z(velocities, positions, axis)
+    return jax.lax.stop_gradient((lz < 0.0) & (u_reverse < lam))
+
+
+def apply_lynden_bell_rotation(
+    velocities: Float[Array, "N 3"],
+    positions: Float[Array, "N 3"],
+    u_reverse: Float[Array, "N"],
+    lam: Float[Array, ""],
+    axis: Float[Array, "3"],
+) -> Float[Array, "N 3"]:
+    """Rotate a spherical equilibrium by Lynden-Bell's (1960) velocity reversal.
+
+    Each star with ``L_z < 0`` about ``axis`` has its azimuthal velocity reflected
+    when ``u_reverse < lam``. Positions, speeds, energies and ``L^2`` are unchanged,
+    so the density, the potential, the kinetic energy and the virial ratio are those
+    of the input catalogue. The model is the equilibrium
+    ``f = f_2 [1 + lam Sgn(L_z)]``. Its mean ``L_z`` is ``lam <|L_z|>`` and its
+    mean streaming ``v_phi(R)`` is ``lam <|v_phi|>(R)``.
 
     Args:
-        velocities: Input velocities (N, 3)
-        positions: Particle positions (N, 3)
-        v_peak: Peak rotation velocity [velocity units]
-        R_peak: Radius of peak rotation [length units]
-        axis: Rotation axis vector (3,), will be normalized. Must be nonzero.
+        velocities: Velocities (N, 3) drawn from a non-rotating spherical DF.
+        positions: Positions (N, 3), centred on the cluster.
+        u_reverse: One uniform on [0, 1) per star, independent of the catalogue.
+        lam: Reversal probability, 0 <= lam <= 1. Not differentiable here: use
+            :func:`lynden_bell_rotation_surrogate` for d/d lam.
+        axis: Rotation axis (3,), normalized internally; must be nonzero.
 
     Returns:
-        Velocities with differential rotation added (N, 3)
-
-    Note:
-        The peaked form v_phi(R) = v_peak (R/R_peak) exp(1 - R/R_peak) is a
-        *phenomenological* rotation curve (smooth rise to a single peak at R_peak,
-        then decay) chosen for convenience -- it is NOT taken from a specific paper.
-        Lynden-Bell (1960), MNRAS 120, 204 is the classic reference for rotating
-        stellar systems in general, not for this functional form.
+        Velocities (N, 3). Pathwise derivatives in positions and velocities are
+        exact (the reflection is continuous across ``L_z = 0``).
     """
-    axis_norm = _normalized_rotation_axis(axis)  # raises on a concrete zero axis
-
-    # With c = axis x r, |c| = R (cylindrical radius) and c / R = phi_hat, so
-    #   v_phi phi_hat = (v_peak / R_peak) exp(1 - R / R_peak) c,
-    # exact on the axis too (c = 0 there) with no division by R. R^2 = |c|^2 is
-    # nonnegative without cancellation; its square root takes the safe-sqrt pattern so
-    # the derivative on the axis itself (a set of measure zero) is 0, not NaN.
-    axis_cross_r = jnp.cross(axis_norm, positions)  # (N, 3)
-    R_squared = jnp.sum(axis_cross_r**2, axis=1, keepdims=True)  # (N, 1)
-    off_axis = R_squared > 0.0
-    R = jnp.where(off_axis, jnp.sqrt(jnp.where(off_axis, R_squared, 1.0)), 0.0)
-    v_rotation = (v_peak / R_peak) * jnp.exp(1.0 - R / R_peak) * axis_cross_r
-
-    return velocities + v_rotation
+    labels = lynden_bell_reversal_labels(
+        velocities, positions, u_reverse, _reversal_probability(lam), axis
+    )
+    reflected = _reflect_azimuthal(velocities, positions, axis)
+    return jnp.where(labels[:, None], reflected, velocities)
 
 
-__all__ = ["apply_solid_body_rotation", "apply_differential_rotation"]
+def lynden_bell_rotation_surrogate(
+    observable,
+    velocities: Float[Array, "N 3"],
+    positions: Float[Array, "N 3"],
+    u_reverse: Float[Array, "N"],
+    lam: Float[Array, ""],
+    axis: Float[Array, "3"],
+    *,
+    probes=None,
+) -> Float[Array, ""]:
+    """Scalar whose value is ``observable(rotated velocities)`` and whose gradient is
+    an unbiased estimate of ``d E[observable]`` in ``lam`` and in whatever moves the
+    catalogue.
+
+    Each star with ``L_z < 0`` is a Bernoulli label with probability ``lam``;
+    stars with ``L_z >= 0`` have probability 0. The ``lam`` derivative is the
+    single-label replacement term
+    ``sum_i 1[L_z,i < 0] [g(i reversed) - g(i kept)]``
+    (:func:`jaxstro.numerics.gradient_estimators.bernoulli_label_surrogate`). It is
+    exact for any observable, additive or not. Derivatives in parameters that move
+    positions and velocities are pathwise at fixed labels. Average over independent
+    realizations for the expectation. ``probes`` (indices drawn uniformly with
+    replacement) estimates the sum over stars without bias. First derivatives only.
+
+    Args:
+        observable: ``velocities (N, 3) -> scalar``. It may close over positions
+            and other differentiable quantities.
+        velocities, positions, u_reverse, lam, axis: as in
+            :func:`apply_lynden_bell_rotation`.
+        probes: Optional integer indices for the replacement sum.
+    """
+    lz = specific_angular_momentum_z(velocities, positions, axis)
+    labels = lynden_bell_reversal_labels(
+        velocities, positions, u_reverse, jax.lax.stop_gradient(lam), axis
+    )
+    reflected = _reflect_azimuthal(velocities, positions, axis)
+    p = jnp.where(lz < 0.0, lam, jnp.zeros_like(lam))
+
+    def from_labels(lab):
+        return observable(jnp.where(lab[:, None] == 1, reflected, velocities))
+
+    return bernoulli_label_surrogate(
+        from_labels, p, labels.astype(jnp.arange(2).dtype), probes=probes
+    )
+
+
+__all__ = [
+    "apply_lynden_bell_rotation",
+    "lynden_bell_reversal_labels",
+    "lynden_bell_rotation_surrogate",
+    "specific_angular_momentum_z",
+]

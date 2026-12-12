@@ -24,8 +24,7 @@ from .kinematics import (
     LIMEPYVelocityDF,
     MichieVelocityDF,
     PlummerVelocityDF,
-    apply_differential_rotation,
-    apply_solid_body_rotation,
+    apply_lynden_bell_rotation,
 )
 from .numerics import require_positive
 from .profiles import (
@@ -176,8 +175,11 @@ def build_cluster(
             star carries the mass weight ``m_i F(r_t)``, so the bound mass is
             ``M F(r_t)`` and ``dM/dr_t = M f(r_t)`` (the boundary flux) appears
             exactly. Stellar radii always use the supplied masses.
-        rotation: Optional angular frequency (inverse time units) for a
-            solid-body overlay, or a :class:`RotationSpec`. Applied last.
+        rotation: Optional Lynden-Bell (1960) rotation: a reversal probability
+            ``lam`` in [0, 1] about the z axis, or a :class:`RotationSpec`. Stars
+            with ``L_z < 0`` have ``v_phi`` reflected with probability ``lam``; the
+            result is an exact rotating equilibrium with the same density and Q.
+            Applied last.
         softening: Length used for potential energy during rescaling, default
             0.0. It is not stored on the returned IC.
 
@@ -196,7 +198,7 @@ def build_cluster(
         labels, native masses are converted to M_sun before :func:`zams_radius`;
         its output stays in R_sun. Profile/DF domain restrictions still apply.
         A target Q sets an energy ratio; it does not certify stationarity.
-        Rotation changes that ratio after any requested rescaling. To cut an
+        Rotation leaves every star's speed, and so Q, unchanged. To cut an
         existing catalogue use :func:`apply_tidal_truncation`, whose membership
         step refuses differentiation.
     """
@@ -233,7 +235,9 @@ def build_cluster(
 
     if rotation is None:
         return ic  # base case: bit-identical to build_spatial_ic without rotation
-    return _apply_rotation(ic, rotation)
+    # The reversal uniforms come from their own stream of the caller's key, so the
+    # catalogue they act on is the non-rotating build's, star for star.
+    return _apply_rotation(ic, rotation, jax.random.fold_in(key, _ROTATION_STREAM))
 
 
 class _TruncatedPlummerPositions(eqx.Module):
@@ -270,7 +274,16 @@ def _plummer_unbound_mass_fraction(positions, velocities, masses, a, r_t, M_pare
 
 
 def _build_truncated_plummer(
-    profile, masses, df, key, tidal_radius, tidal_mass, *, G, Q, softening,
+    profile,
+    masses,
+    df,
+    key,
+    tidal_radius,
+    tidal_mass,
+    *,
+    G,
+    Q,
+    softening,
     mass_scale_to_msun,
 ):
     if isinstance(profile, _TRUNCATED_PROFILES):
@@ -300,8 +313,13 @@ def _build_truncated_plummer(
         mass_scale_to_msun=mass_scale_to_msun,
     )
     unbound = _plummer_unbound_mass_fraction(
-        ic.positions, ic.velocities, ic.masses, profile.a, r_t,
-        jnp.sum(kept) / F_t, G,
+        ic.positions,
+        ic.velocities,
+        ic.masses,
+        profile.a,
+        r_t,
+        jnp.sum(kept) / F_t,
+        G,
     )
     return eqx.tree_at(
         lambda x: (x.stellar_radii, x.unbound_mass_fraction),
@@ -312,16 +330,17 @@ def _build_truncated_plummer(
 
 
 class RotationSpec(eqx.Module):
-    """Rotation overlay spec. kind='solid' uses omega; kind='differential' uses (v_peak, R_peak).
+    """Lynden-Bell (1960) rotation: reversal probability ``lam`` about ``axis``.
 
-    Additive kinematic overlay — injects L_z and raises Q above 0.5 (audit S3, NOT a stationary
-    equilibrium). Differentiable in omega / v_peak / R_peak.
+    Stars circulating against ``axis`` have their azimuthal velocity reflected with
+    probability ``lam`` (0 <= lam <= 1), giving the equilibrium
+    ``f = f_2 [1 + lam Sgn(L_z)]`` of the non-rotating model ``f_2``. Density,
+    potential, energies and Q are unchanged. ``lam`` acts through discrete labels:
+    differentiate it with :func:`~progenax.kinematics.rotation.lynden_bell_rotation_surrogate`
+    (a gradient through the build raises).
     """
 
-    kind: str = eqx.field(static=True, default="solid")
-    omega: Optional[Float[Array, ""]] = None
-    v_peak: Optional[Float[Array, ""]] = None
-    R_peak: Optional[Float[Array, ""]] = None
+    lam: Float[Array, ""]
     # Array class-defaults are rejected by eqx/dataclasses ("mutable default ... use
     # default_factory"), so the z-hat axis is supplied via a default_factory.
     axis: Float[Array, "3"] = eqx.field(
@@ -329,15 +348,13 @@ class RotationSpec(eqx.Module):
     )
 
     def __post_init__(self):
-        if self.kind == "solid" and self.omega is None:
-            raise ValueError("RotationSpec(kind='solid') requires omega=...")
-        if self.kind == "differential" and (self.v_peak is None or self.R_peak is None):
+        try:
+            lam = float(self.lam)
+        except (jax.errors.ConcretizationTypeError, TypeError):
+            return  # traced lam: the range is the caller's contract under JIT
+        if not 0.0 <= lam <= 1.0:
             raise ValueError(
-                "RotationSpec(kind='differential') requires v_peak=... and R_peak=..."
-            )
-        if self.kind not in ("solid", "differential"):
-            raise ValueError(
-                f"RotationSpec.kind must be 'solid' or 'differential', got {self.kind!r}"
+                f"RotationSpec.lam is a reversal probability in [0, 1], got {lam}"
             )
 
 
@@ -349,22 +366,19 @@ class RotationSpec(eqx.Module):
 # truncation — both make `tidal_radius` illegitimate.
 _TRUNCATED_PROFILES = (KingProfile, LIMEPYProfile, MichieProfile, EFFProfile)
 
+# fold_in label of the PRNG stream for Lynden-Bell reversal uniforms (an RNG stream
+# identifier, not a physical or numerical constant).
+_ROTATION_STREAM = 0x4C42
 
-def _apply_rotation(ic, rotation):
-    positions, velocities = ic.positions, ic.velocities
+
+def _apply_rotation(ic, rotation, key):
     spec = (
-        RotationSpec(omega=rotation)
-        if not isinstance(rotation, RotationSpec)
-        else rotation
+        rotation if isinstance(rotation, RotationSpec) else RotationSpec(lam=rotation)
     )
-    if spec.kind == "solid":
-        velocities = apply_solid_body_rotation(
-            velocities, positions, spec.omega, spec.axis
-        )
-    else:
-        velocities = apply_differential_rotation(
-            velocities, positions, spec.v_peak, spec.R_peak, spec.axis
-        )
+    u_reverse = jax.random.uniform(key, (ic.positions.shape[0],), dtype=jnp.float64)
+    velocities = apply_lynden_bell_rotation(
+        ic.velocities, ic.positions, u_reverse, spec.lam, spec.axis
+    )
     return eqx.tree_at(lambda x: x.velocities, ic, velocities)
 
 

@@ -1,7 +1,0 @@
-[source]
-id = "progenaxrotation"
-reference = "Progenax local construction: streaming-rotation velocity fields (solid-body and peaked)"
-verification = "self-verified"
-source_version = "Local construction, 2026-12-11; checked symbolically and against production in tests/unit/registry/test_progenaxrotation.py. Not a paper transcription. The production docstrings cite Lynden-Bell (1960), MNRAS 120, 204 and Binney and Tremaine (2008) Sect. 4.8; NEITHER is held in the brain library (no PDF), so neither was read and no relation here is attributed to either. The production docstring itself states that the peaked curve is phenomenological and not taken from a paper."
-pdf_unavailable = "Lynden-Bell (1960) and Binney and Tremaine (2008), the references named in src/progenax/kinematics/rotation.py, are not held. Solid-body rotation v=Omega x r is elementary kinematics; the peaked rotation curve is a phenomenological choice (production docstring)."
-source_note_ref = "src/progenax/kinematics/rotation.py"

@@ -3,8 +3,7 @@
 Coverage-gap tests for sample_velocities_pipeline:
     - G=None default (resolves to progenax.DEFAULT_UNITS.G)
     - Osipkov-Merritt anisotropy stage
-    - solid-body rotation stage
-    - differential rotation stage
+    - Lynden-Bell rotation stage
     - full integration: final virial Q ~= target, COM velocity ~= 0, shape (N,3)
 
 Real positions are drawn from a Plummer profile so the O(N^2) virial
@@ -123,100 +122,62 @@ class TestPipelineAnisotropicDF:
 
 
 class TestPipelineRotation:
-    """Cover the rotation branches: axis default, solid-body, differential."""
+    """Lynden-Bell rotation stage: speeds and Q unchanged, L_z made positive."""
 
-    def test_solid_body_rotation_adds_angular_momentum(self, plummer_setup):
-        """Solid-body rotation about z adds net L_z compared to no rotation."""
+    @staticmethod
+    def _Lz(positions, masses, v):
+        return jnp.sum(masses * (positions[:, 0] * v[:, 1] - positions[:, 1] * v[:, 0]))
+
+    def test_rotation_adds_angular_momentum_and_keeps_speeds(self, plummer_setup):
         positions, masses, r_h = plummer_setup
         df = PlummerVelocityDF(r_h=r_h)
-
-        base = VelocityModel(df=df, target_Q=0.5)
-        rot = VelocityModel(
-            df=df,
-            rotation=RotationParams(solid_body=True, pattern_speed=0.3),
-            target_Q=0.5,
-        )
-
         key = jax.random.PRNGKey(5)
-        v_base = sample_velocities_pipeline(key, positions, masses, base, G=G)
-        v_rot = sample_velocities_pipeline(key, positions, masses, rot, G=G)
+        v_base = sample_velocities_pipeline(
+            key, positions, masses, VelocityModel(df=df), G=G
+        )
+        v_rot = sample_velocities_pipeline(
+            key,
+            positions,
+            masses,
+            VelocityModel(df=df, rotation=RotationParams(lam=1.0)),
+            G=G,
+        )
+        assert float(self._Lz(positions, masses, v_rot)) > float(
+            self._Lz(positions, masses, v_base)
+        )
+        # Speeds before the COM shift are unchanged; the COM shift is O(sigma/sqrt N).
+        Q0 = compute_virial_ratio(positions, v_base, masses, G=G)
+        Q1 = compute_virial_ratio(positions, v_rot, masses, G=G)
+        assert abs(float(Q1 / Q0) - 1.0) < 1e-2
 
-        assert v_rot.shape == positions.shape
-        assert jnp.all(jnp.isfinite(v_rot))
-
-        # L_z = sum m (x vy - y vx). Positive pattern speed -> positive net L_z.
-        def Lz(v):
-            return jnp.sum(
-                masses * (positions[:, 0] * v[:, 1] - positions[:, 1] * v[:, 0])
-            )
-
-        Lz_rot = Lz(v_rot)
-        assert float(Lz_rot) > float(Lz(v_base)), "solid-body rotation should add +L_z"
-        assert float(Lz_rot) > 0.0
-
-    def test_solid_body_zero_pattern_speed_skips(self, plummer_setup):
-        """pattern_speed=0 short-circuits the solid-body branch (no-op)."""
+    def test_lam_zero_is_identity(self, plummer_setup):
         positions, masses, r_h = plummer_setup
         df = PlummerVelocityDF(r_h=r_h)
-
-        rot0 = VelocityModel(
-            df=df,
-            rotation=RotationParams(solid_body=True, pattern_speed=0.0),
-            target_Q=0.5,
-        )
-        base = VelocityModel(df=df, target_Q=0.5)
-
         key = jax.random.PRNGKey(8)
-        v_rot0 = sample_velocities_pipeline(key, positions, masses, rot0, G=G)
-        v_base = sample_velocities_pipeline(key, positions, masses, base, G=G)
-        assert jnp.allclose(v_rot0, v_base, atol=1e-12)
-
-    def test_differential_rotation_adds_angular_momentum(self, plummer_setup):
-        """Differential rotation adds net L_z and stays finite."""
-        positions, masses, r_h = plummer_setup
-        df = PlummerVelocityDF(r_h=r_h)
-
-        base = VelocityModel(df=df, target_Q=0.5)
-        diff = VelocityModel(
-            df=df,
-            rotation=RotationParams(differential=True, v_peak=0.5, r_peak=1.0),
-            target_Q=0.5,
+        v0 = sample_velocities_pipeline(
+            key, positions, masses, VelocityModel(df=df), G=G
         )
-
-        key = jax.random.PRNGKey(13)
-        v_base = sample_velocities_pipeline(key, positions, masses, base, G=G)
-        v_diff = sample_velocities_pipeline(key, positions, masses, diff, G=G)
-
-        assert v_diff.shape == positions.shape
-        assert jnp.all(jnp.isfinite(v_diff))
-
-        def Lz(v):
-            return jnp.sum(
-                masses * (positions[:, 0] * v[:, 1] - positions[:, 1] * v[:, 0])
-            )
-
-        assert float(Lz(v_diff)) > float(Lz(v_base)), (
-            "differential rotation should add +L_z"
+        v1 = sample_velocities_pipeline(
+            key,
+            positions,
+            masses,
+            VelocityModel(df=df, rotation=RotationParams(lam=0.0)),
+            G=G,
         )
+        assert jnp.allclose(v1, v0, atol=1e-14)
 
     def test_custom_rotation_axis_used(self, plummer_setup):
-        """A non-default rotation axis is honored (x-axis -> L_x, not L_z)."""
+        """A non-default rotation axis is honored (x-axis -> L_x > 0)."""
         positions, masses, r_h = plummer_setup
-        df = PlummerVelocityDF(r_h=r_h)
-
         rot_x = VelocityModel(
-            df=df,
-            rotation=RotationParams(
-                solid_body=True, pattern_speed=0.3, axis=(1.0, 0.0, 0.0)
-            ),
-            target_Q=0.5,
+            df=PlummerVelocityDF(r_h=r_h),
+            rotation=RotationParams(lam=1.0, axis=(1.0, 0.0, 0.0)),
         )
-        key = jax.random.PRNGKey(21)
-        v = sample_velocities_pipeline(key, positions, masses, rot_x, G=G)
-
-        # Rotation about x-axis -> net L_x > 0, while L_z stays near the no-rotation level
+        v = sample_velocities_pipeline(
+            jax.random.PRNGKey(21), positions, masses, rot_x, G=G
+        )
         Lx = jnp.sum(masses * (positions[:, 1] * v[:, 2] - positions[:, 2] * v[:, 1]))
-        assert float(Lx) > 0.0, "x-axis rotation should produce positive L_x"
+        assert float(Lx) > 0.0
 
 
 class TestPipelineTargetQNone:
@@ -279,7 +240,7 @@ class TestPipelineFullIntegration:
         target_Q = 0.5
         model = VelocityModel(
             df=PlummerVelocityDF(r_h=r_h, anisotropy_radius=1.0),
-            rotation=RotationParams(solid_body=True, pattern_speed=0.1),
+            rotation=RotationParams(lam=0.5),
             target_Q=target_Q,
         )
 
@@ -297,8 +258,8 @@ class TestPipelineFullIntegration:
             f"COM velocity not removed: {v_com}"
         )
 
-        # Virial ratio matches target. Rescaling targets Q BEFORE COM subtraction
-        # and rotation injects ordered KE, so allow a modest tolerance.
+        # Virial ratio matches target. Rescaling targets Q before COM subtraction,
+        # so allow a modest tolerance (rotation leaves speeds unchanged).
         Q = compute_virial_ratio(positions, v, masses, G=G)
         assert jnp.isclose(Q, target_Q, atol=0.05), (
             f"final Q={float(Q):.4f} vs target {target_Q}"

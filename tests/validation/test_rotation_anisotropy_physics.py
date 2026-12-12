@@ -1,9 +1,9 @@
 """
 Physics validation for rotation transforms + Osipkov-Merritt anisotropy.
 
-Rotation (Binney & Tremaine 2008, Sec 4.8): adds streaming v_phi to an isotropic IC.
-  - solid body:  v_phi(R) = Omega * R  (cylindrical R)
-  - differential: v_phi(R) = v_peak (R/R_peak) exp(1 - R/R_peak)  (phenomenological)
+Rotation (Lynden-Bell 1960): reversing v_phi of retrograde stars with probability lam
+gives the equilibrium f = f_2 [1 + lam Sgn(L_z)], whose mean streaming is
+<v_phi>(R) = lam <|v_phi|>(R) and whose second moments are those of f_2.
 Anisotropy (Merritt 1985): the `anisotropy_radius` r_a realizes the Osipkov-Merritt
 profile beta(r) = r^2/(r^2 + r_a^2) *exactly* via a velocity-direction stretch -- in
 contrast to the self-consistent Michie-King DF, whose beta is suppressed below OM.
@@ -15,10 +15,7 @@ import numpy as np
 import pytest
 
 from progenax.kinematics import EFFVelocityDF, PlummerVelocityDF
-from progenax.kinematics.rotation import (
-    apply_differential_rotation,
-    apply_solid_body_rotation,
-)
+from progenax.kinematics.rotation import apply_lynden_bell_rotation
 from progenax.profiles import EFFProfile, PlummerProfile
 
 G = 1.0
@@ -44,63 +41,41 @@ def _isotropic_ic(n=40_000, seed=0):
     return m, pos, vel
 
 
-class TestSolidBodyRotation:
-    # Rotation is an *additive* transform v -> v + v_rot, so validating the streaming
-    # field v_rot = v_after - v_before isolates it exactly (no isotropic-scatter noise).
-    def test_v_phi_linear_in_R(self):
-        """Added streaming v_phi(R) = Omega * R exactly (slope = Omega, residual ~0)."""
-        omega = 0.3
+class TestLyndenBellRotation:
+    def test_streaming_is_lam_times_mean_abs_vphi_in_every_radial_bin(self):
+        """<v_phi>(R) = lam <|v_phi|>(R), the first moment of f_2 [1 + lam Sgn(L_z)],
+        in 8 cylindrical bins at N = 40000 (each within 4 standard errors)."""
+        lam = 0.6
         m, pos, vel = _isotropic_ic()
-        dvel = apply_solid_body_rotation(vel, pos, omega, ZAXIS) - vel
-        R, dphi, _ = _cyl(pos, dvel)
-        sel = R < 3.0
-        slope, intercept = np.polyfit(R[sel], dphi[sel], 1)
-        resid = np.max(np.abs(dphi[sel] - omega * R[sel]))
-        assert abs(slope - omega) < 1e-6 and resid < 1e-6, (
-            f"slope={slope:.6f} vs Omega={omega}, max resid={resid:.2e}"
-        )
+        u = jax.random.uniform(jax.random.PRNGKey(4), (pos.shape[0],))
+        rot = apply_lynden_bell_rotation(vel, pos, u, lam, ZAXIS)
+        R, vphi0, _ = _cyl(pos, vel)
+        _, vphi1, _ = _cyl(pos, rot)
+        edges = np.quantile(R, np.linspace(0.0, 1.0, 9))
+        for lo, hi in zip(edges[:-1], edges[1:]):
+            sel = (R >= lo) & (R < hi)
+            pred = lam * np.mean(np.abs(vphi0[sel]))
+            sem = np.std(vphi1[sel]) / np.sqrt(sel.sum())
+            assert abs(np.mean(vphi1[sel]) - pred) < 4.0 * sem
 
-    def test_angular_momentum_budget(self):
-        """Added L_z = Omega * sum(m R^2) exactly."""
-        omega = 0.3
-        m, pos, vel = _isotropic_ic()
-        R = np.sqrt(np.asarray(pos[:, 0]) ** 2 + np.asarray(pos[:, 1]) ** 2)
-        dvel = apply_solid_body_rotation(vel, pos, omega, ZAXIS) - vel
-        dLz = float(jnp.sum(m * (pos[:, 0] * dvel[:, 1] - pos[:, 1] * dvel[:, 0])))
-        Lz_expected = omega * float(np.sum(np.asarray(m) * R**2))
-        assert abs(dLz - Lz_expected) / Lz_expected < 1e-6, (
-            f"dLz={dLz:.1f} vs {Lz_expected:.1f}"
-        )
-
-    def test_radial_velocity_unchanged(self):
-        """Rotation is purely azimuthal: cylindrical v_R is unchanged."""
-        m, pos, vel = _isotropic_ic()
-        _, _, vR0 = _cyl(pos, vel)
-        vrot = apply_solid_body_rotation(vel, pos, 0.3, ZAXIS)
-        _, _, vR1 = _cyl(pos, vrot)
-        assert np.allclose(vR0, vR1, atol=1e-9), "v_R must be unchanged by rotation"
-
-
-class TestDifferentialRotation:
-    def test_v_phi_curve_matches(self):
-        """Added streaming v_phi(R) = v_peak (R/R_peak) exp(1 - R/R_peak) exactly."""
-        v_peak, R_peak = 2.0, 1.0
-        m, pos, vel = _isotropic_ic()
-        dvel = apply_differential_rotation(vel, pos, v_peak, R_peak, ZAXIS) - vel
-        R, dphi, _ = _cyl(pos, dvel)
-        expected = v_peak * (R / R_peak) * np.exp(1 - R / R_peak)
-        assert np.max(np.abs(dphi - expected)) < 1e-6, (
-            "differential v_phi must match the curve"
-        )
-
-    def test_peak_value_at_R_peak(self):
-        """The added v_phi(R_peak) = v_peak (the curve maximum)."""
-        v_peak, R_peak = 2.0, 1.0
-        m, pos, vel = _isotropic_ic()
-        dvel = apply_differential_rotation(vel, pos, v_peak, R_peak, ZAXIS) - vel
-        R, dphi, _ = _cyl(pos, dvel)
-        sel = (R >= 0.95 * R_peak) & (R < 1.05 * R_peak)
-        assert abs(dphi[sel].mean() - v_peak) < 0.02
+    def test_om_second_moments_are_unchanged_star_by_star(self):
+        """The reversal keeps v_r and v_theta^2 + v_phi^2 of every star, so the
+        Osipkov-Merritt beta(r) and dispersions of f_2 hold exactly."""
+        n = 20_000
+        prof = PlummerProfile(r_h=1.0)
+        df = PlummerVelocityDF(r_h=1.0, anisotropy_radius=1.0)
+        m = jnp.ones(n)
+        kp, kv = jax.random.split(jax.random.PRNGKey(2))
+        pos = prof.sample_positions(m, kp)
+        vel = df.sample_velocities(pos, m, kv, G=G)
+        u = jax.random.uniform(jax.random.PRNGKey(3), (n,))
+        rot = apply_lynden_bell_rotation(vel, pos, u, 1.0, ZAXIS)
+        rhat = pos / jnp.linalg.norm(pos, axis=1, keepdims=True)
+        vr0, vr1 = jnp.sum(vel * rhat, axis=1), jnp.sum(rot * rhat, axis=1)
+        np.testing.assert_allclose(vr1, vr0, rtol=1e-12, atol=1e-14)
+        vt0 = jnp.sum(vel**2, axis=1) - vr0**2
+        vt1 = jnp.sum(rot**2, axis=1) - vr1**2
+        np.testing.assert_allclose(vt1, vt0, rtol=1e-11, atol=1e-13)
 
 
 def _beta_binned(pos, vel, edges):

@@ -252,12 +252,16 @@ def test_tidal_parent_mode_weights_by_enclosed_fraction():
     ic = build_cluster(p, masses=_M, key=_K, tidal_radius=2.0, tidal_mass="parent")
     F = float(p.enclosed_mass_fraction(2.0))
     np.testing.assert_allclose(float(ic.masses.sum()), F * float(_M.sum()), rtol=1e-13)
-    np.testing.assert_allclose(ic.stellar_radii, build_cluster(p, masses=_M, key=_K).stellar_radii)
+    np.testing.assert_allclose(
+        ic.stellar_radii, build_cluster(p, masses=_M, key=_K).stellar_radii
+    )
 
 
 def test_tidal_mass_unknown_mode_errors():
     with pytest.raises(ValueError, match="tidal_mass"):
-        build_cluster(PlummerProfile(r_h=1.0), masses=_M, key=_K, tidal_radius=2.0, tidal_mass="x")
+        build_cluster(
+            PlummerProfile(r_h=1.0), masses=_M, key=_K, tidal_radius=2.0, tidal_mass="x"
+        )
 
 
 def _Lz(ic):
@@ -271,18 +275,19 @@ def test_rotation_float_injects_positive_Lz():
     assert _Lz(ic) > 0.0
 
 
-def test_rotation_spec_solid_matches_float():
+def test_rotation_spec_matches_float():
     ic_f = build_cluster(PlummerProfile(r_h=1.0), masses=_M, key=_K, rotation=0.3)
     ic_s = build_cluster(
-        PlummerProfile(r_h=1.0), masses=_M, key=_K, rotation=RotationSpec(omega=0.3)
+        PlummerProfile(r_h=1.0), masses=_M, key=_K, rotation=RotationSpec(lam=0.3)
     )
     _assert_ic_equal(ic_f, ic_s)
 
 
-def test_rotation_spec_differential_injects_Lz():
-    spec = RotationSpec(kind="differential", v_peak=2.0, R_peak=1.0)
+def test_rotation_spec_axis_rotates_about_that_axis():
+    spec = RotationSpec(lam=1.0, axis=jnp.array([1.0, 0.0, 0.0]))
     ic = build_cluster(PlummerProfile(r_h=1.0), masses=_M, key=_K, rotation=spec)
-    assert _Lz(ic) > 0.0
+    lx = jnp.sum(ic.masses * jnp.cross(ic.positions, ic.velocities)[:, 0])
+    assert float(lx) > 0.0
 
 
 def test_tidal_Q_applies_to_truncated_cluster():

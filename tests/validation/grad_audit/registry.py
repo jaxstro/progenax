@@ -53,10 +53,7 @@ from progenax.imf.binary import ConstantBinaryFraction, FlatMassRatio
 from progenax.imf.differentiable import log_prob_masses
 from progenax.imf.params import IMFParams
 from progenax.imf.smooth import Schechter
-from progenax.kinematics.rotation import (
-    apply_differential_rotation,
-    apply_solid_body_rotation,
-)
+from progenax.kinematics.rotation import specific_angular_momentum_z
 from progenax.stellar import (
     inverse_zams_luminosity,
     zams_effective_temperature,
@@ -751,7 +748,7 @@ def _build_cataloged_binary_cluster_rh(r_h):
 # The thin sugar layer over build_spatial_ic. ALL MEASURED 2026-06-14 (N=400, key 0):
 #   build_cluster[Plummer] r_h               AD=+1.4409e0  FD=+1.4409e0  |ratio-1|=2.7e-13
 #   build_cluster[Plummer+OM] r_a            AD=+2.7280e-2 FD=+2.7280e-2 |ratio-1|=4.7e-6
-#   build_cluster[Plummer+rotation] omega    AD=+6.4243e-1 FD=+6.4243e-1 |ratio-1|=4.2e-9
+#   build_cluster[Plummer+rotation] r_h      AD=+4.0859e1  FD=+4.0859e1  |ratio-1|=1.3e-9 (2026-12-11, Lynden-Bell lam=0.6)
 #   build_king_cluster r_c                   AD=+5.7318e0  FD=+5.7318e0  |ratio-1|=4.9e-12
 #   build_eff_cluster gamma                  AD=-1.5850e0  FD=-1.5850e0  |ratio-1|=1.8e-5
 #   build_michie_cluster W0                  AD=+5.4395e0  FD=+5.4415e0  |ratio-1|=3.7e-4
@@ -759,8 +756,11 @@ def _build_cataloged_binary_cluster_rh(r_h):
 #   build_cluster_from_params r_h            AD=+1.4409e0  FD=+1.4409e0  |ratio-1|=2.7e-13
 # build_cluster is pure sugar (bit-identical to build_spatial_ic in the base case), so the
 # Plummer r_h case is machine-exact like build_spatial_ic[Plummer]. The modifier channels
-# anisotropy_radius (matched OM DF) and omega (apply_solid_body_rotation overlay) are
-# FD-consistent. The per-FAMILY alias cases prove King/EFF/Michie/LIMEPY flow THROUGH the
+# anisotropy_radius (matched OM DF) is FD-consistent. The rotation case differentiates
+# r_h through Lynden-Bell's v_phi reflection: r_h rescales positions and velocities
+# self-similarly, so no star changes the sign of L_z and the reflection is a smooth map;
+# lam itself acts through labels (exact derivative: lynden_bell_rotation_surrogate,
+# tested in tests/unit/kinematics/test_rotation.py). The per-FAMILY alias cases prove King/EFF/Michie/LIMEPY flow THROUGH the
 # new builder path (build_cluster's own cases are Plummer-only).
 #
 # KING audits r_c (NOT W0): KingProfile.from_W0_rc AUTO-sizes its ODE domain, so a TRACED
@@ -793,11 +793,13 @@ def _bc_plummer_rt(r_t):
     ).positions
 
 
-def _bc_plummer_omega(omega):
-    # Solid-body rotation overlay (apply_solid_body_rotation); omega enters the velocities.
-    return build_cluster(
-        PlummerProfile(r_h=1.0), masses=_MASSES, key=_KEY, rotation=omega
-    ).velocities
+def _bc_plummer_rotation_rh(r_h):
+    # Lynden-Bell (1960) rotation at lam=0.6; the audited channel is r_h through the
+    # v_phi reflection, reduced by the mean L_z (which the reflection changes).
+    ic = build_cluster(PlummerProfile(r_h=r_h), masses=_MASSES, key=_KEY, rotation=0.6)
+    return specific_angular_momentum_z(
+        ic.velocities, ic.positions, jnp.array([0.0, 0.0, 1.0])
+    )
 
 
 def _bk_rc(r_c):
@@ -1135,53 +1137,6 @@ def _moe_companions_mean_e(s):
     m1 = _MOE_BASE_M1 * s
     _, comp = _MOE_MODEL.sample(_KEY, m1, G=STELLAR.G, day_in_time_units=_MOE_DAY)
     return jnp.atleast_1d(jnp.mean(comp.e))
-
-
-# ---------------------------------------------------------------------------
-# Rotation kinematic overlays (Task 2.4): params->IC through the additive
-# streaming-rotation transforms (kinematics/rotation.py). Both are pure
-# velocity overlays — v_out = v_base + v_rot(theta, positions) — over a FIXED
-# Plummer position sample (r_h=1) and a FIXED z-axis (axis=[0,0,1], nonzero so
-# _normalized_rotation_axis does NOT raise). We start from ZERO base velocities
-# so the audited channel is the PURE rotation field (no Plummer-draw speed term
-# in the denominator of mean_speed), isolating d<speed>/d(theta) of the overlay
-# itself. reduce=mean_speed.
-#
-# (a) apply_solid_body_rotation vs omega. v_rot = omega·(axis × r), so for omega>0
-#     mean_speed = omega·mean(|axis × r|) is EXACTLY LINEAR in omega — the gradient
-#     is the closed form d<speed>/d(omega) = mean(|axis × r|), independent of omega.
-#     VERIFIED: AD = mean(|axis × r|) = 1.1226200071 to <1e-12 (closed-form match),
-#     and AD=1.122620e+00 vs central FD=1.122620e+00 (|ratio-1|=6.9e-13, machine-
-#     exact — the linear overlay has zero FD truncation error). tol=1e-5 (closed-form
-#     band, with enormous margin).
-#
-# (b) apply_differential_rotation vs v_peak. v_phi(R)=v_peak·(R/R_peak)·exp(1-R/R_peak)
-#     is LINEAR in v_peak (v_peak only scales the curve), so the overlay speed is again
-#     linear in v_peak and AD is machine-exact: AD=7.635384e-01 vs FD=7.635384e-01
-#     (|ratio-1|=5.8e-13). tol=1e-5.
-#
-# (c) apply_differential_rotation vs R_peak. R_peak enters x=R/R_peak inside BOTH the
-#     (R/R_peak) prefactor and the exp(1-R/R_peak) — genuinely NONLINEAR, so this is
-#     the real teeth: the central FD carries truncation error. Even so it is FD-
-#     consistent to ~5.5e-8: AD=-4.356504e-02 vs FD=-4.356503e-02 (|ratio-1|=5.5e-8).
-#     The gradient is negative (R_peak0=1.0 is below the position-weighted mean R, so
-#     pushing the peak outward lowers the mean rotation speed of the inner-weighted
-#     sample). tol=1e-5 (the nonlinear FD band, with comfortable margin).
-_ROT_AXIS = jnp.array([0.0, 0.0, 1.0])
-_ROT_POS = PlummerProfile(r_h=1.0).sample_positions(_MASSES, _KEY_POS)
-_ROT_VEL = jnp.zeros_like(_ROT_POS)  # zero base -> audit the pure rotation overlay
-
-
-def _solid_body_omega(omega):
-    return apply_solid_body_rotation(_ROT_VEL, _ROT_POS, omega, _ROT_AXIS)
-
-
-def _differential_v_peak(v_peak):
-    return apply_differential_rotation(_ROT_VEL, _ROT_POS, v_peak, 1.0, _ROT_AXIS)
-
-
-def _differential_R_peak(R_peak):
-    return apply_differential_rotation(_ROT_VEL, _ROT_POS, 1.0, R_peak, _ROT_AXIS)
 
 
 # ---------------------------------------------------------------------------
@@ -2440,47 +2395,6 @@ REGISTRY: list[Case] = [
         expect="consistent",
         tol=1e-3,
     ),
-    # --- Rotation kinematic overlays (Task 2.4) ---
-    # (a) apply_solid_body_rotation in omega: EXACTLY LINEAR overlay, AD = closed-form
-    # mean(|axis × r|) = 1.1226200071 (verified <1e-12); AD=1.122620e+00 vs FD=
-    # 1.122620e+00 (|ratio-1|=6.9e-13, machine-exact). tol=1e-5 (closed-form band).
-    Case(
-        id="apply_solid_body_rotation",
-        direction="params->IC",
-        fn=_solid_body_omega,
-        param="omega",
-        theta0=0.5,
-        reduce=mean_speed,
-        expect="consistent",
-        tol=1e-5,
-    ),
-    # (b) apply_differential_rotation in v_peak: LINEAR in v_peak (scales the curve),
-    # AD=7.635384e-01 vs FD=7.635384e-01 (|ratio-1|=5.8e-13, machine-exact). tol=1e-5.
-    Case(
-        id="apply_differential_rotation",
-        direction="params->IC",
-        fn=_differential_v_peak,
-        param="v_peak",
-        theta0=1.0,
-        reduce=mean_speed,
-        expect="consistent",
-        tol=1e-5,
-    ),
-    # (c) apply_differential_rotation in R_peak: NONLINEAR (R_peak in both the (R/R_peak)
-    # prefactor and exp(1-R/R_peak)) — the real teeth. AD=-4.356504e-02 vs FD=
-    # -4.356503e-02 (|ratio-1|=5.5e-8, the nonlinear central-FD band). Negative grad:
-    # R_peak0=1.0 below the position-weighted mean R, so widening the peak lowers the
-    # inner-weighted mean speed. tol=1e-5 (with margin to the 5.5e-8 residual).
-    Case(
-        id="apply_differential_rotation",
-        direction="params->IC",
-        fn=_differential_R_peak,
-        param="R_peak",
-        theta0=1.0,
-        reduce=mean_speed,
-        expect="consistent",
-        tol=1e-5,
-    ),
     # --- Tier 3: binned-kinematic Fisher path (Task 3.1) ---
     # sigma_1d(r): params->summary through build_spatial_ic + the frozen-edge binner.
     # h_rel=1e-5 keeps the FD probe off the r=8 edge-crossing (0/2000 flips), so the
@@ -2580,12 +2494,12 @@ REGISTRY: list[Case] = [
     Case(
         id="build_cluster[Plummer+rotation]",
         direction="params->IC",
-        fn=_bc_plummer_omega,
-        param="omega",
-        theta0=0.3,
-        reduce=mean_speed,
+        fn=_bc_plummer_rotation_rh,
+        param="r_h",
+        theta0=1.0,
+        reduce=identity_sum,
         tol=1e-4,
-    ),  # |ratio-1|=4.2e-9
+    ),
     Case(
         id="build_king_cluster",
         direction="params->IC",

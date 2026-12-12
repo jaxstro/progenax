@@ -19,10 +19,10 @@ Example:
     >>> import jax
     >>> import jax.numpy as jnp
     >>>
-    >>> # Radially anisotropic Plummer DF + solid-body rotation, native equilibrium.
+    >>> # Radially anisotropic Plummer DF, rotated by Lynden-Bell reversal (lam=0.5).
     >>> model = VelocityModel(
     ...     df=PlummerVelocityDF(r_h=1.0, anisotropy_radius=2.0),
-    ...     rotation=RotationParams(solid_body=True, pattern_speed=0.1),
+    ...     rotation=RotationParams(lam=0.5),
     ... )
     >>>
     >>> # Sample velocities
@@ -38,15 +38,13 @@ Example:
 from typing import Optional
 
 import equinox as eqx
+import jax
 import jax.numpy as jnp
 from jax import Array
 from jaxtyping import Float, PRNGKeyArray
 
 from progenax.dynamics.virial import rescale_velocities_to_virial
-from progenax.kinematics.rotation import (
-    apply_differential_rotation,
-    apply_solid_body_rotation,
-)
+from progenax.kinematics.rotation import apply_lynden_bell_rotation
 
 # Single source of truth for the VelocityDF protocol (audit A1): re-exported
 # here so progenax.kinematics.api.VelocityDF stays importable, but defined once
@@ -55,37 +53,28 @@ from progenax.protocols import VelocityDF
 
 
 class RotationParams(eqx.Module):
-    """Parameters for rotation velocity transforms.
+    """Lynden-Bell (1960) rotation of a spherical equilibrium.
 
-    Supports both solid-body and differential rotation. Both can be
-    applied together if desired.
+    Stars with ``L_z < 0`` about ``axis`` have ``v_phi`` reflected with probability
+    ``lam`` (0 <= lam <= 1). The result, ``f = f_2 [1 + lam Sgn(L_z)]``, is an exact
+    equilibrium with the density and energies of the non-rotating DF ``f_2``
+    (:mod:`progenax.kinematics.rotation`).
 
     Attributes:
-        solid_body: Whether to apply solid-body rotation.
-        differential: Whether to apply differential rotation.
-        pattern_speed: Angular velocity for solid-body rotation [rad/time].
-            Maps to omega in apply_solid_body_rotation.
-        v_peak: Peak rotation velocity for differential rotation [velocity units].
-        r_peak: Radius of peak rotation [length units].
-        axis: Rotation axis vector (3,). If None, uses z-axis [0, 0, 1].
-            Will be normalized internally.
-
-    Notes:
-        Solid-body: v_rot = omega x r (constant angular velocity)
-        Differential: v_phi(R) = v_peak * (R/R_peak) * exp(1 - R/R_peak)
+        lam: Reversal probability; 1 makes every star prograde.
+        axis: Rotation axis (3,); None is the z axis. Normalized internally.
 
     References:
         Lynden-Bell (1960) MNRAS 120, 204
-        Binney & Tremaine (2008) Section 4.8
     """
 
-    solid_body: bool = eqx.field(static=True, default=False)
-    differential: bool = eqx.field(static=True, default=False)
-    pattern_speed: float = 0.0
-    v_peak: float = 0.0
-    r_peak: float = 1.0
+    lam: float = 0.0
     # Default z-axis if None; static: a plain-Python config tuple, not a leaf
     axis: Optional[tuple[float, float, float]] = eqx.field(static=True, default=None)
+
+
+# fold_in label of the PRNG stream for the reversal uniforms (a stream identifier).
+_ROTATION_STREAM = 0x4C42
 
 
 class VelocityModel(eqx.Module):
@@ -109,7 +98,7 @@ class VelocityModel(eqx.Module):
     Example:
         >>> model = VelocityModel(
         ...     df=PlummerVelocityDF(r_h=1.0, anisotropy_radius=2.0),
-        ...     rotation=RotationParams(solid_body=True, pattern_speed=0.1),
+        ...     rotation=RotationParams(lam=0.5),
         ... )
     """
 
@@ -134,7 +123,7 @@ def sample_velocities_pipeline(
     Pipeline stages:
         1. Sample velocities from distribution function (model.df; carries any
            Osipkov-Merritt anisotropy intrinsically)
-        2. Apply rotation (solid-body and/or differential) if configured
+        2. Apply Lynden-Bell rotation if configured (speeds unchanged)
         3. Rescale to target virial ratio (only if model.target_Q is not None),
            then remove COM motion
 
@@ -169,41 +158,26 @@ def sample_velocities_pipeline(
     # Stage 1: DF sampling (the DF is the only source of randomness in the pipeline).
     v = model.df.sample_velocities(positions, masses, key, G=G)
 
-    # Stage 2: Rotation
+    # Stage 2: Lynden-Bell rotation. Its uniforms come from a separate stream of
+    # the key, so the rotated catalogue is the non-rotating one star for star.
     if model.rotation is not None:
-        # Get rotation axis (default to z-axis if None)
-        if model.rotation.axis is None:
-            axis = jnp.array([0.0, 0.0, 1.0])
-        else:
-            axis = jnp.array(model.rotation.axis)
-
-        # Solid-body rotation
-        if model.rotation.solid_body and model.rotation.pattern_speed != 0.0:
-            v = apply_solid_body_rotation(
-                velocities=v,
-                positions=positions,
-                omega=model.rotation.pattern_speed,
-                axis=axis,
-            )
-
-        # Differential rotation
-        if model.rotation.differential and model.rotation.v_peak != 0.0:
-            v = apply_differential_rotation(
-                velocities=v,
-                positions=positions,
-                v_peak=model.rotation.v_peak,
-                R_peak=model.rotation.r_peak,
-                axis=axis,
-            )
+        axis = (
+            jnp.array([0.0, 0.0, 1.0])
+            if model.rotation.axis is None
+            else jnp.array(model.rotation.axis)
+        )
+        u_reverse = jax.random.uniform(
+            jax.random.fold_in(key, _ROTATION_STREAM), (positions.shape[0],)
+        )
+        v = apply_lynden_bell_rotation(
+            v, positions, u_reverse, model.rotation.lam, axis
+        )
 
     # Stage 3: Optional virial rescaling. target_Q=None keeps the DF's native
     # equilibrium (Plummer/King/EFF are already sampled in detailed equilibrium);
     # pass a float only to deliberately force an overall virial ratio.
     #
-    # NOTE (audit S3): this is an ISOTROPIC speed rescale. It does NOT restore
-    # stationarity after a rotation overlay (Stage 2) — it cannot remove the
-    # injected net angular momentum L_z, so the result stays non-stationary even
-    # at Q=0.5. Rescaling-to-0.5 is not a fix for the rotation-broken equilibrium.
+    # Rotation (Stage 2) leaves every speed unchanged, so it does not alter Q.
     if model.target_Q is not None:
         v = rescale_velocities_to_virial(
             positions=positions,

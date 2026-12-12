@@ -43,9 +43,9 @@ SYMBOL_TESTS: dict[str, str] = {
     "MichieVelocityDF": "tests/validation/test_michie_physics.py::TestMichieEquilibrium::test_virial_ratio_half_unscaled",  # assert unscaled Michie DF Q ~ 0.5
     "EFFVelocityDF": "tests/validation/test_eff_physics.py::TestEFFVelocityDF::test_sampled_cluster_virial_ratio_matches_edge_offset_prediction",  # assert sampled EFF Q matches the edge-offset prediction
     "LIMEPYVelocityDF": "tests/unit/builders/test_cluster_builders.py::test_matched_limepy_isotropic_passes_none_r_a",  # constructs LIMEPYVelocityDF, assert isinstance + isotropic r_a non-finite
-    # --- Kinematic transforms / rotation overlays ---
-    "apply_solid_body_rotation": "tests/unit/kinematics/test_rotation.py::TestSolidBodyRotation::test_adds_rotation",  # assert |v| == omega*R after overlay
-    "apply_differential_rotation": "tests/unit/kinematics/test_rotation.py::TestDifferentialRotation::test_peak_at_R_peak",  # assert |v| == v_peak at R_peak
+    # --- Kinematic transforms / Lynden-Bell rotation ---
+    "apply_lynden_bell_rotation": "tests/unit/kinematics/test_rotation.py::test_plummer_demon_cluster_angular_momentum_matches_lynden_bell_1960",  # assert mean L_z == Lynden-Bell (1960) p. 207 Plummer value within 4 sigma
+    "lynden_bell_rotation_surrogate": "tests/unit/kinematics/test_rotation.py::test_surrogate_lam_gradient_is_unbiased_for_a_nonadditive_observable",  # assert mean d/dlam == exact closed form within 4 sigma
     "sample_isotropic_orientations": "tests/unit/binaries/test_population.py::TestIsotropicOrientations::test_inclination_isotropic",  # assert <cos i> ~ 0 on sampled inclinations
     # --- Dispersion forward models (jeans / B&M82 projection) ---
     "jeans_dispersion": "tests/unit/kinematics/test_dispersion.py::test_plummer_isotropic_closed_form",  # assert dp.sigma_1d == sqrt(GM/(6 sqrt(r^2+a^2))) (rtol 3e-3) + beta==0 + sigma_r==sigma_t on jeans_dispersion output
@@ -115,7 +115,7 @@ SYMBOL_TESTS: dict[str, str] = {
     "build_cataloged_binary_cluster": "tests/integration/test_binary_cluster.py::TestCatalogedBinaryCluster::test_retains_sampled_orbital_elements",
     "matched_velocity_df": "tests/unit/builders/test_cluster_builders.py::test_matched_plummer_scale_matched",  # assert matched DF type + scale matches profile
     "ClusterParams": "tests/unit/builders/test_cluster_builders.py::test_cluster_params_wrapper_identical_to_build_cluster",  # ClusterParams drives the wrapper; assert wrapper IC == build_cluster IC
-    "RotationSpec": "tests/unit/builders/test_cluster_builders.py::test_rotation_spec_solid_matches_float",  # RotationSpec(omega) drives overlay; assert IC == float-omega IC
+    "RotationSpec": "tests/unit/builders/test_cluster_builders.py::test_rotation_spec_matches_float",  # RotationSpec(lam) drives the reversal; assert IC == float-lam IC
     "MultiComponentCluster": "tests/unit/cluster/test_multicomponent.py::TestFromComponents::test_unit_w_recovers_single_mass_density",  # assert_allclose multi-component density recovers single-mass
     "BinaryPopulationCluster": "tests/unit/cluster/test_binary_population.py::TestMassSegregation::test_profile_averages_to_global_fraction",  # assert_allclose number-weighted f_b(r) == global binary fraction
     # --- IC result containers (asserted via type + field) ---

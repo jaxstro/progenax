@@ -117,10 +117,10 @@ from .kinematics import (
     LIMEPYVelocityDF,
     MichieVelocityDF,
     PlummerVelocityDF,
-    apply_differential_rotation,
-    apply_solid_body_rotation,
+    apply_lynden_bell_rotation,
     df_moment_dispersion,
     jeans_dispersion,
+    lynden_bell_rotation_surrogate,
     project_dispersion,
 )
 from .profiles import (
@@ -211,8 +211,8 @@ __all__ = [
     "LIMEPYVelocityDF",
     "EFFVelocityDF",
     # Rotation overlays (audited entry points; previously not root-exported)
-    "apply_solid_body_rotation",
-    "apply_differential_rotation",
+    "apply_lynden_bell_rotation",
+    "lynden_bell_rotation_surrogate",
     # Dispersion forward models (3-D Jeans + B&M82 projection)
     "jeans_dispersion",
     "project_dispersion",

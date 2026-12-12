@@ -1,0 +1,7 @@
+[source]
+id = "lyndenbell1960"
+reference = "Lynden-Bell (1960), MNRAS 120, 204-213, 'Can spherical clusters rotate?'"
+verification = "agent-verified"
+source_version = "NASA ADS scan (10 pages, printed pp. 204-213), vendored 2026-12-11 with Anna's permission. Eq. 4 and the following paragraph read on printed p. 206 (PDF page 3); the demon's cluster and the Schuster-model angular momentum read on printed p. 207 (PDF page 4). DOI 10.1093/mnras/120.3.204."
+pdf_sha256 = "10e325e2784a079dd1f9f25f5d3ea33e7138d633ce08edf313528a291f825e7a"
+source_note_ref = "src-lyndenbell1960"

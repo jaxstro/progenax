@@ -156,15 +156,6 @@ MUST_AUDIT: dict[tuple[str, str], str] = {
         "e_max",
     ): "uniform ecc upper bound (<u>~0.5 closed-form)",
     (
-        "apply_differential_rotation",
-        "R_peak",
-    ): "differential rotation overlay, nonlinear R_peak",
-    (
-        "apply_differential_rotation",
-        "v_peak",
-    ): "differential rotation overlay, linear v_peak",
-    ("apply_solid_body_rotation", "omega"): "solid-body rotation overlay, linear omega",
-    (
         "binned_number_density[data, pinned non-diff]",
         "r_h",
     ): "frozen-count data side, pinned non-diff",
@@ -191,8 +182,8 @@ MUST_AUDIT: dict[tuple[str, str], str] = {
     ): "build_cluster OM anisotropy channel via matched DF",
     (
         "build_cluster[Plummer+rotation]",
-        "omega",
-    ): "build_cluster solid-body rotation overlay channel",
+        "r_h",
+    ): "build_cluster Lynden-Bell rotation: r_h through the v_phi reflection",
     (
         "build_king_cluster",
         "r_c",
@@ -284,12 +275,14 @@ SYMBOL_CATEGORY: dict[str, str] = {
     "resolve_binary_components": AUDITED,
     "MoeCompanions": AUDITED,
     "KeplerElements": AUDITED,
-    "apply_solid_body_rotation": AUDITED,  # rotation overlay omega case (now root-exported)
-    "apply_differential_rotation": AUDITED,  # rotation overlay v_peak/R_peak cases
+    # Lynden-Bell rotation: pathwise channel audited through build_cluster[Plummer+rotation];
+    # lam acts through labels, its exact derivative tested in tests/unit/kinematics/test_rotation.py.
+    "apply_lynden_bell_rotation": EXEMPT_COVERED_ELSEWHERE,
+    "lynden_bell_rotation_surrogate": EXEMPT_COVERED_ELSEWHERE,
     "build_binary_cluster": AUDITED,  # B3: end-to-end IMF->companion->spatial Fisher path (r_h)
     "build_cataloged_binary_cluster": AUDITED,
     # --- cluster convenience builders (cluster-builders arc) ---
-    "build_cluster": AUDITED,  # r_h + anisotropy_radius + omega (3 FD-consistent cases)
+    "build_cluster": AUDITED,  # r_h, anisotropy_radius, r_t and rotation (FD-consistent cases)
     "build_king_cluster": AUDITED,  # King family through the alias (r_c)
     "build_eff_cluster": AUDITED,  # EFF family through the alias (gamma)
     "build_michie_cluster": AUDITED,  # Michie family through the alias (W0)
@@ -300,7 +293,7 @@ SYMBOL_CATEGORY: dict[str, str] = {
     # audited as the FD-consistent Case build_cluster[Plummer+tidal].
     "build_plummer_cluster": EXEMPT_HELPER,
     "matched_velocity_df": EXEMPT_HELPER,  # factory pairing profile->equilibrium DF
-    "RotationSpec": EXEMPT_CONTAINER,  # rotation-overlay spec PyTree
+    "RotationSpec": EXEMPT_CONTAINER,  # Lynden-Bell rotation spec PyTree
     "ClusterParams": EXEMPT_CONTAINER,  # theta-PyTree bundle (profile + modifier knobs)
     # --- ZAMS stellar relations (Tout+1996; P3 grad-audit cases) ---
     "zams_luminosity": AUDITED,  # P3: Tout L(M) in mass (M=5 MS point)

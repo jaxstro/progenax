@@ -216,7 +216,7 @@ EXEMPT_NON_MODEL: dict[str, str] = {
     "BinaryEnergyBudget": "binary energy-budget result container, not a model",
     "AnalyticalIC": "base eqx.Module container for analytical ICs, not an equilibrium model",
     "MassDependentBinaryConfig": "mass-routed orbit-sampling config container, not a model",
-    "RotationSpec": "rotation-overlay spec PyTree, not a model",
+    "RotationSpec": "Lynden-Bell rotation spec PyTree, not a model",
     "ClusterParams": "theta-PyTree bundle (profile + modifier knobs), not a model",
     "DEFAULT_UNITS": "module-level UnitSystem constant (carries G), not a model",
     "SOLAR_SYSTEM_PLANETS": "solar-system data table constant, not a model",
@@ -255,8 +255,8 @@ EXEMPT_NON_MODEL: dict[str, str] = {
     "find_alpha_for_masses": "eigenvalue solve for alpha_j, not a model object",
     "matched_velocity_df": "factory pairing a profile -> its equilibrium DF, not a model itself",
     # --- Kinematic transforms / overlays / orientation ---
-    "apply_solid_body_rotation": "velocity overlay (adds Omega x R), not a model",
-    "apply_differential_rotation": "velocity overlay, not a model",
+    "apply_lynden_bell_rotation": "Lynden-Bell (1960) reversal of an equilibrium's v_phi; registered under lyndenbell1960",
+    "lynden_bell_rotation_surrogate": "label-replacement derivative of the reversal, not a model",
     "sample_isotropic_orientations": "isotropic orientation sampler, not a model",
     # --- Dispersion forward models (free functions over a profile, not equilibrium models) ---
     "jeans_dispersion": "anisotropic-Jeans (Osipkov-Merritt) dispersion forward model "

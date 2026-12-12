@@ -13,8 +13,8 @@ King's radially anisotropic generalisation is the separate MichieVelocityDF
 (+ MichieProfile), whose density differs from the isotropic King model.
 
 Velocity transforms:
-- apply_solid_body_rotation: Solid body rotation
-- apply_differential_rotation: Differential rotation with peaked curve
+- apply_lynden_bell_rotation: Lynden-Bell (1960) rotation, an exact equilibrium
+- lynden_bell_rotation_surrogate: its exact d/d lam (label replacement)
 
 High-level API:
 - VelocityModel: Complete velocity model specification (DF + rotation + target_Q)
@@ -40,8 +40,8 @@ from progenax.kinematics.limepy_df import LIMEPYVelocityDF
 from progenax.kinematics.michie_df import MichieVelocityDF
 from progenax.kinematics.plummer_df import PlummerVelocityDF
 from progenax.kinematics.rotation import (
-    apply_differential_rotation,
-    apply_solid_body_rotation,
+    apply_lynden_bell_rotation,
+    lynden_bell_rotation_surrogate,
 )
 
 __all__ = [
@@ -52,8 +52,8 @@ __all__ = [
     "LIMEPYVelocityDF",
     "EFFVelocityDF",
     # Transforms
-    "apply_solid_body_rotation",
-    "apply_differential_rotation",
+    "apply_lynden_bell_rotation",
+    "lynden_bell_rotation_surrogate",
     # Dispersion forward models
     "jeans_dispersion",
     "project_dispersion",

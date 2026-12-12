@@ -943,38 +943,6 @@ description = "Maschberger (2013) upper mass limit m_u in solar masses"
 assumptions = ["positive"]
 
 [[symbol]]
-id = "SYM-omega_rot"
-name = "omega_rot"
-latex = '\Omega'
-unit = "1/time"
-description = "Solid-body angular velocity (production omega, rad per time unit)"
-assumptions = ["real"]
-
-[[symbol]]
-id = "SYM-Rcyl_rot"
-name = "Rcyl_rot"
-latex = 'R'
-unit = "length"
-description = "Cylindrical radius from the rotation axis"
-assumptions = ["nonnegative"]
-
-[[symbol]]
-id = "SYM-vpeak_rot"
-name = "vpeak_rot"
-latex = 'v_{\mathrm{peak}}'
-unit = "velocity"
-description = "Peak azimuthal speed of the peaked rotation curve"
-assumptions = ["positive"]
-
-[[symbol]]
-id = "SYM-Rpeak_rot"
-name = "Rpeak_rot"
-latex = 'R_{\mathrm{peak}}'
-unit = "length"
-description = "Cylindrical radius of peak rotation"
-assumptions = ["positive"]
-
-[[symbol]]
 id = "SYM-Nstars_bg"
 name = "Nstars_bg"
 latex = 'N'
