@@ -11,7 +11,9 @@ drawn independently with probabilities ``pi_j``; star masses ``m_j``; positions
 independent given labels; velocities ``v = sqrt(M_cat) v_unit``, with ``v_unit``
 drawn from the model normalized to unit total mass in the caller's ``G``.
 
-Kinetic energy without the speed sampler. For a steady-state component in the
+Kinetic energy without the speed sampler (Engine A; Engine B, whose truncated
+components have rho_j(r_t) > 0, is in ``edge_subtracted_speed_squared``). For a
+steady-state component in the
 shared potential, the scalar virial theorem per component (surface term zero
 since rho_j(r_t) = 0) gives 2 T_j = -W_j = int rho_j r dPhi/dr dV, for any
 anisotropy. With unit total mass, dPhi/dr = G C(r)/r^2, C = sum_j f_j c_j the
@@ -75,6 +77,69 @@ def unit_speed_squared(model, G, n_panels=64):
     return G * jnp.einsum("n,nj,n->j", w, dc, C / r)
 
 
+def edge_subtracted_speed_squared(model, G, n_panels=64):
+    """<v_unit^2>_j for Engine B, whose component DFs carry rho_Q - rho_Q(r_t), shape (J,).
+
+    An Eddington (or Osipkov-Merritt) DF has a density that falls continuously to zero
+    at the edge energy, so a component truncated with rho_j(r_t) > 0 is sampled with
+    velocities from the DF of rho~_Q = A rho_j - A(r_t) rho_j(r_t), A = 1 + r^2/r_a^2,
+    while its positions follow rho_j itself. The virial theorem of
+    ``unit_speed_squared`` (no surface term) then does not hold. From mass profiles
+    alone, the Osipkov-Merritt Jeans equation of rho~ gives
+
+        sigma_r^2(r) = G int_r^{r_t} rho~_Q(s) C(s)/s^2 ds / rho~_Q(r),
+        <v^2>(r) = sigma_r^2 (3 - 2 beta),  beta = r^2/(r^2 + r_a^2),
+
+    and <v_unit^2>_j = int c_j'(r) <v^2>(r) dr. Isotropic components have r_a = inf.
+    Requires every component edge at r_t (``check_edges``), so the inner integrand
+    has no kink inside the rule.
+    """
+    pot = model.engine_b.potential
+    r_t = model.r_t
+    f = pot.mass_fractions
+    inv_ra2 = jnp.where(
+        jnp.isfinite(model.engine_b.r_a_j), 1.0 / model.engine_b.r_a_j**2, 0.0
+    )
+
+    def rho(x):  # per unit component mass, shape x.shape + (J,)
+        return pot.component_density(x) / f
+
+    def A(x):
+        return 1.0 + x[..., None] ** 2 * inv_ra2
+
+    rhoQ_e = A(r_t) * rho(r_t)
+
+    def rho_tilde_Q(x):
+        return A(x) * rho(x) - rhoQ_e
+
+    r, w = radial_rule(model, n_panels)
+    # Inner rule on [r, r_t]: n_panels // 16 panels uniform in sqrt((s - r)/(r_t - r)).
+    k = max(n_panels // 16, 1)
+    edges = jnp.linspace(0.0, 1.0, k + 1)
+    ua, ub = edges[:-1, None], edges[1:, None]
+    u = (0.5 * (ub - ua) * jnp.asarray(_X)[None] + 0.5 * (ua + ub)).ravel()
+    wu = (0.5 * (ub - ua) * jnp.asarray(_W)[None]).ravel()
+    span = (r_t - r)[:, None]
+    s = r[:, None] + span * u[None] ** 2
+    ws = 2.0 * span * u[None] * wu[None]
+    C = pot.potential_and_mass(s)[1]
+    P = jnp.einsum("ni,nij->nj", ws, rho_tilde_Q(s) * (C / s**2)[..., None])
+    beta = r[:, None] ** 2 * inv_ra2 / (1.0 + r[:, None] ** 2 * inv_ra2)
+    v2 = G * P / rho_tilde_Q(r) * (3.0 - 2.0 * beta)
+    dc = 4.0 * jnp.pi * r[:, None] ** 2 * rho(r)
+    return jnp.einsum("n,nj->j", w, dc * v2)
+
+
+def check_edges(model):
+    """Raise unless every Engine B component ends at r_t (concrete model)."""
+    from progenax.profiles.shared_poisson import component_extent
+
+    for p in model.engine_b.potential.profiles:
+        e = component_extent(p)
+        if e is not None and float(e) != float(model.r_t):
+            raise NotImplementedError(f"component edge {float(e)} inside r_t")
+
+
 def inverse_separation(model, n_panels=64):
     """E[1/|x_j - y_l|] for independent stars of components j, l, shape (J, J)."""
     r, w = radial_rule(model, n_panels)
@@ -108,7 +173,11 @@ def reference_values(model, n_stars, G, n_panels=64):
     m = model.m_j
     mbar = pi @ m
     r2 = mean_radius_squared(model, n_panels)
-    v2 = unit_speed_squared(model, G, n_panels)
+    v2 = (
+        edge_subtracted_speed_squared(model, G, n_panels)
+        if model.engine == "B"
+        else unit_speed_squared(model, G, n_panels)
+    )
     inv = inverse_separation(model, n_panels)
     out = {
         "mean_r2": pi @ r2,

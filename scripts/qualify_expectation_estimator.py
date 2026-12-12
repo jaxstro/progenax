@@ -34,12 +34,29 @@ Criteria (frozen before the run)
    2T/|W| derivative in the number-fraction parameter theta0, whose
    common-random-number difference carries a 1/h variance from label flips
    (pilot: per-scrambling scatter 0.056 at h = 3% of theta0 against a derivative
-   of -0.007), and derivatives that vanish by symmetry. The label term itself is
-   tested with full power on the pair observable W and the ratio observable
-   mass-weighted <r^2>, both with exact references.
-4. Finite-difference truncation (2T/|W|): |mean(D_h - D_{h/2})| <= SE of the
-   paired difference; h is chosen per parameter by a pilot (``--pilot``) that
-   measures the FD scatter and the truncation estimate over h.
+   of -0.007). The label term itself is tested with full power on the pair
+   observable W and the ratio observable mass-weighted <r^2>, both with exact
+   references.
+4. Finite-difference reference error (2T/|W|): the reference is the Richardson
+   extrapolation R2 from h/2 and h/4; its residual error is estimated by
+   R1 - R2 (R1 from h and h/2) and must satisfy |mean(R1 - R2)| <= SE of the
+   paired difference AD - R2, so the reference error lies below the statistical
+   resolution of criterion 2. h is chosen per parameter by the pilot.
+
+Revision 2 (2026-12-12, frozen before its run; revision 1 receipt on 15b0465c):
+ * Engine B 2T: the reference is ``edge_subtracted_speed_squared`` (the Jeans
+   equation of rho~_Q = A rho - A(r_t) rho(r_t)); the virial theorem of revision 1
+   assumed rho_j(r_t) = 0, false for both truncated Engine B components.
+ * 2T/|W| in a pure length scale (Engine A theta1 = r_c) has the exact reference 0
+   (2T/|W| is scale-free at fixed G and M): no FD; the cell passes if
+   |mean(AD)| <= t_crit SE + gamma_n |Q| / theta1, gamma_n = n eps/(1 - n eps)
+   with n = N(N-1)/2 + N the terms summed (Higham's a-priori summation bound).
+ * Criterion 4 tests the Richardson residual (revision 1 tested D_h - D_{h/2}, the
+   h^2 term that the extrapolation removes).
+ * Replicates per domain: 64 for Engine A, 192 for Engine B (power, criterion 3).
+   The FD columns use the first 64 scramblings of each (replicate r uses
+   fold_in(key, r), so they are the same scramblings as the AD replicates they are
+   paired with).
 """
 
 # ruff: noqa: E402
@@ -54,13 +71,20 @@ import jax
 
 jax.config.update("jax_enable_x64", True)
 import diffrax
+import equinox as eqx
 import jax.numpy as jnp
 import numpy as np
-from expectation_references import reference_values
+from expectation_references import check_edges, reference_values
 from jaxstro.units import STELLAR
 from scipy import stats
 
 from progenax.cluster import MultiComponentCluster, rqmc_expectation_and_gradient
+from progenax.cluster.rqmc import (
+    _PROBE_COORDS,
+    _STAR_COORDS,
+    _catalogue_surrogate,
+    rqmc_expectation,
+)
 from progenax.profiles import EFFProfile, PlummerProfile
 
 N = 64
@@ -68,6 +92,15 @@ LEVEL = 6
 N_PROBES = 32
 ALPHA = 0.01
 EXACT = ("mean_r2", "twice_kinetic", "potential_energy", "mass_weighted_r2")
+R_FD = 64  # scramblings in the 2T/|W| finite-difference columns
+# Parameters that are pure length scales: 2T/|W| does not depend on them.
+SCALE_FREE = {"engine_a_isotropic": (1,), "engine_a_anisotropic": (1,)}
+REPLICATES = {
+    "engine_a_isotropic": 64,
+    "engine_a_anisotropic": 64,
+    "engine_b_isotropic": 192,
+    "engine_b_anisotropic": 192,
+}
 
 
 def engine_a(ra_hat=None):
@@ -140,22 +173,57 @@ def observables(G):
     }
 
 
+# Each estimator is compiled once per (model builder, observable, replicates) with
+# theta and the key traced, and reused for every theta it is evaluated at (the
+# finite-difference columns evaluate one observable at six shifted thetas).
+_COMPILED = {}
+
+
 def estimate(build, th, obs, key, G, replicates):
-    v, g = rqmc_expectation_and_gradient(
-        build,
-        th,
-        obs,
-        key,
-        N,
-        G,
-        level=LEVEL,
-        replicates=replicates,
-        n_probes=N_PROBES,
-    )
-    return (
-        np.asarray(v.replicate_means),  # (R,)
-        np.asarray(g.replicate_means),  # (R, n_theta)
-    )
+    """Replicate means of the value and gradient of E[obs], shapes (R,), (R, n)."""
+    k = ("grad", id(build), id(obs), replicates)
+    if k not in _COMPILED:
+
+        @eqx.filter_jit
+        def f(t, key):
+            v, g = rqmc_expectation_and_gradient(
+                build,
+                t,
+                obs,
+                key,
+                N,
+                G,
+                level=LEVEL,
+                replicates=replicates,
+                n_probes=N_PROBES,
+            )
+            return v.replicate_means, g.replicate_means
+
+        _COMPILED[k] = f
+    v, g = _COMPILED[k](th, key)
+    return np.asarray(v), np.asarray(g)
+
+
+def estimate_value(build, th, obs, key, G, replicates):
+    """Replicate means of E[obs] alone, shape (R,): the primal of the estimator's
+    surrogate (its label-replacement term is zero in value), with no reverse pass."""
+    k = ("value", id(build), id(obs), replicates)
+    if k not in _COMPILED:
+
+        @eqx.filter_jit
+        def f(t, key):
+            model = build(t)
+            est = rqmc_expectation(
+                lambda u: _catalogue_surrogate(model, u, obs, N, N_PROBES, G)[0],
+                _STAR_COORDS * N + _PROBE_COORDS,
+                key=key,
+                level=LEVEL,
+                replicates=replicates,
+            )
+            return est.replicate_means
+
+        _COMPILED[k] = f
+    return np.asarray(_COMPILED[k](th, key))
 
 
 def check_references(build, th, G):
@@ -192,8 +260,8 @@ def fd_columns(build, th, obs, key, G, replicates, steps):
     for i in range(th.size):
         e = jnp.eye(th.size)[i]
         for h in steps[i]:
-            vp, _ = estimate(build, th + h * e, obs, key, G, replicates)
-            vm, _ = estimate(build, th - h * e, obs, key, G, replicates)
+            vp = estimate_value(build, th + h * e, obs, key, G, replicates)
+            vm = estimate_value(build, th - h * e, obs, key, G, replicates)
             out[(i, h)] = (vp - vm) / (2 * h)
     return out
 
@@ -250,17 +318,20 @@ def qualify(args, steps_rel):
             if saved["key"] == args.checkpoint_key:
                 results[name] = saved["rec"]
                 cells.extend(
-                    (c[0], c[1], c[2], np.asarray(c[3]), c[4], c[5])
+                    (c[0], c[1], c[2], np.asarray(c[3]), c[4], c[5], c[6])
                     for c in saved["cells"]
                 )
                 print(name, "loaded from checkpoint", flush=True)
                 continue
         n_before = len(cells)
         t0 = time.perf_counter()
+        R_dom = REPLICATES[name]
         obs_all = observables(G)
         refs = check_references(build, th, G)
         rec = dict(theta=np.asarray(th).tolist(), G=G, references=refs, observables={})
         model = build(th, adjoint=diffrax.ForwardMode())
+        if model.engine == "B":
+            check_edges(model)
         exact = reference_values(model, N, G, 64)
         exact_grad = np.asarray(refs["jacobian"])
         for k, oname in enumerate(EXACT + ("virial_ratio",)):
@@ -269,14 +340,14 @@ def qualify(args, steps_rel):
             key = jax.random.fold_in(
                 jax.random.PRNGKey(2026), zlib.crc32((name + oname).encode()) % 2**31
             )
-            v, g = estimate(build, th, obs_all[oname], key, G, args.replicates)
+            v, g = estimate(build, th, obs_all[oname], key, G, R_dom)
             R = v.shape[0]
             o = dict(value_replicates=v.tolist(), gradient_replicates=g.tolist())
             if oname in EXACT:
                 ref_v = float(exact[oname])
                 ref_g = exact_grad[EXACT.index(oname)]
                 o.update(reference_value=ref_v, reference_gradient=ref_g.tolist())
-                cells.append((name, oname, "value", v - ref_v, ref_v, ref_v != 0))
+                cells.append((name, oname, "value", v - ref_v, ref_v, ref_v != 0, None))
                 for i in range(th.size):
                     cells.append(
                         (
@@ -286,49 +357,75 @@ def qualify(args, steps_rel):
                             g[:, i] - ref_g[i],
                             ref_g[i],
                             ref_g[i] != 0,
+                            None,
                         )
                     )
             else:
-                hs = [
-                    steps_rel[name][i] * float(jnp.abs(th[i])) for i in range(th.size)
-                ]
+                zero = SCALE_FREE.get(name, ())
+                fd_params = [i for i in range(th.size) if i not in zero]
+                hs = {i: steps_rel[name][i] * float(jnp.abs(th[i])) for i in fd_params}
                 cols = fd_columns(
                     build,
                     th,
                     obs_all[oname],
                     key,
                     G,
-                    args.replicates,
-                    {i: [hs[i], hs[i] / 2] for i in range(th.size)},
+                    R_FD,
+                    {
+                        i: ([hs[i], hs[i] / 2, hs[i] / 4] if i in hs else [])
+                        for i in range(th.size)
+                    },
                 )
                 trunc = []
+                q = abs(float(v.mean()))
+                n_terms = N * (N - 1) // 2 + N
+                eps = float(np.finfo(np.float64).eps)
+                gamma_n = n_terms * eps / (1.0 - n_terms * eps)
                 for i in range(th.size):
-                    d1, d2 = cols[(i, hs[i])], cols[(i, hs[i] / 2)]
-                    rich = (4 * d2 - d1) / 3
-                    diff = g[:, i] - rich
-                    se = diff.std(ddof=1) / np.sqrt(R)
+                    if i in zero:
+                        # Exact reference 0; slack is the a-priori rounding of the sums.
+                        slack = gamma_n * q / float(jnp.abs(th[i]))
+                        cells.append(
+                            (name, oname, f"d/dtheta{i}", g[:, i], 0.0, False, slack)
+                        )
+                        continue
+                    d1, d2, d4 = (cols[(i, hs[i] / k)] for k in (1, 2, 4))
+                    r1 = (4 * d2 - d1) / 3
+                    r2 = (4 * d4 - d2) / 3
+                    diff = g[:R_FD, i] - r2
+                    se = diff.std(ddof=1) / np.sqrt(R_FD)
+                    resid = float(abs((r1 - r2).mean()))
                     trunc.append(
                         dict(
+                            parameter=i,
                             h=hs[i],
-                            truncation=float(abs((d1 - d2).mean())),
+                            richardson_residual=resid,
+                            h2_term=float(abs((d1 - d2).mean())),
                             se=float(se),
-                            passed=bool(abs((d1 - d2).mean()) <= se),
+                            passed=bool(resid <= se),
                         )
                     )
                     gmean = float(g[:, i].mean())
-                    # Power is gated only where the FD reference can carry it: not
-                    # for theta0 (labels flip at fixed uniforms, so the CRN
-                    # difference has a 1/h variance), nor for derivatives that
-                    # vanish by symmetry (|d| < 1e-8 |value|, e.g. 2T/|W| in r_c).
-                    gated = i != 0 and abs(gmean) > 1e-8 * abs(float(v.mean()))
-                    cells.append((name, oname, f"d/dtheta{i}", diff, gmean, gated))
+                    # Power is gated except for theta0 (labels flip at fixed
+                    # uniforms, so the CRN difference has a 1/h variance).
+                    cells.append(
+                        (name, oname, f"d/dtheta{i}", diff, gmean, i != 0, None)
+                    )
                 o.update(fd_truncation=trunc)
             rec["observables"][oname] = o
             print(name, oname, f"{time.perf_counter() - t0:.0f}s", flush=True)
         rec["seconds"] = time.perf_counter() - t0
         results[name] = rec
         mine = [
-            [c[0], c[1], c[2], np.asarray(c[3]).tolist(), float(c[4]), bool(c[5])]
+            [
+                c[0],
+                c[1],
+                c[2],
+                np.asarray(c[3]).tolist(),
+                float(c[4]),
+                bool(c[5]),
+                c[6],
+            ]
             for c in cells[n_before:]
         ]
         ckpt.write_text(
@@ -336,27 +433,38 @@ def qualify(args, steps_rel):
         )
 
     n_cells = len(cells)
-    R = args.replicates
-    t_crit = float(stats.t.ppf(1 - ALPHA / (2 * n_cells), R - 1))
+    # Bonferroni over all cells; the Student-t degrees of freedom are each cell's own.
     table = []
-    for name, oname, what, x, scale, gated in cells:
+    t_crits = {}
+    for name, oname, what, x, scale, gated, slack in cells:
+        R = x.shape[0]
+        t_crit = float(stats.t.ppf(1 - ALPHA / (2 * n_cells), R - 1))
+        t_crits[R] = t_crit
         se = float(x.std(ddof=1) / np.sqrt(R))
         t = float(x.mean() / se) if se > 0 else 0.0
+        if slack is None:
+            unbiased = abs(t) <= t_crit
+        else:
+            unbiased = abs(float(x.mean())) <= t_crit * se + slack
         power = (not gated) or t_crit * se <= 0.01 * abs(scale)
         table.append(
             dict(
                 domain=name,
                 observable=oname,
                 cell=what,
+                replicates=R,
                 mean_difference=float(x.mean()),
                 se=se,
                 t=t,
-                unbiased_pass=abs(t) <= t_crit,
+                t_crit=t_crit,
+                rounding_slack=slack,
+                unbiased_pass=bool(unbiased),
                 detectable_relative_bias=(t_crit * se / abs(scale)) if scale else None,
                 power_gated=bool(gated),
                 power_pass=bool(power),
             )
         )
+    t_crit = {str(k): v for k, v in sorted(t_crits.items())}
     return results, table, t_crit, n_cells
 
 
@@ -382,13 +490,16 @@ def main():
         n_stars=N,
         level=LEVEL,
         n_probes=N_PROBES,
-        replicates=args.replicates,
+        replicates=REPLICATES,
+        replicates_fd=R_FD,
+        revision=2,
         alpha_family=ALPHA,
     )
     args.checkpoint_key = dict(
         progenax_sha=sha,
         src_dirty=bool(dirty),
-        replicates=args.replicates,
+        replicates=REPLICATES,
+        revision=2,
         steps=None if args.steps is None else json.loads(args.steps.read_text()),
     )
     if args.pilot:

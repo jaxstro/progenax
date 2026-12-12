@@ -49,7 +49,9 @@ from progenax.cluster.sampling import (
     _coupled_discrete_term_from_uniforms,
 )
 
-_STAR_COORDS = 7  # radius, label, speed, angle, tangential azimuth, pos cos, pos azimuth
+_STAR_COORDS = (
+    7  # radius, label, speed, angle, tangential azimuth, pos cos, pos azimuth
+)
 _PROBE_COORDS = 7  # six digital-shift coordinates of the probe net, one slot offset
 
 
@@ -113,8 +115,17 @@ def _catalogue_surrogate(model, u, observable, n_stars, n_probes, G):
     y = vector_observable(ic)
     pi = _component_weights(model)
     delta = _coupled_discrete_term_from_uniforms(
-        model, vector_observable, u_probes, offset, G,
-        pos, vel, masses, radii, labels, pi,
+        model,
+        vector_observable,
+        u_probes,
+        offset,
+        G,
+        pos,
+        vel,
+        masses,
+        radii,
+        labels,
+        pi,
     )
     return y + jnp.tensordot(pi - jax.lax.stop_gradient(pi), delta, axes=1)
 
@@ -160,22 +171,28 @@ def rqmc_expectation_and_gradient(
     model, ctor_vjp = eqx.filter_vjp(build, theta)
     dim = _STAR_COORDS * n_stars + _PROBE_COORDS
 
+    # Without control variates only the observable's own row is pulled back; the
+    # controls' rows (mean mass, mean r^2) would be two wasted reverse passes.
+    n_rows = 3 if control_variates else 1
+
     def per_catalogue(u):
         f = lambda m: _catalogue_surrogate(  # noqa: E731
             m, u, observable, n_stars, n_probes, G
         )
         y, vjp = eqx.filter_vjp(f, model)
-        grads = jax.vmap(lambda ct: vjp(ct)[0])(jnp.eye(3, dtype=y.dtype))
+        grads = jax.vmap(lambda ct: vjp(ct)[0])(jnp.eye(3, dtype=y.dtype)[:n_rows])
         return jax.lax.stop_gradient(y), grads
 
-    est = rqmc_expectation(per_catalogue, dim, key=key, level=level, replicates=replicates)
+    est = rqmc_expectation(
+        per_catalogue, dim, key=key, level=level, replicates=replicates
+    )
     y_reps, m_reps = est.replicate_means  # (R, 3), pytree with leading (R, 3)
 
     def pull_rep(m_r):
         return jax.vmap(lambda m_b: ravel_pytree(ctor_vjp(m_b)[0])[0])(m_r)
 
     theta_flat, unravel = ravel_pytree(theta)
-    g_reps = jax.lax.map(pull_rep, m_reps)  # (R, 3, n_theta)
+    g_reps = jax.lax.map(pull_rep, m_reps)  # (R, n_rows, n_theta)
 
     if not control_variates:
         value = ExpectationEstimate(
