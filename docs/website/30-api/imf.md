@@ -2524,7 +2524,7 @@ Negative log-likelihood (scalar)
 >>> # Minimize NLL to fit params to data
 ```
 
-*Source: [`src/progenax/imf/differentiable.py#L266`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/differentiable.py#L266)*
+*Source: [`src/progenax/imf/differentiable.py#L265`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/differentiable.py#L265)*
 
 (api-imf-birthenvironment)=
 ## `imf.BirthEnvironment`

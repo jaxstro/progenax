@@ -29,10 +29,11 @@ independent reference are required for a new scientific claim.
 
 :::{admonition} Key result: the audit found two real hazards — both in "intentional" sites — and fixed both
 :class: important
-Across **99** entry-point × parameter cases (**98 clean**, **1 pinned known-limitation**, **0
-unresolved hazards** — live counts from the regenerated
-`validation/data/grad_audit_results.json`; three formerly-pinned $\alpha=1$ edges
-became *clean* when audit S4 fixed them outright), the audit found **exactly two** gradient bugs,
+Across **97** entry-point × parameter cases (**96 clean**, **1 pinned known-limitation**, the
+binned number density of data, which is not differentiable by design; **0 unresolved hazards**;
+live counts from `validation/data/grad_audit_results.json`, regenerated 2026-12-12 on progenax
+`acd71fd0`), the largest AD/FD departure among the clean cases is $3.3\times10^{-4}$ (the Chabrier
+IMF quantile at its 1 $M_\odot$ boundary); every other case agrees to $3.2\times10^{-6}$ or better, the audit found **exactly two** gradient bugs,
 both in sites previously believed correct-by-design, and fixed both **gradient-only** (the
 forward physics is bit-identical):
 

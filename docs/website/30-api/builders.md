@@ -114,6 +114,35 @@ Hermite/IAS15), not a property of the initial conditions.
 
 *Source: [`src/progenax/builders.py#L127`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders.py#L127)*
 
+(api-builders-icresult-virial_ratio)=
+### `ICResult.virial_ratio`
+
+*method*
+
+```python
+virial_ratio(self, G: Optional[float] = None) -> Float[Array, '']
+```
+
+Measured virial ratio Q = T/|W| of the built catalogue, on system centres.
+
+Each primordial binary (particles sharing `primordial_system_id`) enters as
+one body at its centre of mass, with its total mass and centre-of-mass
+velocity, so the internal orbital energy, which is not part of the cluster's
+virial balance, is left out. Velocities are taken relative to the cluster's
+centre of mass. Q = 1/2 is virial equilibrium; a truncated EFF build at the
+default gamma=3, r_t=10a sits at Q = 0.4513 by construction (see
+[`EFFVelocityDF`](kinematics.md#api-kinematics-effvelocitydf)).
+
+Costs one blocked O(N^2) pair sum ([`compute_potential_energy`](builders.md#api-builders-compute_potential_energy)).
+
+**Args**
+
+| Parameter | Description |
+|---|---|
+| `G` | Gravitational constant in the catalogue's units; defaults to `progenax.DEFAULT_UNITS.G`. |
+
+*Source: [`src/progenax/builders.py#L172`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders.py#L172)*
+
 (api-builders-compute_stellar_radii)=
 ## `builders.compute_stellar_radii`
 
@@ -166,7 +195,7 @@ approximation chosen only to be cited and correct until then.
 
 Radii in R☉
 
-*Source: [`src/progenax/builders.py#L173`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders.py#L173)*
+*Source: [`src/progenax/builders.py#L222`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders.py#L222)*
 
 (api-builders-compute_kinetic_energy)=
 ## `builders.compute_kinetic_energy`
@@ -233,7 +262,7 @@ Transform to center-of-mass frame.
 
 (positions_com, velocities_com): Transformed coordinates
 
-*Source: [`src/progenax/builders.py#L235`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders.py#L235)*
+*Source: [`src/progenax/builders.py#L284`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders.py#L284)*
 
 (api-builders-virial_scale)=
 ## `builders.virial_scale`
@@ -274,7 +303,7 @@ see the delegate's docstring.
 Goodwin & Whitworth (2004) A&A 413, 929 - Sub-virial clusters
 Baumgardt & Kroupa (2007) MNRAS 380, 1589 - Cluster dissolution
 
-*Source: [`src/progenax/builders.py#L260`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders.py#L260)*
+*Source: [`src/progenax/builders.py#L309`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders.py#L309)*
 
 (api-builders-build_spatial_ic)=
 ## `builders.build_spatial_ic`
@@ -307,7 +336,7 @@ Build initial conditions from spatial profile and velocity DF.
 
 ICResult (pure physical state — no softening field)
 
-*Source: [`src/progenax/builders.py#L301`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders.py#L301)*
+*Source: [`src/progenax/builders.py#L350`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders.py#L350)*
 
 (api-builders-build_binary_cluster)=
 ## `builders.build_binary_cluster`
@@ -359,7 +388,7 @@ with `binaries.diagnostics`).
 
 `ICResult` (compact=True) or `ResolvedBinaries` (compact=False).
 
-*Source: [`src/progenax/builders.py#L515`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders.py#L515)*
+*Source: [`src/progenax/builders.py#L564`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders.py#L564)*
 
 (api-builders-build_cataloged_binary_cluster)=
 ## `builders.build_cataloged_binary_cluster`
@@ -389,4 +418,4 @@ IMF/companion inputs and TotalMass budgets use M_sun, as in the legacy
 builder. Returned masses are native dynamical masses; radii remain R_sun.
 Orbital semimajor axes and contact margins use the position length unit.
 
-*Source: [`src/progenax/builders.py#L607`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders.py#L607)*
+*Source: [`src/progenax/builders.py#L656`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders.py#L656)*

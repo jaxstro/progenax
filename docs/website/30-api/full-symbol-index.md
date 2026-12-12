@@ -7,7 +7,7 @@ description: Alphabetical index of every public progenax symbol with classificat
 
 *Auto-generated alphabetical index of every public progenax symbol. Click the symbol name to jump to its per-module page entry.*
 
-Total API entries: **449**, including public methods and documented properties.
+Total API entries: **450**, including public methods and documented properties.
 
 > Entries include each submodule export, public class members and `DEFAULT_UNITS`. The top-level `progenax` package re-exports a curated subset for convenience (e.g. `from progenax import PlummerProfile`); import the submodule (e.g. `from progenax.imf import ...`) to reach the rest.
 
@@ -157,6 +157,7 @@ Total API entries: **449**, including public methods and documented properties.
 | [`harmonic_oscillator`](analytical.md#api-analytical-harmonic_oscillator) | function | `progenax.analytical` |
 | [`harmonic_solution`](analytical.md#api-analytical-harmonic_solution) | function | `progenax.analytical` |
 | [`ICResult`](builders.md#api-builders-icresult) | class | `progenax.builders` |
+| [`ICResult.virial_ratio`](builders.md#api-builders-icresult-virial_ratio) | method | `progenax.builders` |
 | [`IMFParams`](imf.md#api-imf-imfparams) | class | `progenax.imf` |
 | [`IMFParams.kroupa`](imf.md#api-imf-imfparams-kroupa) | classmethod | `progenax.imf` |
 | [`IMFProtocol`](imf.md#api-imf-imfprotocol) | protocol | `progenax.imf` |

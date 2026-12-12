@@ -217,7 +217,7 @@ The isotropic ergodic DF of the (truncated) EFF density, obtained by numerical E
 
 | Use it for | Not for |
 |---|---|
-| ✓ equilibrium velocities for EFF positions (Q_vir below 1/2 by the predicted truncation-edge offset) | ✗ strong truncation r_t <~ few a at steep gamma (a few percent sub-virial — see the EFF chapter) |
+| ✓ velocities for EFF positions, approximately stationary: a sharp edge keeps Q below 1/2 by the predicted offset (Q = 0.4513 at gamma = 3, r_t = 10a; 0.4984 at gamma = 5); ICResult.virial_ratio() measures the built value | ✗ strong truncation r_t <~ few a at steep gamma (a few percent sub-virial — see the EFF chapter) |
 | ✓ young-cluster power-law halos where Plummer is too steep | ✗ self-consistent anisotropy (OM overlay available via anisotropy_radius) |
 
 ### Parameters

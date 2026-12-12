@@ -133,6 +133,10 @@ The gradient-audit run gate is clean:
 97 cases; 0 hazard(s).   (scripts/audit_gradients.py, exit 0)
 ```
 
+Rerun 2026-12-12 on progenax `acd71fd0` (after the Lynden-Bell rotation and the
+unit-independent Poisson solve): 97 cases, 96 clean and 1 pinned known limitation (the
+binned number density of data, non-differentiable by design), 0 hazards.
+
 Every public differentiable entry point — profiles, DFs, builders, cluster
 constructors, the dispersion forward models, the ZAMS relations — reports an
 AD-vs-FD ratio of $\approx 1.0$. All **four registries report `full: true`**:
