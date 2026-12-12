@@ -80,8 +80,7 @@ def test_cgs_modifier_labels_use_solar_mass(modifier, tolerances):
     kwargs["masses"] = STELLAR.convert_mass(_MASSES, to=CGS)
     if "tidal_radius" in kwargs:
         kwargs["tidal_radius"] = STELLAR.convert_length(kwargs["tidal_radius"], to=CGS)
-    if "rotation" in kwargs:
-        kwargs["rotation"] *= CGS.time_scale_cgs / STELLAR.time_scale_cgs
+    # The Lynden-Bell reversal probability is dimensionless: no unit conversion.
     actual = build_cluster(
         PlummerProfile(r_h=STELLAR.convert_length(1.0, to=CGS)), units=CGS, **kwargs
     )

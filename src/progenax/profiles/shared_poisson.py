@@ -5,7 +5,8 @@ The prescribed components (Plummer, EFF, King) are mass-normalized to their mass
 fractions inside the cluster radius ``r_t`` and summed. Their enclosed masses, the
 outer-shell integrals of the potential and the second radial moments come from one
 error-controlled ODE solve (Tsit5, ``rtol = 1e-10``, dense output, steps landing on
-every component edge) on ``[r_s, r_t]``, with ``r_s`` the smallest component scale.
+every component edge) on ``[r_s, r_t]``, with ``r_s`` the smallest component scale,
+integrated in ``u = r/r_s`` so that the step sequence does not depend on the length unit.
 Inside ``r_s`` the mean-density integrals are taken in ``s = r'/r`` by 32-point
 Gauss-Legendre: the core densities are analytic there, so the rule is exact to
 rounding, and it avoids the centre's 0/0 (``M/r^3`` and ``(rho_bar - rho)/r^2``),
@@ -177,17 +178,21 @@ def _rhs(profiles, r):
 
 
 @jax.custom_jvp
-def _dense(solution, r, profiles):
-    """Dense state at ``r``; its ``r``-derivative is the exact integrand."""
-    return solution.evaluate(r)
+def _dense(solution, r, r_s, profiles):
+    """Dense state at ``r`` (the solve runs in ``u = r/r_s``); its ``r``-derivative
+    is the exact integrand."""
+    return solution.evaluate(r / r_s)
 
 
 @_dense.defjvp
 def _dense_jvp(primals, tangents):
-    solution, r, profiles = primals
-    d_solution, d_r, _ = tangents
-    y, dy = jax.jvp(lambda s: s.evaluate(r), (solution,), (d_solution,))
-    return y, dy + _rhs(profiles, r) * d_r
+    solution, r, r_s, profiles = primals
+    d_solution, d_r, d_rs, _ = tangents
+    # The stored solution is a function of u = r / r_s: the solution tangent is taken
+    # at fixed u, and the shift of u (through r and r_s) by the exact integrand
+    # dy/dr, never by differentiating the interpolant in time.
+    y, dy = jax.jvp(lambda s: s.evaluate(r / r_s), (solution,), (d_solution,))
+    return y, dy + _rhs(profiles, r) * (d_r - (r / r_s) * d_rs)
 
 
 class SharedPoissonSolution(eqx.Module):
@@ -240,14 +245,17 @@ class SharedPoissonSolution(eqx.Module):
         controller = diffrax.PIDController(
             rtol=_RTOL,
             atol=_ATOL,
-            jump_ts=jnp.stack(edges) if edges else None,
+            jump_ts=jnp.stack(edges) / r_s if edges else None,
         )
         profs = self.profiles
+        # Integrate in u = r / r_s so the solve is independent of the length unit
+        # (diffrax's first-step rule compares |f|/|y|, an inverse length, with
+        # absolute thresholds).
         self.solution = diffrax.diffeqsolve(
-            diffrax.ODETerm(lambda r, y, args: _rhs(profs, r)),
+            diffrax.ODETerm(lambda u, y, args: r_s * _rhs(profs, r_s * u)),
             diffrax.Tsit5(),
-            t0=r_s,
-            t1=self.r_t,
+            t0=1.0,
+            t1=self.r_t / r_s,
             dt0=None,
             y0=y0,
             saveat=diffrax.SaveAt(t1=True, dense=True),
@@ -332,7 +340,7 @@ class SharedPoissonSolution(eqx.Module):
     def _state(self, r):
         """Dense state at ``r`` clipped to ``[r_s, r_t]``: shape ``r.shape + (3J,)``."""
         rr = jnp.clip(jnp.asarray(r, dtype=jnp.float64), self.r_s, self.r_t)
-        flat = jax.vmap(lambda q: _dense(self.solution, q, self.profiles))(
+        flat = jax.vmap(lambda q: _dense(self.solution, q, self.r_s, self.profiles))(
             rr.reshape(-1)
         )
         return flat.reshape(rr.shape + flat.shape[-1:])
@@ -422,36 +430,44 @@ class SharedPoissonSolution(eqx.Module):
     def radius_of_potential(self, Psi):
         """Certified inverse ``r(Psi)`` of the decreasing potential on ``[0, r_t]``.
 
-        ``Psi = Psi0`` is the centre exactly (the root's density, ``-dPsi/dr``,
-        vanishes there, so the certified solve would refuse it), and ``Psi = 0`` is
-        the tidal radius exactly, by the boundary condition (so ``r_t``'s own
-        derivative is carried). The CDF takes the boundary value ``Psi(r_t) = 0``
-        exactly: the raw sum ``M/r - 1/r_t + ...`` can round to one unit above
-        zero there, which would leave ``Psi = 0`` unbracketed.
+        Solved in ``x = r^2``: near the centre ``Psi = Psi0 - (2 pi/3) rho_c r^2 +
+        O(r^4)``, so ``dPsi/dr`` vanishes there and an inversion in ``r`` cannot
+        resolve ``Psi`` within a few ulp of ``Psi0``, while ``dPsi/dx = -M/(2 r^3)``
+        tends to ``-(2 pi/3) rho_c``, finite and nonzero, and the centre is a
+        regular point. ``Psi >= Psi0`` is the centre exactly, and ``Psi = 0`` the
+        tidal radius exactly, by the boundary condition (so ``r_t``'s own
+        derivative is carried; the raw sum ``M/r - 1/r_t + ...`` can round to one
+        unit above zero there, which would leave ``Psi = 0`` unbracketed).
         """
         Psi0 = self.Psi0
 
-        # Psi0 travels in params: the implicit derivative must see its dependence.
-        def cdf(r, params):
-            sol, P0 = params
-            return 1.0 - sol.potential(r) / P0
+        def radius(x):
+            # sqrt with its derivative taken only where it exists (x > 0); x = 0
+            # is the centre, returned exactly.
+            pos = x > 0.0
+            return jnp.where(pos, jnp.sqrt(jnp.where(pos, x, 1.0)), 0.0)
 
-        def pdf(r, params):
+        # Psi0 travels in params: the implicit derivative must see its dependence.
+        def cdf(x, params):
             sol, P0 = params
-            return sol.potential_and_mass(r)[1] / (r**2 * P0)
+            return 1.0 - sol.potential(radius(x)) / P0
+
+        def pdf(x, params):
+            sol, P0 = params
+            return -sol.x_derivatives(radius(x))[0] / P0
 
         u = 1.0 - jnp.asarray(Psi) / Psi0
         centre = u <= 0.0
         edge = u == 1.0
-        root = certified_ppf(
+        x = certified_ppf(
             cdf,
             (self, Psi0),
             jnp.where(centre | edge, 0.5, u),
             0.0,
-            self.r_t,
+            self.r_t**2,
             pdf=pdf,
         )
-        return jnp.where(centre, 0.0, jnp.where(edge, self.r_t, root))
+        return jnp.where(centre, 0.0, jnp.where(edge, self.r_t, radius(x)))
 
 
 __all__ = [

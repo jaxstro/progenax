@@ -169,6 +169,55 @@ class ICResult(eqx.Module):
     component_id: Optional[Int[Array, "N"]] = None
     unbound_mass_fraction: Optional[Float[Array, ""]] = None
 
+    def virial_ratio(self, G: Optional[float] = None) -> Float[Array, ""]:
+        """Measured virial ratio Q = T/|W| of the built catalogue, on system centres.
+
+        Each primordial binary (particles sharing ``primordial_system_id``) enters as
+        one body at its centre of mass, with its total mass and centre-of-mass
+        velocity, so the internal orbital energy, which is not part of the cluster's
+        virial balance, is left out. Velocities are taken relative to the cluster's
+        centre of mass. Q = 1/2 is virial equilibrium; a truncated EFF build at the
+        default gamma=3, r_t=10a sits at Q = 0.4513 by construction (see
+        :class:`~progenax.kinematics.EFFVelocityDF`).
+
+        Costs one blocked O(N^2) pair sum (:func:`compute_potential_energy`).
+
+        Args:
+            G: Gravitational constant in the catalogue's units; defaults to
+                ``progenax.DEFAULT_UNITS.G``.
+        """
+        from .defaults import DEFAULT_UNITS
+
+        G = DEFAULT_UNITS.G if G is None else G
+        m, x, v = self.masses, self.positions, self.velocities
+        if self.primordial_system_id is not None:
+            # Each system becomes one body carried by its non-secondary particle;
+            # secondaries keep zero mass at their own positions, which differ from
+            # every system centre, so their pair terms are exactly zero.
+            sid = self.primordial_system_id
+            n = m.shape[0]
+            M = jax.ops.segment_sum(m, sid, num_segments=n)[sid]
+            X = (
+                jax.ops.segment_sum(m[:, None] * x, sid, num_segments=n)[sid]
+                / M[:, None]
+            )
+            V = (
+                jax.ops.segment_sum(m[:, None] * v, sid, num_segments=n)[sid]
+                / M[:, None]
+            )
+            sec = self.is_primordial_secondary
+            if sec is None:
+                raise ValueError(
+                    "primordial_system_id is set but is_primordial_secondary is not"
+                )
+            m = jnp.where(sec, 0.0, M)
+            x = jnp.where(sec[:, None], x, X)
+            v = jnp.where(sec[:, None], 0.0, V)
+        v = v - jnp.sum(m[:, None] * v, axis=0) / jnp.sum(m)
+        T = compute_kinetic_energy(v, m)
+        W = compute_potential_energy(x, m, G=G)
+        return T / jnp.abs(W)
+
 
 def compute_stellar_radii(masses: Float[Array, "N"]) -> Float[Array, "N"]:
     """

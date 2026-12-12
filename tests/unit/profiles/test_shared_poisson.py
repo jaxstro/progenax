@@ -143,7 +143,55 @@ def test_zero_potential_is_the_tidal_radius_under_jit():
         r = np.asarray(jax.jit(r_of)(jnp.asarray(a), jnp.asarray(9.0)))
         np.testing.assert_array_equal(r[:2], 9.0)
         # Psi = 1e-16 lies inside the edge by Psi r_t^2 / M = 8.1e-15 (|dPsi/dr| =
-        # M/r_t^2 with M = 1); the raw potential's rounding there is 1e-16 too.
-        assert abs(r[2] - (9.0 - 1e-16 * 81.0)) < 2e-14
+        # M/r_t^2 with M = 1). The raw potential there is a sum of three O(1) terms,
+        # M/r - 1/r_t + (n_t - n), each rounded to eps/2, so the inverse can be off by
+        # up to 3 (eps/2) r_t^2 = 2.7e-14 (measured 2.1e-14).
+        eps = np.finfo(np.float64).eps
+        assert abs(r[2] - (9.0 - 1e-16 * 81.0)) <= 3.0 * (eps / 2.0) * 81.0
     d = jax.grad(lambda rt: r_of(jnp.asarray(0.68), rt)[0])(jnp.asarray(9.0))
     assert float(d) == 1.0
+
+
+def test_inverse_potential_is_regular_at_the_centre():
+    """r(Psi) is solved in x = r^2, where dPsi/dx -> -(2 pi/3) rho_c is finite, so
+    Psi a few ulp below Psi0 inverts to r ~ sqrt(eps) instead of failing, and Psi0
+    itself is the centre in a vectorised call (where Psi/Psi0 may round to 1 - eps/2).
+    Predicted r = sqrt(k eps Psi0 / ((2 pi/3) rho_c)) for Psi = Psi0 (1 - k eps)."""
+    from progenax.profiles import EFFProfile
+
+    pot = SharedPoissonSolution(
+        [PlummerProfile(r_h=2.0), EFFProfile(a=0.8, gamma=5.0, r_t=9.0)],
+        [0.6, 0.4],
+        30.0,
+    )
+    eps = np.finfo(np.float64).eps
+    k = np.array([0.0, 0.0, 4.0, 1e3, 1e6])
+    r = np.asarray(pot.radius_of_potential(pot.Psi0 * (1.0 - k * eps)))
+    assert np.all(np.isfinite(r))
+    np.testing.assert_array_equal(r[:2], 0.0)
+    slope = -float(pot.x_derivatives(jnp.asarray(0.0))[0])  # (2 pi/3) rho_c
+    predicted = np.sqrt(k[2:] * eps * float(pot.Psi0) / slope)
+    # Psi0 (1 - k eps) itself is rounded to eps/2 relative: up to 1/(2k) relative
+    # in k eps (half that in r).
+    # The O(r^4) term adds a relative (r / r_s)^2 (r_s = 0.8), the root a few ulp.
+    budget = 1.0 / (2.0 * k[2:]) + (predicted / 0.8) ** 2 + 8.0 * eps
+    assert np.all(np.abs(r[2:] / predicted - 1.0) <= budget)
+
+
+def test_solution_is_independent_of_the_length_unit():
+    """The solve runs in u = r / r_s: a cluster in cm is the cluster in pc to roundoff
+    (the r-parametrised solve took 70 steps against 55 and differed by 8e-9 in Psi)."""
+    from jaxstro.units import CGS, STELLAR
+
+    from progenax.profiles import EFFProfile
+
+    L = float(STELLAR.convert_length(1.0, to=CGS))
+    s1 = SharedPoissonSolution([EFFProfile(a=1.0, gamma=3.0, r_t=10.0)], [1.0], 10.0)
+    s2 = SharedPoissonSolution(
+        [EFFProfile(a=L, gamma=3.0, r_t=10.0 * L)], [1.0], 10.0 * L
+    )
+    assert int(s1.solution.stats["num_steps"]) == int(s2.solution.stats["num_steps"])
+    r = jnp.array([0.3, 0.9, 1.7, 3.0, 6.0])
+    np.testing.assert_allclose(
+        np.asarray(s2.potential(r * L)) * L, np.asarray(s1.potential(r)), rtol=1e-12
+    )

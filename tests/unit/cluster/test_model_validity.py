@@ -105,7 +105,12 @@ def test_converged_imf_model_preserves_low_level_fractions(mode):
     }[mode]
     actual = transform(model_fractions)(jnp.array(2.3))
     expected = transform(raw_fractions)(jnp.array(2.3))
-    np.testing.assert_array_equal(actual, expected)
+    # The model normalizes the fractions to alpha_j / sum_k alpha_k (Gieles & Zocchi
+    # 2015 Eq. 28): the identity for fractions already summing to 1, but one
+    # division and a two-term sum, so equal only to a few ulp (measured 1 ulp in
+    # reverse mode).
+    eps = np.finfo(np.float64).eps
+    np.testing.assert_allclose(actual, expected, rtol=4.0 * eps, atol=0.0)
 
 
 def _density_model(*, fractions=None, ra=None, halo_radius=2.0):

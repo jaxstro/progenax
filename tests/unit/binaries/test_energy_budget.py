@@ -184,3 +184,48 @@ class TestQConvention:
         assert jnp.abs(b_m.E_internal - b_c.E_internal) <= 1e-6 * jnp.abs(
             b_c.E_internal
         )
+
+
+def test_ic_virial_ratio_counts_binaries_as_one_body():
+    """ICResult.virial_ratio merges each primordial pair into its centre of mass, so
+    Q excludes the binaries' internal energy: it equals Q of an explicit system
+    catalogue built here by hand. The per-particle ratio is different (measured
+    0.384 against 0.500): the 2-day binaries' internal T and W dominate both sums
+    and, at the sampled orbital phases, their ratio is not 1/2."""
+    import numpy as np
+
+    from progenax.dynamics.virial import (
+        compute_kinetic_energy,
+        compute_potential_energy,
+    )
+
+    ic = _cluster(fbin=0.5, P_days=2.0, n_systems=200)
+    sid = np.asarray(ic.primordial_system_id)
+    m, x, v = map(np.asarray, (ic.masses, ic.positions, ic.velocities))
+    ids = np.unique(sid)
+    M = np.array([m[sid == k].sum() for k in ids])
+    X = np.array([(m[sid == k, None] * x[sid == k]).sum(0) for k in ids]) / M[:, None]
+    V = np.array([(m[sid == k, None] * v[sid == k]).sum(0) for k in ids]) / M[:, None]
+    V = V - (M[:, None] * V).sum(0) / M.sum()
+    Q_hand = float(
+        compute_kinetic_energy(jnp.asarray(V), jnp.asarray(M))
+        / abs(compute_potential_energy(jnp.asarray(X), jnp.asarray(M), G=STELLAR.G))
+    )
+    Q = float(ic.virial_ratio(G=STELLAR.G))
+    assert abs(Q / Q_hand - 1.0) < 1e-12
+    assert abs(Q - 0.5) < 0.1  # the system catalogue is near virial balance
+    Q_particles = float(
+        compute_kinetic_energy(ic.velocities, ic.masses)
+        / abs(compute_potential_energy(ic.positions, ic.masses, G=STELLAR.G))
+    )
+    assert abs(Q_particles - Q) > 0.05
+
+
+def test_ic_virial_ratio_of_a_single_star_build_is_the_plain_ratio():
+    from progenax import PlummerProfile, build_cluster
+    from progenax.dynamics.virial import compute_virial_ratio
+
+    ic = build_cluster(PlummerProfile(r_h=1.0), n=2000, key=jax.random.PRNGKey(4))
+    v = ic.velocities - jnp.mean(ic.velocities, axis=0)
+    Q_plain = compute_virial_ratio(ic.positions, v, ic.masses, G=STELLAR.G)
+    assert abs(float(ic.virial_ratio(G=STELLAR.G) / Q_plain) - 1.0) < 1e-12
