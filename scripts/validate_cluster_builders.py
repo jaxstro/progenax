@@ -18,16 +18,17 @@ Checks (-> what they anchor):
   fig_tidal_cut.png               radial mass profile with/without tidal_radius:
                                   sharp cut at r_t + zero-mass ghosts beyond it
                                   -> apply_tidal_truncation (S4 caveat)
-  fig_rotation_Lz.png             L_z(omega) linearity (slope = Sigma m R^2) for
-                                  solid-body + v_phi(R) for differential overlay
-                                  -> apply_{solid_body,differential}_rotation (S3)
+  fig_rotation_Lz.png             Lynden-Bell rotation through the builder: mean L_z(lam)
+                                  vs lam x the published Plummer value, and the virial
+                                  ratio unchanged by the reversal -> rotation= (S3)
   fig_anisotropy_beta.png         beta(r) = 1 - sigma_t^2/(2 sigma_r^2) for an OM
                                   Plummer vs analytic r^2/(r^2 + r_a^2)
                                   -> matched_velocity_df anisotropy_radius threading
 
 References:
     Plummer (1911), MNRAS 71, 460; King (1966), AJ 71, 64;
-    Elson, Fall & Freeman (1987), ApJ 323, 54; Merritt (1985), AJ 90, 1027
+    Elson, Fall & Freeman (1987), ApJ 323, 54; Merritt (1985), AJ 90, 1027;
+    Lynden-Bell (1960), MNRAS 120, 204
     (Osipkov-Merritt anisotropy); Binney & Tremaine (2008), Galactic Dynamics.
 
 Usage:
@@ -54,7 +55,6 @@ from progenax import (
     EFFProfile,
     KingProfile,
     PlummerProfile,
-    RotationSpec,
     build_eff_cluster,
     build_king_cluster,
     build_limepy_cluster,
@@ -74,8 +74,7 @@ G = STELLAR.G  # pc^3 Msun^-1 Myr^-2
 N_VIRIAL = 5_000  # per-alias virial table
 N_DENSITY = 60_000  # density recovery (good shell statistics)
 N_TIDAL = 20_000  # tidal cut mass profile
-N_ROT = 5_000  # rotation L_z linearity
-N_DIFF = 40_000  # differential v_phi(R) curve
+N_ROT = 40_000  # Lynden-Bell mean L_z(lam): 0.5 per cent standard error
 N_ANISO = 60_000  # OM beta(r)
 SEED = 42
 
@@ -430,159 +429,88 @@ def fig_tidal_cut(output_dir):
 
 
 # ============================================================================
-# Figure -- rotation: L_z(omega) linearity + differential v_phi(R)
+# Figure -- rotation: Lynden-Bell mean L_z(lam) and unchanged virial ratio
 # ============================================================================
+LB60_COEFF = 2048.0 / (49.0 * 99.0 * np.sqrt(2.0))  # Lynden-Bell (1960) p. 207
+
+
 def fig_rotation_Lz(output_dir):
     print("\n" + "=" * 64)
-    print("FIG: rotation -- L_z(omega) linearity + differential v_phi(R)")
+    print("FIG: rotation -- Lynden-Bell mean L_z(lam) and Q(lam)")
     print("=" * 64)
 
     key = jax.random.PRNGKey(SEED)
     m = jnp.ones(N_ROT)
+    a_pl = float(PlummerProfile(r_h=1.0).a)
+    oracle = LB60_COEFF * np.sqrt(G * N_ROT * a_pl)  # pc^2 Myr^-1 per unit mass
 
-    # base (no rotation) sample -> the analytic L_z slope is exactly Sigma m R^2,
-    # where R is cylindrical radius (solid-body v_rot = omega x r, axis = z-hat,
-    # so the added L_z(omega) = omega * sum m (x^2 + y^2)).
-    ic0 = build_plummer_cluster(masses=m, r_h=1.0, key=key)
-    x0, y0 = np.asarray(ic0.positions[:, 0]), np.asarray(ic0.positions[:, 1])
-    masses0 = np.asarray(ic0.masses)
-    Sigma_mR2 = float(np.sum(masses0 * (x0**2 + y0**2)))
-
-    omegas = np.linspace(0.0, 0.4, 9)
-    Lz = []
-    for w in omegas:
-        ic = build_plummer_cluster(masses=m, r_h=1.0, key=key, rotation=float(w))
-        xx, yy = np.asarray(ic.positions[:, 0]), np.asarray(ic.positions[:, 1])
+    lams = np.linspace(0.0, 1.0, 6)
+    mean_lz, Q = [], []
+    for lam in lams:
+        ic = build_plummer_cluster(masses=m, r_h=1.0, key=key, rotation=float(lam))
+        x, y = np.asarray(ic.positions[:, 0]), np.asarray(ic.positions[:, 1])
         vx, vy = np.asarray(ic.velocities[:, 0]), np.asarray(ic.velocities[:, 1])
-        Lz.append(float(np.sum(np.asarray(ic.masses) * (xx * vy - yy * vx))))
-    Lz = np.array(Lz)
-    slope, intercept = np.polyfit(omegas, Lz, 1)
-    slope_rel = abs(slope - Sigma_mR2) / Sigma_mR2
-    # The rotation overlay leaves positions bit-identical, so L_z = L_z0 + omega*Sigma m R^2
-    # is EXACT to float64 round-off -> a strong sentinel (measured ~5e-16, ~7 orders under
-    # this bound). 1e-9 still catches any real regression (wrong axis / position perturbation)
-    # while staying far above cross-arch round-off (M3).
-    slope_pass = slope_rel < 1e-9
-
+        mean_lz.append(float(np.mean(x * vy - y * vx)))
+        # positions are identical for every lam, so Q(lam)/Q(0) = T(lam)/T(0)
+        Q.append(float(compute_kinetic_energy(ic.velocities, ic.masses)))
+        if lam == 1.0:
+            sem = float(np.std(x * vy - y * vx)) / np.sqrt(N_ROT)
+    mean_lz, Q = np.array(mean_lz), np.array(Q)
+    pull = (mean_lz[-1] - oracle) / sem
+    dQ = float(np.max(np.abs(Q / Q[0] - 1.0)))
+    lz_pass = abs(pull) < 4.0
+    q_pass = dQ < 1e-12
     print(
-        f"  {'quantity':<28}{'expected':>14}{'measured':>14}{'rel err':>11}{'pass':>7}"
+        f"  lam=1 mean L_z = {mean_lz[-1]:.4f} vs Lynden-Bell {oracle:.4f} pc^2/Myr: "
+        f"rel {mean_lz[-1] / oracle - 1:+.2e} ({pull:+.2f} SE)  -> {'PASS' if lz_pass else 'FAIL'}"
     )
-    print(
-        f"  {'L_z slope d L_z/d omega':<28}{Sigma_mR2:>14.3f}{slope:>14.3f}"
-        f"{slope_rel:>11.2e}{'PASS' if slope_pass else 'FAIL':>7}"
-    )
-    print(
-        f"  fit intercept (base sample L_z) = {intercept:.3f} "
-        f"(small random residual, not a target)"
-    )
-
-    # differential rotation curve v_phi(R) = v_peak (R/R_peak) exp(1 - R/R_peak)
-    v_peak, R_peak = 2.0, 1.0
-    spec = RotationSpec(kind="differential", v_peak=v_peak, R_peak=R_peak)
-    ic_d = build_plummer_cluster(
-        masses=jnp.ones(N_DIFF), r_h=1.0, key=key, rotation=spec
-    )
-    pos_d, vel_d = np.asarray(ic_d.positions), np.asarray(ic_d.velocities)
-    R = np.sqrt(pos_d[:, 0] ** 2 + pos_d[:, 1] ** 2)
-    vphi = (pos_d[:, 0] * vel_d[:, 1] - pos_d[:, 1] * vel_d[:, 0]) / np.maximum(
-        R, 1e-10
-    )
-    edges = np.linspace(0.2, 2.6, 9)
-    Rmid, vmeas, verr, van = [], [], [], []
-    for lo, hi in zip(edges[:-1], edges[1:]):
-        msk = (R >= lo) & (R < hi)
-        n = int(np.sum(msk))
-        rm = float(np.mean(R[msk]))
-        Rmid.append(rm)
-        vmeas.append(float(np.mean(vphi[msk])))
-        verr.append(float(np.std(vphi[msk]) / np.sqrt(max(n, 1))))
-        van.append(v_peak * (rm / R_peak) * np.exp(1.0 - rm / R_peak))
-    vmeas, van, verr = np.array(vmeas), np.array(van), np.array(verr)
-    # mean v_phi includes the base sample's random azimuthal component, so the bin
-    # means carry std-error scatter; require the overlay curve to be recovered to
-    # 15% in the well-populated inner band (R <= R_peak * 2.2).
-    inner = np.array(Rmid) <= 2.2
-    diff_rel_inner = float(
-        np.max(np.abs(vmeas[inner] - van[inner]) / (van[inner] + 1e-9))
-    )
-    diff_pass = diff_rel_inner < 0.15
-    print(
-        f"  differential v_phi(R) overlay: max rel (R<=2.2) = {diff_rel_inner:.3f}  "
-        f"(tol 0.15)  ->  {'PASS' if diff_pass else 'FAIL'}"
-    )
-
-    passed = slope_pass and diff_pass
+    print(f"  max |Q(lam)/Q(0) - 1| = {dQ:.1e}  -> {'PASS' if q_pass else 'FAIL'}")
+    passed = lz_pass and q_pass
 
     fig, (axA, axB) = plt.subplots(1, 2, figsize=(6.8, 3.2))
-
     axA.plot(
-        omegas,
-        Sigma_mR2 * omegas + intercept,
+        lams,
+        lams * oracle,
         "-",
         color=OI["black"],
         lw=1.6,
-        label=r"$\Sigma m R^2\,\omega + b$",
+        label=r"$\lambda\,\frac{2048}{49\cdot99\sqrt{2}}\sqrt{GMa}$",
     )
-    axA.plot(
-        omegas,
-        Lz,
-        "o",
+    axA.errorbar(
+        lams,
+        mean_lz,
+        sem,
+        fmt="o",
         color=OI["blue"],
         ms=5,
         mfc="none",
         mew=1.3,
-        label="measured $L_z$",
+        label=r"build, $\langle L_z\rangle$",
     )
-    axA.set_xlabel(r"$\omega$ [rad Myr$^{-1}$]")
-    axA.set_ylabel(r"net $L_z$ [$M_\odot$ pc$^2$ Myr$^{-1}$]")
+    axA.set_xlabel(r"reversal probability $\lambda$")
+    axA.set_ylabel(r"$\langle L_z\rangle$ [pc$^2$ Myr$^{-1}$]")
     axA.legend(loc="upper left")
-    axA.text(
-        0.5,
-        0.06,
-        rf"slope $={slope:.1f}$ vs $\Sigma m R^2={Sigma_mR2:.1f}$"
-        "\n"
-        rf"(rel err ${slope_rel:.0e}$)",
-        transform=axA.transAxes,
-        ha="center",
-        va="bottom",
-        fontsize=7.5,
-        bbox=dict(boxstyle="round,pad=0.2", fc="white", ec="0.7", lw=0.5),
-    )
     panel_label(axA, "(a)", loc="lower right")
 
-    R_curve = np.linspace(0.05, 2.6, 200)
-    v_curve = v_peak * (R_curve / R_peak) * np.exp(1.0 - R_curve / R_peak)
-    axB.plot(
-        R_curve,
-        v_curve,
-        "-",
-        color=OI["black"],
-        lw=1.6,
-        label=r"$v_{\rm peak}\frac{R}{R_p}e^{1-R/R_p}$",
+    axB.plot(lams, Q / Q[0] - 1.0, "s", color=OI["vermilion"], ms=5)
+    axB.axhline(0.0, color="0.5", lw=0.8)
+    axB.set_xlabel(r"reversal probability $\lambda$")
+    axB.set_ylabel(r"$Q(\lambda)/Q(0)-1$")
+    axB.text(
+        0.5,
+        0.9,
+        rf"max $={dQ:.0e}$ (speeds unchanged)",
+        transform=axB.transAxes,
+        ha="center",
+        fontsize=8,
     )
-    axB.errorbar(
-        Rmid,
-        vmeas,
-        yerr=verr,
-        fmt="s",
-        color=OI["vermilion"],
-        ms=5,
-        capsize=2.5,
-        lw=1.0,
-        label=r"binned $\langle v_\phi\rangle$",
-    )
-    axB.axvline(R_peak, color="0.5", ls=":", lw=1.0)
-    axB.text(R_peak * 1.04, 0.3, r"$R_{\rm peak}$", color="0.4", fontsize=8.5)
-    axB.set_xlabel(r"cylindrical $R$ [pc]")
-    axB.set_ylabel(r"$\langle v_\phi\rangle(R)$ [pc Myr$^{-1}$]")
-    axB.set_xlim(0, 2.6)
-    axB.set_ylim(0, None)
-    axB.legend(loc="upper right")
-    panel_label(axB, "(b)", loc="upper left")
+    panel_label(axB, "(b)", loc="lower left")
 
     fig.tight_layout(pad=0.4, w_pad=0.8)
     save_fig(fig, output_dir, "cluster_rotation_Lz")
-    print(f"  rotation L_z + v_phi(R) recovered  ->  {'PASS' if passed else 'FAIL'}")
+    print(
+        f"  Lynden-Bell rotation through the builder  ->  {'PASS' if passed else 'FAIL'}"
+    )
     print("  saved cluster_rotation_Lz.{png,pdf}")
     return passed
 
@@ -699,7 +627,7 @@ def main():
         "virial Q per alias (5)": table_virial_per_alias(),
         "density recovery (Plummer/King/EFF)": fig_density_recovery(OUTPUT_DIR),
         "tidal cut (mass profile + ghosts)": fig_tidal_cut(OUTPUT_DIR),
-        "rotation L_z(omega) + v_phi(R)": fig_rotation_Lz(OUTPUT_DIR),
+        "rotation: Lynden-Bell L_z(lam), Q unchanged": fig_rotation_Lz(OUTPUT_DIR),
         "anisotropy beta(r) (OM Plummer)": fig_anisotropy_beta(OUTPUT_DIR),
     }
 

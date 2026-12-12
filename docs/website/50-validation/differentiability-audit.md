@@ -365,23 +365,13 @@ Recorded passes are local to those cases.
   - $m_1$ scale (→ $\langle e\rangle$)
   - $1.000000$
   - ✅ clean
-* - `apply_solid_body_rotation`
-  - $\omega$
-  - $1.000000$
-  - ✅ clean
-* - `apply_differential_rotation`
-  - $v_{\rm peak}$
-  - $1.000000$
-  - ✅ clean
-* - `apply_differential_rotation`
-  - $R_{\rm peak}$
-  - $1.0000001$
-  - ✅ clean
 ```
 
-The two linear overlays ($\omega$, $v_{\rm peak}$) are machine-exact ($|\text{ratio}-1|\sim10^{-13}$); the
-$R_{\rm peak}$ case is genuinely nonlinear (it enters both the $(R/R_{\rm peak})$ prefactor and the
-$e^{1-R/R_{\rm peak}}$ rotation curve) and so carries the real teeth, FD-consistent to $|\text{ratio}-1|=5.5\times10^{-8}$.
+Rotation is audited through the builder: `build_cluster[Plummer+rotation]` differentiates
+$r_h$ through a Lynden-Bell ($\lambda=0.6$) reversal, $|\text{ratio}-1|=1.3\times10^{-9}$
+(2026-12-11). The reversal probability $\lambda$ acts through which stars are reversed;
+its derivative is the label-replacement surrogate, tested against the exact expectation in
+`tests/unit/kinematics/test_rotation.py`, and differentiating the build in $\lambda$ raises.
 
 ### Tier-2 findings (all suspects cleared with a measured number)
 
@@ -410,10 +400,9 @@ $e^{1-R/R_{\rm peak}}$ rotation curve) and so carries the real teeth, FD-consist
 - **Engine A/B $r_t$ and the OM anisotropy are differentiable.** The Engine B density-defined
   Eddington/OM build (Poisson quadrature + Abel/Eddington inversion, no ODE) is FD-consistent in
   the prescribed-density scale leaves ($r_h$, $\gamma$) and in the Osipkov–Merritt anisotropy
-  radius $r_a$ (whose gradient lives in the velocities). The rotation overlays are exact: the
-  solid-body $\omega$ gradient matches the closed form $\langle|\hat{n}\times\mathbf{r}|\rangle$ to
-  $<10^{-12}$, and the nonlinear differential-$R_{\rm peak}$ derivative is FD-consistent to
-  $5.5\times10^{-8}$.
+  radius $r_a$ (whose gradient lives in the velocities). The Lynden-Bell reflection of
+  $v_\phi$ is continuous at $L_z=0$, so profile gradients pass through a rotating build
+  ($r_h$: $|\text{ratio}-1|=1.3\times10^{-9}$).
 
 ## Status — binned-kinematic Fisher path (params → summary)
 

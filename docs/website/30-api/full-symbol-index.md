@@ -21,8 +21,7 @@ Total API entries: **449**, including public methods and documented properties.
 | [`alpha3_marks_table3`](imf.md#api-imf-alpha3_marks_table3) | function | `progenax.imf` |
 | [`ALPHA_LARSON`](cluster.md#api-cluster-alpha_larson) | value | `progenax.cluster` |
 | [`AnalyticalIC`](analytical.md#api-analytical-analyticalic) | class | `progenax.analytical` |
-| [`apply_differential_rotation`](kinematics.md#api-kinematics-apply_differential_rotation) | function | `progenax.kinematics` |
-| [`apply_solid_body_rotation`](kinematics.md#api-kinematics-apply_solid_body_rotation) | function | `progenax.kinematics` |
+| [`apply_lynden_bell_rotation`](kinematics.md#api-kinematics-apply_lynden_bell_rotation) | function | `progenax.kinematics` |
 | [`apply_tidal_truncation`](tidal.md#api-tidal-apply_tidal_truncation) | function | `progenax.tidal` |
 | [`B_DEFAULT`](cluster.md#api-cluster-b_default) | value | `progenax.cluster` |
 | [`b_from_environment`](cluster.md#api-cluster-b_from_environment) | function | `progenax.cluster` |
@@ -230,6 +229,7 @@ Total API entries: **449**, including public methods and documented properties.
 | [`LogUniformPeriod.ppf`](binaries.md#api-binaries-loguniformperiod-ppf) | method | `progenax.binaries` |
 | [`LogUniformPeriod.sample`](binaries.md#api-binaries-loguniformperiod-sample) | method | `progenax.binaries` |
 | [`lowmass_slopes_metallicity`](imf.md#api-imf-lowmass_slopes_metallicity) | function | `progenax.imf` |
+| [`lynden_bell_rotation_surrogate`](kinematics.md#api-kinematics-lynden_bell_rotation_surrogate) | function | `progenax.kinematics` |
 | [`make_profile`](profiles.md#api-profiles-make_profile) | function | `progenax.profiles` |
 | [`MARKS_COEFFICIENTS`](imf.md#api-imf-marks_coefficients) | value | `progenax.imf` |
 | [`MARKS_TABLE3_COEFFICIENTS`](imf.md#api-imf-marks_table3_coefficients) | value | `progenax.imf` |

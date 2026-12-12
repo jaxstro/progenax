@@ -1,33 +1,43 @@
 ---
-title: Rotation & the omega-inclination degeneracy (B8)
-description: "The first observational-realism demo. A rotating cluster viewed at an inclination shows a mean line-of-sight velocity that is linear in the sky x-coordinate with slope omega*sin(i): <v_los> measures the PRODUCT omega*sin(i), not the rotation rate. So omega and the inclination are degenerate -- the (omega, i) Fisher is rank 1 -- and breaking it needs an independent inclination that line-of-sight velocities cannot supply. Introduces a line-of-sight projection helper (the bridge to a future observational-realism arc)."
+title: Rotation & the lambda-inclination degeneracy (B8)
+description: "A Lynden-Bell rotating Plummer cluster viewed at an inclination. Binned along the sky x-axis, the mean line-of-sight velocity is lambda sin(i) times a fixed profile, so the reversal probability lambda and the inclination are exactly degenerate in that channel; the bound lambda <= 1 turns the measured amplitude into a lower limit on i."
 ---
 
-# Rotation & the $\omega$–inclination degeneracy (B8)
+# Rotation & the $\lambda$–inclination degeneracy (B8)
 
-The quoted numbers are retained measurements, not a fresh inference run.
-This demo starts from a clean three-dimensional mock. This one takes the first step toward
-**observational realism**: a rotating cluster is viewed at an inclination, and the
-recovered rotation depends on a **line-of-sight projection**. The honest result is
-the headline of the realism axis — the mean line-of-sight velocity measures the
-*product* $\omega\sin i$, never the rotation rate $\omega$ alone.
+The numbers below were measured on 2026-12-11 with `scripts/demo_rotation.py`
+(CPU, `float64`). A rotating cluster is viewed at an inclination $i$, and the
+recovered rotation depends on a **line-of-sight projection**: the mean
+line-of-sight velocity measures the product $\lambda\sin i$, never the rotation
+strength $\lambda$ alone.
 
 ## The physics
 
-Solid-body rotation about the cluster $z$-axis gives $\mathbf v = \omega(\hat z
-\times \mathbf r)$. The demo's projection helper `project_los` tilts the cluster by
-the inclination $i$ (about the sky $x$-axis) and reads the line-of-sight (observer
-$z$) velocity. The mean is **linear in the sky $x$-coordinate**:
+The cluster rotates in the sense of {cite:t}`LyndenBell1960`: the azimuthal
+velocity of each retrograde star is reversed with probability $\lambda$, which
+samples $f=f_2[1+\lambda\,\mathrm{Sgn}(L_z)]$ with the density of the
+non-rotating Plummer model ([theory](../10-theory/velocity-dfs/rotation-anisotropy.md)).
+Its mean velocity is $\lambda\langle|v_\phi|\rangle\hat{\boldsymbol\phi}$, and
+for an isotropic $f_2$ the mean of $|v_\phi|$ for a star of speed $v$ is $v/2$.
+
+`project_los` tilts the cluster by $i$ about the sky $x$-axis and reads the
+line-of-sight velocity. In the cluster frame the line of sight is
+$\hat{\mathbf l}=(0,\sin i,\cos i)$, so $\hat{\boldsymbol\phi}\cdot\hat{\mathbf l}=x\sin i/R$
+with $R$ the cylindrical radius about the rotation axis, and sky $x$ is the
+cluster's own $x$. Binned in sky $x$,
 
 ```{math}
 :label: b8-vlos
-\langle v_{\rm los}\rangle(x_{\rm sky}) = \omega\,\sin i\;x_{\rm sky}.
+\langle v_{\rm los}\rangle(x_{\rm sky}) \;=\; \lambda\sin i\;g(x_{\rm sky}),
+\qquad g(x)=\Bigl\langle \frac{v\,x}{2R}\Bigm| x\Bigr\rangle ,
 ```
 
-A face-on cluster ($i=0$) shows **no** rotation signature; an edge-on one ($i=90^\circ$)
-shows the full $\omega$. So the observable rotation amplitude is the **slope**
-$k = \omega\sin i$. The recovered slope (a clean linear fit of the binned
-$\langle v_{\rm los}\rangle$) is
+where the stars in a sky-$x$ bin do not depend on $i$ (the cluster is
+spherical). The profile is not linear in $x$: it rises steeply through the
+centre, because a star near the axis still carries $|v_\phi|\sim v/2$, and then
+falls with the velocity dispersion (panel b). The amplitude $A=\lambda\sin i$ is
+fitted against a template $g$ built from an independent $4\times10^5$-star model
+of the same mass.
 
 ```{list-table}
 :header-rows: 1
@@ -35,16 +45,12 @@ $\langle v_{\rm los}\rangle$) is
 * - quantity
   - truth
   - recovered
-* - $k = \omega\sin i$
-  - $1.732$  ($\omega=2.0$, $i=60^\circ$)
-  - $1.69 \pm 0.03$  (pull $-1.34$)
+* - $A=\lambda\sin i$
+  - $0.520$ ($\lambda=0.6$, $i=60^\circ$)
+  - $0.507\pm0.012$ (pull $-1.02$)
 ```
 
 ## Inputs and assumptions
-
-The fit recovers **one observable**, the slope $k=\omega\sin i$ — *not* the
-rotation rate $\omega$ itself (see [the degeneracy](#b8-degeneracy)).
-The physical $\omega$ and inclination $i$ are inputs held at truth.
 
 ```{list-table} Model inputs
 :header-rows: 1
@@ -53,60 +59,45 @@ The physical $\omega$ and inclination $i$ are inputs held at truth.
 * - Input
   - Meaning and role
   - Status (fiducial)
-* - $k=\omega\sin i$
-  - Slope of $\langle v_{\rm los}\rangle$ vs sky-$x$ — **what the data actually constrain** (`z[0]`).
-  - **recovered** ($k_{\rm true}=1.73$)
-* - $\omega$
-  - Solid-body rotation rate; the *physical* target, but only the product $\omega\sin i$ is measurable from $\langle v_{\rm los}\rangle$.
-  - known / fixed (2.0 /Myr); **degenerate**, not recovered
+* - $A=\lambda\sin i$
+  - Amplitude of $\langle v_{\rm los}\rangle(x_{\rm sky})$, what the data constrain.
+  - **recovered**
+* - $\lambda$
+  - Reversal probability, $0\le\lambda\le1$; only $\lambda\sin i$ is measurable from this channel.
+  - known / fixed (0.6); degenerate
 * - $i$
-  - Inclination of the spin axis to the line of sight; degenerate with $\omega$ (needs external info, e.g. flattening).
+  - Inclination of the rotation axis to the line of sight.
   - known / fixed ($60^\circ$); degenerate
-* - $r_h$, spin axis, masses, $G$
-  - Plummer half-mass radius (1 pc); spin axis $=\hat z$ tilted about sky-$x$ only (no position angle); equal-mass tracers; $G$ (STELLAR).
+* - $r_h$, masses, $G$
+  - Plummer, $r_h=1$ pc; $2\times10^4$ stars of $1\,M_\odot$; $G$ in pc, $M_\odot$, Myr.
   - known / fixed
-* - projection model
-  - The assumed linear forward model $\langle v_{\rm los}\rangle = k\,x_{\rm sky}$ from a pure-inclination tilt about one axis.
-  - known / fixed (model assumption)
-* - $N$, bins, box, MLE, gates
-  - $2\times10^4$ stars; 16 sky-$x$ quantile bins (min 30/bin); slope box $(-20,20)$; 3 Adam starts; gates self-consistency $4\sigma$, recovery $3\sigma$, degeneracy cond $10^8$.
+* - projection
+  - Pure inclination tilt about sky $x$, no position angle; systemic velocity and centre known.
+  - model assumption
+* - bins, gates
+  - 16 sky-$x$ quantile bins (min 30 stars); gates: self-consistency $4\sigma$, recovery $3\sigma$, degeneracy $10^{-12}$.
   - numerical choices
 ```
 
-```{important}
-:label: imp-b8-model
-**Beyond the $\omega$–$i$ degeneracy (the headline below), two modeling
-assumptions are load-bearing.** First, the projection geometry is a *pure
-inclination tilt about a single sky axis* with **no position angle**, so the
-geometry is captured by the one angle $i$ and the mean field is exactly linear,
-$\langle v_{\rm los}\rangle=k\,x_{\rm sky}$ (a through-origin slope — systemic
-velocity and center are assumed known/zero). Second, the rotating configuration is
-**not a self-consistent rotating equilibrium**: solid-body rotation is *added* on
-top of an isotropic, non-rotating Plummer DF, a kinematic overlay rather than a
-true rotating model.
-```
-
 (b8-degeneracy)=
-## The degeneracy (the headline)
+## The degeneracy
 
-Because $\langle v_{\rm los}\rangle$ depends only on the product, $\omega$ and $i$
-are **degenerate**: $\partial k/\partial(\omega, i) = (\sin i,\ \omega\cos i)$, so the
-$(\omega, i)$ Fisher information $\mathcal F = (\nabla k)(\nabla k)^\top/\sigma_k^2$
-is **rank 1**, with eigenvalues
+$\lambda$ and $i$ enter {eq}`b8-vlos` only through their product, so the
+$(\lambda,i)$ Fisher information of the sky-$x$ profile is rank 1. The demo
+checks this on the model sample rather than assuming it: the predicted profiles
+for $(\lambda,i)=(0.6,60^\circ)$ and $(0.9,35.3^\circ)$, which share
+$A=0.520$, agree to $2\times10^{-16}$. Every $(\lambda,i)$ on
+$\lambda=\hat A/\sin i$ fits equally well (panel c).
 
-```{math}
-:label: b8-eig
-\lambda(\mathcal F) = (8\times10^{-14},\ 1.9\times10^{3}),
-```
+Lynden-Bell rotation adds one piece of information that solid-body rotation did
+not have: $\lambda\le1$, so $\sin i\ge\hat A$. The fit gives $i>30^\circ$ at
+$N=2\times10^4$, from the velocities alone.
 
-— one machine-precision zero (condition number $\sim 10^{16}$). Every $(\omega, i)$
-on the curve $\omega = \hat k/\sin i$ fits the line-of-sight velocities equally well
-(panel c). **Recovering the rotation rate needs an independent inclination** — e.g.
-from projected flattening only with an additional intrinsic-shape model.
-The mean-velocity statistic used here does not supply that independent information.
-This is the same rank-deficient inverse-problem structure as the
-[birth-environment demo](birth-environment.md), now from projection rather than a
-many-to-one map.
+Binning also in sky $y$ would break the exact degeneracy, because sky $y=y\cos i-z\sin i$
+sorts stars into bins differently at different $i$. The breaking is weak: the
+two $(\lambda,i)$ above differ by at most $0.13$ pc Myr$^{-1}$ in a
+$16\times4$ map, $0.7$ standard errors of a 2D bin at $N=2\times10^4$. A
+quantitative 2D forecast is not made here.
 
 ## Figure
 
@@ -114,12 +105,12 @@ many-to-one map.
 :label: sci-rotation
 :width: 100%
 
-**Rotation & the $\omega$–$i$ degeneracy** (`scripts/demo_rotation.py`, ALL PASS).
-**(a)** The projected sky map coloured by $v_{\rm los}$: the rotation **dipole** —
-one side approaching (blue), one receding (red). **(b)** The rotation curve
-$\langle v_{\rm los}\rangle(x_{\rm sky})$ with the recovered slope $k=\omega\sin i$.
-**(c)** The degeneracy: every $(\omega, i)$ on $\omega=\hat k/\sin i$ (purple) fits
-equally well; the truth ★ lies on it.
+**Rotation & the $\lambda$–$i$ degeneracy** (`scripts/demo_rotation.py`, ALL PASS).
+**(a)** Sky map coloured by $v_{\rm los}$ ($\lambda=0.6$, $i=60^\circ$, 3000 of
+$2\times10^4$ stars). **(b)** Binned $\langle v_{\rm los}\rangle(x_{\rm sky})$ with
+the fitted $\hat A\,g(x)$, $\hat A=0.507\pm0.012$ (truth $0.520$). **(c)** Every
+$(\lambda,i)$ on $\lambda=\hat A/\sin i$ fits equally well; $\lambda\le1$
+cuts the curve at $i>30^\circ$; the truth lies on it.
 :::
 
 ## Caveats
@@ -129,17 +120,16 @@ equally well; the truth ★ lies on it.
   but stops at one realism effect (inclination). Measurement errors, selection /
   incompleteness, foreground contamination, and a realistic PSF are the rest of the
   observational-realism arc — applied to *all* the demos — and are future work.
-- **Solid-body rotation, no anisotropy.** A differential rotation curve or a
-  rotation–anisotropy coupling changes $\langle v_{\rm los}\rangle$; the
-  degeneracy with $i$ persists but its breaking (via the flattening) is
-  model-dependent.
+- **Isotropic $f_2$.** The template uses $\langle|v_\phi|\rangle=v/2$, true for an
+  isotropic $f_2$; an anisotropic $f_2$ needs its own template. The
+  degeneracy in sky $x$ holds for any spherical $f_2$.
 - **Clean census, known projection geometry** otherwise (the tilt is a pure
   inclination about one axis; a real cluster also has a position-angle and possibly
   internal structure).
 - **No velocity measurement noise.** Bin standard errors come purely from sampling
   scatter ($\mathrm{std}/\sqrt n$); there is no per-star RV error $\epsilon$ (the
   ε-analogue that B12 carries). Stars are also equal-mass tracers, and only the
-  slope is fitted — the systemic velocity and cluster center are assumed known.
+  amplitude is fitted; the systemic velocity and cluster centre are assumed known.
 ```
 
 ## How to run
@@ -150,7 +140,5 @@ env -u VIRTUAL_ENV uv run --no-sync python scripts/demo_rotation.py
 
 ## References
 
-The Plummer model is {cite:t}`Plummer1911`; the rotation overlays
-(`apply_solid_body_rotation`, `apply_differential_rotation`) and their
-non-equilibrium caveats are documented on the
-[rotation & anisotropy](../10-theory/velocity-dfs/rotation-anisotropy.md) page.
+The Plummer model is {cite:t}`Plummer1911`; the rotation is {cite:t}`LyndenBell1960`,
+documented on the [rotation & anisotropy](../10-theory/velocity-dfs/rotation-anisotropy.md) page.

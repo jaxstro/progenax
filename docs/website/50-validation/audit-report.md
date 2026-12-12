@@ -174,7 +174,7 @@ rotation, and substructure diagnostics — flowing into gravax (dynamics) and fl
 (photometry). You can generate, as differentiable initial conditions:
 
 - Equilibrium clusters of chosen concentration (Plummer / King $W_0$ / EFF $\gamma$) in true virial balance;
-- **radially anisotropic** clusters (Michie self-consistent, or OM via $r_a$) and **rotating** clusters (solid-body or differential);
+- **radially anisotropic** clusters (Michie self-consistent, or OM via $r_a$) and **rotating** clusters (Lynden-Bell velocity reversal, an equilibrium);
 - **realistic stellar populations** — IMF-sampled masses with a faithful binary population (Moe & Di Stefano $P$–$q$–$e$ coupling), split across components;
 - **tidally truncated** clusters tied to a Jacobi radius;
 - and **quantify substructure** (Q, azimuthal variation, mass segregation) on any of them.

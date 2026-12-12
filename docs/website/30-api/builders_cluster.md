@@ -55,7 +55,7 @@ rescaling to [`build_spatial_ic`](builders.md#api-builders-build_spatial_ic). Ti
 | `anisotropy_radius` | Osipkov-Merritt radius in profile length units for Plummer/EFF; None is isotropic. Michie/LIMEPY use their profile's r_a. |
 | `tidal_radius` | Optional Plummer truncation radius `r_t` in profile length units. Radii are drawn from the truncated profile, `r_i = F^{-1}(u_i F(r_t))`, so all N stars are drawn inside `r_t` (before the centre-of-mass shift, which moves them by `O(r_t/sqrt(N))`) and every radius is a smooth function of `r_t` (exact pathwise derivative). Velocities are drawn from the parent (untruncated) Plummer DF at each radius; this is NOT a stationary equilibrium, and the result reports the mass fraction unbound in the truncated potential. Q, if given, is applied to the truncated cluster. Native truncated profiles reject this modifier. |
 | `tidal_mass` | What `r_t` holds fixed. `"fixed"` (default, for inference on an observed catalogue): the N supplied masses are kept, so the total mass does not depend on `r_t` and the parent Plummer has mass `M/F(r_t)`. `"parent"` (forward models of a stripped cluster): the supplied masses describe the parent of mass `M`; each star carries the mass weight `m_i F(r_t)`, so the bound mass is `M F(r_t)` and `dM/dr_t = M f(r_t)` (the boundary flux) appears exactly. Stellar radii always use the supplied masses. |
-| `rotation` | Optional angular frequency (inverse time units) for a solid-body overlay, or a [`RotationSpec`](builders_cluster.md#api-builders_cluster-rotationspec). Applied last. |
+| `rotation` | Optional Lynden-Bell (1960) rotation: a reversal probability `lam` in [0, 1] about the z axis, or a [`RotationSpec`](builders_cluster.md#api-builders_cluster-rotationspec). Stars with `L_z < 0` have `v_phi` reflected with probability `lam`; the result is an exact rotating equilibrium with the same density and Q. Applied last. |
 | `softening` | Length used for potential energy during rescaling, default 0.0. It is not stored on the returned IC. |
 
 **Returns**
@@ -76,11 +76,11 @@ Supplied masses and profile lengths are not converted. For stellar
 labels, native masses are converted to M_sun before [`zams_radius`](stellar.md#api-stellar-zams_radius);
 its output stays in R_sun. Profile/DF domain restrictions still apply.
 A target Q sets an energy ratio; it does not certify stationarity.
-Rotation changes that ratio after any requested rescaling. To cut an
+Rotation leaves every star's speed, and so Q, unchanged. To cut an
 existing catalogue use [`apply_tidal_truncation`](tidal.md#api-tidal-apply_tidal_truncation), whose membership
 step refuses differentiation.
 
-*Source: [`src/progenax/builders_cluster.py#L119`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders_cluster.py#L119)*
+*Source: [`src/progenax/builders_cluster.py#L118`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders_cluster.py#L118)*
 
 (api-builders_cluster-matched_velocity_df)=
 ## `builders_cluster.matched_velocity_df`
@@ -106,7 +106,7 @@ Michie/LIMEPY carry their anisotropy intrinsically (set `r_a` on the profile via
 
 Returns the equilibrium velocity DF whose scale params and ODE grid match `profile`.
 
-*Source: [`src/progenax/builders_cluster.py#L55`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders_cluster.py#L55)*
+*Source: [`src/progenax/builders_cluster.py#L54`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders_cluster.py#L54)*
 
 (api-builders_cluster-rotationspec)=
 ## `builders_cluster.RotationSpec`
@@ -114,15 +114,19 @@ Returns the equilibrium velocity DF whose scale params and ODE grid match `profi
 *class*
 
 ```python
-RotationSpec(kind: 'str' = 'solid', omega: "Optional[Float[Array, '']]" = None, v_peak: "Optional[Float[Array, '']]" = None, R_peak: "Optional[Float[Array, '']]" = None, axis: "Float[Array, '3']" = <factory>) -> None
+RotationSpec(lam: "Float[Array, '']", axis: "Float[Array, '3']" = <factory>) -> None
 ```
 
-Rotation overlay spec. kind='solid' uses omega; kind='differential' uses (v_peak, R_peak).
+Lynden-Bell (1960) rotation: reversal probability `lam` about `axis`.
 
-Additive kinematic overlay — injects L_z and raises Q above 0.5 (audit S3, NOT a stationary
-equilibrium). Differentiable in omega / v_peak / R_peak.
+Stars circulating against `axis` have their azimuthal velocity reflected with
+probability `lam` (0 <= lam <= 1), giving the equilibrium
+`f = f_2 [1 + lam Sgn(L_z)]` of the non-rotating model `f_2`. Density,
+potential, energies and Q are unchanged. `lam` acts through discrete labels:
+differentiate it with [`lynden_bell_rotation_surrogate`](kinematics.md#api-kinematics-lynden_bell_rotation_surrogate)
+(a gradient through the build raises).
 
-*Source: [`src/progenax/builders_cluster.py#L314`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders_cluster.py#L314)*
+*Source: [`src/progenax/builders_cluster.py#L332`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders_cluster.py#L332)*
 
 (api-builders_cluster-clusterparams)=
 ## `builders_cluster.ClusterParams`
@@ -139,7 +143,7 @@ jax.grad over a ClusterParams gives joint gradients over the profile's float lea
 any non-None modifier (the structure declares which params are free). `tidal_mass`/
 `softening` are static config -> kwargs of build_cluster_from_params, not fields.
 
-*Source: [`src/progenax/builders_cluster.py#L532`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders_cluster.py#L532)*
+*Source: [`src/progenax/builders_cluster.py#L546`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders_cluster.py#L546)*
 
 (api-builders_cluster-build_cluster_from_params)=
 ## `builders_cluster.build_cluster_from_params`
@@ -154,7 +158,7 @@ build_cluster_from_params(params: 'ClusterParams', *, key, masses=None, n=None, 
 
 Unpack a ClusterParams θ-PyTree into build_cluster (the inference forward map).
 
-*Source: [`src/progenax/builders_cluster.py#L547`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders_cluster.py#L547)*
+*Source: [`src/progenax/builders_cluster.py#L561`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders_cluster.py#L561)*
 
 (api-builders_cluster-build_plummer_cluster)=
 ## `builders_cluster.build_plummer_cluster`
@@ -185,7 +189,7 @@ Build a Plummer IC through [`build_cluster`](builders_cluster.md#api-builders_cl
 [`ICResult`](builders.md#api-builders-icresult) with the units, shapes and modifier behavior documented
 by [`build_cluster`](builders_cluster.md#api-builders_cluster-build_cluster).
 
-*Source: [`src/progenax/builders_cluster.py#L371`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders_cluster.py#L371)*
+*Source: [`src/progenax/builders_cluster.py#L385`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders_cluster.py#L385)*
 
 (api-builders_cluster-build_king_cluster)=
 ## `builders_cluster.build_king_cluster`
@@ -222,7 +226,7 @@ by [`build_cluster`](builders_cluster.md#api-builders_cluster-build_cluster).
 [`KingProfile.from_W0_rc`](profiles.md#api-profiles-kingprofile-from_w0_rc) derives the tidal radius as the root of the
 Poisson solution; the matched DF reuses that solution.
 
-*Source: [`src/progenax/builders_cluster.py#L393`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders_cluster.py#L393)*
+*Source: [`src/progenax/builders_cluster.py#L407`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders_cluster.py#L407)*
 
 (api-builders_cluster-build_eff_cluster)=
 ## `builders_cluster.build_eff_cluster`
@@ -255,7 +259,7 @@ Build a truncated EFF IC through [`build_cluster`](builders_cluster.md#api-build
 [`ICResult`](builders.md#api-builders-icresult) with the units, shapes and modifier behavior documented
 by [`build_cluster`](builders_cluster.md#api-builders_cluster-build_cluster). EFF profile/DF boundary limitations still apply.
 
-*Source: [`src/progenax/builders_cluster.py#L425`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders_cluster.py#L425)*
+*Source: [`src/progenax/builders_cluster.py#L439`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders_cluster.py#L439)*
 
 (api-builders_cluster-build_michie_cluster)=
 ## `builders_cluster.build_michie_cluster`
@@ -294,7 +298,7 @@ by [`build_cluster`](builders_cluster.md#api-builders_cluster-build_cluster).
 default solve settings and concrete-input non-truncation guard.
 Consult [`matched_velocity_df`](builders_cluster.md#api-builders_cluster-matched_velocity_df) for custom profile solve domains.
 
-*Source: [`src/progenax/builders_cluster.py#L457`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders_cluster.py#L457)*
+*Source: [`src/progenax/builders_cluster.py#L471`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders_cluster.py#L471)*
 
 (api-builders_cluster-build_limepy_cluster)=
 ## `builders_cluster.build_limepy_cluster`
@@ -335,4 +339,4 @@ derives the tidal radius. Consult [`matched_velocity_df`](builders_cluster.md#ap
 profile solve domains. Stellar masses share this one spatial/velocity
 population; multicomponent equilibrium uses MultiComponentCluster.
 
-*Source: [`src/progenax/builders_cluster.py#L493`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders_cluster.py#L493)*
+*Source: [`src/progenax/builders_cluster.py#L507`](https://github.com/jaxstro/progenax/blob/main/src/progenax/builders_cluster.py#L507)*

@@ -18,8 +18,8 @@ Public symbols: **14**
 - [`MichieVelocityDF`](#api-kinematics-michievelocitydf)
 - [`LIMEPYVelocityDF`](#api-kinematics-limepyvelocitydf)
 - [`EFFVelocityDF`](#api-kinematics-effvelocitydf)
-- [`apply_solid_body_rotation`](#api-kinematics-apply_solid_body_rotation)
-- [`apply_differential_rotation`](#api-kinematics-apply_differential_rotation)
+- [`apply_lynden_bell_rotation`](#api-kinematics-apply_lynden_bell_rotation)
+- [`lynden_bell_rotation_surrogate`](#api-kinematics-lynden_bell_rotation_surrogate)
 - [`jeans_dispersion`](#api-kinematics-jeans_dispersion)
 - [`project_dispersion`](#api-kinematics-project_dispersion)
 - [`df_moment_dispersion`](#api-kinematics-df_moment_dispersion)
@@ -477,109 +477,73 @@ G is REQUIRED (explicit-units policy; e.g. `STELLAR.G`).
 
 *Source: [`src/progenax/kinematics/eff_df.py#L138`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/eff_df.py#L138)*
 
-(api-kinematics-apply_solid_body_rotation)=
-## `kinematics.apply_solid_body_rotation`
+(api-kinematics-apply_lynden_bell_rotation)=
+## `kinematics.apply_lynden_bell_rotation`
 
 *function*
 
-[∇ gradient-verified — 1 audit case](../50-validation/differentiability-audit.md)
-
 ```python
-apply_solid_body_rotation(velocities: Float[Array, 'N 3'], positions: Float[Array, 'N 3'], omega: float, axis: Float[Array, '3']) -> Float[Array, 'N 3']
+apply_lynden_bell_rotation(velocities: Float[Array, 'N 3'], positions: Float[Array, 'N 3'], u_reverse: Float[Array, 'N'], lam: Float[Array, ''], axis: Float[Array, '3']) -> Float[Array, 'N 3']
 ```
 
-Add solid body rotation to velocities.
+Rotate a spherical equilibrium by Lynden-Bell's (1960) velocity reversal.
 
-Adds streaming velocity v_rot = omega x r to existing velocities.
-
-For solid body rotation, all particles rotate with the same
-angular velocity omega, giving v_phi = omega * R (cylindrical R).
-
-:::{warning}
-Adds a streaming field without solving a rotating equilibrium.
-The energy change includes a cross term with the original velocities;
-setting a target virial ratio does not establish stationarity.
-:::
+Each star with `L_z < 0` about `axis` has its azimuthal velocity reflected
+when `u_reverse < lam`. Positions, speeds, energies and `L^2` are unchanged,
+so the density, the potential, the kinetic energy and the virial ratio are those
+of the input catalogue. The model is the equilibrium
+`f = f_2 [1 + lam Sgn(L_z)]`. Its mean `L_z` is `lam <|L_z|>` and its
+mean streaming `v_phi(R)` is `lam <|v_phi|>(R)`.
 
 **Args**
 
 | Parameter | Description |
 |---|---|
-| `velocities` | Input velocities (N, 3) |
-| `positions` | Particle positions (N, 3) |
-| `omega` | Angular velocity magnitude [rad/time] |
-| `axis` | Rotation axis vector (3,), will be normalized. Must be nonzero. |
+| `velocities` | Velocities (N, 3) drawn from a non-rotating spherical DF. |
+| `positions` | Positions (N, 3), centred on the cluster. |
+| `u_reverse` | One uniform on [0, 1) per star, independent of the catalogue. |
+| `lam` | Reversal probability, 0 <= lam <= 1. Not differentiable here: use [`lynden_bell_rotation_surrogate`](kinematics.md#api-kinematics-lynden_bell_rotation_surrogate) for d/d lam. |
+| `axis` | Rotation axis (3,), normalized internally; must be nonzero. |
 
 **Returns**
 
-Velocities with rotation added (N, 3)
+Velocities (N, 3). Pathwise derivatives in positions and velocities are
+exact (the reflection is continuous across `L_z = 0`).
 
-**Example**
+*Source: [`src/progenax/kinematics/rotation.py#L124`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/rotation.py#L124)*
 
-```pycon
->>> # Add rotation around z-axis with omega = 0.1 rad/Myr
->>> v_rot = apply_solid_body_rotation(
-...     velocities, positions,
-...     omega=0.1,
-...     axis=jnp.array([0., 0., 1.])
-... )
-```
-
-
-Reference:
-    Binney & Tremaine (2008) Section 4.8
-
-*Source: [`src/progenax/kinematics/rotation.py#L40`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/rotation.py#L40)*
-
-(api-kinematics-apply_differential_rotation)=
-## `kinematics.apply_differential_rotation`
+(api-kinematics-lynden_bell_rotation_surrogate)=
+## `kinematics.lynden_bell_rotation_surrogate`
 
 *function*
 
-[∇ gradient-verified — 2 audit cases](../50-validation/differentiability-audit.md)
-
 ```python
-apply_differential_rotation(velocities: Float[Array, 'N 3'], positions: Float[Array, 'N 3'], v_peak: float, R_peak: float, axis: Float[Array, '3']) -> Float[Array, 'N 3']
+lynden_bell_rotation_surrogate(observable, velocities: Float[Array, 'N 3'], positions: Float[Array, 'N 3'], u_reverse: Float[Array, 'N'], lam: Float[Array, ''], axis: Float[Array, '3'], *, probes=None) -> Float[Array, '']
 ```
 
-Add differential rotation with peaked rotation curve.
+Scalar whose value is `observable(rotated velocities)` and whose gradient is
+an unbiased estimate of `d E[observable]` in `lam` and in whatever moves the
+catalogue.
 
-Rotation curve: v_phi(R) = v_peak * (R/R_peak) * exp(1 - R/R_peak)
-
-This gives:
-    - v_phi(0) = 0 (no rotation at center)
-    - v_phi(R_peak) = v_peak (maximum rotation)
-    - v_phi -> 0 as R -> infinity (decreasing at large R)
-
-:::{warning}
-Adds a streaming field without solving a rotating equilibrium.
-The energy change includes a cross term with the original velocities;
-setting a target virial ratio does not establish stationarity.
-:::
+Each star with `L_z < 0` is a Bernoulli label with probability `lam`;
+stars with `L_z >= 0` have probability 0. The `lam` derivative is the
+single-label replacement term
+`sum_i 1[L_z,i < 0] [g(i reversed) - g(i kept)]`
+(`jaxstro.numerics.gradient_estimators.bernoulli_label_surrogate`). It is
+exact for any observable, additive or not. Derivatives in parameters that move
+positions and velocities are pathwise at fixed labels. Average over independent
+realizations for the expectation. `probes` (indices drawn uniformly with
+replacement) estimates the sum over stars without bias. First derivatives only.
 
 **Args**
 
 | Parameter | Description |
 |---|---|
-| `velocities` | Input velocities (N, 3) |
-| `positions` | Particle positions (N, 3) |
-| `v_peak` | Peak rotation velocity [velocity units] |
-| `R_peak` | Radius of peak rotation [length units] |
-| `axis` | Rotation axis vector (3,), will be normalized. Must be nonzero. |
+| `observable` | `velocities (N, 3) -> scalar`. It may close over positions and other differentiable quantities. |
+| `velocities, positions, u_reverse, lam, axis` | as in [`apply_lynden_bell_rotation`](kinematics.md#api-kinematics-apply_lynden_bell_rotation). |
+| `probes` | Optional integer indices for the replacement sum. |
 
-**Returns**
-
-Velocities with differential rotation added (N, 3)
-
-**Note**
-
-The peaked form v_phi(R) = v_peak (R/R_peak) exp(1 - R/R_peak) is a
-*phenomenological* rotation curve (smooth rise to a single peak at R_peak,
-then decay) chosen for convenience -- it is NOT taken from a specific paper.
-Lynden-Bell (1960), MNRAS 120, 204 is the classic reference for rotating
-stellar systems in general, not for this functional form.
-
-*Source: [`src/progenax/kinematics/rotation.py#L89`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/rotation.py#L89)*
+*Source: [`src/progenax/kinematics/rotation.py#L159`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/rotation.py#L159)*
 
 (api-kinematics-jeans_dispersion)=
 ## `kinematics.jeans_dispersion`
@@ -825,36 +789,28 @@ Cartesian velocities (N, 3) in velocity units
 *class*
 
 ```python
-RotationParams(solid_body: bool = False, differential: bool = False, pattern_speed: float = 0.0, v_peak: float = 0.0, r_peak: float = 1.0, axis: Optional[tuple[float, float, float]] = None) -> None
+RotationParams(lam: float = 0.0, axis: Optional[tuple[float, float, float]] = None) -> None
 ```
 
-Parameters for rotation velocity transforms.
+Lynden-Bell (1960) rotation of a spherical equilibrium.
 
-Supports both solid-body and differential rotation. Both can be
-applied together if desired.
+Stars with `L_z < 0` about `axis` have `v_phi` reflected with probability
+`lam` (0 <= lam <= 1). The result, `f = f_2 [1 + lam Sgn(L_z)]`, is an exact
+equilibrium with the density and energies of the non-rotating DF `f_2`
+(`progenax.kinematics.rotation`).
 
 **Attributes**
 
 | Parameter | Description |
 |---|---|
-| `solid_body` | Whether to apply solid-body rotation. |
-| `differential` | Whether to apply differential rotation. |
-| `pattern_speed` | Angular velocity for solid-body rotation [rad/time]. Maps to omega in apply_solid_body_rotation. |
-| `v_peak` | Peak rotation velocity for differential rotation [velocity units]. |
-| `r_peak` | Radius of peak rotation [length units]. |
-| `axis` | Rotation axis vector (3,). If None, uses z-axis [0, 0, 1]. Will be normalized internally. |
-
-**Notes**
-
-Solid-body: v_rot = omega x r (constant angular velocity)
-Differential: v_phi(R) = v_peak * (R/R_peak) * exp(1 - R/R_peak)
+| `lam` | Reversal probability; 1 makes every star prograde. |
+| `axis` | Rotation axis (3,); None is the z axis. Normalized internally. |
 
 **References**
 
 Lynden-Bell (1960) MNRAS 120, 204
-Binney & Tremaine (2008) Section 4.8
 
-*Source: [`src/progenax/kinematics/api.py#L57`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/api.py#L57)*
+*Source: [`src/progenax/kinematics/api.py#L55`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/api.py#L55)*
 
 (api-kinematics-velocitymodel)=
 ## `kinematics.VelocityModel`
@@ -885,11 +841,11 @@ DF (beta(r)=r^2/(r^2+r_a^2)).
 ```pycon
 >>> model = VelocityModel(
 ...     df=PlummerVelocityDF(r_h=1.0, anisotropy_radius=2.0),
-...     rotation=RotationParams(solid_body=True, pattern_speed=0.1),
+...     rotation=RotationParams(lam=0.5),
 ... )
 ```
 
-*Source: [`src/progenax/kinematics/api.py#L91`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/api.py#L91)*
+*Source: [`src/progenax/kinematics/api.py#L80`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/api.py#L80)*
 
 (api-kinematics-sample_velocities_pipeline)=
 ## `kinematics.sample_velocities_pipeline`
@@ -909,7 +865,7 @@ layers optional rotation and an optional virial rescale on top of the DF sample.
 Pipeline stages:
     1. Sample velocities from distribution function (model.df; carries any
        Osipkov-Merritt anisotropy intrinsically)
-    2. Apply rotation (solid-body and/or differential) if configured
+    2. Apply Lynden-Bell rotation if configured (speeds unchanged)
     3. Rescale to target virial ratio (only if model.target_Q is not None),
        then remove COM motion
 
@@ -950,4 +906,4 @@ velocities: Particle velocities (N, 3) [velocity units].
 - Virial rescaling uses O(N^2) pairwise potential energy calculation
 - COM motion is removed after rescaling
 
-*Source: [`src/progenax/kinematics/api.py#L121`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/api.py#L121)*
+*Source: [`src/progenax/kinematics/api.py#L110`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/api.py#L110)*

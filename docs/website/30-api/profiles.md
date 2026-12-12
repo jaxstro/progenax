@@ -863,13 +863,13 @@ solve_multimass_limepy(alpha_j: Float[Array, 'n_comp'], m_j: Float[Array, 'n_com
 Mass-segregation convenience over solve_multicomponent_limepy (Engine A).
 
 The Gieles & Zocchi (2015) equipartition parametrization: per-component rescaling
-rescale_j = mu_j^(2 delta), mu_j = m_j / bar_m, bar_m = sum_j m_j alpha_j (central
-density-weighted mean mass, Eq. 26), and per-component anisotropy radius
+rescale_j = mu_j^(2 delta), mu_j = m_j / bar_m, bar_m = sum_j m_j alpha_j /
+sum_j alpha_j (central density-weighted mean mass, Eq. 26), and per-component anisotropy radius
 hat_r_{a,j} = ra_hat * mu_j^eta (eta=0 = mass-independent, the paper default). At
 delta=0 every rescaling is 1 -- identical to solve_limepy_profile. ra_hat=None is
 the isotropic case. JIT/grad-safe in (alpha_j, m_j, W0, g, delta, ra_hat, eta).
 
-*Source: [`src/progenax/profiles/limepy_multimass.py#L343`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy_multimass.py#L343)*
+*Source: [`src/progenax/profiles/limepy_multimass.py#L358`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy_multimass.py#L358)*
 
 (api-profiles-find_alpha_for_masses)=
 ## `profiles.find_alpha_for_masses`
@@ -915,7 +915,7 @@ returned residual. Higher-order derivatives are not qualified.
 (alpha_j, residual): converged central density fractions (sum to 1, positive)
 and the final fractional residual max_j |f_j' - f_j| (reported, never branched on).
 
-*Source: [`src/progenax/profiles/limepy_multimass.py#L525`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy_multimass.py#L525)*
+*Source: [`src/progenax/profiles/limepy_multimass.py#L540`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/limepy_multimass.py#L540)*
 
 (api-profiles-effprofile)=
 ## `profiles.EFFProfile`

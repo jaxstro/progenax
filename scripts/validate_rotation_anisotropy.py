@@ -1,29 +1,28 @@
 #!/usr/bin/env python
 """
-Rotation transforms + Osipkov-Merritt anisotropy validation figures.
+Lynden-Bell rotation + Osipkov-Merritt anisotropy validation figures.
 
 Five publication-quality figures anchored to passing tests in
-``tests/validation/test_rotation_anisotropy_physics.py``, each printing
-expected-vs-measured.
+``tests/validation/test_rotation_anisotropy_physics.py`` and
+``tests/unit/kinematics/test_rotation.py``, each printing expected-vs-measured.
 
-Two distinct kinematic structures:
-  - ROTATION: an *additive* streaming transform v -> v + v_rot. Solid body gives
-    v_phi(R) = Omega R; the differential curve is v_phi(R)=v_peak(R/R_peak)e^{1-R/R_peak}.
-    We validate the added field v_rot = v_after - v_before (exact, scatter-free).
+Two kinematic structures, both equilibria:
+  - ROTATION (Lynden-Bell 1960): reversing v_phi of retrograde stars with
+    probability lam samples f = f_2 [1 + lam Sgn(L_z)], whose density is that of
+    f_2. First moment <v_phi>(R) = lam <|v_phi|>(R); second moments unchanged.
+    Oracle: the lam = 1 Plummer mean L_z = 2048/(49 99 sqrt 2) sqrt(G M a).
   - OSIPKOV-MERRITT ANISOTROPY: the `anisotropy_radius` r_a realizes
-    beta(r) = r^2/(r^2+r_a^2) *exactly* via a velocity-direction stretch
-    (Merritt 1985, Eq 15) -- in contrast to the self-consistent Michie-King DF,
-    whose beta is suppressed below this OM ceiling.
+    beta(r) = r^2/(r^2+r_a^2) via the OM DF (Merritt 1985).
 
 Figures (-> anchoring tests):
-  1. rotation_solid_body.png       added v_phi(R)=Omega R; L_z budget
-  2. rotation_differential.png     added v_phi(R) peaked curve
+  1. rotation_moments.png          <v_phi>(R) vs lam <|v_phi|>(R); mean L_z(lam) vs Lynden-Bell
+  2. rotation_second_moments.png   OM beta(r) and azimuthal dispersion before/after reversal
   3. om_anisotropy_beta.png        Plummer & EFF beta(r) vs exact OM target
-  4. rotation_gradient.png         AD vs central-FD d(KE)/d(Omega, v_peak); d beta/d r_a
-  5. rotation_velocity_field.png   face-on (x,y): isotropic vs solid-body streaming
+  4. rotation_gradient.png         r_h through the reversal (AD vs FD); lam by label replacement; r_a
+  5. rotation_velocity_field.png   face-on (x,y): isotropic vs lam = 1
 
 References:
-    Binney & Tremaine (2008) Sec 4.8; Merritt (1985), AJ 90, 1027; Lynden-Bell (1960).
+    Lynden-Bell (1960), MNRAS 120, 204; Merritt (1985), AJ 90, 1027.
 
 Usage:
     env -u VIRTUAL_ENV uv run --no-sync python scripts/validate_rotation_anisotropy.py
@@ -39,12 +38,16 @@ import numpy as np
 
 jax.config.update("jax_enable_x64", True)
 
+from progenax import build_cluster
 from progenax.kinematics import EFFVelocityDF, PlummerVelocityDF
 from progenax.kinematics.rotation import (
-    apply_differential_rotation,
-    apply_solid_body_rotation,
+    apply_lynden_bell_rotation,
+    lynden_bell_rotation_surrogate,
+    specific_angular_momentum_z,
 )
 from progenax.profiles import EFFProfile, PlummerProfile
+
+LB60_COEFF = 2048.0 / (49.0 * 99.0 * np.sqrt(2.0))  # Lynden-Bell (1960) p. 207
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _plotstyle import OI, apply_pub_style, panel_label, save_fig
@@ -91,126 +94,157 @@ def _beta_binned(pos, vel, edges):
 
 
 # ============================================================================
-# Figure 1 -- solid-body rotation
+# Figure 1 -- first moment of the Lynden-Bell family
 # ============================================================================
-def fig_solid_body(output_dir):
+def fig_moments(output_dir):
     print("\n" + "=" * 60)
-    print("FIG 1: solid-body rotation -- added v_phi(R) = Omega R")
+    print("FIG 1: <v_phi>(R) = lam <|v_phi|>(R); mean L_z(lam) vs Lynden-Bell (1960)")
     print("=" * 60)
-
-    omega = 0.3
     m, pos, vel = _isotropic_ic()
-    dvel = apply_solid_body_rotation(vel, pos, omega, ZAXIS) - vel
-    R, dphi = _cyl(pos, dvel)
-    sel = R < 3.0
-    slope, intercept = np.polyfit(R[sel], dphi[sel], 1)
-    resid = float(np.max(np.abs(dphi[sel] - omega * R[sel])))
-    Rcyl = np.sqrt(np.asarray(pos[:, 0]) ** 2 + np.asarray(pos[:, 1]) ** 2)
-    dLz = float(jnp.sum(m * (pos[:, 0] * dvel[:, 1] - pos[:, 1] * dvel[:, 0])))
-    Lz_exp = omega * float(np.sum(np.asarray(m) * Rcyl**2))
-    slope_pass = abs(slope - omega) < 1e-6
-    lz_pass = abs(dLz - Lz_exp) / Lz_exp < 1e-6
-    passed = slope_pass and lz_pass
-    print(
-        f"  fitted slope = {slope:.6f} (Omega={omega})  max resid={resid:.1e}  "
-        f"-> {'PASS' if slope_pass else 'FAIL'}"
-    )
-    print(
-        f"  added L_z = {dLz:.1f} vs Omega*sum(m R^2) = {Lz_exp:.1f}  "
-        f"-> {'PASS' if lz_pass else 'FAIL'}"
-    )
+    n = pos.shape[0]
+    u = jax.random.uniform(jax.random.PRNGKey(4), (n,))
+    R, vphi0 = _cyl(pos, vel)
+    edges = np.quantile(R[R < 4.0], np.linspace(0.0, 1.0, 11))
+    mids = 0.5 * (edges[:-1] + edges[1:])
+    fig, (axA, axB) = plt.subplots(1, 2, figsize=(7.0, 3.0))
+    worst = 0.0
+    for lam, col in zip((0.3, 0.6, 1.0), (OI["sky"], OI["blue"], OI["vermilion"])):
+        _, vphi1 = _cyl(pos, apply_lynden_bell_rotation(vel, pos, u, lam, ZAXIS))
+        meas, pred, se = [], [], []
+        for lo, hi in zip(edges[:-1], edges[1:]):
+            sel = (R >= lo) & (R < hi)
+            meas.append(np.mean(vphi1[sel]))
+            pred.append(lam * np.mean(np.abs(vphi0[sel])))
+            se.append(np.std(vphi1[sel]) / np.sqrt(sel.sum()))
+        meas, pred, se = map(np.asarray, (meas, pred, se))
+        pull = np.max(np.abs(meas - pred) / se)
+        worst = max(worst, pull)
+        print(
+            f"  lam={lam}: max |<v_phi> - lam<|v_phi|>| / SE over 10 bins = {pull:.2f}"
+        )
+        axA.plot(mids, pred, "-", color=col, lw=1.6)
+        axA.errorbar(
+            mids, meas, se, fmt="o", color=col, ms=3.5, label=rf"$\lambda={lam}$"
+        )
+    axA.set_xlabel(r"cylindrical $R$ [pc]")
+    axA.set_ylabel(r"$\langle v_\phi\rangle$")
+    axA.legend(loc="upper right", title=r"line: $\lambda\langle|v_\phi|\rangle$")
+    panel_label(axA, "(a)", loc="upper left")
 
-    fig, ax = plt.subplots(figsize=(3.9, 3.4))
-    idx = np.argsort(R[sel])[::200]
-    ax.plot(
-        R[sel][idx],
-        dphi[sel][idx],
-        "o",
-        color=OI["sky"],
-        ms=3,
-        mec="none",
-        alpha=0.5,
-        label="per particle",
+    lz0 = specific_angular_momentum_z(vel, pos, ZAXIS)
+    lams = np.linspace(0.0, 1.0, 6)
+    a_pl = float(PlummerProfile(r_h=1.0).a)
+    oracle = LB60_COEFF * np.sqrt(G * float(jnp.sum(m)) * a_pl)
+    mean_lz = [
+        float(
+            jnp.mean(
+                specific_angular_momentum_z(
+                    apply_lynden_bell_rotation(vel, pos, u, lam, ZAXIS), pos, ZAXIS
+                )
+            )
+        )
+        for lam in lams
+    ]
+    sem = float(jnp.std(lz0)) / np.sqrt(n)
+    rel = mean_lz[-1] / oracle - 1.0
+    print(
+        f"  lam=1 mean L_z = {mean_lz[-1]:.5f} vs Lynden-Bell {oracle:.5f}: "
+        f"rel {rel:+.2e} ({(mean_lz[-1] - oracle) / sem:+.2f} SE)"
     )
-    rr = np.linspace(0, 3, 50)
-    ax.plot(
-        rr,
-        omega * rr,
+    axB.plot(
+        lams,
+        lams * oracle,
         "-",
-        color=OI["vermilion"],
-        lw=2.0,
-        label=rf"$\Omega R$ ($\Omega={omega}$)",
+        color=OI["black"],
+        lw=1.6,
+        label=r"$\lambda\,\frac{2048}{49\cdot99\sqrt{2}}\sqrt{GMa}$",
     )
-    ax.set_xlabel(r"cylindrical $R$ [pc]")
-    ax.set_ylabel(r"added $v_\phi$ [code units]")
-    ax.set_xlim(0, 3)
-    ax.legend(loc="upper left")
-    ax.text(
-        0.96,
-        0.06,
-        rf"slope $={slope:.4f}$" + "\n" + r"$L_z$ err $<10^{-6}$",
-        transform=ax.transAxes,
-        ha="right",
-        va="bottom",
-        fontsize=8,
-        bbox=dict(boxstyle="round,pad=0.2", fc="white", ec="0.7", lw=0.5),
+    axB.errorbar(
+        lams, mean_lz, sem, fmt="o", color=OI["vermilion"], ms=4, label="sampled"
     )
+    axB.set_xlabel(r"$\lambda$")
+    axB.set_ylabel(r"$\langle L_z\rangle$ per unit mass")
+    axB.legend(loc="upper left", fontsize=7.5)
+    panel_label(axB, "(b)", loc="lower right")
     fig.tight_layout(pad=0.4)
-    save_fig(fig, output_dir, "rotation_solid_body")
-    print("  saved rotation_solid_body.{png,pdf}")
+    save_fig(fig, output_dir, "rotation_moments")
+    passed = worst < 4.0 and abs(mean_lz[-1] - oracle) < 4.0 * sem
+    print(f"  -> {'PASS' if passed else 'FAIL'}")
     return passed
 
 
 # ============================================================================
-# Figure 2 -- differential rotation
+# Figure 2 -- second moments unchanged by the reversal
 # ============================================================================
-def fig_differential(output_dir):
+def fig_second_moments(output_dir):
     print("\n" + "=" * 60)
-    print("FIG 2: differential rotation -- added v_phi(R) peaked curve")
+    print("FIG 2: OM beta(r) unchanged; sigma_phi^2 = <v_phi^2> - lam^2 <|v_phi|>^2")
     print("=" * 60)
-
-    v_peak, R_peak = 2.0, 1.0
-    m, pos, vel = _isotropic_ic()
-    dvel = apply_differential_rotation(vel, pos, v_peak, R_peak, ZAXIS) - vel
-    R, dphi = _cyl(pos, dvel)
-    expected = v_peak * (R / R_peak) * np.exp(1 - R / R_peak)
-    resid = float(np.max(np.abs(dphi - expected)))
-    passed = resid < 1e-6
-    print(f"  max |v_phi - curve| = {resid:.1e}  -> {'PASS' if passed else 'FAIL'}")
-
-    fig, ax = plt.subplots(figsize=(3.9, 3.4))
-    sel = R < 5.0
-    idx = np.argsort(R[sel])[::200]
-    ax.plot(
-        R[sel][idx],
-        dphi[sel][idx],
-        "o",
-        color=OI["sky"],
-        ms=3,
-        mec="none",
-        alpha=0.5,
-        label="per particle",
+    r_a, lam = 1.5, 1.0
+    m = jnp.ones(N_SAMPLES)
+    kp, kv = jax.random.split(jax.random.PRNGKey(SEED))
+    pos = PlummerProfile(r_h=1.0).sample_positions(m, kp)
+    vel = PlummerVelocityDF(r_h=1.0, anisotropy_radius=r_a).sample_velocities(
+        pos, m, kv, G=G
     )
-    rr = np.linspace(0, 5, 200)
-    ax.plot(
-        rr,
-        v_peak * (rr / R_peak) * np.exp(1 - rr / R_peak),
+    u = jax.random.uniform(jax.random.PRNGKey(5), (N_SAMPLES,))
+    rot = apply_lynden_bell_rotation(vel, pos, u, lam, ZAXIS)
+    edges = [(0.3, 0.6), (0.6, 0.9), (0.9, 1.3), (1.3, 1.8), (1.8, 2.5), (2.5, 3.5)]
+    mb, b0 = _beta_binned(pos, vel, edges)
+    _, b1 = _beta_binned(pos, rot, edges)
+    dbeta = float(np.max(np.abs(b1 - b0)))
+    print(f"  max |beta_after - beta_before| = {dbeta:.1e} (star-by-star invariant)")
+    R, vp0 = _cyl(pos, vel)
+    _, vp1 = _cyl(pos, rot)
+    qe = np.quantile(R[R < 4.0], np.linspace(0, 1, 9))
+    mids, s_meas, s_pred = [], [], []
+    for lo, hi in zip(qe[:-1], qe[1:]):
+        sel = (R >= lo) & (R < hi)
+        mids.append(np.mean(R[sel]))
+        s_meas.append(np.std(vp1[sel]))
+        s_pred.append(
+            np.sqrt(np.mean(vp0[sel] ** 2) - lam**2 * np.mean(np.abs(vp0[sel])) ** 2)
+        )
+    dsig = float(np.max(np.abs(np.asarray(s_meas) / np.asarray(s_pred) - 1.0)))
+    print(f"  sigma_phi about the mean vs prediction: max rel dev {dsig:.1e}")
+    fig, (axA, axB) = plt.subplots(1, 2, figsize=(7.0, 3.0))
+    rr = np.linspace(0.1, 3.5, 200)
+    axA.plot(
+        rr, rr**2 / (rr**2 + r_a**2), "-", color=OI["black"], lw=1.6, label="OM target"
+    )
+    axA.plot(mb, b0, "o", color=OI["blue"], ms=5, label="before")
+    axA.plot(mb, b1, "x", color=OI["vermilion"], ms=6, label=r"after ($\lambda=1$)")
+    axA.set_xlabel(r"$r$ [pc]")
+    axA.set_ylabel(r"$\beta(r)$")
+    axA.legend(loc="lower right")
+    panel_label(axA, "(a)", loc="upper left")
+    axB.plot(
+        mids,
+        [np.std(vp0[(R >= lo) & (R < hi)]) for lo, hi in zip(qe[:-1], qe[1:])],
+        "o-",
+        color=OI["blue"],
+        ms=4,
+        label=r"$\sigma_\phi$ before",
+    )
+    axB.plot(
+        mids,
+        s_pred,
         "-",
-        color=OI["vermilion"],
-        lw=2.0,
-        label=r"$v_{\rm peak}\frac{R}{R_p}e^{1-R/R_p}$",
+        color=OI["black"],
+        lw=1.4,
+        label=r"$\sqrt{\langle v_\phi^2\rangle-\lambda^2\langle|v_\phi|\rangle^2}$",
     )
-    ax.axvline(R_peak, color="0.5", ls=":", lw=1.0)
-    ax.axhline(v_peak, color="0.5", ls=":", lw=1.0)
-    ax.text(R_peak + 0.1, 0.3, r"$R_{\rm peak}$", color="0.4", fontsize=8.5)
-    ax.set_xlabel(r"cylindrical $R$ [pc]")
-    ax.set_ylabel(r"added $v_\phi$ [code units]")
-    ax.set_xlim(0, 5)
-    ax.set_ylim(0, v_peak * 1.15)
-    ax.legend(loc="upper right")
+    axB.plot(
+        mids, s_meas, "s", color=OI["vermilion"], ms=4, label=r"$\sigma_\phi$ after"
+    )
+    axB.set_xlabel(r"cylindrical $R$ [pc]")
+    axB.set_ylabel(r"$\sigma_\phi$")
+    axB.legend(loc="upper right", fontsize=7)
+    panel_label(axB, "(b)", loc="lower left")
     fig.tight_layout(pad=0.4)
-    save_fig(fig, output_dir, "rotation_differential")
-    print("  saved rotation_differential.{png,pdf}")
+    save_fig(fig, output_dir, "rotation_second_moments")
+    passed = dbeta < 1e-10 and dsig < 1e-10
+    print(f"  -> {'PASS' if passed else 'FAIL'}")
     return passed
 
 
@@ -317,19 +351,72 @@ def _grad_sweep(loss, xs, h):
     return ad, fd, rel
 
 
+def _lam_panel(ax, m, pos, vel, n_draws=2048):
+    """lam enters through which stars are reversed. The label-replacement
+    surrogate's lam-gradient, averaged over draws, against the exact
+    d/dlam E[g] for g = <L_z>^2: each retrograde star adds d_i = 2|L_z,i|/N
+    independently with probability lam, so
+    E[g] = (m0 + lam S)^2 + lam (1 - lam) V, S = sum d_i, V = sum d_i^2."""
+    # The surrogate evaluates g once per retrograde star, so its cost is O(N^2)
+    # per draw; 400 stars and sequential draws keep memory small.
+    pos, vel = pos[:400], vel[:400]
+    n = pos.shape[0]
+    lz = specific_angular_momentum_z(vel, pos, ZAXIS)
+    d = jnp.where(lz < 0.0, -2.0 * lz, 0.0) / n
+    m0, S, V = float(jnp.mean(lz)), float(jnp.sum(d)), float(jnp.sum(d * d))
+
+    def obs(v):
+        return jnp.mean(specific_angular_momentum_z(v, pos, ZAXIS)) ** 2
+
+    lams = np.linspace(0.1, 0.9, 5)
+    means, ses, exact = [], [], []
+    keys = jax.random.split(jax.random.PRNGKey(9), n_draws)
+    for lam in lams:
+
+        def one(k, lam=lam):
+            u = jax.random.uniform(k, (n,))
+            return jax.grad(
+                lambda l: lynden_bell_rotation_surrogate(obs, vel, pos, u, l, ZAXIS)
+            )(lam)
+
+        g = jax.lax.map(jax.jit(one), keys, batch_size=64)
+        means.append(float(jnp.mean(g)))
+        ses.append(float(jnp.std(g)) / np.sqrt(n_draws))
+        exact.append(2.0 * (m0 + lam * S) * S + (1.0 - 2.0 * lam) * V)
+    means, ses, exact = map(np.asarray, (means, ses, exact))
+    pull = float(np.max(np.abs(means - exact) / ses))
+    print(f"  d E[<L_z>^2]/d lam, label replacement vs exact: max pull {pull:.2f} SE")
+    ax.plot(lams, exact, "-", color=OI["blue"], lw=1.8, label="exact")
+    ax.errorbar(
+        lams,
+        means,
+        ses,
+        fmt="o",
+        color=OI["vermilion"],
+        ms=4,
+        mfc="none",
+        label="label replacement",
+    )
+    ax.set_xlabel(r"$\lambda$")
+    ax.set_ylabel(r"$\partial\,\mathbb{E}[\langle L_z\rangle^2] / \partial\lambda$")
+    ax.legend(loc="best")
+    panel_label(ax, "(b)", loc="upper left")
+    return pull < 4.0
+
+
 def fig_gradient(output_dir):
     print("\n" + "=" * 60)
     print("FIG 4: gradient validation (autodiff vs finite difference)")
     print("=" * 60)
     m, pos, vel = _isotropic_ic(n=3000)
 
-    def rot_ke_omega(omega):
-        v = apply_solid_body_rotation(vel, pos, omega, ZAXIS)
-        return jnp.sum(m * jnp.sum(v**2, axis=1))
-
-    def rot_ke_vpeak(v_peak):
-        v = apply_differential_rotation(vel, pos, v_peak, 1.0, ZAXIS)
-        return jnp.sum(m * jnp.sum(v**2, axis=1))
+    def mean_lz_rh(r_h):
+        # Pathwise through the reflection: r_h rescales positions and velocities
+        # self-similarly, so no star crosses L_z = 0 and the map is smooth.
+        ic = build_cluster(
+            PlummerProfile(r_h=r_h), masses=m, key=jax.random.PRNGKey(2), rotation=0.6
+        )
+        return jnp.mean(specific_angular_momentum_z(ic.velocities, ic.positions, ZAXIS))
 
     # r_a anisotropy: with a fixed PRNG key the OM stretch makes <v_r^2> a smooth,
     # deterministic function of r_a (the random draws are fixed, then r_a-scaled).
@@ -347,19 +434,11 @@ def fig_gradient(output_dir):
 
     specs = [
         (
-            "Omega",
-            r"$\Omega$ [rad/Myr]",
-            r"$\partial\,T_{\rm rot} / \partial \Omega$",
-            rot_ke_omega,
-            np.linspace(0.1, 0.6, 9),
-            1e-5,
-        ),
-        (
-            "v_peak",
-            r"$v_{\rm peak}$",
-            r"$\partial\,T_{\rm rot} / \partial v_{\rm peak}$",
-            rot_ke_vpeak,
-            np.linspace(1.0, 3.0, 9),
+            "r_h",
+            r"$r_h$ [pc]",
+            r"$\partial\,\langle L_z\rangle / \partial r_h$ ($\lambda=0.6$)",
+            mean_lz_rh,
+            np.linspace(0.7, 1.5, 9),
             1e-5,
         ),
         (
@@ -374,7 +453,8 @@ def fig_gradient(output_dir):
 
     fig, axes = plt.subplots(1, 3, figsize=(7.2, 2.7))
     worst = 0.0
-    for ax, (key, xlab, ylab, loss, xs, h), tag in zip(axes, specs, "abc"):
+    lam_ok = _lam_panel(axes[1], m, pos, vel)
+    for ax, (key, xlab, ylab, loss, xs, h), tag in zip(axes[[0, 2]], specs, "ac"):
         ad, fd, rel = _grad_sweep(loss, xs, h)
         worst = max(worst, float(np.max(rel)))
         ax.plot(xs, ad, "-", color=OI["blue"], lw=1.8, label="autodiff", zorder=2)
@@ -408,7 +488,7 @@ def fig_gradient(output_dir):
             f"-> {'DIFFERENTIABLE' if np.max(rel) < 1e-3 else 'CHECK'}"
         )
 
-    passed = worst < 1e-3
+    passed = worst < 1e-3 and lam_ok
     print(f"  overall worst rel err {worst:.2e}  -> {'PASS' if passed else 'FAIL'}")
     fig.tight_layout(pad=0.4, w_pad=0.8)
     save_fig(fig, output_dir, "rotation_gradient")
@@ -417,14 +497,13 @@ def fig_gradient(output_dir):
 
 
 # ============================================================================
-# Figure 5 -- face-on velocity field: isotropic vs solid-body
+# Figure 5 -- face-on velocity field: isotropic vs Lynden-Bell lam = 1
 # ============================================================================
 def fig_velocity_field(output_dir):
     print("\n" + "=" * 60)
-    print("FIG 5: face-on velocity field (isotropic vs solid-body)")
+    print("FIG 5: face-on velocity field (isotropic vs lam = 1)")
     print("=" * 60)
 
-    omega = 0.3
     m, pos, vel = _isotropic_ic(n=20_000, seed=3)
     x, y, z = np.asarray(pos[:, 0]), np.asarray(pos[:, 1]), np.asarray(pos[:, 2])
     R = np.sqrt(x**2 + y**2)
@@ -435,17 +514,17 @@ def fig_velocity_field(output_dir):
         idx = rng.choice(idx, 280, replace=False)
 
     vx, vy = np.asarray(vel[:, 0]), np.asarray(vel[:, 1])
-    # isotropic in-plane directions (unit), and solid-body streaming directions
+    # in-plane velocity directions (unit) before and after the reversal
     norm_i = np.hypot(vx[idx], vy[idx]) + 1e-30
-    vrot = apply_solid_body_rotation(vel, pos, omega, ZAXIS) - vel
+    u = jax.random.uniform(jax.random.PRNGKey(6), (pos.shape[0],))
+    vrot = apply_lynden_bell_rotation(vel, pos, u, 1.0, ZAXIS)
     sx, sy = np.asarray(vrot[:, 0]), np.asarray(vrot[:, 1])
     norm_s = np.hypot(sx[idx], sy[idx]) + 1e-30
     vphi = (x[idx] * sy[idx] - y[idx] * sx[idx]) / (R[idx] + 1e-30)
-    mean_vphi = float(np.mean(vphi))
-    coherent = bool(np.all(vphi > 0))  # solid-body: all co-rotating
+    coherent = bool(np.all(vphi >= 0))  # lam = 1: every star prograde
     print(
-        f"  solid-body streaming: all co-rotating (v_phi>0): {coherent}; "
-        f"<v_phi>={mean_vphi:.3f}  -> {'PASS' if coherent else 'FAIL'}"
+        f"  lam=1: every star prograde (v_phi>=0): {coherent}; "
+        f"<v_phi>={float(np.mean(vphi)):.3f}  -> {'PASS' if coherent else 'FAIL'}"
     )
 
     fig, (axA, axB) = plt.subplots(1, 2, figsize=(6.8, 3.4), sharex=True, sharey=True)
@@ -474,7 +553,7 @@ def fig_velocity_field(output_dir):
         scale=22,
         width=0.005,
     )
-    axB.set_title(rf"$+$ solid body ($\Omega={omega}$)", fontsize=9)
+    axB.set_title(r"Lynden-Bell, $\lambda=1$", fontsize=9)
     axB.set_xlabel(r"$x$ [pc]")
     panel_label(axB, "(b)", loc="upper left")
     for ax in (axA, axB):
@@ -495,8 +574,8 @@ def main():
     os.makedirs(OUTPUT_DIR, exist_ok=True)
 
     results = {
-        "Fig 1  solid-body rotation": fig_solid_body(OUTPUT_DIR),
-        "Fig 2  differential rotation": fig_differential(OUTPUT_DIR),
+        "Fig 1  Lynden-Bell first moment": fig_moments(OUTPUT_DIR),
+        "Fig 2  second moments unchanged": fig_second_moments(OUTPUT_DIR),
         "Fig 3  Osipkov-Merritt anisotropy": fig_om_anisotropy(OUTPUT_DIR),
         "Fig 4  gradient validation (AD vs FD)": fig_gradient(OUTPUT_DIR),
         "Fig 5  face-on velocity field": fig_velocity_field(OUTPUT_DIR),

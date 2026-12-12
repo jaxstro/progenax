@@ -1,6 +1,6 @@
 ---
 title: Cluster-builder validation
-description: "Validation of the build_cluster convenience IC-builder layer: virial equilibrium across all five profiles, density recovery, tidal truncation, solid-body / differential rotation, and Osipkov-Merritt anisotropy — all through the one-call build_cluster / alias API."
+description: "Validation of the build_cluster convenience IC-builder layer: virial equilibrium across all five profiles, density recovery, tidal truncation, Lynden-Bell rotation, and Osipkov-Merritt anisotropy — all through the one-call build_cluster / alias API."
 ---
 # Cluster-builder validation
 
@@ -63,14 +63,14 @@ implied by this page.
   - exact $0$
   - $0.000$ (survivor fraction $0.71$)
   - `apply_tidal_truncation` (hard cut)
-* - Rotation $L_z(\omega)$ slope vs $\Sigma m R^2$
-  - rel err $<10^{-9}$
-  - $4.7\times10^{-16}$ (machine-exact)
-  - solid-body overlay
-* - Differential $v_\phi(R)$ overlay
-  - max rel $<0.15$
-  - $0.057$
-  - peaked rotation curve
+* - Rotation: $\lambda=1$ Plummer $\langle L_z\rangle$ vs Lynden-Bell (1960)
+  - $<4$ standard errors
+  - $+0.14$ per cent ($0.25$ SE, $N=4\times10^4$)
+  - velocity reversal
+* - Rotation leaves $Q$ unchanged
+  - $|Q(\lambda)/Q(0)-1|<10^{-12}$
+  - $0$ (bit-identical kinetic energy)
+  - reversal keeps every speed
 * - Anisotropy $\beta(r)$ vs $r^2/(r^2+r_a^2)$
   - max dev $<0.05$
   - $0.0187$
@@ -106,17 +106,19 @@ native-$r_t$ King/LIMEPY model provides a matched lowered continuum DF. Revirial
 the energy ratio; it does not make the stripped distribution stationary.
 :::
 
-## Rotation: solid-body and differential
+## Rotation: Lynden-Bell velocity reversal
 
 :::{figure} figures/cluster_rotation_Lz.png
 :label: fig-cluster-rotation
 :width: 80%
 
-**Left:** solid-body angular momentum $L_z(\omega)$ is exactly linear with slope
-$\Sigma m R^2$ (measured to machine precision, rel err $4.7\times10^{-16}$, since the
-overlay leaves positions unchanged). **Right:** a differential `RotationSpec` produces a
-peaked $v_\phi(R)$ curve recovered to $<6\%$ in the inner region. Rotation injects net
-$L_z$; it is a streaming transform, not a self-consistent rotating DF.
+**Left:** mean $L_z$ per star of `build_plummer_cluster(rotation=lam)` ($r_h=1$ pc,
+$N=4\times10^4$, $1\,M_\odot$ stars) against $\lambda$ times Lynden-Bell's
+(1960) value $\frac{2048}{49\cdot99\sqrt2}\sqrt{GMa}$; at $\lambda=1$ the build is
+$0.14$ per cent high, $0.25$ standard errors. **Right:** the virial ratio is the
+same for every $\lambda$ to the last bit, because the reversal changes only the
+direction of $v_\phi$. The rotating cluster is an equilibrium with the density
+of the non-rotating one ([theory](../10-theory/velocity-dfs/rotation-anisotropy.md)).
 :::
 
 ## Osipkov-Merritt anisotropy
@@ -136,11 +138,14 @@ their anisotropy intrinsically (set $r_a$ on the profile).
 
 Selected builder parameters have registered checks in the release gradient gate
 ([](./differentiability-audit.md)) with a **measured** AD-vs-FD tolerance: `build_cluster`
-in `r_h` (machine-exact), `anisotropy_radius`, and rotation $\omega$; the per-family alias
-paths (King `r_c`, EFF $\gamma$, Michie/LIMEPY `W0`); and `build_cluster_from_params` in
-`r_h` through the `ClusterParams` θ-PyTree. The `tidal_radius` channel is a **straight-through
-surrogate** (live but not finite-difference-consistent by design) and is covered by a
-dedicated live-gradient teeth test rather than a false FD-consistent case.
+in `r_h` (machine-exact), `anisotropy_radius`, `tidal_radius` (radii drawn from the
+truncated profile, smooth in $r_t$) and $r_h$ through a Lynden-Bell rotating build
+($|\text{ratio}-1|=1.3\times10^{-9}$); the per-family alias paths (King `r_c`, EFF
+$\gamma$, Michie/LIMEPY `W0`); and `build_cluster_from_params` in `r_h` through the
+`ClusterParams` θ-PyTree. The reversal probability $\lambda$ acts through which stars are
+reversed, so its derivative is the label-replacement surrogate
+`lynden_bell_rotation_surrogate`, not a pathwise gradient (differentiating the build in
+$\lambda$ raises).
 
 ## Single-population unit contract
 

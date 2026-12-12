@@ -79,9 +79,10 @@ The figures are produced by the modular **ICViz** library (`laboratory/icviz/` �
 | **LIMEPY DF** | `LIMEPYVelocityDF` | Lowered-isothermal f(E) (multi-mass) | Parity vs canonical LIMEPY code |
 
 `PlummerVelocityDF` and `EFFVelocityDF` take an optional `anisotropy_radius` (Osipkov–Merritt
-radial anisotropy, β(r) = r²/(r²+r_a²)). Rotation overlays: `apply_solid_body_rotation()`,
-`apply_differential_rotation()` (kinematic overlays — they inject energy/L_z and are NOT
-stationary equilibria).
+radial anisotropy, β(r) = r²/(r²+r_a²)). Rotation: `build_cluster(..., rotation=lam)` or
+`apply_lynden_bell_rotation()` reverses v_φ of retrograde stars with probability λ
+(Lynden-Bell 1960), an exact equilibrium with the density, Q and β(r) of the non-rotating
+model; `lynden_bell_rotation_surrogate()` gives the exact λ derivative.
 
 ### Multi-component clusters
 

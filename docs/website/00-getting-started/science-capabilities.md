@@ -91,11 +91,12 @@ rendering, selection, or a downstream likelihood.
     is the model
   - OM $\beta(r)$ realized exactly via the Merritt velocity stretch
     ([evidence](../50-validation/rotation-om-anisotropy.md))
-* - **Rotation** (solid-body, differential) — additive streaming
-    transforms
-  - Rotating clusters; composable with any DF above
-  - Streaming $v_\phi(R)$ and angular-momentum budget verified exactly
-    (additive transform, no scatter noise)
+* - **Rotation** (Lynden-Bell 1960 velocity reversal) — an
+    equilibrium for any spherical DF above
+  - Rotating clusters with the density, $Q$ and $\beta(r)$ of the
+    non-rotating model
+  - Plummer $\lambda=1$ mean $L_z$ matches Lynden-Bell's published value
+    to $0.13$ per cent ($0.5$ standard errors)
     ([evidence](../50-validation/rotation-om-anisotropy.md))
 ```
 

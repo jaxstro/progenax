@@ -157,9 +157,8 @@ Each component composes with the modifier layers:
   generator `energy_sorted_segregation`
   ([](../tidal-and-substructure/mass-segregation.md)) when the science
   calls for segregation imposed on a single-mass profile.
-- Rotation stays a post-hoc transform (`apply_solid_body_rotation`,
-  `apply_differential_rotation`,
-  [](../velocity-dfs/rotation-anisotropy.md)) for either engine.
+- Rotation is Lynden-Bell's velocity reversal (`apply_lynden_bell_rotation`,
+  [](../velocity-dfs/rotation-anisotropy.md)), an equilibrium for either engine.
 
 `sample_cluster` returns an `ICResult` whose `component_id` labels each
 star's generating component, so per-population diagnostics (radial

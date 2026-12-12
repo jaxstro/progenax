@@ -42,7 +42,7 @@ radial anisotropy ({cite:t}`Merritt1985`) and rigid/differential rotation.
   - Numerically-evaluated isotropic DF from EFF $\rho(r)$ via Eddington inversion
 * - [](rotation-anisotropy.md)
   - any of the above
-  - Osipkov-Merritt anisotropy radius $r_a$, solid-body rotation $\Omega$, differential-rotation profile $\Omega(r)$
+  - Osipkov-Merritt anisotropy radius $r_a$; Lynden-Bell rotation, reversal probability $\lambda$
 ```
 
 ## What "equilibrium" means

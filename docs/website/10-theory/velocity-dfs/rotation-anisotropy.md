@@ -1,6 +1,6 @@
 ---
 title: Anisotropy and rotation
-description: Osipkov-Merritt radial anisotropy and solid-body / differential rotation extensions to progenax's isotropic equilibrium velocity DFs.
+description: Osipkov-Merritt radial anisotropy and Lynden-Bell (1960) rotation, two extensions of progenax's isotropic equilibrium velocity DFs that keep the cluster in equilibrium.
 ---
 
 # Anisotropy and rotation
@@ -18,23 +18,24 @@ progenax extends each isotropic DF with two compositional layers:
    ($r_a$, the *anisotropy radius*) generalisation that makes the
    velocity ellipsoid radially biased outside $r_a$ and stays
    isotropic within.
-2. **Rotation** — solid-body or differential, applied as an additive
-   tangential velocity on top of the isotropic base.
+2. **Rotation** — the construction of {cite:t}`LyndenBell1960`: reverse
+   the azimuthal motion of retrograde stars with probability $\lambda$.
+   The density, the potential and every speed are unchanged, so the
+   rotating cluster is still an exact equilibrium.
 
 The two layers attach differently: anisotropy is *intrinsic to the DF*
 (an `anisotropy_radius` constructor argument on `PlummerVelocityDF` /
-`EFFVelocityDF`), while the rotation overlays are *plain functions* applied
-to the already-sampled `(velocities, positions)` arrays (or declared via
-`RotationParams` in the pipeline). Progenax first samples the selected isotropic or
-anisotropic DF, then adds the prescribed streaming field. There is no reverse-order
-anisotropy transform in this interface. When measuring random-motion anisotropy,
-subtract the prescribed streaming field before calculating velocity moments.
+`EFFVelocityDF`), while rotation is a function applied to the
+already-sampled `(velocities, positions)` arrays (or declared via
+`rotation=` in `build_cluster` and `RotationParams` in the pipeline).
+Because the reversal keeps $v_r$ and $v_\theta^2+v_\phi^2$ of every star,
+the anisotropy profile $\beta(r)$ of the DF holds after rotation too.
 
 :::{admonition} Who this page is for
 :class: note
 **Audience:** new students & researchers adding radial anisotropy or rotation to an isotropic equilibrium DF; no prior stellar-dynamics literature assumed.
 **Prerequisites:** the [Plummer DF](plummer-dfs.md) (the isotropic base these layers modify). For the *self-consistent* anisotropic King model see [Michie–King](michie-king.md).
-**You'll get:** the Osipkov–Merritt construction ($\beta(r) = r^2/(r^2+r_a^2)$) and its non-negativity bound, solid-body and differential rotation as additive tangential flows, and how the two layers compose.
+**You'll get:** the Osipkov–Merritt construction ($\beta(r) = r^2/(r^2+r_a^2)$) and its non-negativity bound, how a spherical cluster can rotate without changing its density, and how the two layers compose.
 :::
 
 ## Osipkov-Merritt anisotropy
@@ -177,118 +178,105 @@ configurations. Their ordering is a result for those configurations, not a
 general ceiling theorem.
 :::
 
-## Solid-body rotation
+## Rotation: Lynden-Bell's velocity reversal
 
-The simplest rotation prescription adds a tangential velocity
-$\mathbf{v}_\phi(\mathbf{r}) = \mathbf{\Omega} \times \mathbf{r}$ to
-the isotropic base velocities, where $\mathbf{\Omega}$ is a constant
-angular-velocity vector (typically aligned with the cluster's
-$z$-axis). The resulting per-particle velocity is
+### Why not add a streaming velocity?
+
+The tempting prescription adds $\boldsymbol\Omega\times\mathbf r$ to each
+star. That raises the kinetic energy by $\tfrac12\Omega^2 I_\perp$ while
+the potential stays fixed, so the cluster is no longer in virial
+equilibrium; rescaling the speeds back to $Q=\tfrac12$ restores the energy
+budget but not a stationary distribution function. Earlier versions of
+progenax shipped such overlays (solid-body and a peaked rotation curve);
+they were removed because they do not sample any equilibrium.
+
+### A spherical cluster can rotate
+
+{cite:t}`LyndenBell1960` noticed that sphericity constrains the density,
+not the distribution function. A spherical equilibrium has
+$f_2 = f_2(E, L^2)$ by Jeans' theorem. Add to it any $\Delta f$ that is
+*odd* in the angular-momentum vector $\mathbf L=\mathbf r\times\mathbf v$
+at fixed $E$ and $L^2$ (his Eq. 4, p. 206). At each position the
+velocities with $\mathbf L$ and $-\mathbf L$ cancel in
+$\int \Delta f\, d^3v$, so the density, the potential and the orbits are
+those of $f_2$, and $f_2+\Delta f$ is an equilibrium whenever it is
+non-negative. His "demon" (p. 207) takes $\Delta f=\mathrm{Sgn}(L_z)\,f_2$:
+every star circulates the same way about $z$.
+
+progenax samples the one-parameter family between $f_2$ and the demon's
+cluster,
 
 ```{math}
-:label: solid-rotation
-\mathbf{v}_i \;=\; \mathbf{v}_i^{\mathrm{iso}} + \mathbf{\Omega}\times\mathbf{r}_i.
+:label: lynden-bell-df
+f(E, L^2, L_z) \;=\; f_2(E, L^2)\,\bigl[1 + \lambda\,\mathrm{Sgn}(L_z)\bigr],
+\qquad 0 \le \lambda \le 1,
 ```
 
-This adds a bulk-rotation kinetic-energy contribution
+by drawing a star from $f_2$ and, if $L_z<0$, reversing it with probability
+$\lambda$. The reversal reflects the azimuthal velocity,
 
 ```{math}
-:label: rot-energy
-T_{\mathrm{rot}} \;=\; \tfrac{1}{2}\sum_i m_i\,|\mathbf{\Omega}\times\mathbf{r}_i|^2
-\;=\; \tfrac{1}{2}\,\Omega^2 I_\perp
+:label: vphi-reflection
+\mathbf v \;\to\; \mathbf v - 2\,(\mathbf v\cdot\hat{\boldsymbol\phi})\,\hat{\boldsymbol\phi},
 ```
 
-with $I_\perp$ the moment of inertia perpendicular to $\mathbf{\Omega}$.
-The kinetic-energy change also contains a cross term:
+which flips $L_z$ and keeps $|\mathbf v|$, $v_r$ and $L^2$ (so $E$ and
+$f_2$). The first moment is $\langle v_\phi\rangle(r,\theta)=\lambda\langle|v_\phi|\rangle$;
+for an isotropic $f_2$, $\langle|v_\phi|\rangle=\langle v\rangle(r)/2$. The
+second moments are those of $f_2$, so $Q$, $\sigma_r$ and $\beta(r)$ do not
+change; the rotational energy is drawn from the random motions, and the
+azimuthal dispersion about the mean falls to
+$\langle v_\phi^2\rangle-\lambda^2\langle|v_\phi|\rangle^2$.
+
+**Oracle.** For the isotropic Plummer model with $\lambda=1$,
+Lynden-Bell (p. 207) gives the mean angular momentum per unit mass
 
 ```{math}
-\Delta T = T_{\mathrm{rot}} + \sum_i m_i\,\mathbf v_i^{\mathrm{iso}}
-\mathbin{\cdot}(\mathbf\Omega\times\mathbf r_i).
+:label: lynden-bell-plummer
+\langle L_z\rangle \;=\; \frac{2048}{49\cdot 99\,\sqrt2}\,\sqrt{G M a}
+\;=\; 0.298527\,\sqrt{G M a}.
 ```
 
-At fixed positions, the cross term has zero expectation for the non-streaming
-isotropic velocity distribution, but it can be nonzero in a finite realization.
-Thus $\Delta Q=\Delta T/|V|$; the increment equals
-$T_{\mathrm{rot}}/|V|$ only when the cross term vanishes. The random component
-is unchanged when dispersion is defined after subtracting the prescribed
-streaming field. You can rescale the speeds to a
-target $Q_{\mathrm{vir}}$ via `virial_scale` after rotation is applied,
-but this does not establish equilibrium with the density and potential.
-Nonzero angular momentum is compatible with a stationary rotating distribution
-function. Adding a streaming field to an isotropic realization does not, by
-itself, construct such a distribution. Rescaling velocities sets the
-kinetic-energy normalization; it does not establish a new stationary DF.
-
-```{note}
-**The virial rescaling preserves rotation direction.** `virial_scale`
-multiplies all velocities by a single scalar, which scales both the
-random-motion and bulk-rotation components proportionally. The
-*ratio* $T_{\mathrm{rot}} / T_{\mathrm{rand}}$ is preserved; only
-the absolute energy is renormalised. This component-energy ratio is distinct
-from a fraction of the total kinetic energy, which also includes the cross term.
-Observational inference must define how it separates random motion and
-rotation rather than the absolute rotation rate.
-```
+An independent quadrature over the Plummer DF reproduces the coefficient to
+$9\times10^{-11}$, and a progenax build with $N=2\times10^5$ stars gives
+$0.13$ per cent below it, $0.5$ standard errors (`tests/unit/kinematics/test_rotation.py`).
 
 ```python
-from progenax import PlummerProfile, PlummerVelocityDF, virial_scale
-from progenax.kinematics import apply_solid_body_rotation
+from progenax import PlummerProfile, build_cluster
+from progenax.builders_cluster import RotationSpec
 
-profile = PlummerProfile(r_h=1.0)
-df = PlummerVelocityDF(r_h=1.0)
-positions = profile.sample_positions(masses, key_pos)
-velocities = df.sample_velocities(positions, masses, key_vel, G=STELLAR.G)
-
-# Overlay: add the streaming component v_rot = omega x r. The overlays are
-# plain FUNCTIONS on (velocities, positions) arrays — not DF wrappers.
-velocities = apply_solid_body_rotation(
-    velocities, positions, omega=0.5, axis=jnp.array([0.0, 0.0, 1.0])
-)
-
-# Optional: rescale speeds to a target Q_vir (returns the scaled velocities).
-# Setting Q does not establish a stationary rotating distribution function.
-velocities = virial_scale(positions, velocities, masses, Q_target=0.5, G=STELLAR.G)
+ic = build_cluster(PlummerProfile(r_h=1.0), n=20_000, key=key, rotation=0.6)
+# or about another axis:
+ic = build_cluster(PlummerProfile(r_h=1.0), n=20_000, key=key,
+                   rotation=RotationSpec(lam=0.6, axis=jnp.array([1.0, 0.0, 0.0])))
 ```
 
-## Differential rotation
+### Gradients
 
-Differential rotation generalises {eq}`solid-rotation` by allowing
-$\mathbf{\Omega}$ to depend on position:
+The reflection {eq}`vphi-reflection` is continuous across $L_z=0$, where
+$v_\phi=0$ and the map is the identity, so derivatives in profile and DF
+parameters ($r_h$, $W_0$, $r_a$, ...) flow pathwise through a rotating
+build; the audited case `build_cluster[Plummer+rotation]` in $r_h$ agrees
+with finite differences to $1.3\times10^{-9}$.
+
+$\lambda$ itself enters only through which stars are reversed, a discrete
+choice, so the pathwise derivative in $\lambda$ is zero almost surely and
+wrong. `jax.grad` through the build in $\lambda$ therefore raises. The
+exact derivative of an expectation comes from label replacement: each
+retrograde star is reversed with probability $\lambda$, so
 
 ```{math}
-:label: diff-rotation
-\mathbf{v}_i \;=\; \mathbf{v}_i^{\mathrm{iso}} + \mathbf{\Omega}(r_i) \times \mathbf{r}_i.
+\frac{\partial}{\partial\lambda}\,\mathbb E[g] \;=\;
+\mathbb E\Bigl[\sum_{i:\,L_{z,i}<0}
+\bigl(g\,|_{i\ \mathrm{reversed}} - g\,|_{i\ \mathrm{kept}}\bigr)\Bigr],
 ```
 
-progenax implements a *peaked* rotation curve in cylindrical radius
-$R = \sqrt{x^2 + y^2}$:
-
-```{math}
-:label: omega-power-law
-v_\phi(R) \;=\; v_{\mathrm{peak}}\,\frac{R}{R_{\mathrm{peak}}}\,
-  \exp\!\Bigl(1 - \frac{R}{R_{\mathrm{peak}}}\Bigr)
-```
-
-which is solid-body ($v_\phi \propto R$, $\Omega$ constant) in the core,
-reaches $v_{\mathrm{peak}}$ exactly at $R = R_{\mathrm{peak}}$, and decays
-exponentially outward — no rotation at the center or in the far outskirts,
-the shape observed in rotating globular clusters. (An earlier revision of
-this page described a user-supplied power-law $\Omega(R)$ callable; the
-shipped API takes the two scalars below.)
-
-```python
-from progenax.kinematics import apply_differential_rotation
-
-velocities = apply_differential_rotation(
-    velocities, positions, v_peak=0.5, R_peak=1.0,
-    axis=jnp.array([0.0, 0.0, 1.0]),
-)
-```
-
-The overlay is a plain function on the sampled `(velocities, positions)`
-arrays, fully `vmap`/JIT-compatible and differentiable in
-$v_{\mathrm{peak}}$ and $R_{\mathrm{peak}}$ (both are grad-audited
-registry cases).
+which `lynden_bell_rotation_surrogate(observable, velocities, positions, u, lam)`
+returns as the gradient of a surrogate whose value equals the rotated
+observable. For $g=\langle L_z\rangle$ it is exactly
+$\sum_{L_z<0}2|L_z|/N$; for the non-additive $g=\langle L_z\rangle^2$ its
+mean over 4096 draws matches the closed-form derivative within 4 standard
+errors (both tested).
 
 ## Composability
 
@@ -302,14 +290,14 @@ from progenax.kinematics import (
 
 model = VelocityModel(
     df=PlummerVelocityDF(r_h=1.0, anisotropy_radius=2.0),   # radial anisotropy
-    rotation=RotationParams(solid_body=True, pattern_speed=0.3),
+    rotation=RotationParams(lam=0.5),
 )
 velocities = sample_velocities_pipeline(key, positions, masses, model, G=STELLAR.G)
 ```
 
-The DF sets the velocity ellipsoid ($\sigma_r$, $\sigma_t$); rotation
-adds a bulk flow on top without changing the random-motion
-dispersions.
+The DF sets $\sigma_r$ and the total tangential second moment; the
+reversal turns part of the tangential motion into ordered rotation
+without changing either.
 
 ## Domain of validity
 
@@ -317,34 +305,27 @@ dispersions.
    $r_a\ge0.75a$. The constructor checks concrete scalar inputs; callers must
    enforce this domain for traced parameters. Non-negativity does
    not establish stability under evolution.
-2. **Solid-body rotation has no radius-independent limit for untruncated Plummer.**
-   Streaming grows as $\Omega R$, whereas escape speed decreases at large radius.
-   Any nonzero constant $\Omega$ therefore exceeds escape speed sufficiently far
-   out in the equatorial plane. Specify the spatial extent and rotation
-   prescription, then check the resulting particle energies.
-3. **Differential-rotation smoothness is a modeling choice.** A discontinuity in
-   $\Omega(R)$ creates a discontinuity in the assigned streaming velocity. It
-   does not introduce a singular gravitational torque. Choose the profile to
-   represent the intended initial condition and assess its evolution separately.
+2. **Lynden-Bell rotation is bounded.** At most every star circulates the
+   same way ($\lambda=1$), so $\langle v_\phi\rangle\le\langle|v_\phi|\rangle$.
+   Faster rotation at the same density needs a different $f_2$ (more
+   tangential orbits), not a larger $\lambda$.
+3. **Spherical only.** The construction keeps the cluster spherical. Rotating
+   clusters flatten on the relaxation time; self-consistent flattened
+   rotating models are a planned follow-up, not implemented.
 
 ## Implementation, validation & references
 
-- **In code:** the rotation overlays live in
+- **In code:** the rotation lives in
   `src/progenax/kinematics/rotation.py`
-  (`apply_solid_body_rotation`, `apply_differential_rotation`); the
+  (`apply_lynden_bell_rotation`, `lynden_bell_rotation_surrogate`); the
   Osipkov–Merritt anisotropy is an intrinsic option on the DFs in
   `src/progenax/kinematics/` (`plummer_df.py`, `eff_df.py`). See the
   [kinematics API](../../30-api/kinematics.md).
 - **Validated in:** [OM / rotation anisotropy](../../50-validation/rotation-om-anisotropy.md)
   — the realized $\beta(r) = r^2/(r^2+r_a^2)$, the non-negativity bound,
-  and the rotation-curve recovery.
+  and the rotation moments.
 - **Primary sources:** the Osipkov–Merritt construction is
   {cite:t}`Merritt1985` (the closed-form Plummer bound is Eq. 46);
-  textbook context is Binney & Tremaine *Galactic Dynamics* §4, and the
-  rotation prescriptions follow the N-body initialisation literature
-  {cite:p}`Aarseth1974,Kuepper2011`. For a self-consistent rotating
-  King extension, the lowered-model family {cite:t}`Gieles2015` is the
-  natural route (see the
-  [lowered-model family](../spatial-profiles/lowered-model-family.md)),
-  not yet implemented. Full notes in the
+  the rotation is {cite:t}`LyndenBell1960` (registry bundle
+  `lyndenbell1960`, PDF held). Full notes in the
   [bibliography](../../99-bibliography/per-paper/merritt-1985.md).
