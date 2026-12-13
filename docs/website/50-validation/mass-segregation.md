@@ -269,6 +269,7 @@ The former soft-cut surrogates (`lambda_msr_approx`, `radial_concentration_appro
 `sigma_m_approx`) used a sigmoid mass cut with a tuned width and did not converge to the
 MST statistic; they were removed on 2026-12-13 together with their figures.
 
+(run-it-yourself)=
 ## Run it yourself
 
 ```bash

@@ -40,14 +40,20 @@ import os
 import jax
 import jax.numpy as jnp
 import numpy as np
-
-from jaxstro.units import STELLAR
+from fluxax.photometry.extinction import F99_TEFF
 from gravoturb.cluster import build_cluster_ic
 from gravoturb.extinction import GravoturbDustModel
-from gravoturb.specs import CloudSpec, CompositionSpec, GasSpec, GeometrySpec, VelocitySpec
+from gravoturb.specs import (
+    CloudSpec,
+    CompositionSpec,
+    GasSpec,
+    GeometrySpec,
+    VelocitySpec,
+)
+from jaxstro.units import STELLAR
+
 from progenax import PlummerProfile
 from progenax.imf import BirthEnvironment
-from fluxax.photometry.extinction import F99_TEFF
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PLOTS = os.path.join(HERE, "..", "src", "experimental", "gravoturb", "validation", "plots")

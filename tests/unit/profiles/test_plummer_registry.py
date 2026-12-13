@@ -1,8 +1,8 @@
 """Independent registered expressions versus hand-written Plummer kernels."""
 
 import jax
-import mpmath
 import jax.numpy as jnp
+import mpmath
 import pytest
 import sympy as sp
 from jaxstro.registry import load_source
