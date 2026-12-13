@@ -1,6 +1,6 @@
 ---
 title: Substructure (CW04 Q) validation
-description: "Validation of the Cartwright & Whitworth (2004) Q substructure diagnostic — exact MST estimator vs Table 1, the (s_bar, m_bar) plane, the differentiable q_approx, and N-independence. The fractal-displacement-field generator was removed in the 2026-06 rewrite."
+description: "Validation of the Cartwright & Whitworth (2004) Q substructure diagnostic — exact MST estimator vs Table 1, the (s_bar, m_bar) plane, the exact JAX Q with exact derivatives, and N-independence. The fractal-displacement-field generator was removed in the 2026-06 rewrite."
 ---
 # Substructure (CW04 Q) validation
 
@@ -16,9 +16,10 @@ The differentiable **Fractal Displacement Field generator** was removed in the
 2026-06 clean-room rewrite and has **no released successor**. (The
 string-dispatch `generate_cluster_ic` entry point that once took a fractal
 layer was itself deleted in the 2026-06 unified multi-component redesign.)
-What this page validates is the substructure **diagnostic** — the exact
-`compute_q_parameter` and the differentiable `q_approx`, both alive in
-released `progenax.diagnostics` (unit suites in `tests/unit/substructure/`).
+What this page validates is the substructure **diagnostic**: the exact SciPy
+`compute_q_parameter` and the exact JAX `progenax.diagnostics.mst.q_parameter`, which
+agree to rounding and the second of which has exact derivatives (unit suites in
+`tests/unit/substructure/` and `tests/unit/diagnostics/test_mst_exact.py`).
 Turbulent/fractal IC *generation* lives in the experimental, repo-only
 `gravoturb` package (`src/experimental/`, not in the released wheel —
 see its `VALIDATION_SUMMARY.md` and the AC1–AC17 acceptance suite).
@@ -62,18 +63,14 @@ CW04 area convention $A=\pi R^2$ (convex-hull area biases $Q$ high by $\sim0.1$)
   - spread $<25\%$
   - $0.9\%$ (uniform), $10\%$ (clumpy)
   - CW04 §3
-* - Differentiable $q_{\rm approx}$ vs exact (substructure regime $Q\le0.85$)
-  - $<0.06$
-  - clumpy $+0.004$, uniform $+0.045$
-  - kNN approximation
-* - $q_{\rm approx}$ ordering preserved (all regimes)
-  - monotone
-  - clumpy $<$ uniform $<$ concentrated
-  - monotone surrogate
-* - $q_{\rm approx}$ differentiability
-  - finite, correct sign, median AD$=$FD few %
-  - median rel $0.9\%$ (all $\partial q/\partial p>0$)
-  - kNN soft surrogate
+* - JAX `q_parameter` equals SciPy `compute_q_parameter`
+  - relative $10^{-12}$
+  - (`tests/unit/diagnostics/test_mst_exact.py`)
+  - same statistic, two implementations
+* - $d\mathcal{Q}/d\gamma$, EFF slope (gradient audit)
+  - AD/FD ratio within the audit tolerance
+  - $0.99999997$
+  - central finite difference
 ```
 
 ## Figures
@@ -101,18 +98,6 @@ the diagnostic's defining diagram.
 well below the $Q=0.8$ divide.
 :::
 
-:::{figure} figures/q_approx_vs_exact.png
-:label: val-q-approx
-:width: 70%
-:align: center
-
-**Differentiable $q_{\rm approx}$ vs exact $Q$.** In the substructure regime
-($Q\le0.85$, shaded) — where $q_{\rm approx}$ is used for inference — the JAX kNN
-estimator tracks the exact scipy MST $Q$ on the 1:1 line (clumpy $+0.004$, uniform
-$+0.045$). For concentrated profiles ($Q>0.85$) it over-reads by $\sim0.1$ (shown
-honestly); ordering is preserved throughout.
-:::
-
 :::{figure} figures/q_n_convergence.png
 :label: val-q-N
 :width: 70%
@@ -125,18 +110,18 @@ $N=150$–$2400$.
 
 ## Differentiability
 
-:::{figure} figures/q_approx_gradient.png
-:label: val-q-gradient
-:width: 65%
-:align: center
+The exact $Q=\bar m/\bar s$ is differentiable in the positions away from MST ties (a
+set of measure zero): the tree is found with no derivative, and its length is summed
+over the fixed edges. Measured:
 
-**$q_{\rm approx}$ gradient.** $\partial q_{\rm approx}/\partial p$ for a radial
-concentration parameter $p$ ($r=u^p$): autodiff and finite difference agree to a
-median $0.9\%$. These selected comparisons concern the implemented approximation away from
-its relevant boundaries; they do not establish correct-signed derivatives
-everywhere or the derivative of exact MST Q. Neighbor/candidate changes and
-coincident-point regularization require separate attention in inference.
-:::
+- Gradient audit, case `q_parameter[EFF]` (EFF slope $\gamma=3$): AD
+  $d\mathcal{Q}/d\gamma=0.124761465$ against a central difference of $0.124761469$,
+  ratio $0.99999997$ (`validation/data/grad_audit_results.json`, 2026-12-12).
+- [B10 demo](../60-science-demos/diff-diagnostics.md), panel c: $d\mathcal{Q}/dp$ for
+  radii $r=u^p$, with the MST edge set checked unchanged over the difference stencil.
+
+The former kNN surrogate `q_approx` (a nearest-neighbour estimate scaled by a tuned
+constant, $1.287$) was removed on 2026-12-13.
 
 ## Azimuthal-variation diagnostic (Küpper+2011)
 

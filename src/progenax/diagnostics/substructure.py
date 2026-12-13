@@ -123,7 +123,7 @@ def compute_q_parameter(positions: np.ndarray) -> float:
 
     N = len(xy)
     if N < 3:
-        return 0.79  # Default for degenerate case
+        raise ValueError(f"Q needs at least 3 stars, got {N}")
 
     # 2. Centre and compute cluster radius R_cluster
     centre = xy.mean(axis=0)
@@ -132,7 +132,7 @@ def compute_q_parameter(positions: np.ndarray) -> float:
     R_cluster = radii.max()
 
     if R_cluster <= 0:
-        return 0.79  # Degenerate case
+        raise ValueError("Q is undefined: all stars at one projected position")
 
     # 3. Compute s̄ (normalized mean pairwise separation)
     # s_raw = mean of all pairwise distances
@@ -156,10 +156,7 @@ def compute_q_parameter(positions: np.ndarray) -> float:
 
     m_bar = L_MST / np.sqrt(N * A)
 
-    # 5. Q = m̄ / s̄
-    if s_bar <= 0:
-        return 0.79
-
+    # 5. Q = m̄ / s̄ (s̄ > 0 once R_cluster > 0)
     Q = m_bar / s_bar
 
     return float(Q)

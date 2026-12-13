@@ -60,5 +60,5 @@ slope, and it does **not** feed the IMF (the environment-dependent IMF slopes de
 
 The CW04 `Q` parameter lives in `progenax.diagnostics.substructure.compute_q_parameter`
 (numpy/scipy, non-differentiable), using the CW04 area convention `A = π R_cluster²`
-(reproduces CW04 Table 1 to <0.01). A differentiable kNN approximation is in
-`progenax.diagnostics.q_approx`.
+(reproduces CW04 Table 1 to <0.01). The same statistic, exact and differentiable in
+JAX, is `progenax.diagnostics.mst.q_parameter`.

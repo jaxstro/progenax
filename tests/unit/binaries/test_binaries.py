@@ -129,25 +129,29 @@ class TestPeriodFunctions:
         T_back = compute_period(a, M_total=1.0, G=G)
         assert jnp.abs(T_back - T) < 0.001
 
-    def test_compute_period_grad_finite_at_zero(self):
-        """compute_period has finite grad at a=0 (divide-safe sqrt), like to_state."""
-        from progenax.binaries import compute_period
+    def test_kepler_period_derivatives_are_exact(self):
+        """dT/da = (3/2) T/a and da/dT = (2/3) a/T; dT/da = 0 at a = 0 exactly."""
+        from progenax.binaries import compute_period, period_to_semimajor_axis
 
-        G = 0.00450  # STELLAR
-        g0 = jax.grad(lambda a: compute_period(a, 2.0, G))(0.0)
-        g1 = jax.grad(lambda a: compute_period(a, 2.0, G))(1.0)
-        assert jnp.isfinite(g0), f"grad at a=0 = {g0}"
-        assert jnp.isfinite(g1) and g1 > 0.0
+        G, M = 0.00450, 2.0  # pc^3 / (Msun Myr^2), Msun
+        eps = jnp.finfo(jnp.float64).eps
+        a = 1.0e-3
+        T = compute_period(a, M, G)
+        assert jax.grad(lambda x: compute_period(x, M, G))(a) == pytest.approx(
+            1.5 * T / a, rel=8 * eps
+        )
+        assert jax.grad(lambda x: compute_period(x, M, G))(0.0) == 0.0
+        assert jax.grad(lambda x: period_to_semimajor_axis(x, M, G))(T) == pytest.approx(
+            (2 / 3) * a / T, rel=8 * eps
+        )
 
-    def test_period_to_a_grad_finite_at_zero(self):
-        """period_to_semimajor_axis has finite grad at P=0 (safe cube-root)."""
-        from progenax.binaries import period_to_semimajor_axis
+    def test_kepler_period_outside_domain_is_not_a_number(self):
+        """No substitute value for a non-positive mass or a negative period."""
+        from progenax.binaries import compute_period, period_to_semimajor_axis
 
-        G = 0.00450
-        g0 = jax.grad(lambda P: period_to_semimajor_axis(P, 2.0, G))(0.0)
-        g1 = jax.grad(lambda P: period_to_semimajor_axis(P, 2.0, G))(10.0)
-        assert jnp.isfinite(g0), f"grad at P=0 = {g0}"
-        assert jnp.isfinite(g1) and g1 > 0.0
+        assert not jnp.isfinite(compute_period(1.0, 0.0, 39.478))
+        assert jnp.isnan(compute_period(1.0, -1.0, 39.478))
+        assert jnp.isnan(period_to_semimajor_axis(-1.0, 1.0, 39.478))
 
 
 class TestBinaryOrbitalState:

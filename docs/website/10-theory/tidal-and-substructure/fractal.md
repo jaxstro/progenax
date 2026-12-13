@@ -16,7 +16,7 @@ released successor** in progenax. (The legacy string-dispatch cluster generator
 substructure) and a *different* turbulent-IC method:
 
 - **CW04 $Q$ diagnostic** — `progenax.diagnostics.substructure.compute_q_parameter`
-  (+ the differentiable kNN approximation `progenax.diagnostics.q_approx`); see
+  and the exact JAX `progenax.diagnostics.mst.q_parameter`, with exact derivatives; see
   [](../../20-architecture/jax-native-substructure-q.md).
 - **Turbulent-density ICs** — the experimental **`gravoturb`** package (a *density*-field
   gravoturbulent method, **not** a displacement-field fractal; repo-only, not in the wheel).
@@ -175,8 +175,8 @@ the primordial `energy_sorted_segregation` generator and the equilibrium
 - **In code:** the GW04/FDF *generator* was removed and has no released
   successor; what survives in released progenax is the **diagnostic** —
   `src/progenax/diagnostics/substructure.py`
-  (`compute_q_parameter`) and `src/progenax/diagnostics/q_approx.py`
-  (the differentiable kNN approximation). See the
+  (`compute_q_parameter`) and `src/progenax/diagnostics/mst.py`
+  (`q_parameter`, the same statistic in JAX with exact derivatives). See the
   [diagnostics API](../../30-api/diagnostics.md) and the
   [JAX-native substructure-$Q$ design](../../20-architecture/jax-native-substructure-q.md).
   Turbulent-density ICs now live in the experimental, repo-only

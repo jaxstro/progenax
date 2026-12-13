@@ -291,14 +291,14 @@ for the specific observable, parameter, and randomness contract.
   - Param (through sampled positions)
   - AD/FD ratio
   - Status
-* - `q_approx` (CW04 substructure-$Q$ surrogate)
+* - `q_parameter` (CW04 $Q$, exact MST; replaces the removed `q_approx`)
   - $\gamma$ (EFF; $Q$ is scale-invariant in $r_h$)
-  - $1.000183$
+  - $0.99999997$ (2026-12-12)
   - ✅ clean
-* - `lambda_msr_approx` (Allison $\Lambda_{\rm MSR}$ surrogate)
-  - geometry, $\beta=0.1$
-  - $1.000368$
-  - 🔧 fixed (`stop_gradient` removed)
+* - `lambda_msr` (Allison $\Lambda_{\rm MSR}$, exact MST; replaces the removed `lambda_msr_approx`)
+  - core scale $s=0.3$
+  - $0.99999988$ (2026-12-12)
+  - ✅ clean
 ```
 
 ## Status — multi-component clusters, binaries & rotation (params → IC)
@@ -550,8 +550,7 @@ manifest could not catch a *deleted* case or a *new* symbol):
 - **`MUST_AUDIT`** — the `(id, param)` coverage units the registry must keep covering, each with
   a one-line rationale. The ratchet checks the live registry *against* this literal, so a
   deleted case reds CI. (Several `MUST_AUDIT` ids are internal/submodule entry points
-  legitimately absent from `progenax.__all__` — the frozen-edge binners, `q_approx`,
-  `lambda_msr_approx`, `Schechter`, `IMFParams`, the Plummer+OM velocity DF — and are ratcheted
+  legitimately absent from `progenax.__all__` — the frozen-edge binners, `Schechter`, `IMFParams`, the Plummer+OM velocity DF — and are ratcheted
   by a direct `(id, param)` set check.)
 - **`SYMBOL_CATEGORY`** — a complete map from **every** `progenax.__all__` symbol
   to either `AUDITED` (must resolve to ≥1 registry case) or a typed `EXEMPT_*` reason

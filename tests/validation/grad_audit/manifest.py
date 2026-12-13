@@ -32,7 +32,7 @@ EXEMPT_COVERED_ELSEWHERE = (
 # Every (id, param) coverage unit the registry MUST keep covering (75 units).
 # NOTE: MUST_AUDIT ids are NOT a subset of the AUDITED public symbols — several are
 # internal/submodule entry points legitimately absent from progenax.__all__ (the frozen-edge
-# binners, q_approx, lambda_msr_approx, Schechter, IMFParams, PlummerVelocityDF+OM). They are
+# binners, Schechter, IMFParams, PlummerVelocityDF+OM). They are
 # still ratcheted by test_every_must_audit_entry_is_covered (a direct (id,param) set check).
 MUST_AUDIT: dict[tuple[str, str], str] = {
     ("ChabrierIMF.ppf", "alpha"): "Chabrier inverse-CDF in low-mass slope",

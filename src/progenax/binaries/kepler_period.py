@@ -45,17 +45,11 @@ def compute_period(
         Kepler's 3rd Law: T² ∝ a³/M
         Murray & Dermott (1999) Eq 2.37
     """
-    # T = 2π√(a³/(GM)). Divide-safe double-where (mirrors KeplerElements.to_state):
-    # the sqrt' and 1/denom blow up at a=0 / GM=0, so guard both so the gradient
-    # stays finite at those (unphysical) boundaries rather than NaN-poisoning.
+    # T = 2π a^{3/2} / √(GM), defined for a >= 0 and GM > 0. Written with a^{3/2}
+    # so dT/da = 3π a^{1/2}/√(GM) is exact at a = 0 (it is zero there). Outside the
+    # physical domain (a < 0 or GM <= 0) the result is NaN or inf, not a substitute.
     a = jnp.asarray(a)
-    denom = jnp.asarray(G) * jnp.asarray(M_total)
-    denom_safe = jnp.where(denom > 0.0, denom, 1.0)
-    arg = a**3 / denom_safe
-    arg_safe = jnp.where(arg > 0.0, arg, 1.0)
-    period = jnp.where(arg > 0.0, 2.0 * jnp.pi * jnp.sqrt(arg_safe), 0.0)
-
-    return period
+    return 2.0 * jnp.pi * a**1.5 / jnp.sqrt(jnp.asarray(G) * jnp.asarray(M_total))
 
 
 def period_to_semimajor_axis(
@@ -95,18 +89,11 @@ def period_to_semimajor_axis(
         Kepler's 3rd Law: a³ ∝ T²M
         Murray & Dermott (1999) Eq 2.37
     """
-    # a = (GM*T²/(4π²))^(1/3). The cube-root derivative (1/3)x^(-2/3) diverges at
-    # x=0, so guard with a double-where so grad is finite at P=0 / GM=0 boundaries.
-    arg = (
-        jnp.asarray(G)
-        * jnp.asarray(M_total)
-        * jnp.asarray(period) ** 2
-        / (4.0 * jnp.pi**2)
-    )
-    arg_safe = jnp.where(arg > 0.0, arg, 1.0)
-    a = jnp.where(arg > 0.0, arg_safe ** (1.0 / 3.0), 0.0)
-
-    return a
+    # a = (GM/(4π²))^{1/3} T^{2/3}, defined for T >= 0 and GM > 0. da/dT =
+    # (2/3) a/T is the true derivative; it diverges as T -> 0, where a binary does
+    # not exist. Outside the physical domain the result is NaN, not a substitute.
+    gm = jnp.asarray(G) * jnp.asarray(M_total)
+    return (gm / (4.0 * jnp.pi**2)) ** (1.0 / 3.0) * jnp.asarray(period) ** (2.0 / 3.0)
 
 
 __all__ = ["compute_period", "period_to_semimajor_axis"]

@@ -220,22 +220,17 @@ distance of $2\times 10^{-4}$ and $|\sigma_B/\sigma_A - 1| \le 3\times 10^{-4}$.
 
 ### Substructure and segregation diagnostics
 
-- **CW04 $Q$** {cite:p}`Cartwright2004` (`compute_q_parameter`, exact
-  MST estimator) plus the differentiable kNN `q_approx` — separates
+- **CW04 $Q$** {cite:p}`Cartwright2004` (exact MST; SciPy `compute_q_parameter`
+  and JAX `mst.q_parameter`, the latter with exact derivatives) — separates
   centrally concentrated ($Q > 0.8$) from substructured ($Q < 0.8$)
   clusters; uniform-sphere and Table-1 anchors verified
   ([evidence](../50-validation/fractal-substructure.md)).
 - **$\Lambda_{\rm MSR}$** {cite:p}`Allison2009` validated against
   analytic ground truth (realistic segregated regime
-  $\Lambda = 4.8 \pm 0.7$, against the observed ONC-like range), plus
-  three **differentiable segregation observables** (soft
-  $\Lambda_{\rm MSR}$, radial concentration, $\Sigma$–$m$) that converge
-  to their exact estimators in the hard limit (to $10^{-11}$–$5.6\times 10^{-3}$)
-  and come **Fisher-information-ranked**: radial concentration carries
-  $\mathcal{I} = 649$ vs $132$ (soft $\Lambda$) and $143$ ($\Sigma$–$m$)
-  at the tested operating point — autodiff-exact identifiability
-  guidance for which observable to infer with, including 2D-projection
-  information loss ([evidence](../50-validation/mass-segregation.md)).
+  $\Lambda = 4.8 \pm 0.7$, against the observed ONC-like range); the same
+  exact statistic in JAX (`mst.lambda_msr`) has exact derivatives in the positions
+  (gradient-audit AD/FD ratio $0.99999988$;
+  [evidence](../50-validation/mass-segregation.md)).
 - **Primordial vs equilibrium segregation, as separate labeled routes:**
   `energy_sorted_segregation` ({cite:t}`Baumgardt2008`-style
   energy-ranked, explicitly *non-equilibrium/primordial*) vs Engine A's

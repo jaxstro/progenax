@@ -165,10 +165,10 @@ The boundary is enforced by the import structure: `progenax.profiles`,
 `progenax.kinematics`, `progenax.imf`, and `progenax.binaries` may not
 import from `progenax.diagnostics`. The reverse is allowed.
 
-For diagnostic functions that *do* need to be JAX-native — e.g. the
-JAX-native CW04 Q approximation in [](jax-native-substructure-q.md) —
-they live alongside the scipy reference in `progenax.diagnostics.q_approx`,
-clearly labelled.
+For diagnostic functions that *do* need to be JAX-native, such as the exact CW04 $Q$
+and Allison $\Lambda_{\rm MSR}$ with exact derivatives
+([](jax-native-substructure-q.md)), they live beside the SciPy references in
+`progenax.diagnostics.mst`.
 
 ## The dividend
 

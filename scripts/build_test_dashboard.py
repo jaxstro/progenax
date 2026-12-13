@@ -68,7 +68,6 @@ RELEASED_VALIDATION_SCRIPTS = (
     "validate_multimass_equilibrium.py",
     "validate_plummer.py",
     "validate_rotation_anisotropy.py",
-    "validate_segregation_approx.py",
     "validate_substructure_q.py",
     "validate_tidal.py",
     "validate_zams.py",

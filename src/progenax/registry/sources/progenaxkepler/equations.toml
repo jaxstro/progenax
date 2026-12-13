@@ -8,7 +8,7 @@ source_ids = ["progenaxkepler"]
 symbol_ids = ["SYM-a", "SYM-G", "SYM-M"]
 expression = "2*pi*sqrt(a**3/(G*M))"
 returns = "period"
-note = "M is the TOTAL binary mass m1+m2 for the relative orbit. Production compute_period returns 0 (not an error) when a**3/(G M)<=0 via a double-where guard; that branch is not part of the physical relation."
+note = "M is the TOTAL binary mass m1+m2 for the relative orbit. compute_period evaluates 2 pi a**1.5/sqrt(G M); outside a >= 0, G M > 0 it returns NaN or inf (no substitute value)."
 
 [[equation]]
 id = "EQ-KEPLER-SEMIMAJOR-FROM-PERIOD"

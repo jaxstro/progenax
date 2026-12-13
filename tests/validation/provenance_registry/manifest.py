@@ -107,9 +107,9 @@ PROVENANCE: dict[str, str] = {
     "diagnostics/substructure.py::CW04 Table 1 radial Q (3D0/3D1/3D2 = 0.79/0.84/0.93)": "Cartwright & Whitworth (2004, CW04) MNRAS 348, 589, Table 1 (p. 590) — exact (3D1 "
     "corrected 0.03->0.02). The estimator's area convention A=πR² reproduces the RADIAL "
     "Q to <0.01; fractal Q is the estimator output (offset ~0.02-0.03). Batch-3 ✅.",
-    "diagnostics/segregation_approx.py::Sigma=(k-1)/(pi r_k^2), k=6": "von Hoerner (1963) / Casertano & Hut (1985), as adopted by Maschberger & Clarke "
-    "(2011) MNRAS 416, 541, Eq. 4 (p. 544) — kNN surface-density estimator + k=6 choice. "
-    "Batch-5 🔧 (re-credited to the upstream von Hoerner / Casertano & Hut origin).",
+    "experimental/gravoturb/diagnostics/mass_density.py::Sigma=(k-1)/(pi r_k^2), k=6": "von Hoerner (1963) / Casertano & Hut (1985), as adopted by Maschberger & Clarke "
+    "(2011) MNRAS 416, 541, Eq. 4 (p. 544) — kNN surface-density estimator + k=6 choice "
+    "(repo-only experimental m–Σ metric; the released soft-cut copy was removed 2026-12-13).",
     # ============================ Stellar radii (Demircan & Kahraman 1991) ===========
     "builders.py::compute_stellar_radii 1.06/0.945, 1.33/0.555, knee 1.66": "Demircan & Kahraman (1991) Ap&SS 181, 313, Table II (EMPIRICAL R=10^a M^b; "
     "a=0.026/0.124, b=0.945/0.555) + Section 4 knee 1.66±0.08 Msun. Batch-4 ✅ verified "

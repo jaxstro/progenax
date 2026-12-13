@@ -65,7 +65,7 @@ ratchet coverage against `progenax.__all__` — are documented in
 * - [](binary-imf.md)
   - End-to-end forward-model + likelihood: reproduces "confidently wrong" regime at $N \gtrsim 10^4$
 * - [](fractal-substructure.md)
-  - CW04 Q substructure diagnostic: (s̄,m̄) plane, Table 1, differentiable q_approx
+  - CW04 Q substructure diagnostic: (s̄,m̄) plane, Table 1, exact JAX Q and its derivative
 * - [](mass-segregation.md)
   - $\Lambda_{\mathrm{MSR}}$ diagnostic (analytic), energy-ranked generator, and the
     differentiable segregation observables (soft $\Lambda_{\mathrm{MSR}}$ / radial / $\Sigma$–$m$)

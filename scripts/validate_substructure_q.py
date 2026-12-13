@@ -7,15 +7,13 @@ fractal/substructured ones (Q < 0.8). Five publication-quality figures anchored 
 passing tests in ``tests/validation/test_substructure_q_physics.py``, each printing
 expected-vs-measured.
 
-Two implementations: the exact scipy `compute_q_parameter` (MST-based) and the
-JAX-differentiable `q_approx` (kNN, for substructure inference).
+The exact SciPy `compute_q_parameter` (MST-based). The exact JAX `q_parameter`, its
+equality with this one, and its derivatives are in scripts/demo_diff_diagnostics.py.
 
 Figures (-> anchoring tests):
   1. q_mbar_sbar_plane.png      CW04 (s_bar, m_bar) plane with the Q=0.8 line
   2. q_ladder.png               Q across configs vs CW04 Table 1 anchors
-  3. q_approx_vs_exact.png      differentiable q_approx vs exact (honest: over-read at Q>0.8)
-  4. q_approx_gradient.png      AD vs central-FD d(q_approx)/d(concentration)
-  5. q_n_convergence.png        Q ~ N-independent for N > 100 (CW04)
+  3. q_n_convergence.png        Q ~ N-independent for N > 100 (CW04)
 
 Reference: Cartwright & Whitworth (2004), MNRAS 348, 589.
 
@@ -27,7 +25,6 @@ import os
 import sys
 
 import jax
-import jax.numpy as jnp
 import matplotlib.pyplot as plt
 import numpy as np
 from scipy.sparse.csgraph import minimum_spanning_tree
@@ -35,8 +32,6 @@ from scipy.spatial.distance import pdist, squareform
 
 jax.config.update("jax_enable_x64", True)
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "experimental"))  # calibrated proxies (repo-only)
-from calibrated_proxies.q_approx import q_approx
 from progenax.diagnostics.substructure import compute_q_parameter
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -212,129 +207,11 @@ def fig_ladder(output_dir):
 
 
 # ============================================================================
-# Figure 3 -- differentiable q_approx vs exact
-# ============================================================================
-def fig_approx_vs_exact(output_dir):
-    print("\n" + "=" * 60)
-    print("FIG 3: differentiable q_approx vs exact CW04 Q")
-    print("=" * 60)
-
-    ex, ap, cols, names = [], [], [], []
-    for name, gen, col in CONFIGS:
-        e = np.mean([compute_q_parameter(gen(400, s)) for s in range(5)])
-        a = np.mean([float(q_approx(jnp.asarray(gen(400, s)))) for s in range(5)])
-        ex.append(e)
-        ap.append(a)
-        cols.append(col)
-        names.append(name)
-        print(f"  {name:10s}: exact={e:.3f} q_approx={a:.3f} diff={a - e:+.3f}")
-    ex, ap = np.array(ex), np.array(ap)
-    # faithful where Q<=0.85 (substructure regime); over-reads above
-    faithful = np.all(np.abs(ap[ex <= 0.85] - ex[ex <= 0.85]) < 0.06)
-    print(
-        f"  faithful (Q<=0.85, |diff|<0.06): {faithful}  -> {'PASS' if faithful else 'FAIL'}"
-    )
-
-    fig, ax = plt.subplots(figsize=(3.9, 3.7))
-    lim = [0.15, 1.08]
-    ax.plot(lim, lim, "-", color="0.5", lw=1.2, label="1:1")
-    for e, a, c, n in zip(ex, ap, cols, names):
-        ax.plot(e, a, "o", color=c, ms=8, mec="white", mew=0.6, label=n)
-    ax.axvspan(0.15, 0.85, color=OI["sky"], alpha=0.08)
-    ax.text(
-        0.45,
-        1.05,
-        "faithful regime\n(substructure)",
-        fontsize=7.5,
-        color="0.35",
-        va="top",
-    )
-    ax.set_xlabel(r"exact $Q$ (MST, scipy)")
-    ax.set_ylabel(r"differentiable $q_{\rm approx}$ (kNN, JAX)")
-    ax.set_xlim(lim)
-    ax.set_ylim(lim)
-    ax.legend(loc="lower right", fontsize=7)
-    fig.tight_layout(pad=0.4)
-    save_fig(fig, output_dir, "q_approx_vs_exact")
-    print("  saved q_approx_vs_exact.{png,pdf}")
-    return faithful
-
-
-# ============================================================================
-# Figure 4 -- q_approx gradient (AD vs FD)
-# ============================================================================
-def fig_gradient(output_dir):
-    print("\n" + "=" * 60)
-    print("FIG 4: q_approx gradient d(q)/d(concentration), AD vs FD")
-    print("=" * 60)
-    rng = np.random.default_rng(3)
-    dirs = rng.normal(0, 1, (500, 3))
-    dirs /= np.linalg.norm(dirs, axis=1, keepdims=True)
-    u = jnp.asarray(rng.uniform(0.02, 1.0, 500))
-    D = jnp.asarray(dirs)
-
-    def q_of_p(p):
-        return q_approx((u**p)[:, None] * D)
-
-    ps = np.linspace(0.4, 1.0, 13)
-    ad = np.array([float(jax.grad(q_of_p)(float(p))) for p in ps])
-    fd = np.array(
-        [float((q_of_p(float(p) + 5e-4) - q_of_p(float(p) - 5e-4)) / 1e-3) for p in ps]
-    )
-    relarr = np.abs(ad - fd) / (np.abs(ad) + np.abs(fd) + 1e-30)
-    rel_med, rel_max = float(np.median(relarr)), float(np.max(relarr))
-    qvals = np.array([float(q_of_p(float(p))) for p in ps])
-    # q_approx is a kNN estimator: the gradient is finite, correct-sign and usable,
-    # with typical (median) AD-FD agreement of a few % and worst-case cell-boundary
-    # spikes -- NOT machine precision (cf. the smooth profile gradients).
-    correct_sign = np.all(ad > 0)  # concentration raises Q -> positive slope
-    passed = np.all(np.isfinite(ad)) and correct_sign and rel_med < 0.06
-    print(
-        f"  q(p): {qvals[0]:.2f} -> {qvals[-1]:.2f} (concentration raises Q; all AD>0: {correct_sign})"
-    )
-    print(
-        f"  AD-vs-FD rel: median={rel_med:.2e}, max={rel_max:.2e} (kNN cell-boundary)  "
-        f"-> {'PASS' if passed else 'FAIL'}"
-    )
-
-    fig, ax = plt.subplots(figsize=(3.9, 3.4))
-    ax.plot(ps, ad, "-", color=OI["blue"], lw=1.8, label="autodiff", zorder=2)
-    ax.plot(
-        ps,
-        fd,
-        "o",
-        color=OI["vermilion"],
-        ms=4.5,
-        mfc="none",
-        mew=1.2,
-        label="finite diff",
-        zorder=3,
-    )
-    ax.set_xlabel(r"concentration exponent $p$  ($r=u^p$)")
-    ax.set_ylabel(r"$\partial\,q_{\rm approx} / \partial p$")
-    ax.legend(loc="best")
-    ax.text(
-        0.5,
-        0.05,
-        rf"median rel $={rel_med:.0e}$ (kNN; finite, correct sign)",
-        transform=ax.transAxes,
-        ha="center",
-        va="bottom",
-        fontsize=7.5,
-        bbox=dict(boxstyle="round,pad=0.2", fc="white", ec="0.7", lw=0.5),
-    )
-    fig.tight_layout(pad=0.4)
-    save_fig(fig, output_dir, "q_approx_gradient")
-    print("  saved q_approx_gradient.{png,pdf}")
-    return passed
-
-
-# ============================================================================
-# Figure 5 -- N-independence
+# Figure 3 -- N-independence
 # ============================================================================
 def fig_n_convergence(output_dir):
     print("\n" + "=" * 60)
-    print("FIG 5: Q ~ N-independent for N > 100 (CW04)")
+    print("FIG 3: Q ~ N-independent for N > 100 (CW04)")
     print("=" * 60)
     Ns = [80, 150, 300, 600, 1200, 2400]
     fig, ax = plt.subplots(figsize=(3.9, 3.4))
@@ -390,9 +267,7 @@ def main():
     results = {
         "Fig 1  CW04 (s_bar, m_bar) plane": fig_plane(OUTPUT_DIR),
         "Fig 2  Q ladder vs CW04 Table 1": fig_ladder(OUTPUT_DIR),
-        "Fig 3  q_approx vs exact": fig_approx_vs_exact(OUTPUT_DIR),
-        "Fig 4  q_approx gradient (AD vs FD)": fig_gradient(OUTPUT_DIR),
-        "Fig 5  Q N-independence": fig_n_convergence(OUTPUT_DIR),
+        "Fig 3  Q N-independence": fig_n_convergence(OUTPUT_DIR),
     }
 
     print("\n" + "=" * 70)

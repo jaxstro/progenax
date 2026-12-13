@@ -6,16 +6,14 @@ fractal/substructured ones (Q < 0.8). CW04 Table 1 (3D projected to 2D) anchors:
   uniform sphere (3D0) Q ~ 0.79; r^-1 (3D1) ~ 0.84; r^-2 (3D2) ~ 0.93;
   fractal D=1.5/2.0/2.5 -> Q ~ 0.47/0.58/0.70.
 
-Two implementations are validated: the exact scipy `compute_q_parameter` and the
-JAX-differentiable `q_approx` (used for substructure inference).
+These tests validate the SciPy `compute_q_parameter`; the JAX `q_parameter`
+(progenax.diagnostics.mst, exact MST with exact derivatives) is checked equal to it
+in tests/unit/diagnostics/test_mst_exact.py.
 
 Reference: Cartwright & Whitworth (2004), MNRAS 348, 589.
 """
 
-import jax.numpy as jnp
 import numpy as np
-import pytest
-from calibrated_proxies.q_approx import q_approx
 
 from progenax.diagnostics.substructure import compute_q_parameter
 
@@ -106,38 +104,3 @@ class TestQNIndependence:
             )
         Qs = np.array(Qs)
         assert (Qs.max() - Qs.min()) / Qs.mean() < 0.25, f"Q vs N not flat: {Qs}"
-
-
-class TestQApprox:
-    @pytest.mark.parametrize("gen", [_uniform_sphere, _clumpy])
-    def test_approx_matches_exact_substructure_regime(self, gen):
-        """In the substructure/uniform regime (Q <~ 0.8) -- where q_approx is used
-        for substructure inference -- the differentiable q_approx tracks the exact
-        CW04 Q tightly (uniform ~0.04, clumpy ~0.005). In the concentrated regime
-        (Q > 0.8) it over-reads by ~0.1 (shown in the validation figure); ordering
-        is preserved everywhere (next test)."""
-        pos = gen(400, 0)
-        q_ex = compute_q_parameter(pos)
-        q_ap = float(q_approx(jnp.asarray(pos)))
-        assert abs(q_ap - q_ex) < 0.06, f"q_approx={q_ap:.3f} vs exact={q_ex:.3f}"
-
-    def test_approx_preserves_ordering(self):
-        """q_approx preserves the concentrated > uniform > clumpy ordering across
-        the full range (monotonic in substructure, even where it over-reads)."""
-        qp = float(q_approx(jnp.asarray(_concentrated(400, 1))))
-        qu = float(q_approx(jnp.asarray(_uniform_sphere(400, 1))))
-        qc = float(q_approx(jnp.asarray(_clumpy(400, 1))))
-        assert qc < qu < qp, (
-            f"q_approx ordering: clumpy={qc:.3f}, unif={qu:.3f}, conc={qp:.3f}"
-        )
-
-    # AD-vs-FD for q_approx wrt a radial-concentration parameter is owned by the grad-audit
-    # registry (tests/validation/grad_audit/registry.py :: q_approx[EFF], where the EFF slope
-    # gamma is the canonical concentration channel); see
-    # docs/website/50-validation/differentiability-audit.md. The former
-    # test_differentiable_wrt_concentration was removed here (audit T6 consolidation; registry
-    # is SoT). The physics tests (CW04 baselines, ordering, exact-vs-approx) stay.
-
-
-if __name__ == "__main__":
-    pytest.main([__file__, "-v", "-s"])

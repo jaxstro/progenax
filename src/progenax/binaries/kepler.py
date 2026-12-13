@@ -153,14 +153,9 @@ class KeplerElements(eqx.Module):
         y_p = self.a * eccentricity_factor * sin_E
 
         # Perifocal velocities
-        # Mean motion: n = sqrt(GM/a^3). Use a divide-safe denominator (double
-        # where) rather than an ABSOLUTE floor on a^3: a^3 is a dimensional
-        # quantity, so a fixed 1e-12 floor silently corrupts tight binaries in
-        # STELLAR units (a ~ 1e-6 pc => a^3 ~ 1e-17). The where guards only the
-        # true singularity a=0 (and keeps the gradient finite there).
-        a3 = self.a**3
-        a3_safe = jnp.where(a3 > 0.0, a3, 1.0)
-        n = jnp.where(a3 > 0.0, jnp.sqrt(G * M_total / a3_safe), 0.0)
+        # Mean motion n = sqrt(GM/a^3), defined for a > 0 (single-star slots are
+        # masked to a = 1 by the caller, see binaries.assembly).
+        n = jnp.sqrt(G * M_total / self.a**3)
 
         # dE/dt = n/(1 - e*cos E)
         # This is 1-e*cos(E), evaluated without near-pericenter cancellation.

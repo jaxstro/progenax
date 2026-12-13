@@ -155,13 +155,12 @@ class TestQParameterCW04:
 class TestQParameterEdgeCases:
     """Edge case tests."""
 
-    def test_degenerate_small_n(self):
-        """Small N should return default value without crashing."""
-        positions = np.array([[0, 0, 0], [1, 0, 0]])  # N=2
-        Q = compute_q_parameter(positions)
-
-        # Should return sensible default (0.79)
-        assert 0.5 < Q < 1.0, f"Small N default should be ~0.79, got {Q}"
+    def test_degenerate_inputs_raise(self):
+        """Q is undefined for N < 3 or all stars at one projected point: no default."""
+        with pytest.raises(ValueError, match="at least 3"):
+            compute_q_parameter(np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]]))
+        with pytest.raises(ValueError, match="undefined"):
+            compute_q_parameter(np.array([[0.0, 0.0, z] for z in (0.0, 1.0, 2.0)]))
 
     def test_invalid_dimensions_raises(self):
         """Invalid position dimensions should raise ValueError."""
