@@ -75,6 +75,8 @@ ratchet coverage against `progenax.__all__` — are documented in
   - Engine A: coupled multi-mass LIMEPY equilibrium — per-component σ(r) vs the DF moment, Q_j across δ, anisotropic β(r) vs the DF, DF-table budgets
 * - [](engine-b-eddington.md)
   - Engine B: prescribed-density shared-potential Eddington equilibria — King A-vs-B cross-engine anchor, analytic Plummer DF oracles, OM anisotropy, realizability
+* - [](expectation-estimator.md)
+  - Population expectations and their gradients: pre-registered unbiasedness, power and reference-error qualification of `rqmc_expectation_and_gradient`
 * - [](two-component.md)
   - Superseded API (deleted 2026-06); pointer to the MultiComponentCluster engines + the surviving two-population check
 * - [](cluster-builders.md)
