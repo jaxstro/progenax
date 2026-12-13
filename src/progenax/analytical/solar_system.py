@@ -85,8 +85,8 @@ def earth_sun_2body(G: float) -> AnalyticalIC:
         - Mass ratio: M_sun/M_earth ≈ 333,000
 
     References:
-        - JPL Horizons ephemeris data
-        - Murray & Dermott (1999), "Solar System Dynamics", Appendix B
+        - Representative solar-system values for an orbit-integration fixture;
+          they are not ephemerides and no result depends on their precision.
     """
     M_sun = 1.0  # Msun
     M_earth = 3.0035e-6  # Msun (1 Earth mass = 5.972e24 kg)
@@ -170,8 +170,8 @@ def sun_earth_jupiter_3body(G: float) -> AnalyticalIC:
         - Hierarchical: a_jup/a_earth ≈ 5.2 (well-separated)
 
     References:
-        - JPL Horizons ephemeris (epoch J2000.0)
-        - Murray & Dermott (1999), Appendix B
+        - Representative solar-system values for an orbit-integration fixture;
+          they are not ephemerides and no result depends on their precision.
     """
     M_sun = 1.0
     M_earth = 3.0035e-6

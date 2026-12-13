@@ -2,7 +2,7 @@
 
 Extracted from :mod:`kepler` so ``KeplerElements.from_state`` stays a thin
 classmethod. The angular-momentum / eccentricity-vector method
-(Murray & Dermott 1999 §2.8; Vallado 2007 Algorithm 9), decomposed into small
+(the standard angular-momentum / eccentricity-vector inversion; background: Murray & Dermott 1999, Ch. 2), decomposed into small
 named helpers. Plane degeneracy is dimensionless, and equatorial angles
 follow the sign of the angular momentum.
 
@@ -145,7 +145,7 @@ def orbital_elements_from_state(
 ):
     """Keplerian elements (a, e, i, Omega, omega, M0) from Cartesian (r, v).
 
-    Angular-momentum / eccentricity-vector method (Murray & Dermott 1999 §2.8).
+    Angular-momentum / eccentricity-vector method (background: Murray & Dermott 1999, Ch. 2).
     Returns a 6-tuple of scalars; ``KeplerElements.from_state`` wraps it.
     """
     r = position

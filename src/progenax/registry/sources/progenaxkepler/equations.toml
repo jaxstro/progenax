@@ -3,7 +3,7 @@ id = "EQ-KEPLER-PERIOD"
 name = "Kepler's third law: period from semi-major axis"
 representation = "symbolic"
 emits = ["latex", "oracle"]
-equation_ref = "Eq. (local derivation), Kepler's third law P=2 pi sqrt(a^3/(G M)); production docstring cites Murray & Dermott (1999) Eq.2.37 (locator unverified); src/progenax/binaries/kepler_period.py compute_period"
+equation_ref = "Eq. (local derivation), Kepler's third law P=2 pi sqrt(a^3/(G M)); src/progenax/binaries/kepler_period.py compute_period"
 source_ids = ["progenaxkepler"]
 symbol_ids = ["SYM-a", "SYM-G", "SYM-M"]
 expression = "2*pi*sqrt(a**3/(G*M))"
@@ -39,7 +39,7 @@ id = "EQ-KEPLER-EQUATION"
 name = "Kepler's equation (mean anomaly from eccentric anomaly)"
 representation = "symbolic"
 emits = ["latex", "oracle"]
-equation_ref = "Eq. (local derivation), M=E-e sin E; src/progenax/binaries/kepler.py KeplerElements._solve_kepler_equation (production docstring cites Murray & Dermott 1999 Eq.2.60, unverified)"
+equation_ref = "Eq. (local derivation), M=E-e sin E; src/progenax/binaries/kepler.py KeplerElements._solve_kepler_equation"
 source_ids = ["progenaxkepler"]
 symbol_ids = ["SYM-E_anom", "SYM-e_orb", "SYM-sin_E"]
 expression = "E_anom - e_orb*sin_E"
@@ -99,7 +99,7 @@ id = "EQ-KEPLER-ROTATE-X"
 name = "Perifocal to inertial rotation, x component"
 representation = "symbolic"
 emits = ["latex", "oracle"]
-equation_ref = "Eq. (local derivation), R=Rz(Omega)Rx(i)Rz(omega), first row; KeplerElements._rotate_perifocal_to_inertial (production docstring cites Murray & Dermott 1999 Eq.2.122, unverified)"
+equation_ref = "Eq. (local derivation), R=Rz(Omega)Rx(i)Rz(omega), first row; KeplerElements._rotate_perifocal_to_inertial"
 source_ids = ["progenaxkepler"]
 symbol_ids = ["SYM-cos_Om", "SYM-sin_Om", "SYM-cos_inc", "SYM-cos_w", "SYM-sin_w", "SYM-x_peri", "SYM-y_peri"]
 expression = "(cos_Om*cos_w - sin_Om*sin_w*cos_inc)*x_peri + (-cos_Om*sin_w - sin_Om*cos_w*cos_inc)*y_peri"

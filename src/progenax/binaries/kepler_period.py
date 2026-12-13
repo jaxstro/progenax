@@ -43,7 +43,7 @@ def compute_period(
 
     References:
         Kepler's 3rd Law: T² ∝ a³/M
-        Murray & Dermott (1999) Eq 2.37
+        Standard two-body relation; registry bundle progenaxkepler (background: Murray & Dermott 1999, Ch. 2)
     """
     # T = 2π a^{3/2} / √(GM), defined for a >= 0 and GM > 0. Written with a^{3/2}
     # so dT/da = 3π a^{1/2}/√(GM) is exact at a = 0 (it is zero there). Outside the
@@ -87,7 +87,7 @@ def period_to_semimajor_axis(
 
     References:
         Kepler's 3rd Law: a³ ∝ T²M
-        Murray & Dermott (1999) Eq 2.37
+        Standard two-body relation; registry bundle progenaxkepler (background: Murray & Dermott 1999, Ch. 2)
     """
     # a = (GM/(4π²))^{1/3} T^{2/3}, defined for T >= 0 and GM > 0. da/dT =
     # (2/3) a/T is the true derivative; it diverges as T -> 0, where a binary does

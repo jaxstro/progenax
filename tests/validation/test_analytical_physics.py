@@ -168,7 +168,7 @@ _G_PLANETARY = 39.478
 
 
 def _eccentricity_vector(r_rel, v_rel, mu):
-    """Laplace-Runge-Lenz eccentricity from a relative orbit (Murray & Dermott 1999, Eq.2.42).
+    """Laplace-Runge-Lenz eccentricity from a relative orbit (standard two-body relation).
 
     e_vec = ((v^2 - mu/r) r - (r.v) v) / mu, with mu = G(M1+M2) the standard gravitational
     parameter of the relative two-body motion. |e_vec| is the orbital eccentricity.
@@ -184,7 +184,7 @@ class TestEarthSunTwoBody:
 
     Physics anchors: Kepler's third law (T = 2 pi sqrt(a^3 / (G M_tot)) ~ 1 yr at a = 1 AU
     in PLANETARY units), bound total energy E < 0 equal to the vis-viva closed form
-    -G M1 M2 / (2 a) (Murray & Dermott 1999, Ch.2), zero barycentric COM and momentum,
+    -G M1 M2 / (2 a) (standard two-body relation), zero barycentric COM and momentum,
     and total mass = M_sun + M_earth (1 + 3.0035e-6 Msun, JPL/IAU mass ratio).
     """
 
@@ -210,7 +210,7 @@ class TestEarthSunTwoBody:
         ic = earth_sun_2body(G=_G_PLANETARY)
         E = _energy(ic.positions, ic.velocities, ic.masses, _G_PLANETARY)
         assert E < 0.0, f"Earth-Sun must be bound (E < 0), got E = {E:.3e}"
-        # Closed form E = -G M1 M2 / (2 a), a = 1 AU (Murray & Dermott 1999).
+        # Closed form E = -G M1 M2 / (2 a), a = 1 AU (standard two-body relation).
         E_vis_viva = -_G_PLANETARY * ic.masses[0] * ic.masses[1] / (2.0 * 1.0)
         assert jnp.isclose(E, E_vis_viva, rtol=1e-10)
 

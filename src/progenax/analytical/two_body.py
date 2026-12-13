@@ -65,7 +65,7 @@ def two_body_kepler(
         - Center of mass at origin (p_total = 0)
 
     References:
-        - Murray & Dermott (1999), "Solar System Dynamics", Ch. 2
+        - Standard two-body relations (background: Murray & Dermott 1999, Ch. 2)
         - Hairer et al. (2006), "Geometric Numerical Integration", §I.2.4
     """
     # Total mass
@@ -102,7 +102,7 @@ def two_body_kepler(
     cos_omega = jnp.cos(omega)
     sin_omega = jnp.sin(omega)
 
-    # Combined rotation matrix (Murray & Dermott Eq. 2.122)
+    # Combined rotation matrix (z-x-z Euler rotation)
     R11 = cos_Omega * cos_omega - sin_Omega * sin_omega * cos_i
     R12 = -cos_Omega * sin_omega - sin_Omega * cos_omega * cos_i
     R13 = sin_Omega * sin_i

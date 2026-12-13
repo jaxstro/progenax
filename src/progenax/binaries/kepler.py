@@ -62,7 +62,7 @@ class KeplerElements(eqx.Module):
         M0: Mean anomaly at epoch [rad] (0 to 2π)
 
     References:
-        Murray & Dermott (1999) "Solar System Dynamics" Eq 2.122
+        Standard z-x-z Euler rotation (background: Murray & Dermott 1999, Ch. 2)
         Binney & Tremaine (2008) "Galactic Dynamics" Ch 3
 
     Examples:
@@ -137,7 +137,7 @@ class KeplerElements(eqx.Module):
             3. Rotate to inertial frame using (i, Omega, omega)
 
         References:
-            Murray & Dermott (1999) Eq 2.81, 2.122
+            Standard two-body relations; registry bundle progenaxkepler (background: Murray & Dermott 1999, Ch. 2)
         """
         # Step 1: Solve Kepler's equation M = E - e*sin(E) for E
         E = self._solve_kepler_equation(self.M0, self.e)
@@ -224,7 +224,7 @@ class KeplerElements(eqx.Module):
             >>> assert jnp.linalg.norm(r1) < jnp.linalg.norm(r2) / 10
 
         References:
-            Murray & Dermott (1999) §2.2 - Center-of-mass frame
+            Standard centre-of-mass reduction (background: Murray & Dermott 1999, Ch. 2)
             Binney & Tremaine (2008) §3.1 - Two-body problem
         """
         m1 = jnp.asarray(m1)
@@ -282,8 +282,7 @@ class KeplerElements(eqx.Module):
             4. Convert true anomaly to mean anomaly via eccentric anomaly
 
         References:
-            Murray & Dermott (1999) §2.8
-            Vallado (2007) "Fundamentals of Astrodynamics" Algorithm 9
+            Standard element inversion (background: Murray & Dermott 1999, Ch. 2)
 
         Examples:
             >>> # Round-trip test
@@ -335,7 +334,7 @@ class KeplerElements(eqx.Module):
             E: Eccentric anomaly [rad] in [0, 2 pi]
 
         References:
-            Murray & Dermott (1999) Eq 2.60
+            Kepler's equation; registry bundle progenaxkepler (background: Murray & Dermott 1999, Ch. 2)
         """
         two_pi = 2.0 * jnp.pi
         M_wrapped = jnp.mod(M, two_pi)
@@ -370,7 +369,7 @@ class KeplerElements(eqx.Module):
             Vector in inertial coordinates (3,)
 
         References:
-            Murray & Dermott (1999) Eq 2.122
+            Standard z-x-z Euler rotation (background: Murray & Dermott 1999, Ch. 2)
         """
         # Precompute trig functions
         cos_Omega = jnp.cos(self.Omega)
@@ -380,7 +379,7 @@ class KeplerElements(eqx.Module):
         cos_omega = jnp.cos(self.omega)
         sin_omega = jnp.sin(self.omega)
 
-        # Combined rotation matrix (Murray & Dermott Eq 2.122)
+        # Combined rotation matrix (z-x-z Euler rotation)
         # R = R_z(Omega) * R_x(i) * R_z(omega)
         R11 = cos_Omega * cos_omega - sin_Omega * sin_omega * cos_i
         R12 = -cos_Omega * sin_omega - sin_Omega * cos_omega * cos_i

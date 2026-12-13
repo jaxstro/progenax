@@ -256,7 +256,7 @@ parameter is not automatically the Jacobi radius of an external orbit.
 - **Validated in:** [tidal truncation](../../50-validation/tidal-truncation.md)
   — the regression suite for $r_J$ and the shape-preserving truncation.
 - **Primary sources:** the Jacobi-radius derivation is standard
-  textbook material (Murray & Dermott *Solar System Dynamics* §3;
+  textbook material (Murray & Dermott *Solar System Dynamics*, Ch. 3;
   Binney & Tremaine 2008 §8.3); the point-mass factor-3 form traces to
   {cite:t}`King1962` and the N-body-calibrated isothermal form to
   {cite:t}`Baumgardt2003`. The isothermal-halo approximation and

@@ -321,7 +321,7 @@ The linear relation to D allows estimation of fractal dimension:
 
 Küpper et al. (2011), MNRAS 417, 2300
 
-*Source: [`src/progenax/diagnostics/substructure.py#L168`](https://github.com/jaxstro/progenax/blob/main/src/progenax/diagnostics/substructure.py#L168)*
+*Source: [`src/progenax/diagnostics/substructure.py#L165`](https://github.com/jaxstro/progenax/blob/main/src/progenax/diagnostics/substructure.py#L165)*
 
 (api-diagnostics-radial_concentration)=
 ## `diagnostics.radial_concentration`

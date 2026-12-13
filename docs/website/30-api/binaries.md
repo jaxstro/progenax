@@ -75,7 +75,7 @@ All angles in radians, distances in current unit system.
 
 **References**
 
-Murray & Dermott (1999) "Solar System Dynamics" Eq 2.122
+Standard z-x-z Euler rotation (background: Murray & Dermott 1999, Ch. 2)
 Binney & Tremaine (2008) "Galactic Dynamics" Ch 3
 
 **Examples**
@@ -134,8 +134,7 @@ Algorithm:
 
 **References**
 
-Murray & Dermott (1999) §2.8
-Vallado (2007) "Fundamentals of Astrodynamics" Algorithm 9
+Standard element inversion (background: Murray & Dermott 1999, Ch. 2)
 
 **Examples**
 
@@ -157,7 +156,7 @@ Vallado (2007) "Fundamentals of Astrodynamics" Algorithm 9
 - Unbound orbits (E ≥ 0) return a = infinity
 - All angles wrapped to [0, 2π)
 
-*Source: [`src/progenax/binaries/kepler.py#L260`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/kepler.py#L260)*
+*Source: [`src/progenax/binaries/kepler.py#L255`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/kepler.py#L255)*
 
 (api-binaries-keplerelements-to_binary_state)=
 ### `KeplerElements.to_binary_state`
@@ -222,10 +221,10 @@ Conservation laws:
 
 **References**
 
-Murray & Dermott (1999) §2.2 - Center-of-mass frame
+Standard centre-of-mass reduction (background: Murray & Dermott 1999, Ch. 2)
 Binney & Tremaine (2008) §3.1 - Two-body problem
 
-*Source: [`src/progenax/binaries/kepler.py#L181`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/kepler.py#L181)*
+*Source: [`src/progenax/binaries/kepler.py#L176`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/kepler.py#L176)*
 
 (api-binaries-keplerelements-to_state)=
 ### `KeplerElements.to_state`
@@ -259,7 +258,7 @@ Algorithm:
 
 **References**
 
-Murray & Dermott (1999) Eq 2.81, 2.122
+Standard two-body relations; registry bundle progenaxkepler (background: Murray & Dermott 1999, Ch. 2)
 
 *Source: [`src/progenax/binaries/kepler.py#L116`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/kepler.py#L116)*
 
@@ -359,7 +358,7 @@ Period: 2.96 Myr
 **References**
 
 Kepler's 3rd Law: T² ∝ a³/M
-Murray & Dermott (1999) Eq 2.37
+Standard two-body relation; registry bundle progenaxkepler (background: Murray & Dermott 1999, Ch. 2)
 
 *Source: [`src/progenax/binaries/kepler_period.py#L12`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/kepler_period.py#L12)*
 
@@ -415,9 +414,9 @@ Semi-major axis: 0.28 pc
 **References**
 
 Kepler's 3rd Law: a³ ∝ T²M
-Murray & Dermott (1999) Eq 2.37
+Standard two-body relation; registry bundle progenaxkepler (background: Murray & Dermott 1999, Ch. 2)
 
-*Source: [`src/progenax/binaries/kepler_period.py#L61`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/kepler_period.py#L61)*
+*Source: [`src/progenax/binaries/kepler_period.py#L55`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/kepler_period.py#L55)*
 
 (api-binaries-binaryorbitalstate)=
 ## `binaries.BinaryOrbitalState`

@@ -254,7 +254,7 @@ discrete binary membership probabilities.
   — the binary regression suite that exercises the orbit machinery
   (Kepler's third law to $\sim 10^{-10}$).
 - **Primary sources:** Kepler-element machinery is standard textbook
-  material; Murray & Dermott *Solar System Dynamics* §2 gives a clean
+  material; Murray & Dermott *Solar System Dynamics*, Ch. 2, gives a clean
   derivation, and modern N-body codes (NBODY6, COSMIC) use the same
   conventions. progenax's `KeplerElements` is JAX-native via
   {cite:t}`Equinox`'s PyTree pattern; the Newton solver follows the

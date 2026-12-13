@@ -166,7 +166,7 @@ Analytical solution:
 
 **References**
 
-- Murray & Dermott (1999), "Solar System Dynamics", Ch. 2
+- Standard two-body relations (background: Murray & Dermott 1999, Ch. 2)
 - Hairer et al. (2006), "Geometric Numerical Integration", §I.2.4
 
 *Source: [`src/progenax/analytical/two_body.py#L15`](https://github.com/jaxstro/progenax/blob/main/src/progenax/analytical/two_body.py#L15)*
@@ -484,8 +484,8 @@ Validation targets:
 
 **References**
 
-- JPL Horizons ephemeris data
-- Murray & Dermott (1999), "Solar System Dynamics", Appendix B
+- Representative solar-system values for an orbit-integration fixture;
+  they are not ephemerides and no result depends on their precision.
 
 *Source: [`src/progenax/analytical/solar_system.py#L56`](https://github.com/jaxstro/progenax/blob/main/src/progenax/analytical/solar_system.py#L56)*
 
@@ -588,8 +588,8 @@ Validation targets:
 
 **References**
 
-- JPL Horizons ephemeris (epoch J2000.0)
-- Murray & Dermott (1999), Appendix B
+- Representative solar-system values for an orbit-integration fixture;
+  they are not ephemerides and no result depends on their precision.
 
 *Source: [`src/progenax/analytical/solar_system.py#L136`](https://github.com/jaxstro/progenax/blob/main/src/progenax/analytical/solar_system.py#L136)*
 
