@@ -2,6 +2,7 @@
 
 import jax.numpy as jnp
 import numpy as np
+import pytest
 from jaxstro.registry import load_source
 from scipy.sparse.csgraph import minimum_spanning_tree
 from scipy.spatial.distance import pdist, squareform
@@ -117,9 +118,11 @@ def test_production_3d_extension_matches_registered_normalisation():
     )
 
 
-def test_degenerate_placeholder_departure():
-    """The numpy version returns the constant 0.79 for fewer than 3 stars (not in the paper)."""
-    assert compute_q_parameter(np.array([[0.0, 0.0], [1.0, 0.0]])) == 0.79
+def test_degenerate_input_raises():
+    """Q is undefined for fewer than 3 stars; the numpy version raises (the former 0.79
+    placeholder, not in the paper, was removed 2026-12-13)."""
+    with pytest.raises(ValueError, match="at least 3"):
+        compute_q_parameter(np.array([[0.0, 0.0], [1.0, 0.0]]))
 
 
 def test_production_reproduces_table1_anchors():
