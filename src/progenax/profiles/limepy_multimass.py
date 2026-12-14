@@ -722,7 +722,10 @@ def _bin_binary_population(primary_imf, companions, n_comp: int, m_range):
     N_s, M_s, N_b, M_b = (
         jnp.stack(
             [
-                ln_mass_expectation(pdf, g, e0, e1, breaks)
+                # 64 panels per bin: the Moe & Di Stefano companion law moves the
+                # Kroupa system-mass budget by 1.1e-14 relative from 16 to 64
+                # panels and 1.6e-16 from 64 to 256 (measured 2026-12-14).
+                ln_mass_expectation(pdf, g, e0, e1, breaks, n_panels=64)
                 for e0, e1 in zip(edges[:-1], edges[1:])
             ]
         )

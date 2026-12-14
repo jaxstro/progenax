@@ -287,8 +287,17 @@ class BinaryIMF(eqx.Module):
         def g_flat(m):
             return g(m.ravel()).reshape(m.shape)
 
+        # 256 uniform panels plus the breaks. With the Moe & Di Stefano fit law
+        # (d36e58f4) the mean system mass over Kroupa primaries moves by 9e-12
+        # relative from 16 to 64 panels, 2.9e-14 from 64 to 256 and 8e-16 from 256
+        # to 1024 (measured 2026-12-14).
         return ln_mass_expectation(
-            lambda m: jnp.exp(imf.logpdf(m)), g_flat, imf.m_min, imf.m_max, breaks
+            lambda m: jnp.exp(imf.logpdf(m)),
+            g_flat,
+            imf.m_min,
+            imf.m_max,
+            breaks,
+            n_panels=256,
         )
 
     def _mean_q(self, m: Float[Array, "K"]) -> Float[Array, "K"]:
