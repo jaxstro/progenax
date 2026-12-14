@@ -40,9 +40,6 @@ from progenax.dynamics import per_group_virial_ratio
 from progenax.profiles.limepy import lowered_exponential
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _plotstyle import OI, apply_pub_style, panel_label, save_fig
-
-apply_pub_style()
 
 OUTPUT_DIR = "validation/plots"
 G = STELLAR.G
@@ -51,7 +48,6 @@ M_J = jnp.array([1.0, 4.0])  # light / heavy stellar masses
 ALPHA_J = jnp.array([0.5, 0.5])  # central density fractions
 DELTAS = np.array([0.0, 0.2, 0.4, 0.6])
 SEEDS = range(5)
-LCOL, HCOL = OI["sky"], OI["vermilion"]
 
 
 def _analytic_sigma1d(W_j, s_j):
@@ -82,7 +78,13 @@ def main():
     print("MULTI-MASS LIMEPY EQUILIBRIUM VALIDATION (per-component dispersion, Q_j)")
     print("=" * 70)
     os.makedirs(OUTPUT_DIR, exist_ok=True)
+    # Plotting imports live here, so the numerical helpers import without
+    # matplotlib (the tests load _half_mass_r from this file).
     import matplotlib.pyplot as plt
+    from _plotstyle import OI, apply_pub_style, panel_label, save_fig
+
+    apply_pub_style()
+    LCOL, HCOL = OI["sky"], OI["vermilion"]
 
     model = MultiComponentCluster.from_mass_segregation(
         alpha_j=ALPHA_J, m_j=M_J, W0=W0, g=g, delta=0.5, r_c=1.0
