@@ -214,12 +214,10 @@ EXEMPT_NON_MODEL: dict[str, str] = {
     "CartesianState": "Cartesian (r, v) state container, not a model",
     "BinaryState": "two-body Cartesian state container, not a model",
     "BinaryEnergyBudget": "binary energy-budget result container, not a model",
-    "AnalyticalIC": "base eqx.Module container for analytical ICs, not an equilibrium model",
     "MassDependentBinaryConfig": "mass-routed orbit-sampling config container, not a model",
     "RotationSpec": "Lynden-Bell rotation spec PyTree, not a model",
     "ClusterParams": "theta-PyTree bundle (profile + modifier knobs), not a model",
     "DEFAULT_UNITS": "module-level UnitSystem constant (carries G), not a model",
-    "SOLAR_SYSTEM_PLANETS": "solar-system data table constant, not a model",
     # --- Mass-ratio distributions (binary-statistics components, not stellar models) ---
     "FlatMassRatio": "binary mass-ratio distribution, not a spatial/velocity/IMF model",
     "PowerLawMassRatio": "binary mass-ratio distribution, not a model",
@@ -263,6 +261,11 @@ EXEMPT_NON_MODEL: dict[str, str] = {
     "(sigma_r/sigma_t/sigma_1d/beta for a profile under OM r_a); a "
     "forward-model helper, not an equilibrium model. Physics anchored in "
     "tests/validation/test_dispersion_physics.py.",
+    "sky_projection": "exact projected distributions (Sigma, LOS and proper-motion "
+    "velocity densities) of an equilibrium model's DF; a forward-model helper over "
+    "the model, not an equilibrium model. Anchored in "
+    "tests/unit/kinematics/test_projection.py (Plummer closed forms, Jeans "
+    "projection, catalogue PIT).",
     "project_dispersion": "Binney & Mamon (1982) line-of-sight projection forward model "
     "(sigma_los/sigma_pm_r/sigma_pm_t); a forward-model helper, not an "
     "equilibrium model. Anchored in test_dispersion_physics.py.",
@@ -306,20 +309,6 @@ EXEMPT_NON_MODEL: dict[str, str] = {
     "jacobi_radius_isothermal": "isothermal Jacobi-radius helper, not a model",
     "apply_tidal_truncation": "tidal-truncation transform, not a model",
     "fill_factor_to_r_h": "fill-factor -> r_h helper, not a model",
-    "get_planet": "solar-system data accessor, not a model",
-    # --- Analytical ICs / closed-form test cases (fixed-config, exact-solution) ---
-    "two_body_kepler": "fixed-config analytic 2-body IC, not an equilibrium model",
-    "two_body_period": "closed-form 2-body period, not a model",
-    "two_body_energy": "closed-form 2-body energy, not a model",
-    "three_body_figure_eight": "fixed-config figure-eight IC, not a model",
-    "figure_eight_period": "closed-form figure-eight period, not a model",
-    "harmonic_oscillator": "fixed-config SHO IC, not a model",
-    "harmonic_solution": "closed-form SHO x(t), not a model",
-    "earth_sun_2body": "fixed-config Earth-Sun IC, not a model",
-    "earth_sun_eccentric": "fixed-config eccentric Earth-Sun IC, not a model",
-    "sun_earth_jupiter_3body": "fixed-config 3-body IC, not a model",
-    "solar_system_inner_4": "fixed-config inner-4 solar system IC, not a model",
-    "solar_system_full": "fixed-config full solar system IC, not a model",
     # --- Top-level IC assembly (composition entry point, not a model) ---
     "build_spatial_ic": "generic profile+DF IC-assembly entry point; the models it composes "
     "(profiles/DFs) carry the equilibrium invariants, not the assembler.",

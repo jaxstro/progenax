@@ -7,7 +7,7 @@ description: Alphabetical index of every public progenax symbol with classificat
 
 *Auto-generated alphabetical index of every public progenax symbol. Click the symbol name to jump to its per-module page entry.*
 
-Total API entries: **450**, including public methods and documented properties.
+Total API entries: **457**, including public methods and documented properties.
 
 > Entries include each submodule export, public class members and `DEFAULT_UNITS`. The top-level `progenax` package re-exports a curated subset for convenience (e.g. `from progenax import PlummerProfile`); import the submodule (e.g. `from progenax.imf import ...`) to reach the rest.
 
@@ -179,6 +179,12 @@ Total API entries: **450**, including public methods and documented properties.
 | [`IndependentCompanions.sample_given_binary`](binaries.md#api-binaries-independentcompanions-sample_given_binary) | method | `progenax.binaries` |
 | [`individual_mass_nll`](imf.md#api-imf-individual_mass_nll) | function | `progenax.imf` |
 | [`inverse_zams_luminosity`](stellar.md#api-stellar-inverse_zams_luminosity) | function | `progenax.stellar` |
+| [`IsotropicProjection`](kinematics.md#api-kinematics-isotropicprojection) | class | `progenax.kinematics` |
+| [`IsotropicProjection.los_density`](kinematics.md#api-kinematics-isotropicprojection-los_density) | method | `progenax.kinematics` |
+| [`IsotropicProjection.number_density`](kinematics.md#api-kinematics-isotropicprojection-number_density) | method | `progenax.kinematics` |
+| [`IsotropicProjection.pm_density`](kinematics.md#api-kinematics-isotropicprojection-pm_density) | method | `progenax.kinematics` |
+| [`IsotropicProjection.surface_density`](kinematics.md#api-kinematics-isotropicprojection-surface_density) | method | `progenax.kinematics` |
+| [`IsotropicProjection.total_number`](kinematics.md#api-kinematics-isotropicprojection-total_number) | method | `progenax.kinematics` |
 | [`jacobi_radius`](tidal.md#api-tidal-jacobi_radius) | function | `progenax.tidal` |
 | [`jacobi_radius_isothermal`](tidal.md#api-tidal-jacobi_radius_isothermal) | function | `progenax.tidal` |
 | [`jeans_dispersion`](kinematics.md#api-kinematics-jeans_dispersion) | function | `progenax.kinematics` |
@@ -387,6 +393,7 @@ Total API entries: **450**, including public methods and documented properties.
 | [`Schechter.sample_n`](imf.md#api-imf-schechter-sample_n) | method | `progenax.imf` |
 | [`sigma_ln_rho_from_mach`](cluster.md#api-cluster-sigma_ln_rho_from_mach) | function | `progenax.cluster` |
 | [`SIGMA_V0_DEFAULT`](cluster.md#api-cluster-sigma_v0_default) | value | `progenax.cluster` |
+| [`sky_projection`](kinematics.md#api-kinematics-sky_projection) | function | `progenax.kinematics` |
 | [`solar_system_full`](analytical.md#api-analytical-solar_system_full) | function | `progenax.analytical` |
 | [`solar_system_inner_4`](analytical.md#api-analytical-solar_system_inner_4) | function | `progenax.analytical` |
 | [`SOLAR_SYSTEM_PLANETS`](analytical.md#api-analytical-solar_system_planets) | value | `progenax.analytical` |

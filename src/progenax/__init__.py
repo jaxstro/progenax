@@ -11,23 +11,6 @@ from jaxstro.jaxconfig import enable_high_precision as _enable_jax_hp
 _enable_jax_hp()
 del _enable_jax_hp  # avoid leaking into public API
 
-from .analytical import (
-    SOLAR_SYSTEM_PLANETS,
-    AnalyticalIC,
-    earth_sun_2body,
-    earth_sun_eccentric,
-    figure_eight_period,
-    get_planet,
-    harmonic_oscillator,
-    harmonic_solution,
-    solar_system_full,
-    solar_system_inner_4,
-    sun_earth_jupiter_3body,
-    three_body_figure_eight,
-    two_body_energy,
-    two_body_kepler,
-    two_body_period,
-)
 from .binaries import (
     BinaryEnergyBudget,
     BinaryOrbitalState,
@@ -122,6 +105,7 @@ from .kinematics import (
     jeans_dispersion,
     lynden_bell_rotation_surrogate,
     project_dispersion,
+    sky_projection,
 )
 from .profiles import (
     EFFProfile,
@@ -216,6 +200,7 @@ __all__ = [
     # Dispersion forward models (3-D Jeans + B&M82 projection)
     "jeans_dispersion",
     "project_dispersion",
+    "sky_projection",
     "df_moment_dispersion",
     # Builders
     "ICResult",
@@ -260,22 +245,6 @@ __all__ = [
     "build_eff_cluster",
     "build_michie_cluster",
     "build_limepy_cluster",
-    # Analytical test cases
-    "AnalyticalIC",
-    "SOLAR_SYSTEM_PLANETS",
-    "get_planet",
-    "two_body_kepler",
-    "two_body_period",
-    "two_body_energy",
-    "three_body_figure_eight",
-    "figure_eight_period",
-    "harmonic_oscillator",
-    "harmonic_solution",
-    "earth_sun_2body",
-    "earth_sun_eccentric",
-    "sun_earth_jupiter_3body",
-    "solar_system_inner_4",
-    "solar_system_full",
     # Binary orbital mechanics
     "KeplerElements",
     "CartesianState",

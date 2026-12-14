@@ -616,6 +616,8 @@ Per-component velocity-scale ratios s_j/s (Engine A).
 
 *class*
 
+[📇 model card](../15-model-reference/populations.md#card-binary_population_cluster)
+
 ```python
 BinaryPopulationCluster(model: 'MultiComponentCluster', primary_imf: 'Any', companions: 'Any', is_binary_j: "Bool[Array, 'n_comp2']", panel_edges_j: "Float[Array, 'n_comp2 n_edges']", panel_cumulative_j: "Float[Array, 'n_comp2 n_edges']", n_comp: 'int') -> None
 ```

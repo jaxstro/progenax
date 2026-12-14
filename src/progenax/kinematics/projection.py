@@ -470,3 +470,46 @@ def multimass_projection(cluster, M, G, *, N=1.0) -> IsotropicProjection:
         components=comps,
     )
     return _normalized(proj, N * cluster.N_frac_j)
+
+
+def sky_projection(model, M, G, *, N=1.0) -> IsotropicProjection:
+    """The projected (on-sky) distributions of an equilibrium model: the one entry
+    point to this module.
+
+    Args:
+        model: ``KingProfile``, isotropic ``LIMEPYProfile`` (``r_a = None``; Woolley
+            ``g = 0``, King ``g = 1``, Wilson ``g = 2``), ``PlummerProfile``, or an
+            isotropic Engine A ``MultiComponentCluster``.
+        M: total mass [Msun] (sets the velocity scale through the Poisson equation).
+        G: gravitational constant in the caller's units.
+        N: number of stars the model holds (all components together).
+
+    Returns:
+        :class:`IsotropicProjection`, with ``surface_density(R)``,
+        ``los_density(v, R, error=)`` and ``pm_density(v_pm, R, error=)`` per
+        component, each differentiable in the model parameters and ``M``.
+
+    Anisotropic models (Osipkov-Merritt, Michie, anisotropic LIMEPY) raise
+    ``NotImplementedError``: their projections are not built yet.
+    """
+    from progenax.cluster.multicomponent import MultiComponentCluster
+    from progenax.profiles import KingProfile, LIMEPYProfile, PlummerProfile
+
+    if isinstance(model, MultiComponentCluster):
+        if model.engine != "A" or model.is_aniso:
+            raise NotImplementedError(
+                "sky_projection: anisotropic or Engine B multimass models are not "
+                "supported yet"
+            )
+        return multimass_projection(model, M, G, N=N)
+    if isinstance(model, PlummerProfile):
+        return plummer_projection(model, M, G, N=N)
+    if isinstance(model, (KingProfile, LIMEPYProfile)):
+        if getattr(model, "is_aniso", False):
+            raise NotImplementedError(
+                "sky_projection: anisotropic LIMEPY (r_a set) is not supported yet"
+            )
+        return lowered_projection(model, M, G, N=N)
+    raise NotImplementedError(
+        f"sky_projection: no projection for {type(model).__name__} yet"
+    )

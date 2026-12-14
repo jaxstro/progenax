@@ -2150,7 +2150,7 @@ binary_fraction_overall(self) -> "Float[Array, '']"
 
 IMF-weighted fraction of primaries with a companion, E[f(M1)].
 
-*Source: [`src/progenax/imf/binary/imf.py#L317`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/imf.py#L317)*
+*Source: [`src/progenax/imf/binary/imf.py#L326`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/imf.py#L326)*
 
 (api-imf-binaryimf-massive_stars)=
 ### `BinaryIMF.massive_stars`
@@ -2180,7 +2180,7 @@ Reference:
 
 BinaryIMF configured for OB star populations
 
-*Source: [`src/progenax/imf/binary/imf.py#L379`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/imf.py#L379)*
+*Source: [`src/progenax/imf/binary/imf.py#L388`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/imf.py#L388)*
 
 (api-imf-binaryimf-mean_system_mass)=
 ### `BinaryIMF.mean_system_mass`
@@ -2197,7 +2197,7 @@ E[M_tot] = E[M1] + E[f(M1) M1 E[q | M1]], the second term integrated over the
 primary IMF. For a constant binary fraction and a mass-independent q law this
 is E[M1] (1 + f E[q]), using the IMF's own analytic mean.
 
-*Source: [`src/progenax/imf/binary/imf.py#L298`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/imf.py#L298)*
+*Source: [`src/progenax/imf/binary/imf.py#L307`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/imf.py#L307)*
 
 (api-imf-binaryimf-moe2017)=
 ### `BinaryIMF.moe2017`
@@ -2224,7 +2224,7 @@ Moe & Di Stefano (2017) ApJS 230, 15 for M1 >= 0.8 Msun, Duchene & Kraus
 
 BinaryIMF with mass-dependent q and f_bin
 
-*Source: [`src/progenax/imf/binary/imf.py#L330`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/imf.py#L330)*
+*Source: [`src/progenax/imf/binary/imf.py#L339`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/imf.py#L339)*
 
 (api-imf-binaryimf-sample_all_masses)=
 ### `BinaryIMF.sample_all_masses`
@@ -2327,7 +2327,7 @@ Reference:
 
 BinaryIMF with flat q distribution and constant f_bin
 
-*Source: [`src/progenax/imf/binary/imf.py#L350`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/imf.py#L350)*
+*Source: [`src/progenax/imf/binary/imf.py#L359`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/imf.py#L359)*
 
 (api-imf-imfparams)=
 ## `imf.IMFParams`

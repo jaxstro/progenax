@@ -3,7 +3,7 @@
 Mirrors the grad-audit ``manifest.py`` frozen-literal pattern: THREE hand-curated,
 independent dict literals (NOT computed from coverage or ``__all__`` at runtime — a
 derived map cannot catch a deleted symbol or a fabricated mapping). Every one of the
-114 ``progenax.__all__`` symbols lands in EXACTLY ONE of the three dicts.
+``progenax.__all__`` symbols lands in EXACTLY ONE of the three dicts.
 
   SYMBOL_TESTS : symbol -> the test that CONSTRUCTS/CALLS the symbol AND ASSERTS on its
                  output. The pointed-at test is the asserting witness, NOT a grep-mention
@@ -49,6 +49,7 @@ SYMBOL_TESTS: dict[str, str] = {
     "sample_isotropic_orientations": "tests/unit/binaries/test_population.py::TestIsotropicOrientations::test_inclination_isotropic",  # assert <cos i> ~ 0 on sampled inclinations
     # --- Dispersion forward models (jeans / B&M82 projection) ---
     "jeans_dispersion": "tests/unit/kinematics/test_dispersion.py::test_plummer_isotropic_closed_form",  # assert dp.sigma_1d == sqrt(GM/(6 sqrt(r^2+a^2))) (rtol 3e-3) + beta==0 + sigma_r==sigma_t on jeans_dispersion output
+    "sky_projection": "tests/unit/kinematics/test_projection.py::test_sky_projection_dispatches_to_family",  # assert front-door Sigma == family adapter's; NotImplementedError for anisotropic models
     "project_dispersion": "tests/validation/test_dispersion_physics.py::test_projection_isotropic_all_equal",  # assert pj.sigma_los == sigma_pm_r == sigma_pm_t (beta=0 B&M82 kernel collapse) on project_dispersion output
     "df_moment_dispersion": "tests/unit/kinematics/test_dispersion.py::test_df_moment_export_and_shapes",  # assert df_moment_dispersion exported + returns DispersionProfile with correct (sigma_r/sigma_t/sigma_1d/beta) shapes
     # --- IMFs ---
@@ -142,21 +143,6 @@ SYMBOL_TESTS: dict[str, str] = {
     "jacobi_radius_isothermal": "tests/unit/test_tidal.py::TestJacobiRadiusIsothermal::test_satisfies_defining_relation",  # assert r_J^3 == G M R^2/(2 V^2)
     "apply_tidal_truncation": "tests/unit/test_tidal.py::TestTidalTruncation::test_forward_is_exact_hard_cut",  # assert masses beyond r_t == 0
     "fill_factor_to_r_h": "tests/unit/test_tidal.py::TestFillFactor::test_formula",  # assert fill_factor_to_r_h(0.2, 10) == 2.0
-    # --- Analytical ICs / solar system (asserting on output) ---
-    "two_body_kepler": "tests/unit/analytical/test_analytical.py::TestTwoBodyKepler::test_circular_orbit_com_at_origin",  # assert COM ~ 0
-    "two_body_period": "tests/unit/analytical/test_analytical.py::TestTwoBodyKepler::test_period_circular_orbit",  # assert |T - expected| < 0.01
-    "two_body_energy": "tests/integration/test_end_to_end.py::TestAnalyticalValidation::test_two_body_energy_conservation",  # assert |E - E_analytical|/|E| < 0.01
-    "three_body_figure_eight": "tests/unit/analytical/test_analytical.py::TestThreeBodyFigureEight::test_figure_eight_com_zero",  # assert figure-eight COM ~ 0
-    "solar_system_inner_4": "tests/validation/test_analytical_physics.py::TestSolarSystemPhysics::test_inner4_shares_table",  # assert_allclose inner-4 masses vs SOLAR_SYSTEM_PLANETS table
-    "solar_system_full": "tests/validation/test_analytical_physics.py::TestSolarSystemPhysics::test_barycentric_and_finite",  # assert full-system mass shape + barycentric/finite
-    "get_planet": "tests/unit/analytical/test_analytical.py::TestSolarSystemData::test_get_planet_earth",  # assert get_planet('earth')['a'] == approx(1.0)
-    "SOLAR_SYSTEM_PLANETS": "tests/unit/analytical/test_analytical.py::TestSolarSystemData::test_solar_system_planets_count",  # assert len(SOLAR_SYSTEM_PLANETS) == 8
-    "earth_sun_2body": "tests/validation/test_analytical_physics.py::TestEarthSunTwoBody::test_bound_energy_matches_vis_viva",  # assert E < 0 and E == -G M1 M2/2a (bound vis-viva); class also asserts COM=0, mass, Kepler-III period ~1yr
-    "earth_sun_eccentric": "tests/validation/test_analytical_physics.py::TestEarthSunEccentric::test_recovers_specified_eccentricity",  # assert LRL |e| == 0.0167 (factory's specified e) + vis-viva a==1; class also asserts bound + barycentric
-    "sun_earth_jupiter_3body": "tests/validation/test_analytical_physics.py::TestSunEarthJupiterThreeBody::test_bound_and_finite",  # assert 3-body bound (E<0) + finite; class also asserts total mass = M_sun+M_earth+M_jup, COM=0
-    "harmonic_oscillator": "tests/validation/test_analytical_physics.py::TestHarmonicOscillator::test_energy_is_sho_constant",  # assert E = 1/2 m v^2 + 1/2 m w^2 x^2 == 1/2 m w^2 A^2 (SHO energy); class also pins x0/v0/period
-    "harmonic_solution": "tests/validation/test_analytical_physics.py::TestHarmonicSolution::test_satisfies_sho_ode",  # assert closed-form x(t) satisfies xddot = -w^2 x (central diff) at several t; sibling pins x(0)/v(0) to oscillator IC
-    "figure_eight_period": "tests/validation/test_analytical_physics.py::TestFigureEightPeriod::test_default_is_chenciner_montgomery_constant",  # assert default period == 6.32591398 (Chenciner-Montgomery-Simo); class also asserts factory-consistency + scaling law
     # --- Protocols (asserted via runtime conformance: isinstance/issubclass) ---
     "SpatialProfile": "tests/unit/test_protocols.py::test_spatial_profiles_conform",  # assert issubclass(Plummer/King/EFF, SpatialProfile)
     "VelocityDF": "tests/unit/test_protocols.py::test_velocity_dfs_conform",  # assert issubclass(DFs, VelocityDF)
@@ -174,10 +160,6 @@ SYMBOL_TESTS: dict[str, str] = {
 # producing-symbol tests already cover) and unit-system constants. Mirrors the grad-audit
 # EXEMPT_CONTAINER taxonomy. Anna approves each.
 EXEMPT: dict[str, str] = {
-    "AnalyticalIC": "pure eqx.Module container (base class for analytical ICs); holds "
-    "positions/velocities/masses fields, no standalone behavior to assert. "
-    "Mirrors grad-audit EXEMPT_CONTAINER. Its concrete IC factories are the "
-    "behavior-bearing symbols (several are UNTESTED holes below).",
     "DEFAULT_UNITS": "module-level UnitSystem constant (carries G for convenience wrappers); "
     "not a callable/sampler. asserted-as-identity in test_cluster_builders.py "
     "(`assert DEFAULT_UNITS is STELLAR`) but it is a constant, not a behavior. "

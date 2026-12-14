@@ -284,11 +284,11 @@ r, v = state.position, state.velocity
 period = compute_period(a=1.0, M_total=2.0, G=PLANETARY.G)
 ```
 
-### Analytical test case (Earth–Sun)
+### Analytical test case (Earth–Sun; `progenax.analytical`, not root-exported)
 
 ```python
 from jaxstro.units import PLANETARY
-from progenax import two_body_kepler
+from progenax.analytical import two_body_kepler
 
 ic = two_body_kepler(M1=1.0, M2=3e-6, a=1.0, G=PLANETARY.G, e=0.017)
 positions, velocities, masses = ic.positions, ic.velocities, ic.masses

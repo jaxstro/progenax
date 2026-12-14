@@ -234,6 +234,10 @@ MUST_AUDIT: dict[tuple[str, str], str] = {
     # --- Dispersion forward models (Phase 0 Task 8) ---
     ("jeans_dispersion[Plummer+OM]", "r_a"): "OM Jeans sigma_r in anisotropy radius",
     ("jeans_dispersion[Plummer]", "M"): "Jeans sigma_r in total mass",
+    ("sky_projection[King].W0", "W0"): "exact projected Sigma and error-convolved "
+    "LOSVD in King concentration",
+    ("sky_projection[King].M", "M"): "exact projected Sigma and LOSVD in total mass",
+    ("sky_projection[Plummer].M", "M"): "Plummer (untruncated) LOSVD in total mass",
     ("project_dispersion[Plummer+OM]", "r_a"): "B&M82 sigma_los in anisotropy radius",
     (
         "project_dispersion[Plummer+OM].pm_t",
@@ -306,6 +310,7 @@ SYMBOL_CATEGORY: dict[str, str] = {
     "LogUniformPeriod": AUDITED,  # B4: Opik log-uniform period upper bound (log_P_max, <u>~0.5)
     # --- Dispersion forward models (Phase 0 Task 8) ---
     "jeans_dispersion": AUDITED,  # OM Jeans sigma_r in r_a + M (interior radii; FD-consistent)
+    "sky_projection": AUDITED,  # exact Sigma + error-convolved LOSVD in W0 and M
     "project_dispersion": AUDITED,  # B&M82 sigma_los + sigma_pm_t (beta-carrying) in r_a
     "df_moment_dispersion": AUDITED,  # Michie DF-moment sigma_r in M + W0 (interior radii; FD-consistent; W0 now audited)
     # --- EXEMPT_PROTOCOL (runtime-checkable typing Protocols) ---
@@ -331,24 +336,9 @@ SYMBOL_CATEGORY: dict[str, str] = {
     "CartesianState": EXEMPT_CONTAINER,
     "BinaryState": EXEMPT_CONTAINER,
     "BinaryEnergyBudget": EXEMPT_CONTAINER,
-    "AnalyticalIC": EXEMPT_CONTAINER,
     "MassDependentBinaryConfig": EXEMPT_CONTAINER,
     "DEFAULT_UNITS": EXEMPT_CONTAINER,  # a UnitSystem constant (carries G); not a sampler
     # --- EXEMPT_ANALYTICAL_IC (fixed-config analytic IC / closed-form helpers) ---
-    "two_body_kepler": EXEMPT_ANALYTICAL_IC,
-    "two_body_period": EXEMPT_ANALYTICAL_IC,
-    "two_body_energy": EXEMPT_ANALYTICAL_IC,
-    "three_body_figure_eight": EXEMPT_ANALYTICAL_IC,
-    "figure_eight_period": EXEMPT_ANALYTICAL_IC,
-    "harmonic_oscillator": EXEMPT_ANALYTICAL_IC,
-    "harmonic_solution": EXEMPT_ANALYTICAL_IC,
-    "earth_sun_2body": EXEMPT_ANALYTICAL_IC,
-    "earth_sun_eccentric": EXEMPT_ANALYTICAL_IC,
-    "sun_earth_jupiter_3body": EXEMPT_ANALYTICAL_IC,
-    "solar_system_inner_4": EXEMPT_ANALYTICAL_IC,
-    "solar_system_full": EXEMPT_ANALYTICAL_IC,
-    "SOLAR_SYSTEM_PLANETS": EXEMPT_ANALYTICAL_IC,
-    "get_planet": EXEMPT_ANALYTICAL_IC,
     # --- EXEMPT_NON_FISHER_DIAGNOSTIC (diagnostics + energy/kinematic kernels, own tests) ---
     "relative_energy": EXEMPT_NON_FISHER_DIAGNOSTIC,
     "find_bound_pairs": EXEMPT_NON_FISHER_DIAGNOSTIC,

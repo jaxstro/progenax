@@ -39,6 +39,7 @@ from progenax.kinematics.king_df import KingVelocityDF
 from progenax.kinematics.limepy_df import LIMEPYVelocityDF
 from progenax.kinematics.michie_df import MichieVelocityDF
 from progenax.kinematics.plummer_df import PlummerVelocityDF
+from progenax.kinematics.projection import IsotropicProjection, sky_projection
 from progenax.kinematics.rotation import (
     apply_lynden_bell_rotation,
     lynden_bell_rotation_surrogate,
@@ -58,6 +59,9 @@ __all__ = [
     "jeans_dispersion",
     "project_dispersion",
     "df_moment_dispersion",
+    # Exact projected distributions (counts, LOS and proper-motion velocities)
+    "sky_projection",
+    "IsotropicProjection",
     # High-level API
     "VelocityDF",
     "RotationParams",

@@ -33,6 +33,7 @@ from progenax import (  # carries float64 configuration on import
     df_moment_dispersion,
     jeans_dispersion,
     project_dispersion,
+    sky_projection,
 )
 from progenax.binaries import (
     IndependentCompanions,
@@ -1468,6 +1469,35 @@ def _jeans_dispersion_M(M):
     return jeans_dispersion(prof, _DISP_R_A, _DISP_R_INTERIOR, M, STELLAR.G).sigma_r
 
 
+# Exact projected distributions (sky_projection). Probed at interior radii and
+# velocities (inside the escape speed at each R) for the King family in W0 and in M,
+# and Plummer in M; the LOS densities carry a Gaussian measurement error (convolved
+# exactly) so the error path is audited too. Reduce: identity_sum over
+# log Sigma (counts) and log Sigma L (velocities).
+_SKY_R = jnp.array([0.3, 2.0, 6.0])
+_SKY_V = jnp.array([0.0, 4.0, 9.0])  # pc/Myr, inside vmax(R) for M = 1e5, r_c = 1
+
+
+def _sky_king(W0, M):
+    proj = sky_projection(KingProfile.from_W0_rc(W0=W0, r_c=1.0), M, STELLAR.G)
+    S = proj.surface_density(_SKY_R)[:, 0]
+    L = proj.los_density(_SKY_V, _SKY_R, error=1.0)[:, 0]
+    return jnp.log(jnp.concatenate([S, L]))
+
+
+def _sky_projection_king_W0(W0):
+    return _sky_king(W0, 1.0e5)
+
+
+def _sky_projection_king_M(M):
+    return _sky_king(7.0, M)
+
+
+def _sky_projection_plummer_M(M):
+    proj = sky_projection(PlummerProfile(r_h=1.0), M, STELLAR.G)
+    return jnp.log(proj.los_density(_SKY_V, _SKY_R, error=1.0)[:, 0])
+
+
 def _project_dispersion_om_r_a(r_a):
     # B&M82 projected line-of-sight dispersion sigma_los in the anisotropy radius r_a.
     prof = PlummerProfile(r_h=1.0)
@@ -2587,6 +2617,36 @@ REGISTRY: list[Case] = [
         expect="consistent",
         tol=1e-3,
     ),  # |ratio-1|<1e-9
+    Case(
+        id="sky_projection[King].W0",
+        direction="params->summary",
+        fn=_sky_projection_king_W0,
+        param="W0",
+        theta0=7.0,
+        reduce=identity_sum,
+        expect="consistent",
+        tol=1e-6,
+    ),
+    Case(
+        id="sky_projection[King].M",
+        direction="params->summary",
+        fn=_sky_projection_king_M,
+        param="M",
+        theta0=1.0e5,
+        reduce=identity_sum,
+        expect="consistent",
+        tol=1e-6,
+    ),
+    Case(
+        id="sky_projection[Plummer].M",
+        direction="params->summary",
+        fn=_sky_projection_plummer_M,
+        param="M",
+        theta0=1.0e5,
+        reduce=identity_sum,
+        expect="consistent",
+        tol=1e-6,
+    ),
     Case(
         id="project_dispersion[Plummer+OM]",
         direction="params->summary",

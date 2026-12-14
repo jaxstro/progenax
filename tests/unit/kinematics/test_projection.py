@@ -211,3 +211,22 @@ def test_reverse_mode_matches_finite_differences(error):
         cols.append((4 * d1 - d2) / 3)
     F = jnp.stack(cols, axis=-1)
     np.testing.assert_allclose(J, F, rtol=1e-7)
+
+
+# -------------------------------------------------------------- front door
+def test_sky_projection_dispatches_to_family():
+    from progenax import LIMEPYProfile, sky_projection
+
+    king = KingProfile.from_W0_rc(W0=5.0, r_c=1.0)
+    R = jnp.array([0.2, 2.0])
+    np.testing.assert_array_equal(
+        sky_projection(king, M, G).surface_density(R),
+        lowered_projection(king, M, G).surface_density(R),
+    )
+    plum = PlummerProfile(r_h=1.0)
+    np.testing.assert_array_equal(
+        sky_projection(plum, M, G).surface_density(R),
+        plummer_projection(plum, M, G).surface_density(R),
+    )
+    with pytest.raises(NotImplementedError, match="anisotropic"):
+        sky_projection(LIMEPYProfile.from_W0_rc(W0=5.0, g=1.0, r_c=1.0, r_a=3.0), M, G)
