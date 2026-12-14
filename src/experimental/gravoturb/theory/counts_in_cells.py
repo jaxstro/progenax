@@ -28,7 +28,7 @@ JAX-native; differentiable in (mach, b, alpha, beta).
 
 import jax.numpy as jnp
 from jax.scipy.special import gammaln, xlogy
-from jaxstro.numerics.quadrature import (
+from jaxstro.quad import (
     hermite_coefficients as _quadrature_hermite_coefficients,
 )
 from jaxtyping import Array, Float

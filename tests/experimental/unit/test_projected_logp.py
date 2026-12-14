@@ -146,7 +146,7 @@ def _logplus_limit_reference(
     )
     from gravoturb.theory.log_correlations import gaussianized_xi
     from gravoturb.theory.projection import limber_project_slab
-    from jaxstro.numerics.quadrature import hermite_coefficients
+    from jaxstro.quad import hermite_coefficients
 
     xi_rho = xi_rho_grid(shape, beta, mach, b, alpha, n_max, n_quad)
     xi_Sigma = limber_project_slab(xi_rho, depth, los_axis=2)

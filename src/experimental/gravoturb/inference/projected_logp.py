@@ -25,7 +25,7 @@ JAX-native; differentiable in beta (and mach) through the analytic chain. ``T`` 
 import jax
 import jax.numpy as jnp
 from jax.scipy.special import gammaln
-from jaxstro.numerics.quadrature import gauss_hermite_nodes, hermite_coefficients
+from jaxstro.quad import gauss_hermite_nodes, hermite_coefficients
 from jaxtyping import Array, Float
 
 from gravoturb.inference.covariance import (

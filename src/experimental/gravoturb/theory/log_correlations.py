@@ -21,7 +21,7 @@ JAX-native; differentiable in (mach, b, alpha). The Gaussian field ``g`` is held
 
 import jax.numpy as jnp
 from jax.scipy.special import erf, gammaln
-from jaxstro.numerics.quadrature import (
+from jaxstro.quad import (
     hermite_coefficients as _quadrature_hermite_coefficients,
 )
 from jaxtyping import Array, Float
@@ -63,7 +63,7 @@ def s_of_g(
 
 
 # The probabilists' Gauss-Hermite rule, Hermite-e basis, and the generic
-# ``hermite_coefficients`` quadrature now live in jaxstro.numerics.quadrature
+# ``hermite_coefficients`` quadrature now live in jaxstro.quad
 # (imported above); they are byte-identical to the former local definitions.
 # Only the BM19-specific wrappers below remain local (domain-specific maps).
 
@@ -102,7 +102,7 @@ def density_hermite_coefficients(
       - ``xi_rho(0) = sum_{n>=1} d_n^2/n! = Var(rho)`` (the density variance).
 
     Differentiable in (mach, b, alpha) via the Gauss-Hermite quadrature in
-    ``jaxstro.numerics.quadrature.hermite_coefficients``; ``g`` is held fixed.
+    ``jaxstro.quad.hermite_coefficients``; ``g`` is held fixed.
     """
     return _quadrature_hermite_coefficients(
         lambda g: jnp.exp(s_of_g(g, mach, b, alpha)), n_max, n_quad

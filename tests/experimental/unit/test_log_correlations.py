@@ -71,7 +71,7 @@ def test_s_of_g_differentiable_in_params():
 
 def test_hermite_coefficients_linear_map_only_c1():
     """T(g) = sigma g + const  =>  c_0=const, c_1=sigma, c_{n>=2}=0 (to machine eps)."""
-    from jaxstro.numerics.quadrature import hermite_coefficients
+    from jaxstro.quad import hermite_coefficients
 
     sigma, const = 1.3, 0.7
     c = np.asarray(hermite_coefficients(lambda g: sigma * g + const, n_max=6))
@@ -82,7 +82,7 @@ def test_hermite_coefficients_linear_map_only_c1():
 
 def test_hermite_coefficients_exp_map_generating_function():
     """T(g)=exp(sigma g)  =>  c_n = sigma^n e^{sigma^2/2}  (C&J 1991 Eq 17 structure)."""
-    from jaxstro.numerics.quadrature import hermite_coefficients
+    from jaxstro.quad import hermite_coefficients
 
     sigma, n_max = 0.5, 6
     c = np.asarray(hermite_coefficients(lambda g: jnp.exp(sigma * g), n_max=n_max))
@@ -93,7 +93,7 @@ def test_hermite_coefficients_exp_map_generating_function():
 
 def test_hermite_exp_map_variance_identity():
     """Var[e^{sigma g}] = sum_{n>=1} c_n^2/n! = e^{sigma^2}(e^{sigma^2}-1)."""
-    from jaxstro.numerics.quadrature import hermite_coefficients
+    from jaxstro.quad import hermite_coefficients
 
     sigma = 0.5
     c = np.asarray(hermite_coefficients(lambda g: jnp.exp(sigma * g), n_max=14))
@@ -159,7 +159,7 @@ def test_gaussianized_xi_monotone_nondecreasing_in_rho():
 def test_gaussianized_xi_exp_map_matches_coles_jones_eq30():
     """Series with exp-map c_n reproduces e^{s^2}(e^{s^2 rho} - 1) = Coles & Jones
     1991 Eq (30) (the lognormal 1+xi=exp[Xi], up to the <Y>^2 normalization)."""
-    from jaxstro.numerics.quadrature import hermite_coefficients
+    from jaxstro.quad import hermite_coefficients
 
     from gravoturb.theory.log_correlations import gaussianized_xi
 
