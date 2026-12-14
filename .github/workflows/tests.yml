@@ -100,9 +100,12 @@ jobs:
           - { name: unit-b, paths: "tests/unit/profiles" }
           - { name: unit-c, paths: "tests/unit --ignore=tests/unit/imf --ignore=tests/unit/profiles" }
           - { name: integration, paths: "tests/integration" }
-          - { name: validation, paths: "tests/validation" }
+          # The per-case gradient audit runs once, in gradient-gate below.
+          - { name: validation, paths: "tests/validation --ignore=tests/validation/test_grad_audit.py --ignore=tests/validation/grad_audit" }
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Measured 2026-12-14 on one Apple core: validation 33 min (Engine B AD-vs-FD
+    # 7 min, dashboard census 8 min), unit/imf 14 min. Runner cores are slower.
+    timeout-minutes: 90
     steps:
       - name: Checkout progenax
         uses: actions/checkout@v4
@@ -194,7 +197,9 @@ jobs:
   # arm64 artifact (test_json_fresh._RTOL); this job's first run is the cross-arch rtol basis.
   gradient-gate:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # Measured 2026-12-14 on one Apple core: 38 min (audit regeneration 17 min,
+    # per-case gate 21 min). Runner cores are slower.
+    timeout-minutes: 90
     steps:
       - name: Checkout progenax
         uses: actions/checkout@v4
@@ -213,12 +218,12 @@ jobs:
       - name: Sync from lockfile (dev extra)
         working-directory: progenax
         run: uv sync --locked --extra dev
-      - name: Run gate + staleness + coverage ratchet
+      # One audit regeneration (the session fixture) serves the staleness comparison,
+      # the required-keys check and the zero-hazard condition of scripts/audit_gradients.py;
+      # running the script again would repeat the ~17 min regeneration.
+      - name: Run gate + staleness + coverage ratchet + zero hazards
         working-directory: progenax
         run: uv run --no-sync pytest tests/validation/grad_audit tests/validation/test_grad_audit.py -q
-      - name: Audit script exits 0 (0 hazards)
-        working-directory: progenax
-        run: uv run --no-sync python scripts/audit_gradients.py
 
   # Aggregator gate: a single `tests` check that is green iff every required job above
   # succeeded — preserves the `tests` branch-protection check name. `if: always()` so a

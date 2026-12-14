@@ -67,9 +67,6 @@ from progenax.profiles.limepy_multimass import (
 )
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _plotstyle import OI, apply_pub_style, panel_label, save_fig
-
-apply_pub_style()
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CACHE_DIR = os.path.join(REPO_ROOT, "validation", "data", "limepy_reference")
@@ -463,6 +460,9 @@ def make_figure(cfg, ref, model):
     """rho_j(r) and sigma_j(r) ours-vs-ref overlays + residual strips for the
     representative multimass config."""
     import matplotlib.pyplot as plt
+    from _plotstyle import OI, apply_pub_style, panel_label, save_fig
+
+    apply_pub_style()
 
     r0, rt_ref = float(ref["r0"]), float(ref["rt"])
     xi_ref = ref["r"] / r0

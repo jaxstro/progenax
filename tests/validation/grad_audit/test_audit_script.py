@@ -14,3 +14,6 @@ def test_run_audit_emits_required_keys(fresh_audit):
         rows[0]
     )
     json.loads(json_path.read_text())  # valid JSON
+    # The audit script's exit condition, asserted on the same regeneration.
+    hazards = [r["id"] for r in rows if r["status"] == "hazard"]
+    assert not hazards, f"gradient hazards: {hazards}"

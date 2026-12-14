@@ -403,6 +403,7 @@ class TestBinaryIMFHelpers:
         imf = BinaryIMF.simple(PowerLawIMF.kroupa(), binary_fraction=0.37)
         assert jnp.isclose(imf.binary_fraction_overall(), 0.37)
 
+    @pytest.mark.slow  # 1.6e6 exact joint (P, q) draws, ~0.6 ms each: ~16 min on one core
     def test_imf_averages_match_monte_carlo(self):
         """E[f(M1)] and E[m2] over a Kroupa IMF (quadrature) against 1.6e6 sampled systems."""
         imf = BinaryIMF.moe2017(PowerLawIMF.kroupa())
