@@ -105,10 +105,11 @@ def test_grad_through_build_cluster_from_params_bites_each_channel():
 
       - r_h (profile leaf):        d<radius>/d r_h            (positions scale with r_h)
       - tidal_radius:              d<radius>/d r_t            (truncated draw, exact)
-      - rotation omega (overlay):  d L_z / d omega            (L_z = omega * Sigma m R^2)
+      - rotation lam (Lynden-Bell): no pathwise derivative; the build refuses
+                                   jax.grad and names lynden_bell_rotation_surrogate
 
-    Each gradient must be finite AND non-zero, proving the wrapper differentiates through
-    the profile AND the modifier knobs (the unit-level channels are pinned in the Batch-5
+    Each pathwise gradient must be finite AND non-zero, proving the wrapper differentiates
+    through the profile AND the modifier knobs (the unit-level channels are pinned in the Batch-5
     grad-audit; this is the integration-level confirmation that they compose through the
     ClusterParams -> build_cluster path)."""
     m = jnp.ones(200)
@@ -136,13 +137,14 @@ def test_grad_through_build_cluster_from_params_bites_each_channel():
     assert jnp.isfinite(g_rt) and g_rt > 0.0, f"tidal_radius gradient dead: {g_rt}"
     assert abs(g_rt / fd - 1.0) < 1e-6, (g_rt, fd)
 
-    # (3) rotation omega channel -> L_z (the solid-body overlay injects angular momentum).
-    def loss_omega(omega):
-        p = ClusterParams(profile=PlummerProfile(r_h=1.0), rotation=omega)
+    # (3) rotation: lam sets discrete reversal labels (Lynden-Bell 1960), so a
+    # catalogue has no pathwise derivative in lam; the build refuses rather than
+    # return a silent zero, and the unbiased gradient is the surrogate's
+    # (tests/unit/kinematics/test_rotation.py).
+    def loss_lam(lam):
+        p = ClusterParams(profile=PlummerProfile(r_h=1.0), rotation=lam)
         ic = build_cluster_from_params(p, masses=m, key=_K)
         return _Lz(ic)
 
-    g_omega = jax.grad(loss_omega)(0.3)
-    assert jnp.isfinite(g_omega) and abs(g_omega) > 1e-6, (
-        f"omega gradient dead: {g_omega}"
-    )
+    with pytest.raises(ValueError, match="lynden_bell_rotation_surrogate"):
+        jax.grad(loss_lam)(0.3)
