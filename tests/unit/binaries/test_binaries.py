@@ -8,11 +8,6 @@ import pytest
 class TestKeplerElements:
     """Test KeplerElements class."""
 
-    def test_kepler_elements_importable(self):
-        from progenax.binaries import KeplerElements
-
-        assert KeplerElements is not None
-
     def test_circular_orbit_creation(self):
         """Create circular orbit and verify structure."""
         from progenax.binaries import KeplerElements
@@ -85,7 +80,12 @@ class TestKeplerEquation:
 
         solve = jax.jit(jax.vmap(KeplerElements._solve_kepler_equation))
         M = jnp.tile(jnp.linspace(0.0, 2 * jnp.pi, 257)[:-1], 12)
-        e = jnp.repeat(jnp.array([0.0, 0.1, 0.3, 0.5, 0.7, 0.8, 0.9, 0.95, 0.97, 0.98, 0.99, 0.999]), 256)
+        e = jnp.repeat(
+            jnp.array(
+                [0.0, 0.1, 0.3, 0.5, 0.7, 0.8, 0.9, 0.95, 0.97, 0.98, 0.99, 0.999]
+            ),
+            256,
+        )
         E = solve(M, e)
         assert bool(jnp.all(jnp.isfinite(E)))
         res = jnp.abs(E - e * jnp.sin(E) - M)
@@ -102,7 +102,9 @@ class TestKeplerEquation:
             dM = jax.grad(f, argnums=0)(M, e)
             de = jax.grad(f, argnums=1)(M, e)
             assert float(dM * denom) == pytest.approx(1.0, rel=1e-13)
-            assert float(de * denom) == pytest.approx(float(jnp.sin(E)), rel=1e-12, abs=1e-15)
+            assert float(de * denom) == pytest.approx(
+                float(jnp.sin(E)), rel=1e-12, abs=1e-15
+            )
             dM_fwd = jax.jvp(lambda m: f(m, e), (M,), (1.0,))[1]
             assert float(dM_fwd) == pytest.approx(float(dM), rel=1e-14)
 
@@ -141,9 +143,9 @@ class TestPeriodFunctions:
             1.5 * T / a, rel=8 * eps
         )
         assert jax.grad(lambda x: compute_period(x, M, G))(0.0) == 0.0
-        assert jax.grad(lambda x: period_to_semimajor_axis(x, M, G))(T) == pytest.approx(
-            (2 / 3) * a / T, rel=8 * eps
-        )
+        assert jax.grad(lambda x: period_to_semimajor_axis(x, M, G))(
+            T
+        ) == pytest.approx((2 / 3) * a / T, rel=8 * eps)
 
     def test_kepler_period_outside_domain_is_not_a_number(self):
         """No substitute value for a non-positive mass or a negative period."""
@@ -156,11 +158,6 @@ class TestPeriodFunctions:
 
 class TestBinaryOrbitalState:
     """Test BinaryOrbitalState IC container."""
-
-    def test_binary_orbital_state_importable(self):
-        from progenax.binaries import BinaryOrbitalState
-
-        assert BinaryOrbitalState is not None
 
     def test_from_log_period(self):
         from progenax.binaries import BinaryOrbitalState

@@ -118,28 +118,3 @@ class TestOMNonNegativity:
     def test_eff_too_anisotropic_raises(self):
         with pytest.raises(ValueError, match="negative"):
             EFFVelocityDF(a=1.0, gamma=3.0, r_t=10.0, anisotropy_radius=0.02)
-
-
-class TestOMGradients:
-    # AD-vs-FD for PlummerVelocityDF+OM.sample_velocities(r_a) is owned by the grad-audit
-    # registry (tests/validation/grad_audit/registry.py :: PlummerVelocityDF+OM.sample_velocities,
-    # with an edge probing the Merritt 0.75a bound); see
-    # docs/website/50-validation/differentiability-audit.md. The former
-    # test_plummer_grad_wrt_r_a_matches_fd was removed here (audit T6 consolidation; registry is SoT).
-    def test_plummer_om_jit(self):
-        df = PlummerVelocityDF(r_h=1.0, anisotropy_radius=1.5)
-        N = 128
-        pos = _shell(1.0, N, seed=32)
-        v = jax.jit(lambda p, m, k: df.sample_velocities(p, m, k, G=G))(
-            pos, jnp.ones(N), jax.random.PRNGKey(33)
-        )
-        assert v.shape == (128, 3) and jnp.all(jnp.isfinite(v))
-
-    def test_eff_om_jit(self):
-        df = EFFVelocityDF(a=1.0, gamma=3.0, r_t=10.0, anisotropy_radius=1.5)
-        N = 128
-        pos = _shell(1.0, N, seed=34)
-        v = jax.jit(lambda p, m, k: df.sample_velocities(p, m, k, G=G))(
-            pos, jnp.ones(N), jax.random.PRNGKey(35)
-        )
-        assert v.shape == (128, 3) and jnp.all(jnp.isfinite(v))

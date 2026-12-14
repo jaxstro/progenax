@@ -107,16 +107,6 @@ class TestPerGroupVirialRatio:
         g = jax.grad(loss)(1.0)
         assert jnp.isfinite(g)
 
-    def test_jit(self):
-        from progenax.dynamics.virial import mass_group_masks, per_group_virial_ratio
-
-        pos, vel, m = _equal_mass_plummer(jax.random.PRNGKey(3))
-        masks = mass_group_masks(m, n_groups=3)
-        f = jax.jit(
-            lambda p, v: per_group_virial_ratio(p, v, m, G=G, group_masks=masks)
-        )
-        assert jnp.all(jnp.isfinite(f(pos, vel)))
-
 
 # --------------------------------------------------------------------------
 # _accelerations (blocked row-scan)

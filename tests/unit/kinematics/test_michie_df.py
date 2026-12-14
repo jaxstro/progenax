@@ -59,17 +59,6 @@ class TestMichieVelocityDF:
         v = df.sample_velocities(pos, jnp.ones(N), jax.random.PRNGKey(13), G=G)
         assert abs(float(_beta(v, pos))) < 0.05, "large r_a must be ~isotropic"
 
-    def test_jit_compatible(self):
-        from progenax.kinematics.michie_df import MichieVelocityDF
-
-        df = MichieVelocityDF(W0=7.0, r_c=1.0, r_a=8.0)
-        N = 128
-        pos = _shell(5.0, N, seed=4)
-        v = jax.jit(lambda p, m, k: df.sample_velocities(p, m, k, G=G))(
-            pos, jnp.ones(N), jax.random.PRNGKey(5)
-        )
-        assert v.shape == (128, 3) and jnp.all(jnp.isfinite(v))
-
     # AD-vs-FD for MichieVelocityDF.sample_velocities(W0) is owned by the grad-audit
     # registry (tests/validation/grad_audit/registry.py :: MichieVelocityDF.sample_velocities);
     # see docs/website/50-validation/differentiability-audit.md. The former

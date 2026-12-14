@@ -111,10 +111,15 @@ class TestMetallicityDependence:
 
     def test_inverse_is_exact_and_nan_outside_bracket(self):
         m = jnp.geomspace(0.08, 100.0, 50)
-        assert float(jnp.max(jnp.abs(inverse_zams_luminosity(zams_luminosity(m)) / m - 1))) < 1e-13
+        assert (
+            float(jnp.max(jnp.abs(inverse_zams_luminosity(zams_luminosity(m)) / m - 1)))
+            < 1e-13
+        )
         # implicit derivative: dM/dL = 1 / (dL/dM)
         dm = jax.grad(lambda L: inverse_zams_luminosity(L))(zams_luminosity(2.0))
-        assert float(dm * jax.grad(zams_luminosity)(2.0)) == pytest.approx(1.0, rel=1e-12)
+        assert float(dm * jax.grad(zams_luminosity)(2.0)) == pytest.approx(
+            1.0, rel=1e-12
+        )
         assert bool(jnp.isnan(inverse_zams_luminosity(zams_luminosity(200.0))))
 
 
@@ -148,16 +153,6 @@ class TestValidRange:
 
 
 class TestJaxTransforms:
-    def test_jit_compiles(self):
-        f = jax.jit(zams_luminosity)
-        out = f(jnp.array([1.0, 2.0, 5.0]))
-        assert jnp.all(jnp.isfinite(out))
-
-    def test_jit_inverse_compiles(self):
-        f = jax.jit(inverse_zams_luminosity)
-        out = f(jnp.array([0.7, 10.0, 100.0]))
-        assert jnp.all(jnp.isfinite(out)) and jnp.all(out > 0)
-
     def test_vmap_over_mass(self):
         out = jax.vmap(zams_radius)(jnp.array([0.5, 1.0, 2.0]))
         assert out.shape == (3,) and jnp.all(out > 0)

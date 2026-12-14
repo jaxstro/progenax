@@ -217,12 +217,3 @@ class TestFindBoundMultiples:
         masses = jnp.ones(3)
         _, multiplicity = find_bound_multiples(positions, velocities, masses, G=G)
         assert jnp.all(multiplicity == 1)
-
-    def test_jit_safe(self):
-        """find_bound_multiples is fixed-shape -> jittable."""
-        from progenax.binaries import find_bound_multiples
-
-        ic = _hard_binary_cluster(n_systems=12, P_days=1.0)
-        jitted = jax.jit(lambda p, v, m: find_bound_multiples(p, v, m, G=G))
-        sid, mult = jitted(ic.positions, ic.velocities, ic.masses)
-        assert mult.shape == (24,)

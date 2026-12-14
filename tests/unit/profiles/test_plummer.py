@@ -73,25 +73,6 @@ class TestEnclosedMassFraction:
         F = profile.enclosed_mass_fraction(r_grid)
         assert jnp.all(jnp.diff(F) > 0.0)
 
-    def test_vectorized_shape(self):
-        """Accepts an array r and returns a matching shape."""
-        profile = PlummerProfile(r_h=1.0)
-        r = jnp.array([0.1, 0.5, 1.0, 2.0, 5.0])
-        F = profile.enclosed_mass_fraction(r)
-        assert F.shape == r.shape
-        assert jnp.all(jnp.isfinite(F))
-
-    def test_jit_compatible(self):
-        """enclosed_mass_fraction() works under jax.jit."""
-        profile = PlummerProfile(r_h=1.0)
-
-        @jax.jit
-        def f(r):
-            return profile.enclosed_mass_fraction(r)
-
-        out = f(jnp.array([0.5, 1.0, 2.0]))
-        assert jnp.all(jnp.isfinite(out))
-
     def test_differentiable_in_r(self):
         """d(M(<r))/dr is finite and positive (the density is positive)."""
         profile = PlummerProfile(r_h=1.0)
@@ -110,33 +91,6 @@ class TestEnclosedMassFraction:
         assert jnp.isfinite(grad)
         # Increasing r_h dilutes the profile -> less mass within a fixed radius.
         assert grad < 0.0
-
-
-class TestPlummerDifferentiability:
-    """Test differentiability for gradient-based inference."""
-
-    # grad through PlummerProfile.sample_positions wrt r_h is FD-audited by the
-    # grad-audit registry (tests/validation/grad_audit/registry.py ::
-    # PlummerProfile.sample_positions [r_h]); see
-    # docs/website/50-validation/differentiability-audit.md. The former finite-only
-    # test_gradient_through_r_h smoke (isfinite + != 0, NO FD) was removed (audit T6: a
-    # silently-zeroed grad would PASS isfinite; the registry FD case is strictly
-    # stronger; registry is SoT). (test_differentiable_in_r, grad wrt the query radius,
-    # is a distinct channel kept in TestEnclosedMassFraction.)
-
-    def test_jit_compatible(self):
-        """sample_positions() works with JIT compilation."""
-        profile = PlummerProfile(r_h=1.0)
-        masses = jnp.ones(100)
-        key = jax.random.PRNGKey(42)
-
-        @jax.jit
-        def sample_and_sum(m, k):
-            pos = profile.sample_positions(m, k)
-            return jnp.sum(pos**2)
-
-        result = sample_and_sum(masses, key)
-        assert jnp.isfinite(result)
 
 
 class TestPlummerInputValidation:

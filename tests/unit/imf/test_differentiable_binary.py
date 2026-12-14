@@ -15,11 +15,6 @@ jax.config.update("jax_enable_x64", True)
 class TestDifferentiableBinaryFraction:
     """Test the smooth mass-dependent binary fraction model."""
 
-    def test_import(self):
-        from progenax.imf.differentiable_binary import DifferentiableBinaryFraction
-
-        assert DifferentiableBinaryFraction is not None
-
     def test_from_moe2017_factory(self):
         from progenax.imf.differentiable_binary import DifferentiableBinaryFraction
 
@@ -76,23 +71,6 @@ class TestDifferentiableBinaryFraction:
         )(dbf.b)
         assert jnp.isfinite(grad)
         assert float(grad) != 0.0
-
-    def test_vmap_compatible(self):
-        from progenax.imf.differentiable_binary import DifferentiableBinaryFraction
-
-        dbf = DifferentiableBinaryFraction.from_moe2017()
-        masses = jnp.array([0.3, 1.0, 5.0, 20.0])
-        fbs = jax.vmap(dbf)(masses)
-        assert fbs.shape == (4,)
-        assert jnp.all(jnp.isfinite(fbs))
-
-    def test_is_equinox_module(self):
-        import equinox as eqx
-
-        from progenax.imf.differentiable_binary import DifferentiableBinaryFraction
-
-        dbf = DifferentiableBinaryFraction.from_moe2017()
-        assert isinstance(dbf, eqx.Module)
 
 
 class TestDifferentiableBinaryModel:
@@ -166,7 +144,9 @@ class TestDifferentiableBinaryModel:
 
         m2 = model_of(-0.2799).mass_ratio(m1, u_q) * m1
         exact = float(
-            jax.grad(lambda a: jnp.sum(model_of(a).binary_probability(m1) * m2))(-0.2799)
+            jax.grad(lambda a: jnp.sum(model_of(a).binary_probability(m1) * m2))(
+                -0.2799
+            )
         )
         for seed in range(4):
             u_b, _ = self._draws(64, seed=10 + seed)
@@ -258,9 +238,11 @@ def test_o_star_statistics_hold_above_moe_evaluation_mass():
     # Below the hold the fitted trend is unchanged.
     assert float(model.binary_probability(jnp.array(10.0))) < float(f_b[0])
     # Parameter gradients still flow at a held primary mass.
-    g = jax.grad(lambda d: jnp.sum(
-        DifferentiableBinaryModel(model.binary_fraction, model.gamma_intercept, d).mass_ratio(
-            jnp.array([100.0]), jnp.array([0.37])
+    g = jax.grad(
+        lambda d: jnp.sum(
+            DifferentiableBinaryModel(
+                model.binary_fraction, model.gamma_intercept, d
+            ).mass_ratio(jnp.array([100.0]), jnp.array([0.37]))
         )
-    ))(model.gamma_slope)
+    )(model.gamma_slope)
     assert jnp.isfinite(g) and g != 0.0

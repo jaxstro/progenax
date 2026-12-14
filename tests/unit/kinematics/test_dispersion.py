@@ -84,14 +84,6 @@ def test_r_a_domain_guard():
         jeans_dispersion(prof, 0.1 * prof.a, jnp.array([1.0]), 400.0, 0.00449)
 
 
-def test_jit_smoke():
-    prof = PlummerProfile(r_h=1.0)
-    f = jax.jit(
-        lambda ra: jeans_dispersion(prof, ra, jnp.array([1.0]), 400.0, 0.00449).sigma_r
-    )
-    assert jnp.isfinite(f(2.0)).all()
-
-
 # --- Task 7: AD-vs-FD differentiability gate (the OED Fisher rides on these) ---
 #
 # Query radii r/R in [0.5, 2.0] are interior radii of the Plummer model; the

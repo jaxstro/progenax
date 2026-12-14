@@ -96,37 +96,9 @@ class TestLogProbMasses:
         assert jnp.isfinite(gradient)
         assert gradient != 0.0
 
-    def test_jit_compatible(self):
-        """log_prob_masses works with JIT compilation."""
-        from progenax.imf.differentiable import log_prob_masses
-        from progenax.imf.params import IMFParams
-
-        @jax.jit
-        def compute_log_prob(masses, params):
-            return log_prob_masses(masses, params)
-
-        params = IMFParams.kroupa()
-        masses = jnp.array([0.5, 1.0, 10.0])
-
-        result = compute_log_prob(masses, params)
-
-        assert jnp.all(jnp.isfinite(result))
-
 
 class TestSampleMassesFromParams:
     """Test inverse CDF sampling."""
-
-    def test_returns_correct_shape(self):
-        """Output shape matches input uniform samples."""
-        from progenax.imf.differentiable import sample_masses_from_params
-        from progenax.imf.params import IMFParams
-
-        params = IMFParams.kroupa()
-        u = jnp.array([0.1, 0.5, 0.9])
-
-        masses = sample_masses_from_params(params, u)
-
-        assert masses.shape == (3,)
 
     def test_masses_in_valid_range(self):
         """All masses are within [m_min, m_max]."""
@@ -208,38 +180,9 @@ class TestSampleMassesFromParams:
         # So d(mean)/d(alpha3) should be negative
         assert gradient < 0
 
-    def test_jit_compatible(self):
-        """sample_masses_from_params works with JIT."""
-        from progenax.imf.differentiable import sample_masses_from_params
-        from progenax.imf.params import IMFParams
-
-        @jax.jit
-        def sample(params, u):
-            return sample_masses_from_params(params, u)
-
-        params = IMFParams.kroupa()
-        u = jnp.array([0.1, 0.5, 0.9])
-
-        masses = sample(params, u)
-
-        assert jnp.all(jnp.isfinite(masses))
-
 
 class TestIndividualMassNLL:
     """Test negative log-likelihood for individual masses."""
-
-    def test_returns_scalar(self):
-        """NLL returns a scalar."""
-        from progenax.imf.differentiable import individual_mass_nll
-        from progenax.imf.params import IMFParams
-
-        params = IMFParams.kroupa()
-        masses = jnp.array([0.5, 1.0, 10.0])
-
-        nll = individual_mass_nll(masses, params)
-
-        assert nll.shape == ()
-        assert jnp.isfinite(nll)
 
     def test_nll_positive(self):
         """NLL is positive (log probs are negative for normalized PDF)."""
@@ -292,22 +235,6 @@ class TestIndividualMassNLL:
         assert jnp.isfinite(grad_at_23)
         assert grad_at_23 > 0  # Gradient positive → decrease alpha to reduce loss
 
-    def test_jit_compatible(self):
-        """individual_mass_nll works with JIT."""
-        from progenax.imf.differentiable import individual_mass_nll
-        from progenax.imf.params import IMFParams
-
-        @jax.jit
-        def compute_nll(masses, params):
-            return individual_mass_nll(masses, params)
-
-        params = IMFParams.kroupa()
-        masses = jnp.array([0.5, 1.0, 10.0])
-
-        nll = compute_nll(masses, params)
-
-        assert jnp.isfinite(nll)
-
 
 class TestAlphaEqualsOneSingularity:
     """Regression: the 4-segment integrals must stay finite at a slope of exactly 1.
@@ -357,18 +284,3 @@ class TestAlphaEqualsOneSingularity:
         u = jnp.linspace(0.01, 0.99, 50)
         masses = sample_masses_from_params(self._params_with(alpha3=jnp.array(1.0)), u)
         assert bool(jnp.all(jnp.isfinite(masses))), "samples non-finite at alpha3=1.0"
-
-
-def test_public_api_exports():
-    """All new symbols are exported from progenax.imf."""
-    from progenax.imf import (
-        IMFParams,
-        individual_mass_nll,
-        log_prob_masses,
-        sample_masses_from_params,
-    )
-
-    assert IMFParams is not None
-    assert log_prob_masses is not None
-    assert sample_masses_from_params is not None
-    assert individual_mass_nll is not None

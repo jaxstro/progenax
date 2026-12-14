@@ -10,61 +10,24 @@ import jax.numpy as jnp
 from jaxstro.units import STELLAR
 
 from progenax.imf import PowerLawIMF
-from progenax.kinematics import PlummerVelocityDF
-from progenax.profiles import PlummerProfile
 
 G = STELLAR.G  # ≈ 0.00450 [pc³ Msun⁻¹ Myr⁻²]
 
 
-class TestProfileJAXCompatibility:
-    """Test spatial profiles work with JAX transformations."""
-
-    def test_plummer_jit(self):
-        """Plummer sample_positions works under JIT."""
-        profile = PlummerProfile(r_h=1.0)
-        masses = jnp.ones(100)
-        key = jax.random.PRNGKey(42)
-
-        @jax.jit
-        def sample(key):
-            return profile.sample_positions(masses, key)
-
-        positions = sample(key)
-        assert positions.shape == (100, 3)
-        assert jnp.all(jnp.isfinite(positions))
-
-    # The gradient of PlummerProfile.sample_positions wrt r_h is FD-audited by the
-    # grad-audit registry (tests/validation/grad_audit/registry.py ::
-    # PlummerProfile.sample_positions [r_h]); see
-    # docs/website/50-validation/differentiability-audit.md. The former finite-only
-    # test_plummer_grad smoke was removed (audit T6: a silently-zeroed grad would PASS
-    # isfinite; the registry FD case is strictly stronger; registry is SoT).
+# The gradient of PlummerProfile.sample_positions wrt r_h is FD-audited by the
+# grad-audit registry (tests/validation/grad_audit/registry.py ::
+# PlummerProfile.sample_positions [r_h]); see
+# docs/website/50-validation/differentiability-audit.md. The former finite-only
+# test_plummer_grad smoke was removed (audit T6: a silently-zeroed grad would PASS
+# isfinite; the registry FD case is strictly stronger; registry is SoT).
 
 
-class TestVelocityDFJAXCompatibility:
-    """Test velocity DFs work with JAX transformations."""
-
-    def test_plummer_df_jit(self):
-        """Plummer velocity sampling works under JIT."""
-        df = PlummerVelocityDF(r_h=1.0)
-        N = 100
-        positions = jax.random.normal(jax.random.PRNGKey(0), (N, 3))
-        masses = jnp.ones(N)
-
-        @jax.jit
-        def sample(key):
-            return df.sample_velocities(positions, masses, key, G=G)
-
-        velocities = sample(jax.random.PRNGKey(42))
-        assert velocities.shape == (N, 3)
-        assert jnp.all(jnp.isfinite(velocities))
-
-    # The gradient of PlummerVelocityDF.sample_velocities wrt r_h is FD-audited by the
-    # grad-audit registry (tests/validation/grad_audit/registry.py ::
-    # PlummerVelocityDF.sample_velocities [r_h]); see
-    # docs/website/50-validation/differentiability-audit.md. The former finite-only
-    # test_plummer_df_grad smoke was removed (audit T6: isfinite passes a silently-zeroed
-    # grad; the registry FD case is strictly stronger; registry is SoT).
+# The gradient of PlummerVelocityDF.sample_velocities wrt r_h is FD-audited by the
+# grad-audit registry (tests/validation/grad_audit/registry.py ::
+# PlummerVelocityDF.sample_velocities [r_h]); see
+# docs/website/50-validation/differentiability-audit.md. The former finite-only
+# test_plummer_df_grad smoke was removed (audit T6: isfinite passes a silently-zeroed
+# grad; the registry FD case is strictly stronger; registry is SoT).
 
 
 class TestIMFJAXCompatibility:

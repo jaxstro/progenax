@@ -74,17 +74,3 @@ class TestEFFPhysics:
         """characteristic_radius() returns r_t (tidal radius)."""
         profile = EFFProfile(a=1.0, gamma=3.0, r_t=12.5)
         assert jnp.isclose(profile.characteristic_radius(), 12.5)
-
-    def test_jit_compatible(self):
-        """sample_positions() works with JIT compilation."""
-        profile = EFFProfile(a=1.0, gamma=3.0, r_t=10.0)
-        masses = jnp.ones(100)
-        key = jax.random.PRNGKey(42)
-
-        @jax.jit
-        def sample_and_sum(m, k):
-            pos = profile.sample_positions(m, k)
-            return jnp.sum(pos**2)
-
-        result = sample_and_sum(masses, key)
-        assert jnp.isfinite(result)

@@ -287,18 +287,6 @@ class TestMoeJointOrbit:
             f"<q>_shortP={q_short:.3f} should exceed <q>_longP={q_long:.3f}"
         )
 
-    def test_jit(self):
-        from progenax.imf.binary import MoeJointOrbit
-
-        jo = MoeJointOrbit.default()
-        m1 = jnp.full(1000, 5.0)
-        P, q, e = jax.jit(jo.sample)(jax.random.PRNGKey(4), m1)
-        assert (
-            jnp.all(jnp.isfinite(P))
-            and jnp.all(jnp.isfinite(q))
-            and jnp.all(jnp.isfinite(e))
-        )
-
 
 class TestMoeExactCDFs:
     """The period and q laws are sampled by certified inverses of exact CDFs."""

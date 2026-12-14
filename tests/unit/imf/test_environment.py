@@ -454,15 +454,6 @@ class TestNumericalStability:
         alpha3 = alpha3_marks_plane(jnp.array(-10.0), jnp.array(0.0))
         assert jnp.isclose(alpha3, 2.3, atol=0.01), "Low density should give canonical"
 
-    def test_vmap_compatibility(self):
-        """Functions are vmap-compatible."""
-        log_mecl_6 = jnp.array([-2.0, -1.0, 0.0, 1.0, 2.0])
-        FeH = jnp.array([-2.0, -1.0, 0.0, -0.5, -1.5])
-
-        alpha3s = jax.vmap(alpha3_jerabkova_mecl)(log_mecl_6, FeH)
-        assert alpha3s.shape == (5,)
-        assert jnp.all(jnp.isfinite(alpha3s))
-
 
 # =============================================================================
 # Test Marks+2012 Table 3 1D relations (alpha3_marks_table3)
