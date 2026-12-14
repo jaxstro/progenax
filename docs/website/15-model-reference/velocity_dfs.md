@@ -251,7 +251,7 @@ f(\mathcal{E}) \;=\; \frac{1}{\sqrt{8}\,\pi^2} \left[\int_0^{\mathcal{E}} \frac{
 - validation: `tests/validation/test_eff_physics.py::TestEFFVelocityDF::test_sampled_cluster_virial_ratio_matches_edge_offset_prediction`
 - validation: `tests/validation/test_eff_physics.py::TestEFFVelocityDF::test_eff_eddington_f_is_physical`
 - validation: `tests/validation/test_eff_physics.py::TestEFFVelocityDF::test_eff_all_particles_bound`
-- validation: `tests/unit/kinematics/test_eff_df.py::test_eff_relative_cutoff_preserves_table_and_velocity_homology`
+- validation: `tests/unit/kinematics/test_eff_df.py::test_eff_relative_cutoff_preserves_df_and_velocity_homology`
 - validation: `tests/unit/builders/test_cluster_units.py::test_other_profile_families_preserve_cgs_units`
 
 

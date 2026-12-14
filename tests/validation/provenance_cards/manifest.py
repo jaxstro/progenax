@@ -56,7 +56,8 @@ CARDED_MODELS: dict[str, str] = {
     "build_michie_cluster": "cluster_builders",
     "build_limepy_cluster": "cluster_builders",
     "build_cluster_from_params": "cluster_builders",
+    "BinaryPopulationCluster": "binary_population_cluster",
 }
 
 # True once every MODEL_INVARIANTS model has a card (Slice-B populate complete).
-REGISTRY_FULL: bool = True  # all 22 model/API entries map to provenance cards
+REGISTRY_FULL: bool = True  # all 23 model/API entries map to provenance cards

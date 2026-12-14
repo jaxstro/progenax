@@ -200,3 +200,49 @@ f(E) = \frac{\sqrt{2} \left(\int\limits_{0}^{E} \frac{\frac{d^{2}}{d \Psi^{2}} \
 - Hard-truncated prescribed components carry a constant edge offset no ergodic f(E) can represent; the sampled Q_j therefore plateaus slightly below 0.5 (predicted 0.4946, sampled 0.4935 +/- 0.0013, 2026-12-10) — verified truncation-edge physics. Do NOT virial-rescale Engine B output.
 :::
 
+
+(card-binary_population_cluster)=
+## Binary population — singles and binary systems in one shared potential
+
+✅ verified · 1 equation · 2 sources · [API: `BinaryPopulationCluster`](../30-api/cluster.md#api-cluster-binarypopulationcluster)
+
+Radial binary fraction from the equilibrium, two physical origins. Dynamical segregation (Engine A): each binary system moves as one body of its mean system mass in a multimass lowered-isothermal model, so binaries concentrate through the model's own mass segregation with no extra parameter. Primordial concentration (Engine B): singles and binaries are two populations with prescribed density profiles in one self-consistent potential, each with its own Eddington DF. Companions (q, P, e) are drawn from the full joint law within each primary-mass bin.
+
+| Use it for | Not for |
+|---|---|
+| ✓ a radial binary fraction that is part of the equilibrium, not a positional reshuffle | ✗ resolved binary internal orbits in the cluster potential check (use the logical system mass; the orbit is drawn separately) |
+| ✓ relaxed clusters (dynamical segregation) or young clusters with a primordial concentration ratio |  |
+
+### Parameters
+
+| Name | Meaning | Units | Typical range | Code |
+|---|---|---|---|---|
+| `n_comp` | number of primary-mass bins (2 n_comp model components in Engine A) | dimensionless | 4–12 | `BinaryPopulationCluster.from_mass_segregation(n_comp=...)` |
+| `delta` | equipartition exponent of the multimass model (Engine A) | dimensionless | 0–0.5 | `from_mass_segregation(delta=...)` |
+| `profiles` | density profiles of singles and binaries (Engine B); their ratio sets the primordial concentration | length unit of the profiles | — | `BinaryPopulationCluster.from_density_profiles(...)` |
+
+### Equations
+
+```{math}
+:label: card-binary-fraction-profile
+f_b(r) \;=\; \frac{\sum_{j\in\mathcal B} \rho_j(r)/\bar m_j}{\sum_{j} \rho_j(r)/\bar m_j}, \qquad \frac{\int f_b\, n\, \mathrm{d}V}{\int n\, \mathrm{d}V} \;=\; F_b
+```
+
+*Symbols:* $\rho_j$: mass density of component j in the shared potential [Msun / pc^3]; $\bar m_j$: mean system mass of component j (single star or binary system) [Msun]; $\mathcal B$: the binary-system components [dimensionless]; $F_b$: global binary fraction, the IMF-weighted companion probability [dimensionless].
+*Assumes:* local construction; number density n_j = rho_j / m_j; a binary system is one body of its mean system mass in the dynamics (mass convention (ii), Anna 2026-12-11).
+
+### Sources
+
+- {cite:t}`Gieles2015` — the multimass lowered-isothermal model in which binary systems are heavy components (Engine A) *(Eqs. 24-26 (multimass scalings, mean mass))*
+- {cite:t}`MoeDiStefano2017` — the companion law (binary fraction, q, P, e) integrated within each primary-mass bin *(see the moe_pqe card)*
+
+### Code & validation
+
+- code: [`BinaryPopulationCluster`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/binary_population.py) (`src/progenax/cluster/binary_population.py`)
+- code: [`BinaryPopulationCluster.binary_fraction_profile`](https://github.com/jaxstro/progenax/blob/main/src/progenax/cluster/binary_population.py) (`src/progenax/cluster/binary_population.py`)
+- validation: `tests/unit/cluster/test_binary_population.py::TestBudgets::test_moe_budgets_sum_to_population`
+- validation: `tests/unit/cluster/test_binary_population.py::TestMassSegregation::test_profile_averages_to_global_fraction`
+- validation: `tests/unit/cluster/test_binary_population.py::TestMassSegregation::test_binaries_concentrated`
+- validation: `tests/unit/cluster/test_binary_population.py::TestPrimordialProfiles::test_identical_profiles_give_constant_fraction`
+- validation: `tests/unit/cluster/test_binary_population.py::TestGradients::test_mass_segregation_delta`
+

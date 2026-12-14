@@ -14,7 +14,7 @@ and the validation tests that pin the physics.
 - [Binary populations & orbits](binaries.md) — Stellar-companion P–q–e statistics (Moe & Di Stefano 2017; Duchêne & Kraus 2013), Period distributions (Öpik / DM91 / Sana+2012), Eccentricity distributions (thermal / uniform / Moe), Kepler orbital elements, Binary-cluster assembly (legacy and cataloged APIs)
 - [Cluster builders & stellar relations](builders_stellar.md) — Cluster builders (build_cluster + named wrappers), Tout+1996 ZAMS stellar relations
 - [Initial mass functions](imfs.md) — Salpeter / Kroupa piecewise power law, Chabrier (2003) lognormal + power law, Maschberger (2013) L3 — the smooth house default, Tapered power law (Parravano+2011 STPL), Truncated IMF (operator), Environment-dependent IMF (Marks+2012 / Jerabkova+2018), Schechter exponential-cutoff IMF
-- [Multi-component cluster engines](populations.md) — Engine A — multimass lowered-isothermal (LIMEPY family), Engine B — density-defined shared-Ψ Eddington equilibria
+- [Multi-component cluster engines](populations.md) — Engine A — multimass lowered-isothermal (LIMEPY family), Engine B — density-defined shared-Ψ Eddington equilibria, Binary population — singles and binary systems in one shared potential
 - [Spatial profiles](spatial_profiles.md) — Plummer sphere, King (1966) lowered isothermal, EFF (1987) power-law halo, Michie (1963) anisotropic lowered isothermal
 - [Tidal physics & diagnostics](tidal_diagnostics.md) — Jacobi radius & tidal truncation, Cartwright & Whitworth (2004) Q diagnostic, Primordial mass segregation & Lambda_MSR
 - [Velocity distribution functions](velocity_dfs.md) — Plummer isotropic DF, King lowered-Maxwellian DF, Michie–King anisotropic DF, EFF Eddington-inversion DF, Osipkov–Merritt anisotropy overlay

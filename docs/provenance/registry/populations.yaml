@@ -229,3 +229,65 @@
   status: verified
   deviations:
     - "Hard-truncated prescribed components carry a constant edge offset no ergodic f(E) can represent; the sampled Q_j therefore plateaus slightly below 0.5 (predicted 0.4946, sampled 0.4935 +/- 0.0013, 2026-12-10) — verified truncation-edge physics. Do NOT virial-rescale Engine B output."
+
+- model: binary_population_cluster
+  family_display: Binary population — singles and binary systems in one shared potential
+  description: >
+    Radial binary fraction from the equilibrium, two physical origins. Dynamical
+    segregation (Engine A): each binary system moves as one body of its mean
+    system mass in a multimass lowered-isothermal model, so binaries concentrate
+    through the model's own mass segregation with no extra parameter. Primordial
+    concentration (Engine B): singles and binaries are two populations with
+    prescribed density profiles in one self-consistent potential, each with its
+    own Eddington DF. Companions (q, P, e) are drawn from the full joint law
+    within each primary-mass bin.
+  when_to_use:
+    good_for:
+      - "a radial binary fraction that is part of the equilibrium, not a positional reshuffle"
+      - "relaxed clusters (dynamical segregation) or young clusters with a primordial concentration ratio"
+    not_for:
+      - "resolved binary internal orbits in the cluster potential check (use the logical system mass; the orbit is drawn separately)"
+  parameters:
+    - name: n_comp
+      meaning: "number of primary-mass bins (2 n_comp model components in Engine A)"
+      units: dimensionless
+      typical_range: "4–12"
+      code_arg: "BinaryPopulationCluster.from_mass_segregation(n_comp=...)"
+    - name: delta
+      meaning: "equipartition exponent of the multimass model (Engine A)"
+      units: dimensionless
+      typical_range: "0–0.5"
+      code_arg: "from_mass_segregation(delta=...)"
+    - name: profiles
+      meaning: "density profiles of singles and binaries (Engine B); their ratio sets the primordial concentration"
+      units: "length unit of the profiles"
+      typical_range: "—"
+      code_arg: "BinaryPopulationCluster.from_density_profiles(...)"
+  sources:
+    - bibkey: Gieles2015
+      provides: "the multimass lowered-isothermal model in which binary systems are heavy components (Engine A)"
+      locators: ["Eqs. 24-26 (multimass scalings, mean mass)"]
+    - bibkey: MoeDiStefano2017
+      provides: "the companion law (binary fraction, q, P, e) integrated within each primary-mass bin"
+      locators: ["see the moe_pqe card"]
+  equations:
+    - label: binary-fraction-profile
+      latex: 'f_b(r) \;=\; \frac{\sum_{j\in\mathcal B} \rho_j(r)/\bar m_j}{\sum_{j} \rho_j(r)/\bar m_j}, \qquad \frac{\int f_b\, n\, \mathrm{d}V}{\int n\, \mathrm{d}V} \;=\; F_b'
+      symbols:
+        rho_j: {latex: '\rho_j', meaning: "mass density of component j in the shared potential", units: "Msun / pc^3"}
+        m_j: {latex: '\bar m_j', meaning: "mean system mass of component j (single star or binary system)", units: Msun}
+        B: {latex: '\mathcal B', meaning: "the binary-system components", units: dimensionless}
+        F_b: {latex: 'F_b', meaning: "global binary fraction, the IMF-weighted companion probability", units: dimensionless}
+      assumptions: ["local construction; number density n_j = rho_j / m_j", "a binary system is one body of its mean system mass in the dynamics (mass convention (ii), Anna 2026-12-11)"]
+      theory_ref: null
+  code_refs:
+    - "cluster/binary_population.py::BinaryPopulationCluster"
+    - "cluster/binary_population.py::BinaryPopulationCluster.binary_fraction_profile"
+  validation:
+    - "tests/unit/cluster/test_binary_population.py::TestBudgets::test_moe_budgets_sum_to_population"
+    - "tests/unit/cluster/test_binary_population.py::TestMassSegregation::test_profile_averages_to_global_fraction"
+    - "tests/unit/cluster/test_binary_population.py::TestMassSegregation::test_binaries_concentrated"
+    - "tests/unit/cluster/test_binary_population.py::TestPrimordialProfiles::test_identical_profiles_give_constant_fraction"
+    - "tests/unit/cluster/test_binary_population.py::TestGradients::test_mass_segregation_delta"
+  status: verified
+  deviations: []
