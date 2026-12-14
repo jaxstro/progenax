@@ -223,7 +223,7 @@
     "line_cov_measured": 96.63594470046083,
     "registries_full": true
   },
-  "generated_utc": "2026-12-08T04:48:41.778836+00:00",
+  "generated_utc": "2026-12-14T16:21:46.597137+00:00",
   "line_coverage": {
     "coverage_provenance": {
       "git_sha": "a148127c5bdfa3f5a9901813c19fb98ecd7bbe8c",
@@ -679,25 +679,25 @@
     "binaries": {
       "integration": 0,
       "line_cov": 94.41340782122904,
-      "unit": 143,
+      "unit": 139,
       "validation": 0
     },
     "builders": {
       "integration": 0,
       "line_cov": 95.20958083832335,
-      "unit": 100,
+      "unit": 101,
       "validation": 0
     },
     "cluster": {
       "integration": 0,
       "line_cov": 98.66071428571429,
-      "unit": 171,
+      "unit": 181,
       "validation": 0
     },
     "diagnostics": {
       "integration": 0,
       "line_cov": 95.3623188405797,
-      "unit": 28,
+      "unit": 22,
       "validation": 0
     },
     "dynamics": {
@@ -715,13 +715,13 @@
     "imf": {
       "integration": 0,
       "line_cov": 98.18181818181819,
-      "unit": 300,
+      "unit": 364,
       "validation": 0
     },
     "kinematics": {
       "integration": 0,
       "line_cov": 99.51456310679612,
-      "unit": 185,
+      "unit": 200,
       "validation": 0
     },
     "physics_registry": {
@@ -733,7 +733,7 @@
     "profiles": {
       "integration": 0,
       "line_cov": 99.13644214162349,
-      "unit": 296,
+      "unit": 294,
       "validation": 0
     },
     "provenance_cards": {
@@ -748,16 +748,22 @@
       "unit": 0,
       "validation": 7
     },
+    "registry": {
+      "integration": 0,
+      "line_cov": 100.0,
+      "unit": 464,
+      "validation": 0
+    },
     "stellar": {
       "integration": 0,
       "line_cov": 100.0,
-      "unit": 21,
+      "unit": 22,
       "validation": 0
     },
     "substructure": {
       "integration": 0,
       "line_cov": null,
-      "unit": 40,
+      "unit": 20,
       "validation": 0
     },
     "test_analytical_physics": {
@@ -824,7 +830,7 @@
       "integration": 0,
       "line_cov": null,
       "unit": 0,
-      "validation": 24
+      "validation": 40
     },
     "test_documented_api": {
       "integration": 0,
@@ -836,7 +842,7 @@
       "integration": 0,
       "line_cov": null,
       "unit": 0,
-      "validation": 24
+      "validation": 28
     },
     "test_end_to_end": {
       "integration": 9,
@@ -866,13 +872,13 @@
       "integration": 0,
       "line_cov": null,
       "unit": 0,
-      "validation": 15
+      "validation": 16
     },
     "test_grad_audit": {
       "integration": 0,
       "line_cov": null,
       "unit": 0,
-      "validation": 101
+      "validation": 99
     },
     "test_imf_physics": {
       "integration": 0,
@@ -890,7 +896,7 @@
       "integration": 0,
       "line_cov": null,
       "unit": 0,
-      "validation": 35
+      "validation": 30
     },
     "test_limepy_reference_adapter": {
       "integration": 0,
@@ -902,7 +908,7 @@
       "integration": 0,
       "line_cov": null,
       "unit": 0,
-      "validation": 6
+      "validation": 5
     },
     "test_mass_segregation_physics": {
       "integration": 0,
@@ -937,7 +943,7 @@
     "test_phase2_hardening": {
       "integration": 0,
       "line_cov": null,
-      "unit": 9,
+      "unit": 8,
       "validation": 0
     },
     "test_plummer_physics": {
@@ -980,13 +986,7 @@
       "integration": 0,
       "line_cov": null,
       "unit": 0,
-      "validation": 8
-    },
-    "test_segregation_approx_physics": {
-      "integration": 0,
-      "line_cov": null,
-      "unit": 0,
-      "validation": 13
+      "validation": 5
     },
     "test_segregation_equilibrium_physics": {
       "integration": 0,
@@ -1004,19 +1004,19 @@
       "integration": 0,
       "line_cov": null,
       "unit": 0,
-      "validation": 8
+      "validation": 5
     },
     "test_tidal": {
       "integration": 0,
       "line_cov": null,
-      "unit": 17,
+      "unit": 18,
       "validation": 0
     },
     "test_tidal_physics": {
       "integration": 0,
       "line_cov": null,
       "unit": 0,
-      "validation": 9
+      "validation": 10
     },
     "test_units_through_pipeline": {
       "integration": 2,
@@ -1040,36 +1040,36 @@
       "untested": 0
     },
     "differentiability": {
-      "audited": 42,
+      "audited": 40,
       "exempt": {
         "EXEMPT_ANALYTICAL_IC": 14,
         "EXEMPT_CONTAINER": 17,
-        "EXEMPT_COVERED_ELSEWHERE": 21,
+        "EXEMPT_COVERED_ELSEWHERE": 22,
         "EXEMPT_HELPER": 11,
-        "EXEMPT_NON_FISHER_DIAGNOSTIC": 11,
+        "EXEMPT_NON_FISHER_DIAGNOSTIC": 12,
         "EXEMPT_PROTOCOL": 9
       },
       "full": true,
       "hazards": 0,
-      "json_rows": 99,
-      "must_audit": 89,
+      "json_rows": 97,
+      "must_audit": 86,
       "status": "built",
       "status_histogram": {
-        "clean": 98,
+        "clean": 96,
         "known-limitation": 1
       }
     },
     "physics_validation": {
       "exempt_non_equilibrium": 3,
-      "exempt_non_model": 100,
+      "exempt_non_model": 99,
       "full": true,
-      "models": 22,
+      "models": 23,
       "status": "built",
       "untested": 0
     },
     "provenance": {
-      "allowlist_modules": 9,
-      "constants": 34,
+      "allowlist_modules": 10,
+      "constants": 37,
       "full": true,
       "status": "built",
       "unprovenanced": 0
@@ -1081,7 +1081,6 @@
     "validate_binaries.py": 0,
     "validate_cluster_builders.py": 0,
     "validate_cluster_ic.py": 0,
-    "validate_df_tables.py": 0,
     "validate_eff.py": 0,
     "validate_environment.py": 0,
     "validate_equipartition_saturation.py": 0,
@@ -1095,8 +1094,6 @@
     "validate_multimass_equilibrium.py": 0,
     "validate_plummer.py": 0,
     "validate_rotation_anisotropy.py": 0,
-    "validate_segregation_approx.py": 0,
-    "validate_speed_routing.py": 0,
     "validate_substructure_q.py": 0,
     "validate_tidal.py": 0,
     "validate_zams.py": 0
