@@ -34,14 +34,23 @@ from jaxstro.units import STELLAR
 
 import progenax  # noqa: F401  -- enables float64 at import
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "scripts"))
-# The demo helper imports optax (experimental extra). Skip the whole module when
-# optax is absent so released-core runs on --extra dev.
-pytest.importorskip("optax")
-import _demo_oed_binary as oedb  # noqa: E402
+# The demo helper imports optax (experimental extra): skip when it is absent, so
+# released-core runs on --extra dev. Importing the helper builds its V_BIN constant
+# from a 4e4-binary population (about 6 min), so it is imported by a module fixture,
+# not at collection, and the module runs in the slow lane.
+pytestmark = pytest.mark.slow
 
 
-def test_vbin_and_sigma_ratio_bites():
+@pytest.fixture(scope="module")
+def oedb():
+    pytest.importorskip("optax")
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "scripts"))
+    import _demo_oed_binary
+
+    return _demo_oed_binary
+
+
+def test_vbin_and_sigma_ratio_bites(oedb):
     """V_bin sane (finite, positive) and sigma_bin / sigma_cluster > 0.5 (H1 can bite).
 
     sigma_bin = sqrt(Var(K_orb)) for the massive-primary Moe population; sigma_cluster
@@ -56,7 +65,7 @@ def test_vbin_and_sigma_ratio_bites():
     assert ratio > 0.5, f"sigma_bin/sigma_cluster={ratio:.3f} too small for H1 to bite"
 
 
-def test_cluster_sigma_los_matches_project_dispersion():
+def test_cluster_sigma_los_matches_project_dispersion(oedb):
     """Per-bin cluster_sigma_los(theta_clusteronly, R, G) equals the direct
     project_dispersion(...).sigma_los oracle (km/s), is everywhere positive, and the
     sigma_los profile DECLINES from the dense core to the outskirts (radial leverage:
@@ -91,7 +100,7 @@ def test_cluster_sigma_los_matches_project_dispersion():
     assert bool(jnp.all(jnp.diff(sig[peak:]) < 0.0))  # strictly declining past the peak
 
 
-def test_sigma_cluster_ref_is_max_of_cluster_sigma_los():
+def test_sigma_cluster_ref_is_max_of_cluster_sigma_los(oedb):
     """sigma_cluster_ref() is the single source of truth = max over bins of
     cluster_sigma_los at the fiducial theta (the central / peak dispersion)."""
     th = oedb.theta_truth_clusteronly()
@@ -99,7 +108,7 @@ def test_sigma_cluster_ref_is_max_of_cluster_sigma_los():
     assert jnp.isclose(oedb.sigma_cluster_ref(), jnp.max(sig), rtol=1e-12)
 
 
-def test_predict_sigma_obs_adds_binary_pedestal():
+def test_predict_sigma_obs_adds_binary_pedestal(oedb):
     """sigma_obs^2 = sigma_cluster^2 + f_bin * V_BIN (the flat binary pedestal),
     exactly (rtol 1e-10), and the observable is everywhere larger than the bare
     cluster dispersion (binaries inflate the second moment)."""
@@ -114,7 +123,7 @@ def test_predict_sigma_obs_adds_binary_pedestal():
 
 
 @pytest.mark.slow  # demo CLI end-to-end; full/release gate only
-def test_cli_binary_quick_smoke(tmp_path):
+def test_cli_binary_quick_smoke(oedb, tmp_path):
     """The CLI --quick path runs end-to-end (design + forecast + the no-MC mechanism
     figure) and exits 0 WITHOUT the cross-model MC or its env var.
 
