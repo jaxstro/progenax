@@ -135,7 +135,12 @@ def test_surrogate_lam_gradient_is_unbiased_for_a_nonadditive_observable():
             lambda l: lynden_bell_rotation_surrogate(obs, vel, pos, u, l, Z)
         )(lam)
 
-    grads = jax.vmap(one)(jax.random.split(jax.random.PRNGKey(9), 4096))
+    # Each realization's replacement sum evaluates g at N single-label flips, an
+    # (N, N, 3) working set; vmapping all 4096 realizations at once peaked at 42 GB.
+    # Batches of 64 give the same draws with bounded memory.
+    grads = jax.lax.map(
+        one, jax.random.split(jax.random.PRNGKey(9), 4096), batch_size=64
+    )
     sem = float(jnp.std(grads)) / np.sqrt(grads.shape[0])
     assert abs(float(jnp.mean(grads)) - float(exact)) < 4.0 * sem
 
