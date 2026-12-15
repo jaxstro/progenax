@@ -1652,7 +1652,7 @@ The q marginal of `StellarCompanionJoint` (Moe & Di Stefano 2017 from
 0.8 Msun up, Duchene & Kraus 2013 below, m2 >= 0.08 Msun). The default mass-ratio
 law of `progenax.imf.binary.BinaryIMF`.
 
-*Source: [`src/progenax/imf/binary/stellar_companions.py#L383`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/stellar_companions.py#L383)*
+*Source: [`src/progenax/imf/binary/stellar_companions.py#L391`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/stellar_companions.py#L391)*
 
 (api-imf-stellarcompanionmassratio-mean_given_primary)=
 ### `StellarCompanionMassRatio.mean_given_primary`
@@ -1665,7 +1665,7 @@ mean_given_primary(self, m1: "Float[Array, 'K']") -> "Float[Array, 'K']"
 
 E[q | M1] for primaries m1 [Msun] (exact to rounding).
 
-*Source: [`src/progenax/imf/binary/stellar_companions.py#L407`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/stellar_companions.py#L407)*
+*Source: [`src/progenax/imf/binary/stellar_companions.py#L415`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/stellar_companions.py#L415)*
 
 (api-imf-stellarcompanionmassratio-pdf_given_primary)=
 ### `StellarCompanionMassRatio.pdf_given_primary`
@@ -1678,7 +1678,7 @@ pdf_given_primary(self, q: "Float[Array, 'Q']", m1: 'float') -> "Float[Array, 'Q
 
 Density p(q | M1) for one primary mass [Msun].
 
-*Source: [`src/progenax/imf/binary/stellar_companions.py#L403`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/stellar_companions.py#L403)*
+*Source: [`src/progenax/imf/binary/stellar_companions.py#L411`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/stellar_companions.py#L411)*
 
 (api-imf-stellarcompanionmassratio-sample_given_primary)=
 ### `StellarCompanionMassRatio.sample_given_primary`
@@ -1691,7 +1691,7 @@ sample_given_primary(self, key: 'PRNGKeyArray', m1: "Float[Array, 'n']") -> "Flo
 
 Mass ratios q for primaries m1 [Msun] (q drawn jointly with P, P discarded).
 
-*Source: [`src/progenax/imf/binary/stellar_companions.py#L397`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/stellar_companions.py#L397)*
+*Source: [`src/progenax/imf/binary/stellar_companions.py#L405`](https://github.com/jaxstro/progenax/blob/main/src/progenax/imf/binary/stellar_companions.py#L405)*
 
 (api-imf-moedistefano2017full)=
 ## `imf.MoeDiStefano2017Full`

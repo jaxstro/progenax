@@ -59,6 +59,28 @@ _T1_ASYMPTOTIC = jnp.array(
 _T1_ASYMPTOTIC_FROM = 8.0
 
 
+def _kummer_j2_coefficients(n_terms):
+    """(16/15) (1/2)_n / ((7/2)_n n!), n = 0..n_terms-1: the Kummer series of T2."""
+    out, a = [], 16.0 / 15.0
+    for n in range(n_terms):
+        out.append(a)
+        a *= (n + 0.5) / ((n + 3.5) * (n + 1.0))
+    return out
+
+
+# T2(x) = int_{-1}^{1} (1 - c^2)^2 exp[-x^2 (1 - c^2)] dc. With y = 1 - c^2 it is
+# I_2 M(3, 7/2, -beta), beta = x^2, I_2 = 16/15; Kummer's transformation gives
+# I_2 e^(-beta) M(1/2, 7/2, beta), a series of positive terms (no cancellation),
+# used below x = 8 with 150 terms (the Poisson(64) tail beyond n = 150 is 3e-20).
+# Above it, Watson's lemma: sum_j (2j-1)!! (j+1)(j+2) / 2^j beta^-(j+3), 20 terms.
+_T2_KUMMER = jnp.array(_kummer_j2_coefficients(150)[::-1])
+_T2_ASYMPTOTIC = jnp.array(
+    [math.prod(range(1, 2 * j, 2)) * (j + 1) * (j + 2) / 2.0**j for j in range(20)][
+        ::-1
+    ]
+)
+
+
 def _dawson_ratio(x):
     """F(x)/x for x >= 0, accurate in value and derivative (F = Dawson's function).
 
@@ -95,6 +117,21 @@ def _tangential_angle_moment(x):
     return jnp.where(small, series, jnp.where(large, asymptotic, closed))
 
 
+def _tangential_angle_moment_2(x):
+    """T2(x) = int_{-1}^{1} (1 - c^2)^2 exp[-x^2 (1 - c^2)] dc for x >= 0.
+
+    The angle integral of u_t^4 / u^4. Below x = 8 from the positive Kummer series
+    (see ``_T2_KUMMER``), above it from its asymptotic series; neither cancels.
+    T2(0) = 16/15.
+    """
+    large = x >= _T1_ASYMPTOTIC_FROM
+    beta_small = jnp.where(large, 0.0, x * x)
+    kummer = jnp.exp(-beta_small) * jnp.polyval(_T2_KUMMER, beta_small)
+    x_large = jnp.where(large, x, _T1_ASYMPTOTIC_FROM)
+    asymptotic = jnp.polyval(_T2_ASYMPTOTIC, 1.0 / x_large**2) / x_large**6
+    return jnp.where(large, asymptotic, kummer)
+
+
 def _michie_speed_integrand(u, W, s):
     """u^2 [exp(W - u^2/2) - 1] T(s^2 u^2 / 2), with the angle integral in closed form.
 
@@ -118,6 +155,23 @@ def _michie_moment_integrand(u, W, s):
     T0 = 2.0 * _dawson_ratio(x)
     T1 = _tangential_angle_moment(x)
     return jnp.stack([g * T0, g * u**2 * (T0 - T1), g * u**2 * T1], axis=-1)
+
+
+def _michie_fourth_moment_integrand(u, W, s):
+    """Speed integrands of rho_hat and rho_hat times <u_r^4>, <u_r^2 u_t^2>, <u_t^4>.
+
+    u_r^4 = u^4 c^4, u_r^2 u_t^2 = u^4 c^2 (1 - c^2) and u_t^4 = u^4 (1 - c^2)^2;
+    their angle integrals are T0 - 2 T1 + T2, T1 - T2 and T2.
+    """
+    x = s * u / jnp.sqrt(2.0)
+    g = u**2 * jnp.expm1(W - u**2 / 2.0)
+    T0 = 2.0 * _dawson_ratio(x)
+    T1 = _tangential_angle_moment(x)
+    T2 = _tangential_angle_moment_2(x)
+    g4 = g * u**4
+    return jnp.stack(
+        [g * T0, g4 * (T0 - 2.0 * T1 + T2), g4 * (T1 - T2), g4 * T2], axis=-1
+    )
 
 
 def _speed_panels(integrand, W, s):
@@ -193,6 +247,29 @@ def michie_velocity_moments(W, s):
     )
     bound = W > 0.0
     return jnp.where(bound, rho_ur2 / rho, 0.0), jnp.where(bound, rho_ut2 / rho, 0.0)
+
+
+def michie_fourth_moments(W, s):
+    """Fourth velocity moments <u_r^4>, <u_r^2 u_t^2>, <u_t^4> of the Michie-King DF.
+
+    u = v / sigma and u_t^2 the sum of both tangential components, as in
+    :func:`michie_velocity_moments`, on the same speed panels and with the angle
+    integrals in closed form. For a spherical DF the single tangential components
+    follow: <u_theta^4> = 3 <u_t^4> / 8, <u_theta^2 u_phi^2> = <u_t^4> / 8 and
+    <u_r^2 u_theta^2> = <u_r^2 u_t^2> / 2. W <= 0 returns zeros.
+
+    Returns:
+        (<u_r^4>, <u_r^2 u_t^2>, <u_t^4>), dimensionless.
+    """
+    W = jnp.asarray(W)
+    s = jnp.asarray(s)
+    W_pos = jnp.where(W > 0.0, W, 1.0)
+    rho, a4, ab, b4 = jnp.moveaxis(
+        _speed_panels(_michie_fourth_moment_integrand, W_pos, s), -1, 0
+    )
+    bound = W > 0.0
+    safe = jnp.where(bound, rho, 1.0)
+    return tuple(jnp.where(bound, m / safe, 0.0) for m in (a4, ab, b4))
 
 
 def _michie_poisson_rhs(xi, y, args):

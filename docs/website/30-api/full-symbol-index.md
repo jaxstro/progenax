@@ -7,7 +7,7 @@ description: Alphabetical index of every public progenax symbol with classificat
 
 *Auto-generated alphabetical index of every public progenax symbol. Click the symbol name to jump to its per-module page entry.*
 
-Total API entries: **457**, including public methods and documented properties.
+Total API entries: **461**, including public methods and documented properties.
 
 > Entries include each submodule export, public class members and `DEFAULT_UNITS`. The top-level `progenax` package re-exports a curated subset for convenience (e.g. `from progenax import PlummerProfile`); import the submodule (e.g. `from progenax.imf import ...`) to reach the rest.
 
@@ -63,6 +63,8 @@ Total API entries: **457**, including public methods and documented properties.
 | [`BinaryPopulationCluster.from_mass_segregation`](cluster.md#api-cluster-binarypopulationcluster-from_mass_segregation) | classmethod | `progenax.cluster` |
 | [`BinaryPopulationCluster.sample_cluster`](cluster.md#api-cluster-binarypopulationcluster-sample_cluster) | method | `progenax.cluster` |
 | [`BinaryState`](binaries.md#api-binaries-binarystate) | class | `progenax.binaries` |
+| [`binned_sky_moments`](kinematics.md#api-kinematics-binned_sky_moments) | function | `progenax.kinematics` |
+| [`BinnedSkyMoments`](kinematics.md#api-kinematics-binnedskymoments) | class | `progenax.kinematics` |
 | [`BirthEnvironment`](imf.md#api-imf-birthenvironment) | class | `progenax.imf` |
 | [`BirthEnvironment.cloud_radius`](imf.md#api-imf-birthenvironment-cloud_radius) | method | `progenax.imf` |
 | [`BirthEnvironment.from_cluster_mass`](imf.md#api-imf-birthenvironment-from_cluster_mass) | classmethod | `progenax.imf` |
@@ -188,6 +190,7 @@ Total API entries: **457**, including public methods and documented properties.
 | [`jacobi_radius`](tidal.md#api-tidal-jacobi_radius) | function | `progenax.tidal` |
 | [`jacobi_radius_isothermal`](tidal.md#api-tidal-jacobi_radius_isothermal) | function | `progenax.tidal` |
 | [`jeans_dispersion`](kinematics.md#api-kinematics-jeans_dispersion) | function | `progenax.kinematics` |
+| [`jeans_moment_source`](kinematics.md#api-kinematics-jeans_moment_source) | function | `progenax.kinematics` |
 | [`JERABKOVA_COEFFICIENTS`](imf.md#api-imf-jerabkova_coefficients) | value | `progenax.imf` |
 | [`KeplerElements`](binaries.md#api-binaries-keplerelements) | class | `progenax.binaries` |
 | [`KeplerElements.from_state`](binaries.md#api-binaries-keplerelements-from_state) | classmethod | `progenax.binaries` |
@@ -262,6 +265,7 @@ Total API entries: **457**, including public methods and documented properties.
 | [`MassRatioProtocol.ppf`](imf.md#api-imf-massratioprotocol-ppf) | method | `progenax.imf` |
 | [`MassRatioProtocol.sample`](imf.md#api-imf-massratioprotocol-sample) | method | `progenax.imf` |
 | [`matched_velocity_df`](builders_cluster.md#api-builders_cluster-matched_velocity_df) | function | `progenax.builders_cluster` |
+| [`michie_moment_source`](kinematics.md#api-kinematics-michie_moment_source) | function | `progenax.kinematics` |
 | [`MichieProfile`](profiles.md#api-profiles-michieprofile) | class | `progenax.profiles` |
 | [`MichieProfile.cdf`](profiles.md#api-profiles-michieprofile-cdf) | method | `progenax.profiles` |
 | [`MichieProfile.characteristic_radius`](profiles.md#api-profiles-michieprofile-characteristic_radius) | method | `progenax.profiles` |

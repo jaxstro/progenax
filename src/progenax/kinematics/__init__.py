@@ -29,6 +29,12 @@ from progenax.kinematics.api import (
     VelocityModel,
     sample_velocities_pipeline,
 )
+from progenax.kinematics.binned_moments import (
+    BinnedSkyMoments,
+    binned_sky_moments,
+    jeans_moment_source,
+    michie_moment_source,
+)
 from progenax.kinematics.dispersion import (
     df_moment_dispersion,
     jeans_dispersion,
@@ -62,6 +68,11 @@ __all__ = [
     # Exact projected distributions (counts, LOS and proper-motion velocities)
     "sky_projection",
     "IsotropicProjection",
+    # Exact velocity moments in on-sky annuli (with fourth moments for bin variances)
+    "binned_sky_moments",
+    "BinnedSkyMoments",
+    "michie_moment_source",
+    "jeans_moment_source",
     # High-level API
     "VelocityDF",
     "RotationParams",

@@ -9,7 +9,7 @@ description: Auto-generated API reference for `progenax.kinematics` — signatur
 
 Import path: `progenax.kinematics`
 
-Public symbols: **16**
+Public symbols: **20**
 
 ## Contents
 
@@ -25,6 +25,10 @@ Public symbols: **16**
 - [`df_moment_dispersion`](#api-kinematics-df_moment_dispersion)
 - [`sky_projection`](#api-kinematics-sky_projection)
 - [`IsotropicProjection`](#api-kinematics-isotropicprojection)
+- [`binned_sky_moments`](#api-kinematics-binned_sky_moments)
+- [`BinnedSkyMoments`](#api-kinematics-binnedskymoments)
+- [`michie_moment_source`](#api-kinematics-michie_moment_source)
+- [`jeans_moment_source`](#api-kinematics-jeans_moment_source)
 - [`VelocityDF`](#api-kinematics-velocitydf)
 - [`RotationParams`](#api-kinematics-rotationparams)
 - [`VelocityModel`](#api-kinematics-velocitymodel)
@@ -748,6 +752,8 @@ DispersionProfile
 
 *function*
 
+[∇ gradient-verified — 4 audit cases](../50-validation/differentiability-audit.md)
+
 ```python
 sky_projection(model, M, G, *, N=1.0) -> 'IsotropicProjection'
 ```
@@ -873,6 +879,76 @@ total_number(self, *, epsrel: 'float' = 1e-10) -> "Float[Array, ' n_comp']"
 `int nu_j d^3 r` per component, by adaptive quadrature in `x`.
 
 *Source: [`src/progenax/kinematics/projection.py#L260`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/projection.py#L260)*
+
+(api-kinematics-binned_sky_moments)=
+## `kinematics.binned_sky_moments`
+
+*function*
+
+```python
+binned_sky_moments(source, R_edges, *, epsrel: 'float' = 1e-10) -> 'BinnedSkyMoments'
+```
+
+Exact bin means of `v^2` (and `v^4`, if the source has them) of the stars
+in each on-sky annulus `[R_edges[i], R_edges[i+1]]`.
+
+The variance of a bin's sample mean of `v^2` over `n` stars follows from
+these, `(<v^4> - <v^2>^2) / n` (and its covariances from the cross moments);
+a Gaussian measurement error of dispersion `e` adds `e^2` to `<v^2>` and
+`6 <v^2> e^2 + 3 e^4` to `<v^4>`.
+
+*Source: [`src/progenax/kinematics/binned_moments.py#L314`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/binned_moments.py#L314)*
+
+(api-kinematics-binnedskymoments)=
+## `kinematics.BinnedSkyMoments`
+
+*class*
+
+```python
+BinnedSkyMoments(R_edges: ForwardRef("Float[Array, ' n1']"), number: ForwardRef("Float[Array, ' n']"), second: ForwardRef("Float[Array, 'n 3']"), fourth: ForwardRef("Optional[Float[Array, 'n 6']]"))
+```
+
+Velocity moments of the stars in on-sky annuli.
+
+- `R_edges`: bin edges, shape `(n_bins + 1,)`.
+- `number`: expected number of stars per bin.
+- `second`: bin means of `(v_los^2, v_R^2, v_T^2)`, shape `(n_bins, 3)`.
+- `fourth`: bin means of ``(v_los^4, v_R^4, v_T^4, v_los^2 v_R^2,
+  v_los^2 v_T^2, v_R^2 v_T^2)`, shape `(n_bins, 6)`; `None`` for a source
+  without fourth moments.
+
+*Source: [`src/progenax/kinematics/binned_moments.py#L77`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/binned_moments.py#L77)*
+
+(api-kinematics-michie_moment_source)=
+## `kinematics.michie_moment_source`
+
+*function*
+
+```python
+michie_moment_source(profile, M, G, *, N=1.0) -> 'MichieMomentSource'
+```
+
+Moment source of a `MichieProfile` of total mass `M` holding `N` stars:
+`sigma^2 = G M / (9 r_c mu)` and `nu = N rho_tilde / (4 pi r_c^3 mu)`.
+
+*Source: [`src/progenax/kinematics/binned_moments.py#L151`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/binned_moments.py#L151)*
+
+(api-kinematics-jeans_moment_source)=
+## `kinematics.jeans_moment_source`
+
+*function*
+
+```python
+jeans_moment_source(profile, r_a, M, G, *, N=1.0, rtol: 'float' = 1e-10, adjoint=None) -> 'JeansMomentSource'
+```
+
+Second-moment source of `profile` (mass follows light) with
+Osipkov-Merritt anisotropy radius `r_a` (`None`: isotropic), from one
+Jeans solve ([`jeans_dispersion`](kinematics.md#api-kinematics-jeans_dispersion)).
+`nu = N rho / int rho d^3r`; `P = rho sigma_r^2` in units of
+`rho(0) G M / L`.
+
+*Source: [`src/progenax/kinematics/binned_moments.py#L162`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/binned_moments.py#L162)*
 
 (api-kinematics-velocitydf)=
 ## `kinematics.VelocityDF`

@@ -471,7 +471,7 @@ r_a -> infinity recovers King. Construct with `from_W0_rc`.
 
 Michie (1963), MNRAS 125, 127; King (1966), AJ 71, 64.
 
-*Source: [`src/progenax/profiles/michie.py#L260`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L260)*
+*Source: [`src/progenax/profiles/michie.py#L337`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L337)*
 
 (api-profiles-michieprofile-cdf)=
 ### `MichieProfile.cdf`
@@ -484,7 +484,7 @@ cdf(self, r: Float[Array, '...']) -> Float[Array, '...']
 
 Mass fraction M(<r)/M = mu(<r/r_c)/mu, exact by Gauss's theorem.
 
-*Source: [`src/progenax/profiles/michie.py#L330`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L330)*
+*Source: [`src/progenax/profiles/michie.py#L407`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L407)*
 
 (api-profiles-michieprofile-characteristic_radius)=
 ### `MichieProfile.characteristic_radius`
@@ -506,7 +506,7 @@ Scalar tidal radius in the same length units as r_c and r_a
 
 The tidal radius is the zero of the potential on the continuous solution.
 
-*Source: [`src/progenax/profiles/michie.py#L393`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L393)*
+*Source: [`src/progenax/profiles/michie.py#L470`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L470)*
 
 (api-profiles-michieprofile-density)=
 ### `MichieProfile.density`
@@ -540,7 +540,7 @@ Differentiability:
     at r_t is a smooth-elsewhere step; cf. the gradient notes on the King/Michie
     equilibrium-solver profiles in ``kinematics/dispersion.py``).
 
-*Source: [`src/progenax/profiles/michie.py#L352`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L352)*
+*Source: [`src/progenax/profiles/michie.py#L429`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L429)*
 
 (api-profiles-michieprofile-from_w0_rc)=
 ### `MichieProfile.from_W0_rc`
@@ -562,7 +562,7 @@ Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode()
 for forward AD. Keep this choice
 static under JIT; it does not change the physical equations or tolerances.
 
-*Source: [`src/progenax/profiles/michie.py#L292`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L292)*
+*Source: [`src/progenax/profiles/michie.py#L369`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L369)*
 
 (api-profiles-michieprofile-mu)=
 ### `MichieProfile.mu`
@@ -575,7 +575,7 @@ mu(self) -> Float[Array, '']
 
 Dimensionless mass int_0^xi_t rho_tilde xi^2 dxi = -xi_t^2 psi'(xi_t)/9.
 
-*Source: [`src/progenax/profiles/michie.py#L389`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L389)*
+*Source: [`src/progenax/profiles/michie.py#L466`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L466)*
 
 (api-profiles-michieprofile-potential)=
 ### `MichieProfile.potential`
@@ -589,7 +589,7 @@ potential(self, xi: Float[Array, '...']) -> Float[Array, '...']
 Dimensionless potential psi(xi) >= 0, xi = r/r_c, from the ODE's continuous
 solution; 0 at and beyond the tidal radius.
 
-*Source: [`src/progenax/profiles/michie.py#L384`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L384)*
+*Source: [`src/progenax/profiles/michie.py#L461`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L461)*
 
 (api-profiles-michieprofile-radial_pdf)=
 ### `MichieProfile.radial_pdf`
@@ -602,7 +602,7 @@ radial_pdf(self, r: Float[Array, '...']) -> Float[Array, '...']
 
 dF/dr = rho_tilde(r) xi^2 / (mu r_c), the radius density of the mass CDF.
 
-*Source: [`src/progenax/profiles/michie.py#L335`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L335)*
+*Source: [`src/progenax/profiles/michie.py#L412`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L412)*
 
 (api-profiles-michieprofile-sample_positions)=
 ### `MichieProfile.sample_positions`
@@ -617,7 +617,7 @@ Positions: radii by the certified inverse of the exact mass CDF, directions
 uniform on the sphere (the density is spherical; the anisotropy is in the
 velocities). Only the length of `masses` is used.
 
-*Source: [`src/progenax/profiles/michie.py#L309`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L309)*
+*Source: [`src/progenax/profiles/michie.py#L386`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L386)*
 
 (api-profiles-solve_michie_profile)=
 ## `profiles.solve_michie_profile`
@@ -654,7 +654,7 @@ Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode()
 for forward AD. Keep this choice
 static under JIT; it does not change the physical equations or tolerances.
 
-*Source: [`src/progenax/profiles/michie.py#L218`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L218)*
+*Source: [`src/progenax/profiles/michie.py#L295`](https://github.com/jaxstro/progenax/blob/main/src/progenax/profiles/michie.py#L295)*
 
 (api-profiles-limepyprofile)=
 ## `profiles.LIMEPYProfile`
