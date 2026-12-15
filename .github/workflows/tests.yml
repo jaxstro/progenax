@@ -80,32 +80,34 @@ jobs:
         working-directory: progenax
         run: uv run --no-sync ruff check src/progenax tests scripts --extend-exclude tests/experimental
 
-  # Released-core invariant, SHARDED. Each shard runs in a FRESH process on its own
-  # runner -> bounded memory, parallel wall-clock, isolates which shard fails.
-  # The ~900-test unit tier is split into 3 sub-shards (~300 each): one process
-  # accumulating all of it OOM-killed the 2-core/7 GB runner (exit 143, audit R1
-  # follow-up). unit-c is a CATCH-ALL (tests/unit minus the two heavy groups), so
-  # a NEW tests/unit subdir is still run without editing this matrix.
+  # Released-core tests in shards balanced by measured cost (2026-12-15, one local
+  # Apple core, CI cache clearing on; CI cores measured comparable): each shard is
+  # about 15-20 min of test time, run on both runner cores (-n 2, whole files per
+  # worker so module-level compiled programs are shared), so each job's wall time is
+  # under 15 min. unit-c is the CATCH-ALL (tests/unit minus the named shards), so a
+  # new tests/unit file or subdir is still run without editing this matrix.
   # fail-fast: false so all shards report.
   released-core:
     strategy:
       fail-fast: false
       matrix:
         include:
-          # imf and profiles are the two heaviest modules (profiles compiles the
-          # diffrax-ODE King/Michie/LIMEPY + Eddington families) -> each gets its
-          # own shard. unit-c is the catch-all (everything else) so a new subdir is
-          # still covered. The conftest CI cache-clear bounds per-module memory.
-          - { name: unit-a, paths: "tests/unit/imf" }
-          - { name: unit-b, paths: "tests/unit/profiles" }
-          - { name: unit-c, paths: "tests/unit --ignore=tests/unit/imf --ignore=tests/unit/profiles" }
+          # tests/unit/cluster (Engine A/B estimators, ~38 min of test time) in two.
+          - { name: unit-cluster-estimators, paths: "tests/unit/cluster/test_expectation.py tests/unit/cluster/test_rqmc_estimator.py" }
+          - { name: unit-cluster, paths: "tests/unit/cluster --ignore=tests/unit/cluster/test_expectation.py --ignore=tests/unit/cluster/test_rqmc_estimator.py" }
+          - { name: unit-kinematics, paths: "tests/unit/kinematics" }
+          - { name: unit-profiles, paths: "tests/unit/profiles" }
+          - { name: unit-imf, paths: "tests/unit/imf" }
+          - { name: unit-c, paths: "tests/unit --ignore=tests/unit/cluster --ignore=tests/unit/kinematics --ignore=tests/unit/profiles --ignore=tests/unit/imf" }
           - { name: integration, paths: "tests/integration" }
-          # The per-case gradient audit runs once, in gradient-gate below.
-          - { name: validation, paths: "tests/validation --ignore=tests/validation/test_grad_audit.py --ignore=tests/validation/grad_audit" }
+          # The per-case gradient audit runs once, in gradient-gate below. The
+          # validation tier (~33 min of test time) in two: Engine A/B AD and the
+          # dashboards, then the rest.
+          - { name: validation-engines, paths: "tests/validation/test_engine_b_physics.py tests/validation/test_engine_a_ad_modes.py tests/validation/test_engine_a_radial_derivatives.py tests/validation/test_dashboard_gen.py tests/validation/test_dashboard_fresh.py" }
+          - { name: validation, paths: "tests/validation --ignore=tests/validation/test_grad_audit.py --ignore=tests/validation/grad_audit --ignore=tests/validation/test_engine_b_physics.py --ignore=tests/validation/test_engine_a_ad_modes.py --ignore=tests/validation/test_engine_a_radial_derivatives.py --ignore=tests/validation/test_dashboard_gen.py --ignore=tests/validation/test_dashboard_fresh.py" }
     runs-on: ubuntu-latest
-    # Measured 2026-12-14 on one Apple core: validation 33 min (Engine B AD-vs-FD
-    # 7 min, dashboard census 8 min), unit/imf 14 min. Runner cores are slower.
-    timeout-minutes: 90
+    # Budget: 15 min of wall time per shard is the target; 30 is the hard stop.
+    timeout-minutes: 30
     steps:
       - name: Checkout progenax
         uses: actions/checkout@v4
@@ -126,7 +128,7 @@ jobs:
         run: uv sync --locked --extra dev
       - name: Run ${{ matrix.name }}
         working-directory: progenax
-        run: uv run --no-sync pytest ${{ matrix.paths }} -m "not slow" -q
+        run: uv run --no-sync pytest ${{ matrix.paths }} -m "not slow" -q -n 2 --dist loadfile --durations=15
 
   # Experimental gravoturb subsystem (repo-only, NOT in the wheel). Needs the
   # [experimental] extra (blackjax, optax); runs the non-slow experimental suite.
