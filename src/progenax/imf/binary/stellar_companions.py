@@ -107,6 +107,12 @@ _KEPLER_LOGP0 = float(
 # (tests/unit/imf/test_stellar_companions.py::test_gauss_legendre_converged).
 _GL_X, _GL_W = np.polynomial.legendre.leggauss(24)
 
+# Memory scheduling, not numerics: per-star quantities are evaluated in batches of
+# this many primaries (jax.lax.map), so the working set of the exact log P and q
+# quadratures (~50-85 kB per star under one vmap) is bounded instead of growing
+# with N. Each star's result is the same expression whatever the batching.
+_STAR_BATCH = 2048
+
 
 def _interp_dk(log_m1, values):
     return jnp.interp(log_m1, jnp.asarray(_DK_NODES_LOG), jnp.asarray(values))
@@ -265,7 +271,7 @@ class StellarCompanionJoint(eqx.Module):
         def one(m):
             return self._logp_cumulative(self._star(m), self.period.logP_max)
 
-        return jax.vmap(one)(jnp.asarray(m1))
+        return jax.lax.map(one, jnp.asarray(m1), batch_size=_STAR_BATCH)
 
     def _draw_one(self, m1, u_p, u_q):
         # The normalizing totals are computed once, outside the root solves, and passed
@@ -312,7 +318,9 @@ class StellarCompanionJoint(eqx.Module):
         u_q = jax.random.uniform(k_q, m1.shape)
         has = m1 > M2_MIN_STELLAR
         m_eff = jnp.where(has, m1, 1.0)
-        log_p, q_s = jax.vmap(self._draw_one)(m_eff, u_p, u_q)
+        log_p, q_s = jax.lax.map(
+            lambda x: self._draw_one(*x), (m_eff, u_p, u_q), batch_size=_STAR_BATCH
+        )
         periods = 10.0**log_p
         e = (
             None

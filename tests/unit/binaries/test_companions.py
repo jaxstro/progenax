@@ -177,7 +177,11 @@ class TestMoeCompanions:
         of massive primaries carry larger q = m2/m1 than long-period (large-a) ones."""
         from progenax.binaries import MoeCompanions
 
-        m1 = jnp.full(400000, 12.0)  # early-B: gamma_largeq steepens strongly with logP
+        # early-B: gamma_largeq steepens strongly with logP. Measured at N = 2e4:
+        # mean q differs by 0.12 between the halves split at the median a, with
+        # sigma_q = 0.24 per binary, so 2,000 primaries (~1,700 binaries) give the
+        # sign at about 10 sigma (z = 0.12 / (0.24 * sqrt(4 / 1700))).
+        m1 = jnp.full(2000, 12.0)
         is_binary, el = MoeCompanions().sample(
             jax.random.PRNGKey(3), m1, G=G, day_in_time_units=DAY
         )
