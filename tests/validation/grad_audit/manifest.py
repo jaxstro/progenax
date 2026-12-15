@@ -237,6 +237,8 @@ MUST_AUDIT: dict[tuple[str, str], str] = {
     ("sky_projection[King].W0", "W0"): "exact projected Sigma and error-convolved "
     "LOSVD in King concentration",
     ("sky_projection[King].M", "M"): "exact projected Sigma and LOSVD in total mass",
+    ("sky_projection[King].r_c", "r_c"): "exact projected Sigma and error-convolved "
+    "proper-motion density in core radius",
     ("sky_projection[Plummer].M", "M"): "Plummer (untruncated) LOSVD in total mass",
     ("project_dispersion[Plummer+OM]", "r_a"): "B&M82 sigma_los in anisotropy radius",
     (
@@ -310,7 +312,7 @@ SYMBOL_CATEGORY: dict[str, str] = {
     "LogUniformPeriod": AUDITED,  # B4: Opik log-uniform period upper bound (log_P_max, <u>~0.5)
     # --- Dispersion forward models (Phase 0 Task 8) ---
     "jeans_dispersion": AUDITED,  # OM Jeans sigma_r in r_a + M (interior radii; FD-consistent)
-    "sky_projection": AUDITED,  # exact Sigma + error-convolved LOSVD in W0 and M
+    "sky_projection": AUDITED,  # exact Sigma, LOS and PM densities in W0, r_c, M
     "project_dispersion": AUDITED,  # B&M82 sigma_los + sigma_pm_t (beta-carrying) in r_a
     "df_moment_dispersion": AUDITED,  # Michie DF-moment sigma_r in M + W0 (interior radii; FD-consistent; W0 now audited)
     # --- EXEMPT_PROTOCOL (runtime-checkable typing Protocols) ---

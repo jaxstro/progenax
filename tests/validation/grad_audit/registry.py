@@ -1493,6 +1493,15 @@ def _sky_projection_king_M(M):
     return _sky_king(7.0, M)
 
 
+def _sky_projection_king_rc(r_c):
+    # r_c moves the escape speed, so the PM density (convolved with the same error)
+    # is probed too: the structure-scale derivative of the 2D velocity channel.
+    proj = sky_projection(KingProfile.from_W0_rc(W0=7.0, r_c=r_c), 1.0e5, STELLAR.G)
+    S = proj.surface_density(_SKY_R)[:, 0]
+    D = proj.pm_density(_SKY_V, _SKY_R, error=1.0)[:, 0]
+    return jnp.log(jnp.concatenate([S, D]))
+
+
 def _sky_projection_plummer_M(M):
     proj = sky_projection(PlummerProfile(r_h=1.0), M, STELLAR.G)
     return jnp.log(proj.los_density(_SKY_V, _SKY_R, error=1.0)[:, 0])
@@ -2633,6 +2642,16 @@ REGISTRY: list[Case] = [
         fn=_sky_projection_king_M,
         param="M",
         theta0=1.0e5,
+        reduce=identity_sum,
+        expect="consistent",
+        tol=1e-6,
+    ),
+    Case(
+        id="sky_projection[King].r_c",
+        direction="params->summary",
+        fn=_sky_projection_king_rc,
+        param="r_c",
+        theta0=1.0,
         reduce=identity_sum,
         expect="consistent",
         tol=1e-6,

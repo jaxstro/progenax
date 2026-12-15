@@ -187,30 +187,9 @@ def test_multimass_components_match_engine_a():
     np.testing.assert_allclose(v2, ref, rtol=1e-13)
 
 
-# ------------------------------------------------------------- derivatives
-@pytest.mark.parametrize("error", [None, 0.8])
-def test_reverse_mode_matches_finite_differences(error):
-    v = jnp.array([0.0, 2.0, 6.0])
-    R = jnp.array([0.3, 2.0, 10.0])
-
-    def obs(th):
-        P = lowered_projection(KingProfile.from_W0_rc(W0=th[0], r_c=th[1]), M, G)
-        S = P.surface_density(R)[:, 0]
-        L = P.los_density(v, R, error=error)[:, 0]
-        D = P.pm_density(v, R, error=error)[:, 0]
-        return jnp.log(jnp.concatenate([S, L / S, D / S]))
-
-    th = jnp.array([7.0, 1.0])
-    J = jax.jacrev(obs)(th)
-    h = 1e-3
-    cols = []
-    for i in range(2):
-        e = jnp.zeros(2).at[i].set(h)
-        d1 = (obs(th + e) - obs(th - e)) / (2 * h)
-        d2 = (obs(th + 2 * e) - obs(th - 2 * e)) / (4 * h)
-        cols.append((4 * d1 - d2) / 3)
-    F = jnp.stack(cols, axis=-1)
-    np.testing.assert_allclose(J, F, rtol=1e-7)
+# Derivatives of the projected densities (W0, r_c and M; Sigma, LOS and PM densities
+# with the error convolution) are audited against finite differences by the
+# gradient-audit registry: tests/validation/grad_audit/registry.py :: sky_projection.
 
 
 # -------------------------------------------------------------- front door

@@ -54,25 +54,29 @@ def test_failed_fit_diagnostics_remain_available():
     assert float(residual) > 1e-6
 
 
+def _imf_r_c(tol):
+    return _imf_model(jnp.array(2.3), n_iter=0, fit_tol=tol).r_c
+
+
+# One compiled program serves every traced tolerance case: the checks are runtime
+# checks on the traced value, so recompiling per case (about 100 s each) tests nothing
+# more.
+_imf_r_c_jit = jax.jit(_imf_r_c)
+
+
 @pytest.mark.parametrize("fit_tol", [jnp.nan, jnp.inf, -1.0])
 @pytest.mark.parametrize("mode", ["eager", "jit"])
 def test_invalid_fit_tolerance_rejected(fit_tol, mode):
-    def construct(tol):
-        return _imf_model(jnp.array(2.3), n_iter=0, fit_tol=tol).r_c
-
-    transform = jax.jit if mode == "jit" else lambda f: f
+    construct = _imf_r_c_jit if mode == "jit" else _imf_r_c
     with pytest.raises((ValueError, RuntimeError), match="fit_tol must"):
-        jax.block_until_ready(transform(construct)(jnp.array(fit_tol)))
+        jax.block_until_ready(construct(jnp.array(fit_tol)))
 
 
 @pytest.mark.parametrize("mode", ["eager", "jit"])
 def test_zero_fit_tolerance_requires_exact_convergence(mode):
-    def construct(tol):
-        return _imf_model(jnp.array(2.3), n_iter=0, fit_tol=tol).r_c
-
-    transform = jax.jit if mode == "jit" else lambda f: f
+    construct = _imf_r_c_jit if mode == "jit" else _imf_r_c
     with pytest.raises((ValueError, RuntimeError), match="fit did not converge"):
-        jax.block_until_ready(transform(construct)(jnp.array(0.0)))
+        jax.block_until_ready(construct(jnp.array(0.0)))
 
 
 @pytest.mark.parametrize("mode", ["eager", "jit", "forward", "reverse"])
@@ -122,14 +126,28 @@ def _density_model(*, fractions=None, ra=None, halo_radius=2.0):
     )
 
 
+def _density_r_t(fractions, ra0, halo_radius):
+    return _density_model(
+        fractions=fractions, ra=jnp.stack([ra0, jnp.inf]), halo_radius=halo_radius
+    ).r_t
+
+
+# One compiled program serves every traced rejection below (each check is a runtime
+# check on traced inputs); a fresh jit per case recompiled the Engine B build, about
+# 100 s each. Component 1 is isotropic (r_a = inf) throughout.
+_density_r_t_jit = jax.jit(_density_r_t)
+_GOOD_F, _GOOD_RA, _GOOD_RH = jnp.array([0.6, 0.4]), jnp.array(jnp.inf), jnp.array(2.0)
+
+
 @pytest.mark.parametrize("mode", ["jit", "forward", "reverse"])
 def test_unrealizable_density_model_cannot_return_unrelated_field(mode):
-    def construct(ra):
-        return _density_model(ra=jnp.stack([ra, jnp.inf])).r_t
-
-    transform = {"jit": jax.jit, "forward": jax.jacfwd, "reverse": jax.jacrev}[mode]
+    if mode == "jit":
+        construct = lambda ra: _density_r_t_jit(_GOOD_F, ra, _GOOD_RH)  # noqa: E731
+    else:
+        transform = jax.jacfwd if mode == "forward" else jax.jacrev
+        construct = transform(lambda ra: _density_r_t(_GOOD_F, ra, _GOOD_RH))
     with pytest.raises((ValueError, RuntimeError), match="component 0"):
-        jax.block_until_ready(transform(construct)(jnp.array(0.05)))
+        jax.block_until_ready(construct(jnp.array(0.05)))
 
 
 @pytest.mark.parametrize(
@@ -143,30 +161,26 @@ def test_unrealizable_density_model_cannot_return_unrelated_field(mode):
     ],
 )
 def test_invalid_density_amplitudes_rejected_under_jit(fractions, message):
-    @jax.jit
-    def construct(fractions):
-        return _density_model(fractions=fractions).r_t
-
     with pytest.raises((ValueError, RuntimeError), match=message):
-        jax.block_until_ready(construct(jnp.array(fractions)))
+        jax.block_until_ready(
+            _density_r_t_jit(jnp.array(fractions), _GOOD_RA, _GOOD_RH)
+        )
 
 
 def test_zero_density_anisotropy_radius_rejected_under_jit():
-    @jax.jit
-    def construct(ra):
-        return _density_model(ra=jnp.stack([ra, jnp.inf])).r_t
-
     with pytest.raises((ValueError, RuntimeError), match="r_a_j.*> 0"):
-        jax.block_until_ready(construct(jnp.array(0.0)))
+        jax.block_until_ready(_density_r_t_jit(_GOOD_F, jnp.array(0.0), _GOOD_RH))
 
 
 def test_nonfinite_density_df_rejected_under_jit():
-    @jax.jit
-    def construct(radius):
-        return _density_model(halo_radius=radius).r_t
-
     with pytest.raises((ValueError, RuntimeError), match="component 0"):
-        jax.block_until_ready(construct(jnp.array(jnp.nan)))
+        jax.block_until_ready(_density_r_t_jit(_GOOD_F, _GOOD_RA, jnp.array(jnp.nan)))
+
+
+def test_shared_density_program_accepts_a_valid_model():
+    """The shared program is not rejecting everything: a valid model returns r_t."""
+    r_t = float(_density_r_t_jit(_GOOD_F, _GOOD_RA, _GOOD_RH))
+    assert np.isfinite(r_t) and r_t > 0.0
 
 
 @pytest.mark.parametrize("mode", ["eager", "jit", "forward", "reverse"])
