@@ -107,7 +107,7 @@ _KEPLER_LOGP0 = float(
 # (tests/unit/imf/test_stellar_companions.py::test_gauss_legendre_converged).
 _GL_X, _GL_W = np.polynomial.legendre.leggauss(24)
 
-# Memory scheduling, not numerics: per-star quantities are evaluated in batches of
+# provenance: numerical method; memory scheduling, not numerics: per-star quantities are evaluated in batches of
 # this many primaries (jax.lax.map), so the working set of the exact log P and q
 # quadratures (~50-85 kB per star under one vmap) is bounded instead of growing
 # with N. Each star's result is the same expression whatever the batching.
