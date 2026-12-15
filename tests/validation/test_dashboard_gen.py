@@ -111,9 +111,11 @@ def test_registry_status_all_four_built():
     # The histogram only carries the grad-audit status vocabulary.
     assert set(ga["status_histogram"]) <= {"clean", "known-limitation", "hazard"}
     # audited count is consistent with the AUDITED bucket of SYMBOL_CATEGORY.
-    # 125 = prior 122 + the cataloged binary builder and its two public PyTree
-    # containers. The builder is audited; both data containers are exempt.
-    assert sum(ga["exempt"].values()) + ga["audited"] == 125
+    # Every public symbol is either audited or exempt with a reason: the buckets
+    # partition progenax.__all__ (111 symbols on 2026-12-15).
+    import progenax
+
+    assert sum(ga["exempt"].values()) + ga["audited"] == len(progenax.__all__)
 
     # api-coverage is BUILT and FULL (Task 2.3 closed all 6 UNTESTED holes): it
     # partitions __all__ into SYMBOL_TESTS / EXEMPT / UNTESTED, and UNTESTED is now empty.
@@ -121,9 +123,10 @@ def test_registry_status_all_four_built():
     assert api["status"] == "built"
     assert api["full"] is True  # all 6 holes closed (Task 2.3)
     assert api["untested"] == 0
-    # The three partition sizes sum to the full 125-symbol public API, including
-    # the cataloged builder and its two public provenance containers.
-    assert api["symbol_tests"] + api["exempt"] + api["untested"] == 125
+    # The three partition sizes sum to the full public API.
+    assert api["symbol_tests"] + api["exempt"] + api["untested"] == len(
+        progenax.__all__
+    )
 
     # physics-validation is BUILT and FULL (Task 4.2): the manifest partitions every
     # model into MODEL_INVARIANTS / EXEMPT_NON_MODEL / EXEMPT_NON_EQUILIBRIUM_MODEL /
