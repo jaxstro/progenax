@@ -80,31 +80,38 @@ jobs:
         working-directory: progenax
         run: uv run --no-sync ruff check src/progenax tests scripts --extend-exclude tests/experimental
 
-  # Released-core tests in shards balanced by measured cost (2026-12-15, one local
-  # Apple core, CI cache clearing on; CI cores measured comparable): each shard is
-  # about 15-20 min of test time, run on both runner cores (-n 2, whole files per
-  # worker so module-level compiled programs are shared), so each job's wall time is
-  # under 15 min. unit-c is the CATCH-ALL (tests/unit minus the named shards), so a
-  # new tests/unit file or subdir is still run without editing this matrix.
+  # Released-core tests in shards balanced by measured cost. Local test time per
+  # area (2026-12-15, one Apple core, CI cache clearing on): unit/cluster about
+  # 38 min, kinematics 18, profiles 17, imf 7, binaries + builders 10, the rest of
+  # unit 8, validation 33. Runner cores measured 2.4x slower (unit/imf: 7 min of
+  # local test time took 18.5 min on CI), so each shard holds at most about 9 min of
+  # local test time and runs on both runner cores (-n 2, whole files per worker so
+  # module-level compiled programs are shared). The CI log prints the 15 slowest
+  # tests per shard (--durations) for rebalancing. The un-suffixed shard of each
+  # area is its CATCH-ALL (the area minus its named files), and unit-c catches every
+  # other tests/unit path, so a new test file is always run.
   # fail-fast: false so all shards report.
   released-core:
     strategy:
       fail-fast: false
       matrix:
         include:
-          # tests/unit/cluster (Engine A/B estimators, ~38 min of test time) in two.
-          - { name: unit-cluster-estimators, paths: "tests/unit/cluster/test_expectation.py tests/unit/cluster/test_rqmc_estimator.py" }
-          - { name: unit-cluster, paths: "tests/unit/cluster --ignore=tests/unit/cluster/test_expectation.py --ignore=tests/unit/cluster/test_rqmc_estimator.py" }
-          - { name: unit-kinematics, paths: "tests/unit/kinematics" }
-          - { name: unit-profiles, paths: "tests/unit/profiles" }
+          - { name: unit-cluster-expectation, paths: "tests/unit/cluster/test_expectation.py" }
+          - { name: unit-cluster-rqmc, paths: "tests/unit/cluster/test_rqmc_estimator.py tests/unit/cluster/test_imf_tolerances.py" }
+          - { name: unit-cluster-multicomponent, paths: "tests/unit/cluster/test_multicomponent.py" }
+          - { name: unit-cluster, paths: "tests/unit/cluster --ignore=tests/unit/cluster/test_expectation.py --ignore=tests/unit/cluster/test_rqmc_estimator.py --ignore=tests/unit/cluster/test_imf_tolerances.py --ignore=tests/unit/cluster/test_multicomponent.py" }
+          - { name: unit-kinematics-dfs, paths: "tests/unit/kinematics/test_limepy_df.py tests/unit/kinematics/test_lowered_speed_draws.py tests/unit/kinematics/test_dispersion.py" }
+          - { name: unit-kinematics, paths: "tests/unit/kinematics --ignore=tests/unit/kinematics/test_limepy_df.py --ignore=tests/unit/kinematics/test_lowered_speed_draws.py --ignore=tests/unit/kinematics/test_dispersion.py" }
+          - { name: unit-profiles-limepy, paths: "tests/unit/profiles/test_limepy_speed_boundary.py tests/unit/profiles/test_find_alpha_ift.py tests/unit/profiles/test_limepy.py tests/unit/profiles/test_limepy_multimass.py" }
+          - { name: unit-profiles, paths: "tests/unit/profiles --ignore=tests/unit/profiles/test_limepy_speed_boundary.py --ignore=tests/unit/profiles/test_find_alpha_ift.py --ignore=tests/unit/profiles/test_limepy.py --ignore=tests/unit/profiles/test_limepy_multimass.py" }
           - { name: unit-imf, paths: "tests/unit/imf" }
-          - { name: unit-c, paths: "tests/unit --ignore=tests/unit/cluster --ignore=tests/unit/kinematics --ignore=tests/unit/profiles --ignore=tests/unit/imf" }
+          - { name: unit-binaries-builders, paths: "tests/unit/binaries tests/unit/builders" }
+          - { name: unit-c, paths: "tests/unit --ignore=tests/unit/cluster --ignore=tests/unit/kinematics --ignore=tests/unit/profiles --ignore=tests/unit/imf --ignore=tests/unit/binaries --ignore=tests/unit/builders" }
           - { name: integration, paths: "tests/integration" }
-          # The per-case gradient audit runs once, in gradient-gate below. The
-          # validation tier (~33 min of test time) in two: Engine A/B AD and the
-          # dashboards, then the rest.
-          - { name: validation-engines, paths: "tests/validation/test_engine_b_physics.py tests/validation/test_engine_a_ad_modes.py tests/validation/test_engine_a_radial_derivatives.py tests/validation/test_dashboard_gen.py tests/validation/test_dashboard_fresh.py" }
-          - { name: validation, paths: "tests/validation --ignore=tests/validation/test_grad_audit.py --ignore=tests/validation/grad_audit --ignore=tests/validation/test_engine_b_physics.py --ignore=tests/validation/test_engine_a_ad_modes.py --ignore=tests/validation/test_engine_a_radial_derivatives.py --ignore=tests/validation/test_dashboard_gen.py --ignore=tests/validation/test_dashboard_fresh.py" }
+          - { name: validation-engine-b, paths: "tests/validation/test_engine_b_physics.py" }
+          - { name: validation-dashboards, paths: "tests/validation/test_dashboard_gen.py tests/validation/test_dashboard_fresh.py" }
+          - { name: validation-multimass, paths: "tests/validation/test_engine_a_ad_modes.py tests/validation/test_engine_a_radial_derivatives.py tests/validation/test_limepy_reference_parity.py tests/validation/test_multimass_equilibrium_physics.py" }
+          - { name: validation, paths: "tests/validation --ignore=tests/validation/test_grad_audit.py --ignore=tests/validation/grad_audit --ignore=tests/validation/test_engine_b_physics.py --ignore=tests/validation/test_dashboard_gen.py --ignore=tests/validation/test_dashboard_fresh.py --ignore=tests/validation/test_engine_a_ad_modes.py --ignore=tests/validation/test_engine_a_radial_derivatives.py --ignore=tests/validation/test_limepy_reference_parity.py --ignore=tests/validation/test_multimass_equilibrium_physics.py" }
     runs-on: ubuntu-latest
     # Budget: 15 min of wall time per shard is the target; 30 is the hard stop.
     timeout-minutes: 30
