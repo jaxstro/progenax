@@ -779,7 +779,7 @@ component, each differentiable in the model parameters and `M`.
 Anisotropic models (Osipkov-Merritt, Michie, anisotropic LIMEPY) raise
 `NotImplementedError`: their projections are not built yet.
 
-*Source: [`src/progenax/kinematics/projection.py#L624`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/projection.py#L624)*
+*Source: [`src/progenax/kinematics/projection.py#L570`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/projection.py#L570)*
 
 (api-kinematics-isotropicprojection)=
 ## `kinematics.IsotropicProjection`
@@ -803,7 +803,7 @@ spherical potential.
 | `components` | tuple of `Component`. |
 | `infinite` | `True` for a model without a truncation radius (Plummer). |
 
-*Source: [`src/progenax/kinematics/projection.py#L163`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/projection.py#L163)*
+*Source: [`src/progenax/kinematics/projection.py#L170`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/projection.py#L170)*
 
 (api-kinematics-isotropicprojection-los_density)=
 ### `IsotropicProjection.los_density`
@@ -811,7 +811,7 @@ spherical potential.
 *method*
 
 ```python
-los_density(self, v, R, *, error=None, epsrel: 'float' = 1e-10, derivative='replay')
+los_density(self, v, R, *, error=None, epsrel: 'float' = 1e-10)
 ```
 
 `Sigma_j(R) L_j(v | R)` per component: the projected number density of
@@ -819,8 +819,7 @@ stars at `R` with line-of-sight velocity `v` (per unit `v`), shape
 `broadcast(v, R).shape + (n_comp,)`. By isotropy it is also the density of
 any one proper-motion component. `error`: dispersion of a Gaussian
 measurement error (broadcastable), convolved exactly; `None` for the true
-velocities. `derivative`: how the error-convolved density is
-differentiated (see `_velocity_density`).
+velocities.
 
 *Source: [`src/progenax/kinematics/projection.py#L277`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/projection.py#L277)*
 
@@ -835,7 +834,7 @@ number_density(self, r: "Float[Array, '...']") -> "Float[Array, '...']"
 
 Number density per component `nu_j(r)`, shape `r.shape + (n_comp,)`.
 
-*Source: [`src/progenax/kinematics/projection.py#L258`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/projection.py#L258)*
+*Source: [`src/progenax/kinematics/projection.py#L257`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/projection.py#L257)*
 
 (api-kinematics-isotropicprojection-pm_density)=
 ### `IsotropicProjection.pm_density`
@@ -843,7 +842,7 @@ Number density per component `nu_j(r)`, shape `r.shape + (n_comp,)`.
 *method*
 
 ```python
-pm_density(self, v_pm, R, *, error=None, epsrel: 'float' = 1e-10, derivative='replay')
+pm_density(self, v_pm, R, *, error=None, epsrel: 'float' = 1e-10)
 ```
 
 Projected density of the proper-motion vector at on-sky radius `R`,
@@ -851,9 +850,8 @@ per unit area of the velocity plane, as a function of its magnitude
 `v_pm = |(v_x, v_y)|` (isotropic: it depends on nothing else), shape
 `broadcast(v_pm, R).shape + (n_comp,)`. `error`: dispersion per axis
 of an isotropic Gaussian measurement error, convolved exactly.
-`derivative`: as for [`los_density`](kinematics.md#api-kinematics-isotropicprojection-los_density).
 
-*Source: [`src/progenax/kinematics/projection.py#L291`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/projection.py#L291)*
+*Source: [`src/progenax/kinematics/projection.py#L286`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/projection.py#L286)*
 
 (api-kinematics-isotropicprojection-surface_density)=
 ### `IsotropicProjection.surface_density`
@@ -867,7 +865,7 @@ surface_density(self, R, *, epsrel: 'float' = 1e-10)
 Projected number density `Sigma_j(R)` per component, shape
 `R.shape + (n_comp,)`.
 
-*Source: [`src/progenax/kinematics/projection.py#L268`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/projection.py#L268)*
+*Source: [`src/progenax/kinematics/projection.py#L267`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/projection.py#L267)*
 
 (api-kinematics-isotropicprojection-total_number)=
 ### `IsotropicProjection.total_number`
@@ -880,7 +878,7 @@ total_number(self, *, epsrel: 'float' = 1e-10) -> "Float[Array, ' n_comp']"
 
 `int nu_j d^3 r` per component, by adaptive quadrature in `x`.
 
-*Source: [`src/progenax/kinematics/projection.py#L262`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/projection.py#L262)*
+*Source: [`src/progenax/kinematics/projection.py#L261`](https://github.com/jaxstro/progenax/blob/main/src/progenax/kinematics/projection.py#L261)*
 
 (api-kinematics-binned_sky_moments)=
 ## `kinematics.binned_sky_moments`

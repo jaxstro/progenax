@@ -48,8 +48,15 @@ raises. ``z_edge`` is where the integrand's support ends: the tidal radius for
 cannot exceed the local escape speed), found by a certified root of the monotone
 potential. The integrand then vanishes at ``t = 1`` as a power of ``1 - t`` and
 has no interior kink. A Gaussian measurement error of dispersion ``e`` is
-convolved exactly, as an inner integral over the true velocity
-``v' = sqrt(2 Psi) y``, ``y`` in ``[-1, 1]``, inside the ``z`` integral.
+convolved exactly, as an inner integral over the true speed ``q = sqrt(2 Psi) y``,
+``y`` in ``[0, 1]`` (both signs of the line-of-sight velocity in the kernel),
+inside the ``z`` integral.
+
+Derivatives, forward and reverse mode: each ``z`` integral replays its accepted
+rule (the exact derivative of the computed quadrature). The inner convolution
+integral has its own rule: its value and its gradient in the few scalars it
+depends on are integrated together, adaptively on every channel, so the
+derivative's quadrature error is controlled like the value's.
 """
 
 from __future__ import annotations
@@ -60,7 +67,7 @@ from typing import Callable
 import equinox as eqx
 import jax
 import jax.numpy as jnp
-import numpy as np
+from jax.flatten_util import ravel_pytree
 from jax.scipy.special import gammaln
 from jaxstro import quad
 from jaxstro.numerics.rootfinding import certified_ppf
@@ -228,13 +235,7 @@ class IsotropicProjection(eqx.Module):
 
     def _kernel_sum(self, k, X):
         """``sum_j A_j (2 pi)^(k/2) K_j,k/2(X)``, per component on the last axis."""
-        return jnp.stack(
-            [
-                c.amplitude * (2.0 * jnp.pi) ** (0.5 * k) * c.kernel(0.5 * k, X)
-                for c in self.components
-            ],
-            axis=-1,
-        )
+        return _component_sum(self.components, k, X)
 
     def _projected(self, k, w, R, epsrel):
         """``2 int dz sum_j A_j (2 pi)^(k/2) K_j,k/2(Psi(r) - w)``: the projected
@@ -267,70 +268,45 @@ class IsotropicProjection(eqx.Module):
         """Projected number density ``Sigma_j(R)`` per component, shape
         ``R.shape + (n_comp,)``."""
         R = jnp.asarray(R, dtype=jnp.float64)
-        val, st = jax.vmap(
-            lambda Ri: self._projected(3, jnp.zeros((), R.dtype), Ri, epsrel)
-        )(R.reshape(-1))
+        val, st = _map_points(
+            lambda Ri: self._projected(3, jnp.zeros((), R.dtype), Ri, epsrel),
+            (R.reshape(-1),),
+        )
         return self._raise(val, st, "surface_density").reshape(R.shape + (-1,))
 
-    def los_density(
-        self, v, R, *, error=None, epsrel: float = _EPSREL, derivative="replay"
-    ):
+    def los_density(self, v, R, *, error=None, epsrel: float = _EPSREL):
         """``Sigma_j(R) L_j(v | R)`` per component: the projected number density of
         stars at ``R`` with line-of-sight velocity ``v`` (per unit ``v``), shape
         ``broadcast(v, R).shape + (n_comp,)``. By isotropy it is also the density of
         any one proper-motion component. ``error``: dispersion of a Gaussian
         measurement error (broadcastable), convolved exactly; ``None`` for the true
-        velocities. ``derivative``: how the error-convolved density is
-        differentiated (see :meth:`_velocity_density`)."""
-        return self._velocity_density(
-            2, "los", v, R, error, epsrel, "los_density", derivative
-        )
+        velocities."""
+        return self._velocity_density(2, "los", v, R, error, epsrel, "los_density")
 
-    def pm_density(
-        self, v_pm, R, *, error=None, epsrel: float = _EPSREL, derivative="replay"
-    ):
+    def pm_density(self, v_pm, R, *, error=None, epsrel: float = _EPSREL):
         """Projected density of the proper-motion vector at on-sky radius ``R``,
         per unit area of the velocity plane, as a function of its magnitude
         ``v_pm = |(v_x, v_y)|`` (isotropic: it depends on nothing else), shape
         ``broadcast(v_pm, R).shape + (n_comp,)``. ``error``: dispersion per axis
-        of an isotropic Gaussian measurement error, convolved exactly.
-        ``derivative``: as for :meth:`los_density`."""
-        return self._velocity_density(
-            1, "pm", v_pm, R, error, epsrel, "pm_density", derivative
-        )
+        of an isotropic Gaussian measurement error, convolved exactly."""
+        return self._velocity_density(1, "pm", v_pm, R, error, epsrel, "pm_density")
 
-    def _velocity_density(self, k, kind, v, R, error, epsrel, what, derivative):
+    def _velocity_density(self, k, kind, v, R, error, epsrel, what):
         """With a measurement error the density is a double integral: over the
-        line of sight and, inside it, over the true velocity. ``derivative``
-        chooses how it is differentiated:
-
-        - ``"replay"``: each adaptive integral replays its accepted rule; forward
-          and reverse mode. Under a forward-mode derivative the inner integrals
-          are solved again at every outer node and replayed over all their region
-          slots, which costs about 300 times the value.
-        - ``"forward"``: forward mode only. The tangent is integrated alongside
-          the value, as the derivative of the integrand under both integral
-          signs (the integration variables are mapped to fixed ``[0, 1]``
-          intervals, and the integrand vanishes at the moving support ends, so no
-          boundary terms arise), with both integrals adaptive on value and
-          tangent together: the derivative's own quadrature error is controlled,
-          to the same tolerance. Measured 2026-12-16 (King ``W_0 = 7``, 1 km/s
-          errors): value and four tangents in 7.6 ms per star against 344 ms with
-          replay; agreement with the replay derivative to ``3e-9`` of the value.
-          Reverse mode raises.
-
-        Without a measurement error there is one integral, and both options
-        replay it."""
-        if derivative not in ("replay", "forward"):
-            raise ValueError('derivative must be "replay" or "forward"')
+        line of sight and, inside it, over the true velocity
+        (:func:`_convolution`). Forward and reverse mode: the line-of-sight
+        integral replays its accepted rule, and the inner integral carries its
+        own derivative (value and gradient integrated together, adaptively).
+        Points are evaluated in batches of ``_POINT_BATCH`` to bound memory."""
         v, R = jnp.broadcast_arrays(
             jnp.asarray(v, dtype=jnp.float64), jnp.asarray(R, dtype=jnp.float64)
         )
         shape = v.shape
         if error is None:
-            out, st = jax.vmap(
-                lambda vi, Ri: self._projected(k, 0.5 * vi**2, Ri, epsrel)
-            )(v.ravel(), R.ravel())
+            out, st = _map_points(
+                lambda vi, Ri: self._projected(k, 0.5 * vi**2, Ri, epsrel),
+                (v.ravel(), R.ravel()),
+            )
         else:
             e = jnp.broadcast_to(jnp.asarray(error, dtype=jnp.float64), shape)
 
@@ -347,20 +323,32 @@ class IsotropicProjection(eqx.Module):
                     k,
                 )
 
-            if derivative == "forward":
-                out = jax.vmap(
-                    lambda vi, Ri, ei: _forward_convolved(
-                        k, kind, epsrel, self, vi, Ri, ei
-                    )
-                )(v.ravel(), R.ravel(), e.ravel())
-                return out.reshape(shape + (-1,))
-            out, st = jax.vmap(one)(v.ravel(), R.ravel(), e.ravel())
+            out, st = _map_points(one, (v.ravel(), R.ravel(), e.ravel()))
         return self._raise(out, st, what).reshape(shape + (-1,))
 
 
 # ----------------------------------------------------------------------------
 # Quadrature integrands (pure functions of nodes and explicit arguments)
 # ----------------------------------------------------------------------------
+
+
+# Points per batch of every projected density. Under vmap all points hold their
+# quadrature workspace (and, in reverse mode, their cotangents into the tabulated
+# potential) at once. Measured 2026-12-16, compiled temporary memory for 500
+# stars of a King model: error-convolved LOS density with 4 forward derivatives,
+# 10.8 GB with vmap, 2.2 GB in batches of 100, 0.55 GB in batches of 25; its
+# gradient, 0.33 GB in batches of 25; the gradient of Sigma(R), 6.4 GB with
+# vmap. Values are identical; only memory and run time depend on it.
+_POINT_BATCH = 25
+
+
+def _map_points(f, points):
+    """``vmap`` of ``f`` over the leading axis of ``points``, evaluated in
+    batches of ``_POINT_BATCH`` points (``lax.map``) to bound the workspace.
+    Each batch is checkpointed: reverse mode recomputes a batch's intermediates
+    in the backward pass instead of storing those of every batch (measured
+    2026-12-16, 500-star likelihood gradient: 11 GB stored)."""
+    return jax.lax.map(jax.checkpoint(lambda a: f(*a)), points, batch_size=_POINT_BATCH)
 
 
 def _sqrt_positive(x):
@@ -421,143 +409,93 @@ def _measurement_kernel(kind, q, v, e):
     )
 
 
-def _inner_node_values(k, kind, y, args):
-    proj, P, vmax, v, e = args
-    q = vmax * y
-    return (vmax * _measurement_kernel(kind, q, v, e))[..., None] * proj._kernel_sum(
-        k, P - 0.5 * q**2
-    )
-
-
-def _convolved_at(k, kind, epsrel, proj, r, extra):
-    """Per line-of-sight node: ``int_0^1 dy`` over the true speed ``q = vmax(r) y``
-    of the measurement kernel times the local velocity density."""
-    v, e = extra
-
-    def one(ri):
-        P = proj.psi(ri)
-        vmax = _sqrt_positive(2.0 * P)
-        val, st = _gk(
-            partial(_inner_node_values, k, kind),
-            0.0,
-            1.0,
-            (proj, P, vmax, v, e),
-            epsrel,
-        )
-        return eqx.error_if(
-            val,
-            st != quad.QuadStatus.CONVERGED,
-            "velocity convolution quadrature did not converge",
-        )
-
-    return jax.vmap(one)(r)
-
-
-def _convolved_node(k, kind, proj, v, R, e, t, y):
-    """The error-convolved double integrand at one node ``(t, y)``: line-of-sight
-    map of :meth:`IsotropicProjection._z_integral` (with its factor 2) times the
-    true-velocity map of :func:`_convolved_at`."""
-    L = jnp.sqrt(proj.r_t**2 + R**2)
-    if proj.infinite:
-        t_edge = jnp.ones_like(L)
-    else:
-        z_edge = _sqrt_positive(proj.r_t**2 - R**2)
-        t_edge = z_edge / (L + z_edge)
-    u = t_edge * t
-    z = L * u / (1.0 - u)
-    jac = t_edge * L / (1.0 - u) ** 2
-    r = jnp.sqrt(R**2 + z**2)
-    P = proj.psi(r)
+def _convolution_node(k, kind, x, y):
+    """Integrand of :func:`_convolution` at ``y``: the true speed is ``q = vmax
+    y``, ``vmax = sqrt(2 Psi)``; ``x = (components, Psi, v, e)``."""
+    comps, P, v, e = x
     vmax = _sqrt_positive(2.0 * P)
     q = vmax * y
-    return (2.0 * jac * vmax * _measurement_kernel(kind, q, v, e))[
-        ..., None
-    ] * proj._kernel_sum(k, P - 0.5 * q**2)
-
-
-def _stacked_inner_values(k, kind, y, args):
-    prim, tan, t = args
-
-    def node(yi):
-        val, dval = jax.jvp(
-            lambda p: _convolved_node(k, kind, *p, t, yi), (prim,), (tan,)
-        )
-        return jnp.concatenate([val, dval], axis=-1)
-
-    return jax.vmap(node)(y)
-
-
-def _stacked_outer_values(k, kind, epsrel, t, args):
-    prim, tan = args
-
-    def one(ti):
-        val, st = _gk(
-            partial(_stacked_inner_values, k, kind),
-            0.0,
-            1.0,
-            (prim, tan, ti),
-            epsrel,
-            gradient="stop",
-        )
-        return eqx.error_if(
-            val,
-            st != quad.QuadStatus.CONVERGED,
-            "velocity convolution quadrature did not converge",
-        )
-
-    return jax.vmap(one)(t)
-
-
-def _stacked_convolved(k, kind, epsrel, prim, tan):
-    """Value and tangent of the error-convolved density, both integrals adaptive
-    on the two together; the absolute floor is that of ``_z_integral``."""
-    proj, _, R, _ = prim
-    L = jnp.sqrt(proj.r_t**2 + R**2)
-    scale = L * jnp.max(proj._kernel_sum(k, proj.psi(R)))
-    val, st = _gk(
-        partial(_stacked_outer_values, k, kind, epsrel),
-        0.0,
-        1.0,
-        (prim, tan),
-        epsrel,
-        2.0 * epsrel * scale,
-        gradient="stop",
+    return (vmax * _measurement_kernel(kind, q, v, e))[..., None] * _component_sum(
+        comps, k, P - 0.5 * q**2
     )
-    val = eqx.error_if(
+
+
+def _component_sum(comps, k, X):
+    """``sum_j A_j (2 pi)^(k/2) K_j,k/2(X)`` per component (last axis)."""
+    return jnp.stack(
+        [
+            c.amplitude * (2.0 * jnp.pi) ** (0.5 * k) * c.kernel(0.5 * k, X)
+            for c in comps
+        ],
+        axis=-1,
+    )
+
+
+def _converged(val, st):
+    return eqx.error_if(
         val,
         st != quad.QuadStatus.CONVERGED,
-        "projection quadrature did not converge",
+        "velocity convolution quadrature did not converge",
     )
-    n = val.shape[-1] // 2
-    return val[..., :n], val[..., n:]
 
 
 @partial(jax.custom_jvp, nondiff_argnums=(0, 1, 2))
-def _forward_convolved(k, kind, epsrel, proj, v, R, e):
-    """Error-convolved velocity density whose derivative is integrated alongside
-    it (``derivative="forward"``); forward mode only."""
-    prim = (proj, v, R, e)
-    zero = jax.tree.map(_zero_tangent, prim)
-    return _stacked_convolved(k, kind, epsrel, prim, zero)[0]
+def _convolution(k, kind, epsrel, comps, P, v, e):
+    """``int_0^1 dy`` of :func:`_convolution_node`: the measurement kernel
+    integrated against the local velocity density at potential ``Psi = P``,
+    per component.
+
+    Its derivative is its own rule, not a replay. The integral depends on a few
+    scalars only (``Psi``, the components' kernel parameters and amplitudes,
+    ``v``, ``e``), so the value and its whole gradient in them are integrated
+    together, adaptively on all channels: the derivative's quadrature error is
+    controlled to the same tolerance. The tangent is then the gradient applied
+    to the input tangents, linear in them, so reverse mode is its transpose.
+    (Replaying the inner rule instead re-solved every inner integral inside the
+    line-of-sight replay: 340 times the value under a forward derivative.)"""
+    val, st = _gk(
+        lambda y, x: jax.vmap(lambda yi: _convolution_node(k, kind, x, yi))(y),
+        0.0,
+        1.0,
+        (comps, P, v, e),
+        epsrel,
+        gradient="stop",
+    )
+    return _converged(val, st)
 
 
-@_forward_convolved.defjvp
-def _forward_convolved_jvp(k, kind, epsrel, primals, tangents):
-    # The adaptive rule of the stacked integral depends on the tangent, so its
-    # value half would vary with the tangent direction (and be batched under
-    # jacfwd); the primal output is the tangent-free integral.
-    primal_out = _forward_convolved(k, kind, epsrel, *primals)
-    tangent_out = _stacked_convolved(k, kind, epsrel, tuple(primals), tuple(tangents))[
-        1
-    ]
-    return primal_out, tangent_out
+@_convolution.defjvp
+def _convolution_jvp(k, kind, epsrel, primals, tangents):
+    x = tuple(primals)
+    flat, unravel = ravel_pytree(x)
+
+    def channels(y, flat):
+        def one(yi):
+            f = lambda fl: _convolution_node(k, kind, unravel(fl), yi)  # noqa: E731
+            return jnp.concatenate([f(flat), jax.jacfwd(f)(flat).ravel()])
+
+        return jax.vmap(one)(y)
+
+    out, st = _gk(channels, 0.0, 1.0, flat, epsrel, gradient="stop")
+    out = _converged(out, st)
+    n = out.shape[0] // (1 + flat.size)
+    val, grad = out[:n], out[n:].reshape(n, flat.size)
+    t_flat, _ = ravel_pytree(
+        jax.tree.map(
+            lambda t, p: jnp.zeros_like(p) if t.dtype == jax.dtypes.float0 else t,
+            tuple(tangents),
+            x,
+        )
+    )
+    return val, grad @ t_flat
 
 
-def _zero_tangent(leaf):
-    leaf = jnp.asarray(leaf)
-    if jnp.issubdtype(leaf.dtype, jnp.inexact):
-        return jnp.zeros_like(leaf)
-    return np.zeros(leaf.shape, dtype=jax.dtypes.float0)
+def _convolved_at(k, kind, epsrel, proj, r, extra):
+    """Per line-of-sight node: :func:`_convolution` at ``Psi(r)``."""
+    v, e = extra
+    return jax.vmap(lambda P: _convolution(k, kind, epsrel, proj.components, P, v, e))(
+        proj.psi(r)
+    )
 
 
 def _normalized(proj: IsotropicProjection, N_j) -> IsotropicProjection:

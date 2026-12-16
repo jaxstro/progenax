@@ -13,6 +13,9 @@ Oracles:
 
 from __future__ import annotations
 
+from functools import partial
+
+import diffrax
 import jax
 import jax.numpy as jnp
 import numpy as np
@@ -224,48 +227,37 @@ def _king_projection(theta):
     )
 
 
-@pytest.mark.slow  # the replayed reference derivative: ~4 min per kind
+@pytest.mark.slow  # ~3 min per kind, mostly compilation of both modes
 @pytest.mark.parametrize("kind", ["los", "pm"])
-def test_forward_derivative_of_convolved_density_matches_replay(kind):
-    """The tangent integrated under both integral signs (``derivative="forward"``)
-    agrees with the replayed derivative, for the parameters, the velocity, the
-    radius and the error. Both carry quadrature error near ``1e-10`` of the
-    value, so they are compared on that scale."""
+def test_convolved_density_forward_and_reverse_derivatives_agree(kind):
+    """The error-convolved densities have one derivative rule for both modes: the
+    inner integral's gradient is integrated adaptively and applied linearly, and
+    reverse mode is its transpose. So jacfwd and jacrev give the same Jacobian,
+    to rounding, in the model parameters, the velocity, the radius and the error.
+    (Agreement with finite differences: grad_audit registry, sky_projection.)"""
     theta = jnp.array([6.0, 1.0, jnp.log(M)])
-    # the replayed reference derivative costs ~0.3 s per star and direction
     v = jnp.array([0.3, 7.0])
     R = jnp.array([0.2, 6.0])
-    e = 1.0
 
-    def density(th, vv, RR, ee, mode):
-        P = _king_projection(th)
-        f = P.los_density if kind == "los" else P.pm_density
-        return f(vv, RR, error=ee, derivative=mode)[:, 0]
-
-    for argnum in range(4):
-        args = (theta, v, R, e)
-
-        def fn(x, mode, argnum=argnum):
-            a = list(args)
-            a[argnum] = x
-            return density(*a, mode)
-
-        fwd = jax.jacfwd(lambda x: fn(x, "forward"))(args[argnum])
-        rep = jax.jacfwd(lambda x: fn(x, "replay"))(args[argnum])
-        val = density(*args, "replay")
-        scale = val[:, None] if jnp.ndim(fwd) == 2 else val
-        assert np.max(np.abs(np.asarray(fwd - rep) / np.asarray(scale))) < 1e-8, argnum
-    np.testing.assert_allclose(
-        density(theta, v, R, e, "forward"), density(theta, v, R, e, "replay"), rtol=1e-9
-    )
-
-
-def test_forward_derivative_refuses_reverse_mode():
-    P = _king_projection(jnp.array([6.0, 1.0, jnp.log(M)]))
-    with pytest.raises(Exception):
-        jax.grad(lambda v: P.los_density(v, 1.0, error=1.0, derivative="forward")[0])(
-            0.5
+    def density(th, vv, RR, ee, adjoint=None):
+        # the King Poisson solve: forward-mode adjoint under jacfwd, its default
+        # (reverse) adjoint under jacrev
+        king = KingProfile.from_W0_rc(
+            W0=th[0], r_c=th[1], **({} if adjoint is None else dict(adjoint=adjoint))
         )
+        P = lowered_projection(king, jnp.exp(th[2]), G, N=1.0)
+        f = P.los_density if kind == "los" else P.pm_density
+        return f(vv, RR, error=ee)[:, 0]
+
+    args = (theta, v, R, 1.0)
+    val = np.asarray(density(*args))
+    forward = partial(density, adjoint=diffrax.ForwardMode())
+    for argnum in range(4):
+        fwd = np.asarray(jax.jacfwd(forward, argnums=argnum)(*args))
+        rev = np.asarray(jax.jacrev(density, argnums=argnum)(*args))
+        scale = val[:, None] if fwd.ndim == 2 else val
+        assert np.all(np.isfinite(fwd)), argnum
+        assert np.max(np.abs(fwd - rev) / scale) < 1e-12, argnum
 
 
 def test_derivatives_vanish_beyond_the_tidal_radius():
@@ -281,7 +273,7 @@ def test_derivatives_vanish_beyond_the_tidal_radius():
         return jnp.stack(
             [
                 P.surface_density(R)[:, 0],
-                P.los_density(0.3, R, error=1.0, derivative="forward")[:, 0],
+                P.los_density(0.3, R, error=1.0)[:, 0],
                 P.los_density(0.3, R)[:, 0],
             ]
         )
