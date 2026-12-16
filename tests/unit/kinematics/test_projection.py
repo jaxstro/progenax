@@ -23,6 +23,7 @@ import pytest
 from numpy.polynomial.legendre import leggauss
 from scipy import integrate, special
 
+import progenax.kinematics.projection as pj
 from progenax import KingProfile, PlummerProfile, project_dispersion
 from progenax.cluster.multicomponent import MultiComponentCluster
 from progenax.kinematics.projection import (
@@ -293,3 +294,91 @@ def test_derivatives_vanish_beyond_the_tidal_radius():
 
     g = np.asarray(jax.grad(total)(theta))
     assert np.all(np.isfinite(g))
+
+
+# ------------------------------------------------------ quadrature capacity margin
+_KMS = 1.0227121650537077  # pc/Myr per km/s
+
+
+def _sweep_projection(family):
+    if family == "plummer":
+        P = plummer_projection(PlummerProfile(r_h=1.0), M, G)
+        return P, jnp.array([0.01, 0.3, 1.0, 3.0, 10.0, 30.0])
+    W0 = float(family[4:])
+    P = lowered_projection(KingProfile.from_W0_rc(W0=W0, r_c=1.0), M, G, N=1.0)
+    return P, float(P.r_t) * jnp.array([0.001, 0.05, 0.3, 0.7, 0.95, 0.999])
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("family", ["king3", "king7", "king11", "plummer"])
+def test_region_capacity_has_a_factor_two_margin(family, monkeypatch):
+    """Every adaptive integral reserves room for a fixed number of subintervals
+    (``_MAX_REGIONS`` along the line of sight, ``_MAX_REGIONS_V`` for the inner
+    velocity convolution); the replayed derivative evaluates all of them, so the
+    room sets its cost. Overflow is not silent (non-convergence raises). With
+    half of each room, every density must still converge across the sweep:
+    surface density, error-free and error-convolved line-of-sight and
+    proper-motion densities, from the centre to just inside r_t, at speeds from
+    0 to past the local escape speed, with errors from 0.01 to 5 km/s
+    (M = 1e5 Msun, r_c = 1 pc: central dispersions 2-6 km/s)."""
+    monkeypatch.setattr(pj, "_MAX_REGIONS", pj._MAX_REGIONS // 2)
+    monkeypatch.setattr(pj, "_MAX_REGIONS_V", pj._MAX_REGIONS_V // 2)
+    P, R = _sweep_projection(family)
+    vmax = jnp.sqrt(2.0 * P.psi(R))
+    frac = jnp.array([0.0, 0.3, 0.7, 0.95, 1.0])
+    for e_kms in (0.01, 0.1, 1.0, 5.0):
+        e = e_kms * _KMS
+        v = jnp.concatenate([vmax[:, None] * frac, vmax[:, None] + 5.0 * e], axis=1)
+        RR = jnp.broadcast_to(R[:, None], v.shape)
+        for density in (P.los_density, P.pm_density):
+            out = np.asarray(density(v.ravel(), RR.ravel(), error=e))
+            assert np.all(np.isfinite(out)) and np.all(out >= 0.0)
+    v0 = vmax[:, None] * frac[:-1]
+    assert np.all(np.isfinite(np.asarray(P.los_density(v0.ravel(), jnp.repeat(R, 4)))))
+    assert np.all(np.isfinite(np.asarray(P.surface_density(R))))
+
+
+@pytest.mark.parametrize("kind", ["los", "pm"])
+def test_convolution_resolves_an_error_much_smaller_than_the_escape_speed(kind):
+    """The inner convolution at e = 0.01 km/s, v_esc ~ 3-6 km/s, against SciPy's
+    adaptive integral in the true speed with the error peak marked. In the
+    previous variable (q = vmax y) the peak fell between the first rule's nodes
+    and the integral returned 0 as converged (2026-12-16)."""
+    P = lowered_projection(KingProfile.from_W0_rc(W0=3.0, r_c=1.0), M, G, N=1.0)
+    k = 2 if kind == "los" else 1
+    e = 0.01 * _KMS
+    for psi in (0.2 * P.psi0, 0.53 * P.psi0, P.psi0):
+        vmax = float(jnp.sqrt(2.0 * psi))
+        for v in (0.3 * vmax, 0.7 * vmax):
+            got = float(
+                pj._convolution(k, kind, pj._EPSREL, P.components, psi, v, e)[0]
+            )
+
+            def F(q):
+                return float(pj._component_sum(P.components, k, psi - 0.5 * q**2)[0])
+
+            if kind == "los":
+                Kn = lambda q: (
+                    (  # noqa: E731
+                        np.exp(-0.5 * ((v - q) / e) ** 2)
+                        + np.exp(-0.5 * ((v + q) / e) ** 2)
+                    )
+                    / (np.sqrt(2.0 * np.pi) * e)
+                )
+            else:
+                Kn = lambda q: (  # noqa: E731
+                    q
+                    / e**2
+                    * np.exp(-0.5 * ((v - q) / e) ** 2)
+                    * special.i0e(v * q / e**2)
+                )
+            ref, _ = integrate.quad(
+                lambda q: Kn(q) * F(q),
+                0.0,
+                vmax,
+                points=[v - 10 * e, v, v + 10 * e],
+                epsrel=1e-12,
+                epsabs=0.0,
+                limit=500,
+            )
+            assert abs(got / ref - 1.0) < 1e-11

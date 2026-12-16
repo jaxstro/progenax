@@ -48,9 +48,9 @@ raises. ``z_edge`` is where the integrand's support ends: the tidal radius for
 cannot exceed the local escape speed), found by a certified root of the monotone
 potential. The integrand then vanishes at ``t = 1`` as a power of ``1 - t`` and
 has no interior kink. A Gaussian measurement error of dispersion ``e`` is
-convolved exactly, as an inner integral over the true speed ``q = sqrt(2 Psi) y``,
-``y`` in ``[0, 1]`` (both signs of the line-of-sight velocity in the kernel),
-inside the ``z`` integral.
+convolved exactly, as an inner integral over the true velocity inside the ``z``
+integral, in the variable ``u = v + e sinh(tau)`` centred on the measured value
+``v`` with the error as its scale, so the error peak is resolved for any ``e``.
 
 Derivatives, forward and reverse mode: each ``z`` integral replays its accepted
 rule (the exact derivative of the computed quadrature). The inner convolution
@@ -76,7 +76,18 @@ from jaxtyping import Array, Float
 from progenax.profiles.limepy import lowered_exponential
 
 _EPSREL = 1e-10
-_MAX_REGIONS = 64
+# Room reserved for adaptive subintervals (a fixed array size). A replayed
+# derivative evaluates every reserved slot, and each line-of-sight slot holds a
+# whole inner integral, so the room sets the derivative's cost. Overflow is not
+# silent: non-convergence raises. Sized from the sweep in
+# tests/unit/kinematics/test_projection.py::test_region_capacity_has_a_factor_two_margin
+# (King W0 = 3-11 and Plummer, radii to 0.999 r_t, speeds to past escape, errors
+# 0.01-5 km/s), which must converge with half of each: the most used there,
+# 2026-12-16, was 10 line-of-sight and 11 inner subintervals (inner integrals
+# measured down to Psi = 1e-12 Psi0, at speeds to 2000 times the local escape
+# speed).
+_MAX_REGIONS = 24  # line-of-sight (z) and total-number integrals
+_MAX_REGIONS_V = 24  # inner velocity-convolution integral
 
 
 # =============================================================================
@@ -152,7 +163,8 @@ class Component(eqx.Module):
     amplitude: Float[Array, ""]
 
 
-def _gk(f, lo, hi, args, epsrel, epsabs=0.0, gradient="replay"):
+def _gk(f, lo, hi, args, epsrel, epsabs=0.0, gradient="replay", regions=None):
+    regions = _MAX_REGIONS if regions is None else regions
     res = quad.integrate(
         f,
         quad.Interval(lo, hi),
@@ -160,8 +172,8 @@ def _gk(f, lo, hi, args, epsrel, epsabs=0.0, gradient="replay"):
         method=quad.GaussKronrod(21),
         epsabs=epsabs,
         epsrel=epsrel,
-        max_evaluations=21 * 3 * _MAX_REGIONS,
-        max_regions=_MAX_REGIONS,
+        max_evaluations=21 * 3 * regions,
+        max_regions=regions,
         gradient=gradient,
     )
     return res.value, res.status
@@ -390,34 +402,35 @@ def _total_node_values(x, proj):
     return (4.0 * jnp.pi * r**2 * jac)[..., None] * proj.number_density(r)
 
 
-def _measurement_kernel(kind, q, v, e):
-    """Measurement kernel times the velocity-measure Jacobian, for a true speed
-    ``q``. LOS: the Gaussian of the measured ``v`` about both signs of the true
-    velocity. PM: the 2-D isotropic Gaussian about a true vector of magnitude
-    ``q``, averaged over its direction, times the ring measure ``2 pi q``,
-    ``q/e^2 exp(-(v - q)^2/2e^2) I0e(v q/e^2)``."""
-    if kind == "los":
-        c = 1.0 / (jnp.sqrt(2.0 * jnp.pi) * e)
-        return c * (
-            jnp.exp(-0.5 * ((v - q) / e) ** 2) + jnp.exp(-0.5 * ((v + q) / e) ** 2)
-        )
-    return (
-        q
-        / e**2
-        * jnp.exp(-0.5 * ((v - q) / e) ** 2)
-        * jax.scipy.special.i0e(v * q / e**2)
-    )
-
-
 def _convolution_node(k, kind, x, y):
-    """Integrand of :func:`_convolution` at ``y``: the true speed is ``q = vmax
-    y``, ``vmax = sqrt(2 Psi)``; ``x = (components, Psi, v, e)``."""
+    """Integrand of :func:`_convolution` at ``y`` in ``[0, 1]``; ``x = (components,
+    Psi, v, e)``.
+
+    The true velocity is ``u = v + e sinh(tau)``, ``tau`` linear in ``y`` between
+    the values at the ends of its range: ``[-vmax, vmax]`` for one line-of-sight
+    component (the local density is even in ``u``), ``[0, vmax]`` for the
+    proper-motion speed, ``vmax = sqrt(2 Psi)``. Centred on the measured value
+    with the error as its scale, the variable resolves the error peak for any
+    ``e``: in ``tau`` the Gaussian has one fixed shape, ``exp(-sinh^2/2)``. (In
+    ``q = vmax y`` a peak much narrower than ``vmax`` fell between the first
+    rule's nodes and the integral returned zero as converged: 12 of 36 cases at
+    ``e = 0.01`` km/s, 2026-12-16.) LOS kernel: ``N(v - u; e)``. PM kernel: the
+    2-D Gaussian about a true vector of magnitude ``u``, averaged over its
+    direction, times the ring measure, ``u/e^2 exp(-(v - u)^2/2e^2) I0e(v u/e^2)``.
+    """
     comps, P, v, e = x
     vmax = _sqrt_positive(2.0 * P)
-    q = vmax * y
-    return (vmax * _measurement_kernel(kind, q, v, e))[..., None] * _component_sum(
-        comps, k, P - 0.5 * q**2
-    )
+    lo = -vmax if kind == "los" else jnp.zeros_like(vmax)
+    t0, t1 = jnp.arcsinh((lo - v) / e), jnp.arcsinh((vmax - v) / e)
+    tau = t0 + (t1 - t0) * y
+    s = jnp.sinh(tau)
+    u = v + e * s
+    w = (t1 - t0) * jnp.cosh(tau) * jnp.exp(-0.5 * s**2)  # du N(v - u; e) sqrt(2 pi)
+    if kind == "los":
+        w = w / jnp.sqrt(2.0 * jnp.pi)
+    else:
+        w = w * (u / e) * jax.scipy.special.i0e(v * u / e**2)
+    return w[..., None] * _component_sum(comps, k, P - 0.5 * u**2)
 
 
 def _component_sum(comps, k, X):
@@ -439,6 +452,11 @@ def _converged(val, st):
     )
 
 
+def _inner_epsabs(k, epsrel, comps, P):
+    """Absolute tolerance of :func:`_convolution` (see its docstring)."""
+    return epsrel * jax.lax.stop_gradient(jnp.max(_component_sum(comps, k, P)))
+
+
 @partial(jax.custom_jvp, nondiff_argnums=(0, 1, 2))
 def _convolution(k, kind, epsrel, comps, P, v, e):
     """``int_0^1 dy`` of :func:`_convolution_node`: the measurement kernel
@@ -452,14 +470,25 @@ def _convolution(k, kind, epsrel, comps, P, v, e):
     controlled to the same tolerance. The tangent is then the gradient applied
     to the input tangents, linear in them, so reverse mode is its transpose.
     (Replaying the inner rule instead re-solved every inner integral inside the
-    line-of-sight replay: 340 times the value under a forward derivative.)"""
+    line-of-sight replay: 340 times the value under a forward derivative.)
+
+    Accuracy: relative ``epsrel``, or absolute ``epsrel`` times the local
+    unconvolved peak ``sum_j A_j (2 pi)^(k/2) K_j,k/2(Psi)``, whichever is
+    looser. The absolute part is the line-of-sight integral's own scale at this
+    node (that integral's absolute tolerance uses the same peak at ``Psi(R) >=
+    Psi``), so it matters only where the convolved density is negligible there:
+    a star observed far beyond the local escape speed, where the integral is a
+    Gaussian tail (e.g. ``exp(-648)``) that a relative tolerance alone would
+    still refine (31 subintervals, King W0 = 11 near r_t, 2026-12-16)."""
     val, st = _gk(
         lambda y, x: jax.vmap(lambda yi: _convolution_node(k, kind, x, yi))(y),
         0.0,
         1.0,
         (comps, P, v, e),
         epsrel,
+        _inner_epsabs(k, epsrel, comps, P),
         gradient="stop",
+        regions=_MAX_REGIONS_V,
     )
     return _converged(val, st)
 
@@ -476,7 +505,16 @@ def _convolution_jvp(k, kind, epsrel, primals, tangents):
 
         return jax.vmap(one)(y)
 
-    out, st = _gk(channels, 0.0, 1.0, flat, epsrel, gradient="stop")
+    out, st = _gk(
+        channels,
+        0.0,
+        1.0,
+        flat,
+        epsrel,
+        _inner_epsabs(k, epsrel, x[0], x[1]),
+        gradient="stop",
+        regions=_MAX_REGIONS_V,
+    )
     out = _converged(out, st)
     n = out.shape[0] // (1 + flat.size)
     val, grad = out[:n], out[n:].reshape(n, flat.size)
