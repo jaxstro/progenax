@@ -241,9 +241,7 @@ class IsotropicProjection(eqx.Module):
         density at ``R`` of the ``3 - k`` velocity components left, whose kinetic
         energy per unit mass is ``w``. The ``z`` range ends where ``Psi = w``."""
         r_w = self._radius_of_psi(w)
-        z_w = jnp.where(
-            jnp.isinf(r_w), jnp.inf, jnp.sqrt(jnp.maximum(r_w**2 - R**2, 0.0))
-        )
+        z_w = jnp.where(jnp.isinf(r_w), jnp.inf, _sqrt_positive(r_w**2 - R**2))
         return self._z_integral(partial(_kernel_at, k), R, z_w, w, epsrel, k)
 
     @staticmethod
@@ -338,9 +336,7 @@ class IsotropicProjection(eqx.Module):
 
             def one(vi, Ri, ei):
                 z_edge = (
-                    jnp.inf
-                    if self.infinite
-                    else jnp.sqrt(jnp.maximum(self.r_t**2 - Ri**2, 0.0))
+                    jnp.inf if self.infinite else _sqrt_positive(self.r_t**2 - Ri**2)
                 )
                 return self._z_integral(
                     partial(_convolved_at, k, kind, epsrel),
@@ -365,6 +361,18 @@ class IsotropicProjection(eqx.Module):
 # ----------------------------------------------------------------------------
 # Quadrature integrands (pure functions of nodes and explicit arguments)
 # ----------------------------------------------------------------------------
+
+
+def _sqrt_positive(x):
+    """``sqrt(x)`` for ``x > 0`` and 0 otherwise: the length of a support (a line
+    of sight inside the tidal radius, the speed range below escape) that is empty
+    where ``x <= 0``. There the quantity is identically zero in a neighbourhood,
+    so its derivative is exactly 0; ``sqrt(maximum(x, 0))`` would give the
+    derivative ``0 * inf = nan`` (the maximum passes a zero tangent into the
+    square root at 0), which reached every parameter derivative of a projection
+    evaluated at ``R >= r_t``."""
+    inside = x > 0.0
+    return jnp.where(inside, jnp.sqrt(jnp.where(inside, x, 1.0)), 0.0)
 
 
 def _root_cdf(x, proj):
@@ -428,7 +436,7 @@ def _convolved_at(k, kind, epsrel, proj, r, extra):
 
     def one(ri):
         P = proj.psi(ri)
-        vmax = jnp.sqrt(2.0 * jnp.maximum(P, 0.0))
+        vmax = _sqrt_positive(2.0 * P)
         val, st = _gk(
             partial(_inner_node_values, k, kind),
             0.0,
@@ -453,14 +461,14 @@ def _convolved_node(k, kind, proj, v, R, e, t, y):
     if proj.infinite:
         t_edge = jnp.ones_like(L)
     else:
-        z_edge = jnp.sqrt(jnp.maximum(proj.r_t**2 - R**2, 0.0))
+        z_edge = _sqrt_positive(proj.r_t**2 - R**2)
         t_edge = z_edge / (L + z_edge)
     u = t_edge * t
     z = L * u / (1.0 - u)
     jac = t_edge * L / (1.0 - u) ** 2
     r = jnp.sqrt(R**2 + z**2)
     P = proj.psi(r)
-    vmax = jnp.sqrt(2.0 * jnp.maximum(P, 0.0))
+    vmax = _sqrt_positive(2.0 * P)
     q = vmax * y
     return (2.0 * jac * vmax * _measurement_kernel(kind, q, v, e))[
         ..., None

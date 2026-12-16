@@ -266,3 +266,38 @@ def test_forward_derivative_refuses_reverse_mode():
         jax.grad(lambda v: P.los_density(v, 1.0, error=1.0, derivative="forward")[0])(
             0.5
         )
+
+
+def test_derivatives_vanish_beyond_the_tidal_radius():
+    """Outside the tidal radius every projected density is zero for all nearby
+    parameters, so its derivative is exactly 0, not nan; inside, it is finite.
+    (A fit whose trial r_t moved inside an observed annulus used to get nan.)"""
+    theta = jnp.array([6.0, 1.0, jnp.log(M)])
+    r_t = float(_king_projection(theta).r_t)
+    R = jnp.array([0.5 * r_t, 0.999 * r_t, 1.001 * r_t, 1.5 * r_t])
+
+    def dens(th):
+        P = _king_projection(th)
+        return jnp.stack(
+            [
+                P.surface_density(R)[:, 0],
+                P.los_density(0.3, R, error=1.0, derivative="forward")[:, 0],
+                P.los_density(0.3, R)[:, 0],
+            ]
+        )
+
+    J = np.asarray(jax.jacfwd(dens)(theta))
+    assert np.all(np.isfinite(J))
+    assert np.all(J[:, 2:] == 0.0)
+    # inside: nonzero (the error-free LOSVD at 0.999 r_t ends below v = 0.3)
+    assert np.all(np.abs(J[:, 0]).max(axis=-1) > 0.0)
+    assert np.all(np.abs(J[:2, 1]).max(axis=-1) > 0.0)
+
+    def total(th):  # reverse mode needs the default (reverse-capable) King adjoint
+        P = lowered_projection(
+            KingProfile.from_W0_rc(W0=th[0], r_c=th[1]), jnp.exp(th[2]), G, N=1.0
+        )
+        return P.surface_density(R)[:, 0].sum()
+
+    g = np.asarray(jax.grad(total)(theta))
+    assert np.all(np.isfinite(g))
