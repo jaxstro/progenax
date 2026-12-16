@@ -209,3 +209,60 @@ def test_sky_projection_dispatches_to_family():
     )
     with pytest.raises(NotImplementedError, match="anisotropic"):
         sky_projection(LIMEPYProfile.from_W0_rc(W0=5.0, g=1.0, r_c=1.0, r_a=3.0), M, G)
+
+
+# ------------------------------------------------ forward-mode convolved density
+def _king_projection(theta):
+    W0, r_c, lnM = theta
+    return lowered_projection(
+        KingProfile.from_W0_rc(
+            W0=W0, r_c=r_c, adjoint=__import__("diffrax").ForwardMode()
+        ),
+        jnp.exp(lnM),
+        G,
+        N=1.0,
+    )
+
+
+@pytest.mark.slow  # the replayed reference derivative: ~4 min per kind
+@pytest.mark.parametrize("kind", ["los", "pm"])
+def test_forward_derivative_of_convolved_density_matches_replay(kind):
+    """The tangent integrated under both integral signs (``derivative="forward"``)
+    agrees with the replayed derivative, for the parameters, the velocity, the
+    radius and the error. Both carry quadrature error near ``1e-10`` of the
+    value, so they are compared on that scale."""
+    theta = jnp.array([6.0, 1.0, jnp.log(M)])
+    # the replayed reference derivative costs ~0.3 s per star and direction
+    v = jnp.array([0.3, 7.0])
+    R = jnp.array([0.2, 6.0])
+    e = 1.0
+
+    def density(th, vv, RR, ee, mode):
+        P = _king_projection(th)
+        f = P.los_density if kind == "los" else P.pm_density
+        return f(vv, RR, error=ee, derivative=mode)[:, 0]
+
+    for argnum in range(4):
+        args = (theta, v, R, e)
+
+        def fn(x, mode, argnum=argnum):
+            a = list(args)
+            a[argnum] = x
+            return density(*a, mode)
+
+        fwd = jax.jacfwd(lambda x: fn(x, "forward"))(args[argnum])
+        rep = jax.jacfwd(lambda x: fn(x, "replay"))(args[argnum])
+        val = density(*args, "replay")
+        scale = val[:, None] if jnp.ndim(fwd) == 2 else val
+        assert np.max(np.abs(np.asarray(fwd - rep) / np.asarray(scale))) < 1e-8, argnum
+    np.testing.assert_allclose(
+        density(theta, v, R, e, "forward"), density(theta, v, R, e, "replay"), rtol=1e-9
+    )
+
+
+def test_forward_derivative_refuses_reverse_mode():
+    P = _king_projection(jnp.array([6.0, 1.0, jnp.log(M)]))
+    with pytest.raises(Exception):
+        jax.grad(lambda v: P.los_density(v, 1.0, error=1.0, derivative="forward")[0])(
+            0.5
+        )

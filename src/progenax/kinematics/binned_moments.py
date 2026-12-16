@@ -58,8 +58,9 @@ to ``6e-10``; the local fourth moments match a 30-digit quadrature to ``1e-15`` 
 ``chi^2 = 147`` for 132 degrees of freedom against the predicted bin means and
 covariances. Reverse-mode derivatives in ``W_0``, ``r_a`` and ``M`` agree with
 fourth-order central differences to ``8e-8`` (the differences' own noise).
-The bins are evaluated in sequence (``lax.map``): reverse mode through a vmapped
-adaptive quadrature fails in ``jaxstro.quad``.
+The bins are evaluated in sequence (``lax.map``), which holds one bin's quadrature
+in memory at a time. (Before jaxstro commit ``1c21efe`` a vmap over bins also
+failed in reverse mode.)
 """
 
 from __future__ import annotations
@@ -344,8 +345,8 @@ def binned_sky_moments(source, R_edges, *, epsrel: float = _EPSREL) -> BinnedSky
             jnp.all(jnp.stack([ok for _, ok in parts])),
         )
 
-    # lax.map, not vmap: reverse mode through a vmapped adaptive quadrature fails in
-    # jaxstro.quad.
+    # lax.map holds one bin's quadrature in memory at a time; reverse mode through
+    # a vmap over bins needs jaxstro at or after 1c21efe.
     vals, ok = jax.lax.map(lambda e: one(*e), (R_edges[:-1], R_edges[1:]))
     vals = eqx.error_if(
         vals, ~jnp.all(ok), "binned_sky_moments: quadrature did not converge"
