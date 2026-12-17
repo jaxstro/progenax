@@ -316,8 +316,8 @@ def _sweep_projection(family):
 def test_region_capacity_has_a_factor_two_margin(family, monkeypatch):
     """Every adaptive integral reserves room for a fixed number of subintervals
     (``_MAX_REGIONS`` along the line of sight, ``_MAX_REGIONS_V`` for the inner
-    velocity convolution); the replayed derivative evaluates all of them, so the
-    room sets its cost. Overflow is not silent (non-convergence raises). With
+    velocity convolution); the integral and its replayed derivative evaluate only
+    the accepted ones. Overflow is not silent (non-convergence raises). With
     half of each room, every density must still converge across the sweep:
     surface density, error-free and error-convolved line-of-sight and
     proper-motion densities, from the centre to just inside r_t, at speeds from
@@ -648,20 +648,31 @@ def test_wilson_projected_density_differentiates_g():
     np.testing.assert_allclose(slope_t, fd_t, rtol=1e-5)
 
 
+def _count_adaptive_evaluations(monkeypatch):
+    """Record every run-time evaluation of the adaptive inner integral
+    (``_convolution``) in the returned list. A callback inside the compiled
+    computation: tracing a branch that is not executed records nothing."""
+    calls = []
+    original = pj._convolution
+
+    def counted(*args, **kwargs):
+        jax.debug.callback(lambda: calls.append(1))
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(pj, "_convolution", counted)
+    return calls
+
+
 def test_closed_form_does_not_run_the_adaptive_integral_unless_g_is_differentiated(
     monkeypatch,
 ):
     """Differentiating a King model's error-convolved line-of-sight density in
-    (W0, r_c, ln M) must not evaluate the adaptive inner integral: ``g`` is not
-    perturbed, its tangent stays a symbolic zero through the line-of-sight
-    quadrature's derivative, and the closed form's rule computes nothing for
-    it. Needs jaxstro's replay rule with ``symbolic_zeros`` (an older jaxstro
-    instantiates the zero and the adaptive integral is traced)."""
-    calls = []
-    original = pj._convolution
-    monkeypatch.setattr(
-        pj, "_convolution", lambda *a, **k: calls.append(1) or original(*a, **k)
-    )
+    (W0, r_c, ln M) must not evaluate the adaptive inner integral: ``g`` equals
+    the order; it is not perturbed, its tangent stays a symbolic zero through
+    the line-of-sight quadrature's derivative, and the closed form's rule
+    computes nothing for it. Evaluations are counted at run time. Needs
+    jaxstro's replay rule with ``symbolic_zeros``."""
+    calls = _count_adaptive_evaluations(monkeypatch)
 
     def density(theta, adjoint=None):
         king = KingProfile.from_W0_rc(
@@ -677,6 +688,61 @@ def test_closed_form_does_not_run_the_adaptive_integral_unless_g_is_differentiat
     theta = jnp.array([6.0, 1.0, jnp.log(M)])
     forward = jax.jacfwd(partial(density, adjoint=diffrax.ForwardMode()))(theta)
     reverse = jax.jacrev(density)(theta)
+    jax.effects_barrier()
     assert calls == []
     assert np.all(np.isfinite(forward)) and np.all(forward != 0.0)
     np.testing.assert_allclose(forward, reverse, rtol=1e-9)
+
+
+@pytest.mark.parametrize("build", ["profile", "kernel"])
+def test_a_replaced_g_gives_the_density_of_the_new_g(build, monkeypatch):
+    """``g`` has one value. A King-order LIMEPY model (g = 1, static order 1)
+    whose ``g`` leaf is replaced after it was built (``equinox.tree_at``; an
+    optimiser's partition/combine does the same) gives the error-convolved
+    line-of-sight density of the new ``g``, never the closed form of the old
+    integer: 1.5 and 2 take the adaptive integral at that ``g``, and putting 1
+    back takes the closed form again. Replaced on the profile before
+    projecting, or on the projection's kernel; outside and inside ``jit`` (a
+    traced ``g``, decided at run time). Reference: the same potential with a
+    kernel that has no order (the adaptive integral at that ``g``)."""
+    calls = _count_adaptive_evaluations(monkeypatch)
+    v, R, e = jnp.array([0.5, 3.0]), jnp.array([0.3, 1.5]), 0.7
+    profile = LIMEPYProfile.from_W0_rc(5.0, 1.0, 1.0)
+    assert profile.order == 1
+
+    def projection(g):
+        if build == "profile":
+            return lowered_projection(eqx.tree_at(lambda q: q.g, profile, g), M, G)
+        proj = lowered_projection(profile, M, G)
+        return eqx.tree_at(lambda q: q.components[0].kernel.g, proj, g)
+
+    def density(g):
+        return projection(g).los_density(v, R, error=e)[:, 0]
+
+    def reference(g):
+        proj = projection(g)
+        kernel = proj.components[0].kernel
+        assert kernel.order == 1
+        plain = LoweredKernel(kernel.g, kernel.s2)
+        proj = eqx.tree_at(lambda q: q.components[0].kernel, proj, plain)
+        return proj.los_density(v, R, error=e)[:, 0]
+
+    compiled = jax.jit(density)
+    values = {}
+    for g, runs_adaptive in ((1.5, True), (2.0, True), (1.0, False)):
+        expected = np.asarray(reference(jnp.asarray(g)))
+        jax.effects_barrier()
+        del calls[:]
+        values[g] = np.asarray(density(jnp.asarray(g)))
+        jax.effects_barrier()
+        assert bool(calls) == runs_adaptive
+        del calls[:]
+        traced = np.asarray(compiled(jnp.asarray(g)))
+        jax.effects_barrier()
+        assert bool(calls) == runs_adaptive
+        assert np.all(expected > 0.0)
+        np.testing.assert_allclose(values[g], expected, rtol=1e-8)
+        np.testing.assert_allclose(traced, expected, rtol=1e-8)
+    # the three densities differ by far more than the tolerance
+    assert np.all(np.abs(values[1.5] / values[1.0] - 1.0) > 1e-3)
+    assert np.all(np.abs(values[2.0] / values[1.5] - 1.0) > 1e-3)

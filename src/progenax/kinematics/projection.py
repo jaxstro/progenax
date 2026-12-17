@@ -87,10 +87,11 @@ from scipy.special import factorial, gamma, gammainc, hyp1f1
 from progenax.profiles.limepy import lowered_exponential
 
 _EPSREL = 1e-10
-# Room reserved for adaptive subintervals (a fixed array size). A replayed
-# derivative evaluates every reserved slot, and each line-of-sight slot holds a
-# whole inner integral, so the room sets the derivative's cost. Overflow is not
-# silent: non-convergence raises. Sized from the sweep in
+# Room reserved for adaptive subintervals (a fixed array size). The integral and
+# its replayed derivative evaluate only the accepted subintervals (jaxstro >=
+# 472c422); under vmap a batch of points runs to its largest accepted count. The
+# room sets the arrays' size, not the cost. Overflow is not silent:
+# non-convergence raises. Sized from the sweep in
 # tests/unit/kinematics/test_projection.py::test_region_capacity_has_a_factor_two_margin
 # (King W0 = 3-11 and Plummer, radii to 0.999 r_t, speeds to past escape, errors
 # 0.01-5 km/s), which must converge with half of each: the most used there,
@@ -111,14 +112,15 @@ class LoweredKernel(eqx.Module):
     alpha, X/s^2)`` (Gieles & Zocchi 2015, App. B). ``s2`` is the squared velocity
     scale; ``g`` the truncation parameter.
 
-    ``order`` is ``g`` as a Python integer where the model was built from a
-    concrete integer value (Woolley 0, King 1, Wilson 2;
-    ``progenax.profiles.limepy.integer_order``), else ``None``. It is a static
-    fact about the model that selects the closed form of the error-convolved
-    line-of-sight density (:func:`_lowered_los_component`). ``g`` stays a
-    differentiable array in every quantity: the closed form exists at integer
-    ``g`` only, so there the derivative in ``g`` comes from the adaptive
-    integral, evaluated only when ``g`` is being differentiated."""
+    ``g`` is the truncation parameter of every quantity the kernel gives, a
+    differentiable array. ``order`` is the integer the model was built with
+    where that was a concrete 0, 1 or 2 (Woolley, King, Wilson;
+    ``progenax.profiles.limepy.integer_order``), else ``None``. It is a hint,
+    not a second value of ``g``: it names the closed form of the
+    error-convolved line-of-sight density that applies while ``g == order``,
+    and that equality is checked on the value of ``g`` before the closed form
+    is used (:func:`_where_g_is_the_order`). If ``g`` has been replaced by
+    anything else the adaptive integral is used at that ``g``."""
 
     g: Float[Array, ""]
     s2: Float[Array, ""]
@@ -304,6 +306,7 @@ class IsotropicProjection(eqx.Module):
         val, st = _map_points(
             lambda Ri: self._projected(3, jnp.zeros((), R.dtype), Ri, epsrel),
             (R.reshape(-1),),
+            R.reshape(-1),
         )
         return self._raise(val, st, "surface_density").reshape(R.shape + (-1,))
 
@@ -314,7 +317,14 @@ class IsotropicProjection(eqx.Module):
         any one proper-motion component. ``error``: dispersion of a Gaussian
         measurement error (broadcastable), convolved exactly; ``None`` for the true
         velocities."""
-        return self._velocity_density(2, "los", v, R, error, epsrel, "los_density")
+        if error is None:
+            return self._velocity_density(2, "los", v, R, None, epsrel, "los_density")
+        return _where_g_is_the_order(
+            self,
+            lambda proj: proj._velocity_density(
+                2, "los", v, R, error, epsrel, "los_density"
+            ),
+        )
 
     def pm_density(self, v_pm, R, *, error=None, epsrel: float = _EPSREL):
         """Projected density of the proper-motion vector at on-sky radius ``R``,
@@ -342,6 +352,7 @@ class IsotropicProjection(eqx.Module):
             out, st = _map_points(
                 lambda vi, Ri: self._projected(k, 0.5 * vi**2, Ri, epsrel),
                 (v.ravel(), R.ravel()),
+                R.ravel(),
             )
         else:
             e = jnp.broadcast_to(jnp.asarray(error, dtype=jnp.float64), shape)
@@ -359,7 +370,7 @@ class IsotropicProjection(eqx.Module):
                     k,
                 )
 
-            out, st = _map_points(one, (v.ravel(), R.ravel(), e.ravel()))
+            out, st = _map_points(one, (v.ravel(), R.ravel(), e.ravel()), R.ravel())
         return self._raise(out, st, what).reshape(shape + (-1,))
 
 
@@ -378,13 +389,31 @@ class IsotropicProjection(eqx.Module):
 _POINT_BATCH = 25
 
 
-def _map_points(f, points):
+def _map_points(f, points, radius):
     """``vmap`` of ``f`` over the leading axis of ``points``, evaluated in
     batches of ``_POINT_BATCH`` points (``lax.map``) to bound the workspace.
     Each batch is checkpointed: reverse mode recomputes a batch's intermediates
     in the backward pass instead of storing those of every batch (measured
-    2026-12-16, 500-star likelihood gradient: 11 GB stored)."""
-    return jax.lax.map(jax.checkpoint(lambda a: f(*a)), points, batch_size=_POINT_BATCH)
+    2026-12-16, 500-star likelihood gradient: 11 GB stored).
+
+    The points are batched in order of projected radius ``radius`` and the
+    results returned in the input order. A batch runs as long as its slowest
+    point (its line-of-sight integral's adaptive loop and replay take as many
+    iterations as the batch's largest number of accepted regions), and that
+    number follows the radius, so neighbours in radius share a batch. Each
+    point's value is computed independently of the others in its batch: which
+    batch a point falls in changes no bit. Its position within the batch can
+    change the last bit, since the compiled batch is vectorised across points
+    (measured 2026-12-17, King W0 = 11, 500 stars: 1 star in 500 differed by
+    1.6e-16 relative when the points within each batch were reversed)."""
+    order = jnp.argsort(radius)
+    inverse = jnp.zeros_like(order).at[order].set(jnp.arange(order.size))
+    sorted_out = jax.lax.map(
+        jax.checkpoint(lambda a: f(*a)),
+        tuple(p[order] for p in points),
+        batch_size=_POINT_BATCH,
+    )
+    return jax.tree.map(lambda x: x[inverse], sorted_out)
 
 
 def _sqrt_positive(x):
@@ -710,10 +739,22 @@ def _cut_window(za, zb, full, t, one_minus_t):
     window where ``phi`` exceeds ``exp(-_CF_CUT)`` of its largest value there:
     within ``T = 2 Lambda/(sqrt(d^2 + 2 Lambda) + d)`` of the point nearest
     zero, ``d`` its distance from zero. ``t``, ``one_minus_t``: the rule's nodes
-    on [0, 1]. Returns the nodes ``z_i``, their distances from the window's
-    lower and upper ends (sums of non-negative numbers: a function that vanishes
-    at an end is evaluated there without cancellation) and the kept length. The
-    cut itself carries no derivative."""
+    on [0, 1]. Returns
+
+    * the Gaussian at the nodes as two factors, ``phi(z_i) = lead * rel_i``:
+      ``lead = phi(nearest)``, its largest value on the window, and ``rel_i =
+      exp(-delta_i (2 nearest + delta_i)/2) <= 1`` with ``delta_i = z_i -
+      nearest`` built from the node's position in the window, not as a
+      difference of two ``z``. The sum over nodes is then of numbers of order
+      one, and ``lead`` multiplies it once: far beyond the escape speed, where
+      ``phi(z_i)`` itself would be a subnormal number with few digits, the
+      result keeps its accuracy down to the smallest normal number;
+    * the nodes' distances from the window's lower and upper ends (sums of
+      non-negative numbers: a function that vanishes at an end is evaluated
+      there without cancellation);
+    * the kept length.
+
+    The cut itself carries no derivative."""
     d = jnp.maximum(jnp.maximum(za, -zb), 0.0)
     reach = jax.lax.stop_gradient(2.0 * _CF_CUT / (jnp.sqrt(d**2 + 2.0 * _CF_CUT) + d))
     below = jnp.where(za > 0.0, 0.0, jnp.where(zb < 0.0, full, -za))
@@ -721,10 +762,12 @@ def _cut_window(za, zb, full, t, one_minus_t):
     nearest = jnp.where(za > 0.0, za, jnp.where(zb < 0.0, zb, 0.0))
     kept_below, kept_above = jnp.minimum(below, reach), jnp.minimum(above, reach)
     length = kept_below + kept_above
-    z = nearest - kept_below + length * t
+    delta = kept_above * t - kept_below * one_minus_t
+    lead = jnp.exp(-0.5 * nearest**2) / jnp.sqrt(2.0 * jnp.pi)
+    rel = jnp.exp(-0.5 * delta * (2.0 * nearest + delta))
     from_lower = (below - kept_below) + length * t
     from_upper = (above - kept_above) + length * one_minus_t
-    return z, from_lower, from_upper, length
+    return lead, rel, from_lower, from_upper, length
 
 
 def _escape_margins(P, v, w):
@@ -788,6 +831,18 @@ def _lowered_los_parts(order, s2, P, v, e):
     size of the exponents, ``x_max = Psi/s^2`` and half the squared distance of
     ``v`` from the window in error dispersions.
 
+    Verified regime far beyond the escape speed (against the direct closed
+    form in 800-digit arithmetic and an independent 50-digit quadrature; ``g =
+    0, 1, 2``, ``Psi/s^2`` from 1e-6 to 30, ``e/s`` from 1e-3 to 30, ``v`` 10
+    to 37 error dispersions beyond ``w``): the value and its forward-mode
+    derivatives are within 3.2e-13 (relative) wherever the result exceeds
+    2.2e-296, and the reverse-mode derivatives wherever it exceeds 2.2e-292;
+    the error grows with the distance as ``eps`` times half its square (2e-14
+    at 10 dispersions, 2.6e-13 at 35). Between those sizes and the smallest
+    normal number 2.2e-308 factors of the result are subnormal and digits are
+    lost progressively (to 1e-10 at 1e-300, none left at 1e-307); below it
+    the result is exactly 0, never ``nan``.
+
     Derivatives: the division is exact for any ``u1``, so ``u1`` is held fixed
     (no derivative through it, nor through the cut); ``Psi <= 0`` gives 0 with
     zero derivative. ``Psi/s^2 > 709`` overflows, as ``E_gamma`` itself does.
@@ -819,25 +874,22 @@ def _lowered_los_parts(order, s2, P, v, e):
         0.0,  # no inner part (the two arguments may differ by a rounding)
     )
 
-    def gauss(z):
-        return jnp.exp(-0.5 * z**2) / jnp.sqrt(2.0 * jnp.pi)
-
-    z, from_lower, from_upper, length = _cut_window(
+    lead, rel, from_lower, from_upper, length = _cut_window(
         za, zb, 2.0 * u1 / e, t, one_minus_t
     )
     x = (edge + e * from_upper) * (edge + e * from_lower) / (2.0 * s2)
-    B = length * jnp.sum(weight * gauss(z) * jnp.polyval(low, x, unroll=p))
+    B = lead * (length * jnp.sum(weight * rel * jnp.polyval(low, x, unroll=p)))
 
     def shell(z_inner, z_outer):
         # from |u| = u1 (z_inner) up to the escape speed (z_outer), about the
         # measured velocity mirrored onto the shell's side
-        z, _, below_escape, length = _cut_window(
+        lead, rel, _, below_escape, length = _cut_window(
             z_inner, z_outer, edge / e, t, one_minus_t
         )
         d = e * below_escape
         x = d * (2.0 * w - d) / (2.0 * s2)
         E = x**p / float(factorial(p)) * jnp.polyval(series, x, unroll=series.size)
-        return length * jnp.sum(weight * gauss(z) * E)
+        return lead * (length * jnp.sum(weight * rel * E))
 
     return (
         T,
@@ -864,19 +916,22 @@ def _lowered_los_convolution(order, amplitude, s2, P, v, e):
 
 
 def _lowered_los_component(epsrel, kernel, amplitude, P, v, e):
-    """:func:`_lowered_los_convolution` at the potentials ``P`` (one axis) for
-    a kernel of static integer order, as a function of ``g`` too.
+    """Error-convolved line-of-sight density of one lowered-isothermal
+    component at the potentials ``P`` (one axis), for a kernel that carries a
+    static integer ``order`` equal to its ``g``.
 
-    The closed form exists at integer ``g`` only and cannot give ``d/dg``. So
-    the value and every other derivative come from it, and the derivative in
-    ``g`` from the adaptive integral (:func:`_convolution`), which is evaluated
-    only when ``g`` carries a tangent. Otherwise the tangent is a symbolic
-    zero and nothing is computed for it: a model whose ``g`` is a constant, or
-    is not being differentiated, pays nothing. (That needs a line-of-sight
-    quadrature whose derivative keeps the tangent of an undifferentiated
-    argument symbolic: jaxstro's replay rule with ``symbolic_zeros``. With an
-    older jaxstro the result is the same and the adaptive integral runs on
-    every derivative.)"""
+    The caller guarantees ``kernel.g == kernel.order``
+    (:func:`_where_g_is_the_order`, the gate every public route passes).
+
+    Where ``g == order``: the closed form exists at integer ``g`` only and
+    cannot give ``d/dg``. So the value and every other derivative come from
+    :func:`_lowered_los_convolution`, and the derivative in ``g`` from the
+    adaptive integral (:func:`_convolution`), which is evaluated only when
+    ``g`` carries a tangent. Otherwise the tangent is a symbolic zero and
+    nothing is computed for it. (That needs a line-of-sight quadrature whose
+    derivative keeps the tangent of an undifferentiated argument symbolic:
+    jaxstro's replay rule with ``symbolic_zeros``. With an older jaxstro the
+    result is the same and the adaptive integral runs on every derivative.)"""
     order = kernel.order
 
     def closed(amplitude, s2, P, v, e):
@@ -927,6 +982,61 @@ def _lowered_los_component(epsrel, kernel, amplitude, P, v, e):
 
     value.defjvp(value_jvp, symbolic_zeros=True)
     return value(kernel.g, amplitude, kernel.s2, P, v, e)
+
+
+def _where_g_is_the_order(proj, evaluate):
+    """``evaluate(proj)`` with every lowered kernel's static ``order`` checked
+    against the value of its ``g``: the gate in front of the closed form.
+
+    ``g`` is the only value of the truncation parameter a result may depend
+    on; ``order`` only names the closed form that applies while ``g ==
+    order``. A ``g`` leaf replaced after the model was built
+    (``equinox.tree_at``, an optimiser's partition/combine) no longer equals
+    it. Then ``evaluate`` is given the same projection with the orders removed,
+    so that every kernel takes the adaptive integral at the ``g`` it holds.
+
+    The check is made here, on the whole evaluation, not inside the
+    line-of-sight quadrature: there a run-time branch does not survive
+    batching over points (jaxstro guards its integrand evaluations with a
+    conditional whose predicate is per point; under ``vmap`` JAX turns it into
+    a selection and batches everything inside, so a nested branch on ``g``
+    would evaluate both sides for every point; measured by tracing). Here
+    ``g`` is not batched:
+
+    * a concrete ``g`` (a model built from Python numbers, also inside
+      ``jit``) is compared in Python: one path is traced, nothing is added;
+    * a traced ``g`` (the model is an argument of a compiled function, or
+      ``g`` is being differentiated) is compared at run time (``lax.cond``):
+      both paths are compiled, one is executed. Under ``vmap`` over models
+      both are evaluated and one selected.
+    """
+    kernels = [
+        c.kernel
+        for c in proj.components
+        if isinstance(c.kernel, LoweredKernel) and c.kernel.order is not None
+    ]
+    if not kernels:
+        return evaluate(proj)
+    plain = eqx.tree_at(
+        lambda q: [c.kernel for c in q.components],
+        proj,
+        [
+            LoweredKernel(c.kernel.g, c.kernel.s2)
+            if isinstance(c.kernel, LoweredKernel)
+            else c.kernel
+            for c in proj.components
+        ],
+    )
+    if not any(isinstance(k.g, jax.core.Tracer) for k in kernels):
+        matches = all(float(k.g) == k.order for k in kernels)
+        return evaluate(proj if matches else plain)
+    matches = jnp.all(jnp.stack([k.g == k.order for k in kernels]))
+    return jax.lax.cond(
+        matches,
+        lambda both: evaluate(both[0]),
+        lambda both: evaluate(both[1]),
+        (proj, plain),
+    )
 
 
 def _normalized(proj: IsotropicProjection, N_j) -> IsotropicProjection:
