@@ -7,7 +7,7 @@ description: Alphabetical index of every public progenax symbol with classificat
 
 *Auto-generated alphabetical index of every public progenax symbol. Click the symbol name to jump to its per-module page entry.*
 
-Total API entries: **461**, including public methods and documented properties.
+Total API entries: **462**, including public methods and documented properties.
 
 > Entries include each submodule export, public class members and `DEFAULT_UNITS`. The top-level `progenax` package re-exports a curated subset for convenience (e.g. `from progenax import PlummerProfile`); import the submodule (e.g. `from progenax.imf import ...`) to reach the rest.
 
@@ -320,6 +320,7 @@ Total API entries: **461**, including public methods and documented properties.
 | [`MultiComponentCluster.from_mass_segregation`](cluster.md#api-cluster-multicomponentcluster-from_mass_segregation) | classmethod | `progenax.cluster` |
 | [`MultiComponentCluster.g`](cluster.md#api-cluster-multicomponentcluster-g) | property | `progenax.cluster` |
 | [`MultiComponentCluster.mu_tot`](cluster.md#api-cluster-multicomponentcluster-mu_tot) | property | `progenax.cluster` |
+| [`MultiComponentCluster.order`](cluster.md#api-cluster-multicomponentcluster-order) | property | `progenax.cluster` |
 | [`MultiComponentCluster.r_c`](cluster.md#api-cluster-multicomponentcluster-r_c) | property | `progenax.cluster` |
 | [`MultiComponentCluster.ra_hat_j`](cluster.md#api-cluster-multicomponentcluster-ra_hat_j) | property | `progenax.cluster` |
 | [`MultiComponentCluster.rescale_j`](cluster.md#api-cluster-multicomponentcluster-rescale_j) | property | `progenax.cluster` |

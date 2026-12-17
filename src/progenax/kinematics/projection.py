@@ -51,6 +51,13 @@ has no interior kink. A Gaussian measurement error of dispersion ``e`` is
 convolved exactly, as an inner integral over the true velocity inside the ``z``
 integral, in the variable ``u = v + e sinh(tau)`` centred on the measured value
 ``v`` with the error as its scale, so the error peak is resolved for any ``e``.
+For one line-of-sight velocity of lowered-isothermal components of integer ``g``
+(Woolley, King, Wilson) the inner integral is not adaptive: the error Gaussian
+times ``e^x`` is a Gaussian, integrated in closed form over the strongly bound
+stars, and the rest (a Gaussian times a polynomial, and the weakly bound stars
+near the escape speed, where the closed form would cancel) is a fixed
+Gauss-Legendre rule with a proven error bound
+(:func:`_lowered_los_convolution`).
 
 Derivatives, forward and reverse mode: each ``z`` integral replays its accepted
 rule (the exact derivative of the computed quadrature). The inner convolution
@@ -61,17 +68,21 @@ derivative's quadrature error is controlled like the value's.
 
 from __future__ import annotations
 
-from functools import partial
+from fractions import Fraction
+from functools import lru_cache, partial, reduce
 from typing import Callable
 
 import equinox as eqx
 import jax
 import jax.numpy as jnp
+import numpy as np
+from jax.custom_derivatives import SymbolicZero
 from jax.flatten_util import ravel_pytree
-from jax.scipy.special import gammaln
+from jax.scipy.special import gammaln, ndtr
 from jaxstro import quad
 from jaxstro.numerics.rootfinding import certified_ppf
 from jaxtyping import Array, Float
+from scipy.special import factorial, gamma, gammainc, hyp1f1
 
 from progenax.profiles.limepy import lowered_exponential
 
@@ -98,10 +109,20 @@ _MAX_REGIONS_V = 24  # inner velocity-convolution integral
 class LoweredKernel(eqx.Module):
     """``K_alpha`` of ``f = E_gamma(g, epsilon/s^2)``: ``s^(2 alpha) E_gamma(g +
     alpha, X/s^2)`` (Gieles & Zocchi 2015, App. B). ``s2`` is the squared velocity
-    scale; ``g`` the truncation parameter."""
+    scale; ``g`` the truncation parameter.
+
+    ``order`` is ``g`` as a Python integer where the model was built from a
+    concrete integer value (Woolley 0, King 1, Wilson 2;
+    ``progenax.profiles.limepy.integer_order``), else ``None``. It is a static
+    fact about the model that selects the closed form of the error-convolved
+    line-of-sight density (:func:`_lowered_los_component`). ``g`` stays a
+    differentiable array in every quantity: the closed form exists at integer
+    ``g`` only, so there the derivative in ``g`` comes from the adaptive
+    integral, evaluated only when ``g`` is being differentiated."""
 
     g: Float[Array, ""]
     s2: Float[Array, ""]
+    order: int | None = eqx.field(static=True, default=None)
 
     def __call__(self, alpha, X):
         X = jnp.asarray(X)
@@ -306,9 +327,12 @@ class IsotropicProjection(eqx.Module):
     def _velocity_density(self, k, kind, v, R, error, epsrel, what):
         """With a measurement error the density is a double integral: over the
         line of sight and, inside it, over the true velocity
-        (:func:`_convolution`). Forward and reverse mode: the line-of-sight
-        integral replays its accepted rule, and the inner integral carries its
-        own derivative (value and gradient integrated together, adaptively).
+        (:func:`_convolved_at`: closed form for one line-of-sight velocity of
+        lowered-isothermal components of integer ``g``, else the adaptive
+        :func:`_convolution`). Forward and reverse mode: the line-of-sight
+        integral replays its accepted rule; the closed form is differentiated
+        directly, and the adaptive inner integral carries its own derivative
+        (value and gradient integrated together, adaptively).
         Points are evaluated in batches of ``_POINT_BATCH`` to bound memory."""
         v, R = jnp.broadcast_arrays(
             jnp.asarray(v, dtype=jnp.float64), jnp.asarray(R, dtype=jnp.float64)
@@ -529,11 +553,380 @@ def _convolution_jvp(k, kind, epsrel, primals, tangents):
 
 
 def _convolved_at(k, kind, epsrel, proj, r, extra):
-    """Per line-of-sight node: :func:`_convolution` at ``Psi(r)``."""
+    """Per line-of-sight node: the measurement kernel integrated against the
+    local velocity density at ``Psi(r)``. One line-of-sight velocity of
+    lowered-isothermal components of integer ``g``: the closed form
+    (:func:`_lowered_los_component`). Otherwise (non-integer ``g``, or one not
+    known when the model was built; Plummer; proper motions): the adaptive
+    integral (:func:`_convolution`)."""
     v, e = extra
-    return jax.vmap(lambda P: _convolution(k, kind, epsrel, proj.components, P, v, e))(
+    comps = proj.components
+    if kind == "los" and all(
+        isinstance(c.kernel, LoweredKernel) and c.kernel.order is not None
+        for c in comps
+    ):
+        P = proj.psi(r)
+        return jnp.stack(
+            [
+                _lowered_los_component(epsrel, c.kernel, c.amplitude, P, v, e)
+                for c in comps
+            ],
+            axis=-1,
+        )
+    return jax.vmap(lambda P: _convolution(k, kind, epsrel, comps, P, v, e))(
         proj.psi(r)
     )
+
+
+# ----------------------------------------------------------------------------
+# Closed form of the error-convolved line-of-sight density, integer g
+# ----------------------------------------------------------------------------
+
+# Cut of the windows of the two parts of the closed form that are integrated: a
+# window keeps the part where the error Gaussian exceeds exp(-_CF_CUT) of its
+# largest value on the window, at most 2 sqrt(2 _CF_CUT) = 20 error dispersions.
+# The discarded part is below 2^p p! E_p(p)/p^p (_CF_CUT + p)^p/p!
+# exp(-_CF_CUT) = 3e-20, 2e-18, 1e-16 of the kept part for p = g + 1 = 1, 2, 3
+# (below 2^-53 for these three; :func:`_lowered_los_parts`).
+_CF_CUT = 50.0
+
+
+def _gauss_legendre_count(p: int) -> int:
+    """Smallest number of Gauss-Legendre nodes ``m`` for which the rule's
+    relative error on every cut window is proven below ``2^-53`` (``p = g + 1``).
+
+    For a positive integrand analytic inside the Bernstein ellipse of parameter
+    ``rho`` of its window and bounded there by ``M``, the ``m``-point rule on a
+    window of half-length ``h`` errs by at most ``h 64 M/(15 (1 - rho^-2)
+    rho^(2m))`` (Trefethen 2008, SIAM Review 50, 67, Theorem 4.5, eq. 4.14).
+    With ``b = (rho - 1/rho)/2`` and ``Lambda = _CF_CUT``, for all windows the
+    cut can produce, ``h M`` over the integral is at most ``K max(R_s, R_o)``:
+
+    * ``K = rho^(2p) M_p(rho^2 p)``: a polynomial of degree ``n`` grows by at
+      most ``rho^n`` from the window to the ellipse, and ``E_p = x^p/p! M_p(x)``
+      with ``x <= p`` on a shell a polynomial of degree 2 in the speed;
+    * ``R_s = (L/2) L^p exp(L^2 b^2/8) / int_0^(L/4) z^p exp(-z^2/2) dz`` at
+      ``L = 2 sqrt(2 Lambda)`` (a window containing the measured velocity);
+    * ``R_o = 2^p (Lambda/2)^(p+1)/gamma(p + 1, Lambda/2) exp(Lambda b^2/4)``
+      (a window to one side of it).
+
+    The bound holds for every ``rho > 1``; the smallest over a grid of ``rho``
+    is used (any grid gives a valid bound). The polynomial part ``B`` obeys the
+    same bound with ``p - 1`` for ``p`` and no ``M_p``, which is smaller.
+    Result: 55, 60, 64 nodes for ``p = 1, 2, 3``. Derivation: the methods
+    paper's ``data/b11/closed_form_convolution.md``, section 4.3."""
+    rho = np.linspace(1.3, 3.5, 441)
+    b2 = ((rho - 1.0 / rho) / 2.0) ** 2
+    L = 2.0 * np.sqrt(2.0 * _CF_CUT)
+    # int_0^a z^p exp(-z^2/2) dz = 2^((p-1)/2) Gamma((p+1)/2) P((p+1)/2, a^2/2)
+    q = (p + 1.0) / 2.0
+    half_moment = 2.0 ** (q - 1.0) * gamma(q) * gammainc(q, (L / 4.0) ** 2 / 2.0)
+    log_straddle = np.log(L / 2.0 * L**p / half_moment) + L**2 * b2 / 8.0
+    log_one_sided = (
+        np.log(2.0**p * (_CF_CUT / 2.0) ** (p + 1))
+        - np.log(gamma(p + 1.0) * gammainc(p + 1.0, _CF_CUT / 2.0))
+        + _CF_CUT * b2 / 4.0
+    )
+    log_bound = (
+        np.log(64.0 / 15.0 / (1.0 - rho**-2.0))
+        + 2.0 * p * np.log(rho)
+        + np.log(hyp1f1(1.0, p + 1.0, rho**2 * p))
+        + np.maximum(log_straddle, log_one_sided)
+    )
+    m = np.arange(2, 400)
+    best = np.min(log_bound - 2.0 * m[:, None] * np.log(rho), axis=1)
+    return int(m[np.argmax(best <= -53.0 * np.log(2.0))])
+
+
+def _gauss_legendre(m: int):
+    """The ``m``-point Gauss-Legendre rule on [0, 1], correctly rounded: nodes
+    ``t``, ``1 - t`` and weights.
+
+    ``numpy.polynomial.legendre.leggauss`` gives the nodes to a rounding but the
+    weights to about 1e-12 only (measured against 50 digits: 2.3e-12 at 60
+    nodes, 9e-13 at 56; SciPy's ``roots_legendre`` 3e-12), which was a
+    systematic 2e-15 to 5e-15 in every integral of the closed form. Here the
+    nodes are one Newton step from NumPy's, in exact rational arithmetic (the
+    step squares the error of the starting value, 1e-16, and is kept to 40
+    digits), and the weights are ``2 (1 - x^2)/(m P_{m-1}(x))^2`` there, also
+    rational; both are then rounded once. ``1 - t`` is rounded from the
+    rational too, so a node's distance from either end is exact to a
+    rounding. Checked against 50-digit values at 55, 60 and 64 nodes: every
+    node and weight equal."""
+    start, _ = np.polynomial.legendre.leggauss(m)
+
+    def legendre_pair(x):  # (P_{m-1}(x), P_m(x)), three-term recurrence
+        return reduce(
+            lambda s, n: (s[1], ((2 * n + 1) * x * s[1] - n * s[0]) / (n + 1)),
+            range(1, m),
+            (x**0, x),
+        )
+
+    x = np.array([Fraction(float(a)) for a in start], dtype=object)
+    lower, top = legendre_pair(x)
+    x = x - top * (1 - x * x) / (m * (lower - x * top))
+    x = np.array([a.limit_denominator(10**40) for a in x], dtype=object)
+    lower, _ = legendre_pair(x)
+    weight = (1 - x * x) / (m * lower) ** 2  # half of the weight on [-1, 1]
+    return tuple(
+        np.array([float(a) for a in q]) for q in ((1 + x) / 2, (1 - x) / 2, weight)
+    )
+
+
+@lru_cache(maxsize=None)
+def _lowered_rule(p: int):
+    """What the closed form evaluates for ``E_p(x) = e^x - sum_{k<p} x^k/k!``
+    (``p = g + 1``), each count from its bound:
+
+    * the energy ``x1 = p`` that separates the two forms of ``E_p``;
+    * coefficients (highest power first) of the series ``M_p(x) = sum_n x^n
+      p!/(p + n)!`` of ``E_p = x^p/p! M_p`` (positive terms) for ``0 <= x <=
+      x1``, cut after the first ``N`` terms where the rest, at most ``x1^N
+      p!/(p + N)! / (1 - x1/(p + N + 1))``, is below ``2^-55`` of ``M_p >= 1``:
+      ``N = 18, 22, 25`` for ``p = 1, 2, 3``;
+    * coefficients of ``e_p(x) = sum_{k<p} x^k/k!`` (exact);
+    * the Gauss-Legendre rule on [0, 1] (:func:`_gauss_legendre`) with the
+      node count of :func:`_gauss_legendre_count`."""
+    x1 = float(p)
+    n = np.arange(1, 200)
+    rest = x1**n * factorial(p) / factorial(p + n) / (1.0 - x1 / (p + n + 1.0))
+    terms = int(n[np.argmax(rest <= 2.0**-55)])
+    series = factorial(p) / factorial(p + np.arange(terms))
+    low = 1.0 / factorial(np.arange(p))
+    rule = _gauss_legendre(_gauss_legendre_count(p))
+    return x1, series[::-1].copy(), low[::-1].copy(), rule
+
+
+def _normal_between(a, b):
+    """``Phi(b) - Phi(a)`` for ``a <= b``, from the tail that does not cancel
+    when both lie on one side of zero."""
+    return jnp.where(a > 0.0, ndtr(-a) - ndtr(-b), ndtr(b) - ndtr(a))
+
+
+def _cut_window(za, zb, full, t, one_minus_t):
+    """Nodes of ``int_za^zb phi(z) f dz`` (``z`` in error dispersions about the
+    measured velocity; ``full = zb - za >= 0`` given separately, as a length,
+    because the difference of two large ``z`` would lose it), on the part of the
+    window where ``phi`` exceeds ``exp(-_CF_CUT)`` of its largest value there:
+    within ``T = 2 Lambda/(sqrt(d^2 + 2 Lambda) + d)`` of the point nearest
+    zero, ``d`` its distance from zero. ``t``, ``one_minus_t``: the rule's nodes
+    on [0, 1]. Returns the nodes ``z_i``, their distances from the window's
+    lower and upper ends (sums of non-negative numbers: a function that vanishes
+    at an end is evaluated there without cancellation) and the kept length. The
+    cut itself carries no derivative."""
+    d = jnp.maximum(jnp.maximum(za, -zb), 0.0)
+    reach = jax.lax.stop_gradient(2.0 * _CF_CUT / (jnp.sqrt(d**2 + 2.0 * _CF_CUT) + d))
+    below = jnp.where(za > 0.0, 0.0, jnp.where(zb < 0.0, full, -za))
+    above = jnp.where(za > 0.0, full, jnp.where(zb < 0.0, 0.0, zb))
+    nearest = jnp.where(za > 0.0, za, jnp.where(zb < 0.0, zb, 0.0))
+    kept_below, kept_above = jnp.minimum(below, reach), jnp.minimum(above, reach)
+    length = kept_below + kept_above
+    z = nearest - kept_below + length * t
+    from_lower = (below - kept_below) + length * t
+    from_upper = (above - kept_above) + length * one_minus_t
+    return z, from_lower, from_upper, length
+
+
+def _escape_margins(P, v, w):
+    """``(w - v, w + v)`` for ``w = sqrt(2 Psi)``: the distances of the measured
+    velocity from the two escape speeds, each to a relative rounding of itself.
+
+    ``w - |v|`` taken as a difference of the two rounded numbers is wrong by
+    ``eps w`` (the rounding of the square root), which is ``eps w/e`` error
+    dispersions: for a star measured at the escape speed with an error far
+    smaller than it, 1e-13 in the density (measured, King, 0.01 km/s). It is
+    ``(2 Psi - v^2)/(w + |v|)`` instead, with ``v^2`` as an exact sum of two
+    numbers (Dekker's product: ``v^2 = h + low`` exactly, from the halves of
+    ``v``), so that ``2 Psi - v^2`` is rounded once, relative to itself."""
+    v_abs = jnp.where(v >= 0.0, v, -v)
+    h = v_abs * v_abs
+    split = jax.lax.stop_gradient(134217729.0 * v_abs)  # 2^27 + 1 (Veltkamp)
+    hi = split - (split - jax.lax.stop_gradient(v_abs))
+    lo = jax.lax.stop_gradient(v_abs) - hi
+    low = ((hi * hi - jax.lax.stop_gradient(h)) + 2.0 * hi * lo) + lo * lo
+    far = w + v_abs
+    near = ((2.0 * jnp.where(P > 0.0, P, 0.0) - h) - low) / jnp.where(
+        far > 0.0, far, 1.0
+    )
+    return jnp.where(v >= 0.0, near, far), jnp.where(v >= 0.0, far, near)
+
+
+def _lowered_los_parts(order, s2, P, v, e):
+    r"""The four positive parts ``(T, B, S_+, S_-)`` of
+
+    .. math::
+        \int_{-w}^{w} N(u; v, e)\, E_p(x(u))\,\mathrm{d}u = T - B + S_+ + S_-,
+        \quad w = \sqrt{2\Psi},\; x = \frac{w^2 - u^2}{2 s^2},\;
+        E_p(x) = e^x - \sum_{k<p} \frac{x^k}{k!},\; p = g + 1,
+
+    for one lowered-isothermal component of integer ``g = order`` at relative
+    potential ``P`` (:func:`_lowered_los_convolution`).
+
+    The direct closed form (a Gaussian times ``e^x`` is a Gaussian; a Gaussian
+    times a polynomial has normal-integral moments) subtracts terms of order one
+    that cancel to ``x^p/p!`` wherever ``x`` is small where the stars are: in a
+    model's outskirts, at a measured velocity near or beyond the escape speed.
+    So the speed range is divided at the true speed ``u1`` where ``x = x1 = p``
+    (``u1 = 0`` if ``x < x1`` everywhere), and each part is evaluated in a form
+    whose terms do not cancel:
+
+    * inner part ``|u| <= u1``, ``x >= x1``: ``T - B``. ``T = int N e^x du`` in
+      closed form, ``s/S exp(Psi/s^2 - v^2/2S^2) [Phi(b) - Phi(a)]`` with ``S^2 =
+      s^2 + e^2`` and ``a, b = z s/S -/+ u1 e/(s S)`` at the two ends ``z = (-/+u1
+      - v)/e``. ``B = int N e_p(x) du``, a Gaussian times a positive polynomial,
+      by the Gauss-Legendre rule on its cut window. Since ``e_p(x) e^-x`` falls
+      with ``x``, ``B <= (1 - P(p, x1)) T``: the difference keeps at least
+      ``P(p, p) > 0.57`` of ``T``.
+    * the two shells ``u1 <= |u| <= w``, ``x <= x1`` (``S_+`` at ``u > 0``):
+      the same rule on ``N E_p``, with ``E_p = x^p/p! M_p(x)`` from its positive
+      series and ``x = d (2 w - d)/2 s^2`` from the distance ``d`` below the
+      escape speed.
+
+    Every term is positive and evaluated without cancellation, so the relative
+    error is that of the rule and the cut (:func:`_gauss_legendre_count`,
+    :data:`_CF_CUT`, both below ``2^-53``) plus rounding: ``eps`` times the
+    size of the exponents, ``x_max = Psi/s^2`` and half the squared distance of
+    ``v`` from the window in error dispersions.
+
+    Derivatives: the division is exact for any ``u1``, so ``u1`` is held fixed
+    (no derivative through it, nor through the cut); ``Psi <= 0`` gives 0 with
+    zero derivative. ``Psi/s^2 > 709`` overflows, as ``E_gamma`` itself does.
+    """
+    p = order + 1
+    x1, series, low, (t, one_minus_t, weight) = _lowered_rule(p)
+    w = _sqrt_positive(2.0 * P)
+    u1 = jax.lax.stop_gradient(_sqrt_positive(2.0 * (P - x1 * s2)))
+    edge = w - u1  # width of each shell
+    S2 = s2 + e**2
+    s_over_S = jnp.sqrt(s2 / S2)
+    # Ends in error dispersions about the measured velocity: of the inner part
+    # (za, zb) and of the shells (the escape speed on either side). Each is the
+    # difference of two speeds, exact where it is small (v near that end), and a
+    # window's nodes are placed from its end nearest v (:func:`_cut_window`).
+    # T, B and the shells integrate one function in different forms, so they
+    # must divide at the same true speed, to a rounding of u1 (a mismatch du
+    # costs N e^x1 du): B and the shells share the numbers za, zb, and T's
+    # arguments (-/+u1 - mu)/tau follow from them as sums whose terms do not
+    # cancel when v is near u1: (u1 - mu)/tau = zb s/S + u1 e/(s S).
+    za, zb = (-u1 - v) / e, (u1 - v) / e
+    below_upper_escape, above_lower_escape = _escape_margins(P, v, w)
+    shift = u1 * e / jnp.sqrt(s2 * S2)
+    T = jnp.where(
+        u1 > 0.0,
+        s_over_S
+        * jnp.exp(P / s2 - v**2 / (2.0 * S2))
+        * _normal_between(za * s_over_S - shift, zb * s_over_S + shift),
+        0.0,  # no inner part (the two arguments may differ by a rounding)
+    )
+
+    def gauss(z):
+        return jnp.exp(-0.5 * z**2) / jnp.sqrt(2.0 * jnp.pi)
+
+    z, from_lower, from_upper, length = _cut_window(
+        za, zb, 2.0 * u1 / e, t, one_minus_t
+    )
+    x = (edge + e * from_upper) * (edge + e * from_lower) / (2.0 * s2)
+    B = length * jnp.sum(weight * gauss(z) * jnp.polyval(low, x, unroll=p))
+
+    def shell(z_inner, z_outer):
+        # from |u| = u1 (z_inner) up to the escape speed (z_outer), about the
+        # measured velocity mirrored onto the shell's side
+        z, _, below_escape, length = _cut_window(
+            z_inner, z_outer, edge / e, t, one_minus_t
+        )
+        d = e * below_escape
+        x = d * (2.0 * w - d) / (2.0 * s2)
+        E = x**p / float(factorial(p)) * jnp.polyval(series, x, unroll=series.size)
+        return length * jnp.sum(weight * gauss(z) * E)
+
+    return (
+        T,
+        B,
+        shell(zb, below_upper_escape / e),
+        shell(-za, above_lower_escape / e),
+    )
+
+
+def _lowered_los_convolution(order, amplitude, s2, P, v, e):
+    r"""Error-convolved line-of-sight velocity density of one lowered-isothermal
+    component of integer ``g = order`` at relative potential ``P``:
+
+    .. math::
+        C = A\,2\pi s^2 \int_{-w}^{w} N(u; v, e)\, E_p(x(u))\,\mathrm{d}u
+
+    (``2 pi K_1 = 2 pi s^2 E_gamma(g + 1, x)``, Gieles & Zocchi 2015 App. B),
+    from its four positive parts (:func:`_lowered_los_parts`). The same quantity
+    as :func:`_convolution` (``k = 2``, ``"los"``), with exact derivatives by
+    automatic differentiation in everything but ``g``, which it does not take
+    (:func:`_lowered_los_component`)."""
+    T, B, S_upper, S_lower = _lowered_los_parts(order, s2, P, v, e)
+    return amplitude * 2.0 * jnp.pi * s2 * ((T - B) + (S_upper + S_lower))
+
+
+def _lowered_los_component(epsrel, kernel, amplitude, P, v, e):
+    """:func:`_lowered_los_convolution` at the potentials ``P`` (one axis) for
+    a kernel of static integer order, as a function of ``g`` too.
+
+    The closed form exists at integer ``g`` only and cannot give ``d/dg``. So
+    the value and every other derivative come from it, and the derivative in
+    ``g`` from the adaptive integral (:func:`_convolution`), which is evaluated
+    only when ``g`` carries a tangent. Otherwise the tangent is a symbolic
+    zero and nothing is computed for it: a model whose ``g`` is a constant, or
+    is not being differentiated, pays nothing. (That needs a line-of-sight
+    quadrature whose derivative keeps the tangent of an undifferentiated
+    argument symbolic: jaxstro's replay rule with ``symbolic_zeros``. With an
+    older jaxstro the result is the same and the adaptive integral runs on
+    every derivative.)"""
+    order = kernel.order
+
+    def closed(amplitude, s2, P, v, e):
+        return jax.vmap(
+            partial(_lowered_los_convolution, order),
+            in_axes=(None, None, 0, None, None),
+        )(amplitude, s2, P, v, e)
+
+    def adaptive(g, amplitude, s2, P, v, e):
+        comps = (Component(LoweredKernel(g, s2), amplitude),)
+        return jax.vmap(lambda Pi: _convolution(2, "los", epsrel, comps, Pi, v, e))(P)[
+            :, 0
+        ]
+
+    @jax.custom_jvp
+    def value(g, amplitude, s2, P, v, e):
+        return closed(amplitude, s2, P, v, e)
+
+    def value_jvp(primals, tangents):
+        g, *rest = primals
+        g_dot, *rest_dot = tangents
+        perturbed = tuple(
+            i for i, d in enumerate(rest_dot) if not isinstance(d, SymbolicZero)
+        )
+
+        def closed_of(*live):
+            return closed(
+                *(
+                    live[perturbed.index(i)] if i in perturbed else x
+                    for i, x in enumerate(rest)
+                )
+            )
+
+        out, out_dot = (
+            jax.jvp(
+                closed_of,
+                tuple(rest[i] for i in perturbed),
+                tuple(rest_dot[i] for i in perturbed),
+            )
+            if perturbed
+            else (closed(*rest), jnp.zeros_like(P))
+        )
+        if not isinstance(g_dot, SymbolicZero):
+            out_dot = (
+                out_dot + jax.jvp(lambda gg: adaptive(gg, *rest), (g,), (g_dot,))[1]
+            )
+        return out, out_dot
+
+    value.defjvp(value_jvp, symbolic_zeros=True)
+    return value(kernel.g, amplitude, kernel.s2, P, v, e)
 
 
 def _normalized(proj: IsotropicProjection, N_j) -> IsotropicProjection:
@@ -553,6 +946,9 @@ def lowered_projection(profile, M, G, *, N=1.0) -> IsotropicProjection:
     Poisson normalization) and ``Psi(r) = s^2 W(r/r_c)``."""
     if getattr(profile, "is_aniso", False):
         raise ValueError("lowered_projection: isotropic models only (r_a = None)")
+    # A King profile has no g: it is 1. A LIMEPY profile carries the integer
+    # value of the g it was built from as a static field.
+    order = profile.order if hasattr(profile, "g") else 1
     g = jnp.asarray(getattr(profile, "g", 1.0), dtype=jnp.float64)
     sol = profile.solution
     r_c = jnp.asarray(profile.r_c, dtype=jnp.float64)
@@ -561,7 +957,7 @@ def lowered_projection(profile, M, G, *, N=1.0) -> IsotropicProjection:
         psi=ScaledPoissonPotential(s2, r_c, sol),
         psi0=s2 * sol.W0,
         r_t=r_c * sol.xi_t,
-        components=(Component(LoweredKernel(g, s2), jnp.ones(())),),
+        components=(Component(LoweredKernel(g, s2, order), jnp.ones(())),),
     )
     return _normalized(proj, N)
 
@@ -592,8 +988,9 @@ def multimass_projection(cluster, M, G, *, N=1.0) -> IsotropicProjection:
     sol = cluster.solution
     r_c = jnp.asarray(cluster.r_c, dtype=jnp.float64)
     s2 = G * M / (9.0 * r_c * cluster.mu_tot)
+    order = cluster.order
     comps = tuple(
-        Component(LoweredKernel(cluster.g, s2 * w**2), jnp.ones(()))
+        Component(LoweredKernel(cluster.g, s2 * w**2, order), jnp.ones(()))
         for w in cluster.w_j
     )
     proj = IsotropicProjection(

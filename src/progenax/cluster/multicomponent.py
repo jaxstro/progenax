@@ -46,6 +46,7 @@ from progenax.cluster.sampling import (
     _estimate_population_moments,
     _sample_cluster_arrays,
 )
+from progenax.profiles.limepy import integer_order
 from progenax.profiles.limepy_multimass import (
     MultiComponentSolution,
     _bin_imf,
@@ -95,6 +96,9 @@ class _EngineAState(eqx.Module):
     ra_hat_j: Float[Array, "n_comp"]
     residual: Float[Array, ""]
     solution: MultiComponentSolution
+    # g as a Python integer (0, 1, 2) where the constructor was given a concrete
+    # integer value, else None (``progenax.profiles.limepy.integer_order``).
+    order: int | None = eqx.field(static=True, default=None)
 
 
 def _engine_a_property(name: str, doc: str) -> property:
@@ -197,6 +201,11 @@ class MultiComponentCluster(eqx.Module):
     g = _engine_a_property(
         "g", "Truncation parameter of the lowered isothermal (Engine A)."
     )
+    order = _engine_a_property(
+        "order",
+        "g as a static Python integer (0, 1, 2) when the model was built from a "
+        "concrete integer g, else None (Engine A).",
+    )
     r_c = _engine_a_property("r_c", "King core radius scale (Engine A).")
     mu_tot = _engine_a_property(
         "mu_tot",
@@ -228,13 +237,18 @@ class MultiComponentCluster(eqx.Module):
         solution: Optional[MultiComponentSolution] = None,
         residual=0.0,
         *,
+        g=None,
         _fields=None,
     ):
         """Assemble model state from a finished coupled solve.
 
         ``solution`` is the continuous coupled-Poisson solution of
         ``solve_multicomponent_limepy`` for (alpha_j, rescale_j = w_j^-2,
-        ra_hat_j); W0, g and the anisotropy radii are read from it.
+        ra_hat_j); W0, g and the anisotropy radii are read from it. ``g``
+        (keyword-only): the value of g the solve was given, from which the
+        static integer ``order`` is taken; the constructors pass the caller's
+        Python number, which stays one inside ``jit`` where ``solution.g`` is
+        traced. Omitted: ``solution.g`` is used (static only outside ``jit``).
 
         `_fields` (internal, keyword-only): a complete name -> value dict
         assembled by a non-A constructor (`from_density_profiles`, Engine B);
@@ -272,6 +286,7 @@ class MultiComponentCluster(eqx.Module):
             ra_hat_j=solution.ra_hat_j,
             residual=jnp.asarray(residual, dtype=jnp.float64),
             solution=solution,
+            order=integer_order(solution.g if g is None else g),
         )
         for name, val in dict(
             r_t=r_c * solution.xi_t,
@@ -341,7 +356,7 @@ class MultiComponentCluster(eqx.Module):
         solution = solve_multicomponent_limepy(
             alpha_j, w_arr**-2.0, W0, g, ra_hat_j=ra_hat_j, rtol=rtol, adjoint=adjoint
         )
-        return cls(alpha_j, w_arr, m_j, r_c, solution)
+        return cls(alpha_j, w_arr, m_j, r_c, solution, g=g)
 
     @classmethod
     def from_mass_segregation(
@@ -476,7 +491,7 @@ class MultiComponentCluster(eqx.Module):
         solution = solve_multicomponent_limepy(
             alpha_j, w_j**-2.0, W0, g, ra_hat_j=ra_hat_j, rtol=rtol, adjoint=adjoint
         )
-        model = cls(alpha_j, w_j, m_j, r_c, solution, residual=residual)
+        model = cls(alpha_j, w_j, m_j, r_c, solution, residual=residual, g=g)
         # Check the whole result so reading any array field retains the guard
         # under JIT dead-code elimination, including fields independent of alpha_j.
         return eqx.error_if(

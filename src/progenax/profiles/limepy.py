@@ -42,6 +42,7 @@ References:
 import equinox as eqx
 import jax
 import jax.numpy as jnp
+import numpy as np
 from jax.custom_derivatives import SymbolicZero
 from jaxstro.numerics.rootfinding import certified_ppf
 from jaxstro.quad import tanh_sinh_nodes
@@ -381,6 +382,23 @@ def solve_limepy_profile(
 # ==============================================================================
 
 
+def integer_order(g) -> int | None:
+    """``g`` as a Python integer if it is a concrete number equal to 0, 1 or 2
+    (Woolley, King, Wilson), else ``None``: a non-integer ``g``, or a traced one
+    (a ``g`` that is an argument of a ``jit``-compiled function or is being
+    differentiated, whose value is not known when the model is built).
+
+    Model classes call this once, on the value their constructor was given, and
+    keep the result as a static field: a Python number stays a Python number
+    inside ``jit``, where the array made from it is traced. The static order
+    selects closed forms that exist for integer ``g`` only
+    (``progenax.kinematics.projection``)."""
+    if isinstance(g, jax.core.Tracer):
+        return None
+    value = float(np.asarray(g))
+    return int(value) if value in (0.0, 1.0, 2.0) else None
+
+
 class LIMEPYProfile(eqx.Module):
     """General-g LIMEPY (lowered-isothermal) spherical density profile.
 
@@ -401,6 +419,8 @@ class LIMEPYProfile(eqx.Module):
         solution: the Poisson solution, continuous in xi = r/r_c (W, W', enclosed
             mass; ``solve_limepy_profile``).
         is_aniso: static flag selecting the anisotropic density path.
+        order: static; ``g`` as a Python integer (0, 1, 2) when the constructor
+            was given a concrete integer value, else ``None`` (:func:`integer_order`).
     """
 
     W0: Float[Array, ""]
@@ -410,11 +430,13 @@ class LIMEPYProfile(eqx.Module):
     r_t: Float[Array, ""]
     solution: TidalPoissonSolution
     is_aniso: bool = eqx.field(static=True)
+    order: int | None = eqx.field(static=True)
 
     def __init__(self, W0, g, r_c, solution: TidalPoissonSolution, r_a=None):
         """LIMEPY profile of core radius ``r_c`` on the Poisson ``solution`` for
         (W0, g, r_a/r_c); r_a=None is isotropic. Prefer :meth:`from_W0_rc`."""
         self.is_aniso = r_a is not None
+        self.order = integer_order(g)
         self.W0 = jnp.asarray(W0, dtype=jnp.float64)
         self.g = jnp.asarray(g, dtype=jnp.float64)
         self.r_c = jnp.asarray(r_c, dtype=jnp.float64)

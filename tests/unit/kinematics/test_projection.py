@@ -16,6 +16,7 @@ from __future__ import annotations
 from functools import partial
 
 import diffrax
+import equinox as eqx
 import jax
 import jax.numpy as jnp
 import numpy as np
@@ -33,6 +34,7 @@ from progenax.kinematics.projection import (
     multimass_projection,
     plummer_projection,
 )
+from progenax.profiles.limepy import LIMEPYProfile, integer_order
 
 jax.config.update("jax_enable_x64", True)
 
@@ -382,3 +384,299 @@ def test_convolution_resolves_an_error_much_smaller_than_the_escape_speed(kind):
                 limit=500,
             )
             assert abs(got / ref - 1.0) < 1e-11
+
+
+# ------------------------------------- closed-form LOS convolution (integer g)
+def _lowered_E(p, x):
+    """``E_p(x) = e^x - sum_{k<p} x^k/k!`` without cancellation: the series
+    ``x^p/p! 1F1(1; p + 1; x)`` below ``x = p``, the difference above."""
+    x = np.asarray(x, dtype=float)
+    k = np.arange(p)
+    direct = np.exp(x) - np.sum(x[..., None] ** k / special.factorial(k), axis=-1)
+    series = (
+        x**p / special.factorial(p) * special.hyp1f1(1.0, p + 1.0, np.minimum(x, p))
+    )
+    return np.where(x < p, series, direct)
+
+
+def _scipy_los_convolution(p, P, v, e, s2):
+    """``int_{-w}^{w} N(u; v, e) E_p(x(u)) du`` by SciPy's adaptive rule in the
+    distance ``d = w - |u|`` below the escape speed (both signs of ``u``
+    together), with ``x`` from ``d`` and the error peak marked."""
+    w = np.sqrt(2.0 * P)
+
+    def f(d):
+        E = _lowered_E(p, d * (2.0 * w - d) / (2.0 * s2))
+        u = w - d
+        gauss = np.exp(-0.5 * ((u - v) / e) ** 2) + np.exp(-0.5 * ((u + v) / e) ** 2)
+        return gauss / (np.sqrt(2.0 * np.pi) * e) * E
+
+    centre = w - min(abs(v), w)
+    marks = centre + e * np.array([-12.0, -6.0, -3.0, -1.0, 0.0, 1.0, 3.0, 6.0, 12.0])
+    marks = np.unique(marks[(marks > 0.0) & (marks < w)])
+    return integrate.quad(
+        f,
+        0.0,
+        w,
+        points=marks if marks.size else None,
+        epsabs=0.0,
+        epsrel=1e-13,
+        limit=400,
+    )[0]
+
+
+@pytest.mark.parametrize("g", [0, 1, 2])
+def test_closed_form_los_convolution_matches_scipy(g):
+    """The closed form of the error-convolved line-of-sight density (Woolley,
+    King, Wilson) against an independent adaptive integral, from the outskirts
+    (Psi = 1e-12 s^2) to deep in the core (40 s^2), on both sides of the energy
+    x1 = g + 1 that divides the speed range, for errors from 0.003 to 300 times
+    the velocity scale, at velocities from 0 to 3 times the escape speed.
+    The tolerances are the reference's: measured 2026-12-16, the largest
+    difference is 1.1e-13 (Psi = 40 s^2, e = 0.003 s, v = 0), where the closed
+    form is within 1.2e-15 of a 90-digit integral and SciPy's, whose integrand
+    takes the star's speed as a difference from the escape speed, within
+    1.1e-13."""
+    p = g + 1
+    s2 = 1.7
+    s = np.sqrt(s2)
+    x_max = np.array(
+        [
+            1e-12,
+            1e-6,
+            1e-3,
+            0.3,
+            p * (1 - 1e-9),
+            p * (1 + 1e-9),
+            1.5 * p,
+            7.0,
+            11.0,
+            40.0,
+        ]
+    )
+    e_s = np.array([0.003, 0.1, 1.0, 5.0, 300.0])
+    frac = np.array([0.0, 0.3, 0.7, 0.95, 1.0, 1.3, 3.0, -1.0])  # -1: w + 5 e
+    X, E, F = np.meshgrid(x_max, e_s, frac, indexing="ij")
+    P, e = X * s2, E * s
+    w = np.sqrt(2.0 * P)
+    v = np.where(F < 0.0, w + 5.0 * e, F * w)
+    got = np.asarray(
+        jax.jit(
+            jax.vmap(
+                lambda Pi, vi, ei: pj._lowered_los_convolution(g, 1.0, s2, Pi, vi, ei)
+            )
+        )(jnp.asarray(P.ravel()), jnp.asarray(v.ravel()), jnp.asarray(e.ravel()))
+    ).reshape(P.shape) / (2.0 * np.pi * s2)
+    ref = np.vectorize(lambda Pi, vi, ei: _scipy_los_convolution(p, Pi, vi, ei, s2))(
+        P, v, e
+    )
+    peak = _lowered_E(p, X)
+    assert np.all(np.isfinite(got)) and np.all(got >= 0.0)
+    assert np.max(np.abs(got - ref) / peak) < 1e-12
+    big = ref > 1e-6 * peak
+    assert np.max(np.abs(got / ref - 1.0)[big]) < 1e-12
+
+
+def test_closed_form_los_convolution_matches_the_adaptive_integral():
+    """King W0 = 7: the closed form and the adaptive inner integral
+    (``_convolution``) are the same quantity, and so are their derivatives in the
+    potential, the velocity and the error. The model's kernel carries the
+    static order that selects the closed form; a traced or non-integer g does
+    not."""
+    proj = lowered_projection(KingProfile.from_W0_rc(W0=7.0, r_c=1.0), M, G)
+    c = proj.components[0]
+    assert c.kernel.order == 1
+    assert integer_order(jnp.asarray(2.0)) == 2 and integer_order(1) == 1
+    assert integer_order(jnp.asarray(1.5)) is None and integer_order(3.0) is None
+    assert jax.grad(lambda gg: gg * (integer_order(gg) is None))(1.0) == 1.0
+    seen = []
+
+    def traced(W0):  # a King model built inside jit keeps its static order
+        P = lowered_projection(KingProfile.from_W0_rc(W0=W0, r_c=1.0), M, G)
+        seen.append(P.components[0].kernel.order)
+        return P.psi0
+
+    jax.jit(traced)(7.0)
+    assert seen == [1]
+    numeric = (pj.Component(LoweredKernel(c.kernel.g, c.kernel.s2), c.amplitude),)
+
+    def both(P, v, e):
+        closed = pj._lowered_los_convolution(1, c.amplitude, c.kernel.s2, P, v, e)
+        return closed, pj._convolution(2, "los", pj._EPSREL, numeric, P, v, e)[0]
+
+    Ps = proj.psi0 * jnp.geomspace(1e-12, 1.0, 9)
+    frac = jnp.array([0.0, 0.3, 0.7, 0.95, 1.0, 1.3, 3.0])
+    es = _KMS * jnp.array([0.01, 0.1, 1.0, 5.0])
+    Pg, fg, eg = (a.ravel() for a in jnp.meshgrid(Ps, frac, es, indexing="ij"))
+    vg = fg * jnp.sqrt(2.0 * Pg)
+    closed, adaptive = (np.asarray(a) for a in jax.jit(jax.vmap(both))(Pg, vg, eg))
+    peak = np.asarray(pj._component_sum(numeric, 2, Pg))[:, 0]
+    # the adaptive rule's own tolerance: 1e-10 relative, or 1e-10 of the local peak
+    assert np.max(np.abs(closed - adaptive) / np.maximum(adaptive, peak)) < 1e-9
+
+    x = jnp.array([0.4 * float(proj.psi0), 3.0, 0.8])
+    jc, ja = (
+        np.asarray(a) for a in jax.jit(jax.jacfwd(lambda x: jnp.stack(both(*x))))(x)
+    )
+    assert np.max(np.abs(jc / ja - 1.0)) < 1e-8
+
+
+def test_integer_g_models_built_inside_jit_take_the_closed_form():
+    """A LIMEPY profile and a multimass cluster keep the integer value of the
+    ``g`` they were built from as a static fact, so their projections select
+    the closed form when the model is built inside ``jit`` too (where the array
+    ``g`` is traced). A ``g`` that is itself traced or differentiated, or is not
+    an integer, selects the adaptive integral."""
+    seen = {}
+
+    def build(W0, g_traced):
+        wilson = LIMEPYProfile.from_W0_rc(W0, 2.0, 1.0)
+        seen["limepy"] = lowered_projection(wilson, M, G).components[0].kernel.order
+        seen["limepy traced g"] = (
+            lowered_projection(LIMEPYProfile.from_W0_rc(W0, g_traced, 1.0), M, G)
+            .components[0]
+            .kernel.order
+        )
+        seen["limepy g = 1.5"] = (
+            lowered_projection(LIMEPYProfile.from_W0_rc(W0, 1.5, 1.0), M, G)
+            .components[0]
+            .kernel.order
+        )
+        alpha, w, m = (
+            jnp.array([0.6, 0.4]),
+            jnp.array([1.1, 0.8]),
+            jnp.array([0.5, 2.0]),
+        )
+        cluster = MultiComponentCluster.from_components(alpha, w, m, W0, 1.0, r_c=1.0)
+        seen["multimass"] = [
+            c.kernel.order for c in multimass_projection(cluster, M, G).components
+        ]
+        traced = MultiComponentCluster.from_components(
+            alpha, w, m, W0, g_traced, r_c=1.0
+        )
+        seen["multimass traced g"] = [
+            c.kernel.order for c in multimass_projection(traced, M, G).components
+        ]
+        return wilson.r_t + cluster.r_t + traced.r_t
+
+    jax.jit(build)(5.0, 1.0)
+    assert seen == {
+        "limepy": 2,
+        "limepy traced g": None,
+        "limepy g = 1.5": None,
+        "multimass": [1, 1],
+        "multimass traced g": [None, None],
+    }
+    # built outside jit from a concrete g: static too, on both classes
+    assert LIMEPYProfile.from_W0_rc(5.0, 0.0, 1.0).order == 0
+    assert LIMEPYProfile.from_W0_rc(5.0, jnp.asarray(2.0), 1.0).order == 2
+    assert LIMEPYProfile.from_W0_rc(5.0, 2.5, 1.0).order is None
+
+
+def test_closed_form_component_differentiates_g_through_the_adaptive_integral():
+    """Wilson (g = 2) at three potentials: the closed-form component equals the
+    adaptive integral, and its derivative in ``g``, which the closed form
+    cannot give, is the adaptive integral's; the derivatives in the other
+    arguments are the closed form's own. Forward and reverse."""
+    s2, A, v, e = jnp.asarray(1.7), jnp.asarray(0.3), 1.1, 0.4
+    P = s2 * jnp.array([0.2, 2.5, 6.0])
+
+    def closed(g, s2, v):
+        return pj._lowered_los_component(
+            pj._EPSREL, LoweredKernel(g, s2, 2), A, P, v, e
+        )
+
+    def adaptive(g, s2, v):
+        comps = (pj.Component(LoweredKernel(g, s2), A),)
+        return jax.vmap(
+            lambda Pi: pj._convolution(2, "los", pj._EPSREL, comps, Pi, v, e)[0]
+        )(P)
+
+    x = (jnp.asarray(2.0), s2, jnp.asarray(v))
+    np.testing.assert_allclose(closed(*x), adaptive(*x), rtol=1e-9)
+    jc = jax.jit(jax.jacfwd(closed, argnums=(0, 1, 2)))(*x)
+    ja = jax.jit(jax.jacfwd(adaptive, argnums=(0, 1, 2)))(*x)
+    for got, ref in zip(jc, ja):
+        assert np.all(np.asarray(got) != 0.0)
+        np.testing.assert_allclose(got, ref, rtol=1e-7)
+    gc = jax.grad(lambda *a: jnp.sum(closed(*a)), argnums=(0, 1, 2))(*x)
+    np.testing.assert_allclose(
+        np.asarray(gc), [np.sum(np.asarray(j)) for j in ja], rtol=1e-7
+    )
+
+
+def test_wilson_projected_density_differentiates_g():
+    """An integer-order model keeps ``g`` differentiable. Wilson (g = 2, W0 =
+    5), error-convolved line-of-sight density at one (v, R):
+
+    * at fixed potential (the ``g`` of the projection's kernel): the closed
+      form's derivative, which comes from the adaptive integral, against a
+      central difference of the adaptive density, forward and reverse;
+    * the total derivative (the model built from a traced ``g``, order
+      ``None``) against a central difference; and the two routes give the same
+      density."""
+    v, R, e = jnp.asarray(2.0), jnp.asarray(0.5), 1.0
+    wilson = lowered_projection(LIMEPYProfile.from_W0_rc(5.0, 2.0, 1.0), M, G)
+    assert wilson.components[0].kernel.order == 2
+
+    def with_g(proj, g, order):
+        kernel = LoweredKernel(g, proj.components[0].kernel.s2, order)
+        return eqx.tree_at(lambda p: p.components[0].kernel, proj, kernel)
+
+    def closed(g):
+        return with_g(wilson, g, 2).los_density(v, R, error=e)[0]
+
+    def adaptive(g):
+        return with_g(wilson, g, None).los_density(v, R, error=e)[0]
+
+    h = 1e-4
+    fd = (float(adaptive(2.0 + h)) - float(adaptive(2.0 - h))) / (2 * h)
+    value, slope = jax.value_and_grad(closed)(2.0)
+    np.testing.assert_allclose(value, adaptive(2.0), rtol=1e-8)
+    assert abs(fd) > 1e-3 * float(value)
+    np.testing.assert_allclose(slope, fd, rtol=1e-5)
+    np.testing.assert_allclose(jax.jacfwd(closed)(2.0), fd, rtol=1e-5)
+
+    def total(g):
+        proj = lowered_projection(LIMEPYProfile.from_W0_rc(5.0, g, 1.0), M, G)
+        assert proj.components[0].kernel.order is None
+        return proj.los_density(v, R, error=e)[0]
+
+    value_t, slope_t = jax.value_and_grad(total)(2.0)
+    np.testing.assert_allclose(value_t, value, rtol=1e-8)
+    fd_t = (float(total(2.0 + h)) - float(total(2.0 - h))) / (2 * h)
+    np.testing.assert_allclose(slope_t, fd_t, rtol=1e-5)
+
+
+def test_closed_form_does_not_run_the_adaptive_integral_unless_g_is_differentiated(
+    monkeypatch,
+):
+    """Differentiating a King model's error-convolved line-of-sight density in
+    (W0, r_c, ln M) must not evaluate the adaptive inner integral: ``g`` is not
+    perturbed, its tangent stays a symbolic zero through the line-of-sight
+    quadrature's derivative, and the closed form's rule computes nothing for
+    it. Needs jaxstro's replay rule with ``symbolic_zeros`` (an older jaxstro
+    instantiates the zero and the adaptive integral is traced)."""
+    calls = []
+    original = pj._convolution
+    monkeypatch.setattr(
+        pj, "_convolution", lambda *a, **k: calls.append(1) or original(*a, **k)
+    )
+
+    def density(theta, adjoint=None):
+        king = KingProfile.from_W0_rc(
+            W0=theta[0],
+            r_c=theta[1],
+            **({} if adjoint is None else dict(adjoint=adjoint)),
+        )
+        proj = lowered_projection(king, jnp.exp(theta[2]), G)
+        return proj.los_density(
+            jnp.array([0.3, 7.0]), jnp.array([0.2, 6.0]), error=1.0
+        )[:, 0]
+
+    theta = jnp.array([6.0, 1.0, jnp.log(M)])
+    forward = jax.jacfwd(partial(density, adjoint=diffrax.ForwardMode()))(theta)
+    reverse = jax.jacrev(density)(theta)
+    assert calls == []
+    assert np.all(np.isfinite(forward)) and np.all(forward != 0.0)
+    np.testing.assert_allclose(forward, reverse, rtol=1e-9)
