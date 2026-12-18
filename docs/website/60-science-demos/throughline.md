@@ -124,17 +124,19 @@ estimate hides.
 The strongest results: the inverse problem is *fundamentally* (not statistically)
 ill-posed, and the differentiable Fisher exposes it exactly.
 
-[**Birth-environment archaeology**](birth-environment.md) (B5) is the deepest. The
-environment-dependent IMF {cite:p}`Marks2012,Jerabkova2018` maps
-$(\,[\mathrm{Fe/H}],\,\log M_{\rm ecl},\,\mathrm{sfe})\to\alpha_3$, the high-mass
-slope. $\alpha_3$ is *trivially* measurable (a $\sim$40$\sigma$ top-heavy detection
-at $N=10^4$), but the map is **three-to-one**, so that one-slope channel has Fisher rank at most one; at the retained
-active-branch fiducial it has rank one. A clipped or constant branch can
-have rank zero. Extra observables and external constraints change the target. A continuum of birth
-environments produces the *identical* mass function. You cannot read a cluster's
-birth metallicity, mass, or star-formation efficiency off its IMF slope without an
-external constraint on two of the three. This is a caution for any claim that
-infers birth conditions from a present-day mass function.
+[**Birth-environment archaeology**](birth-environment.md) (B5) is the cleanest
+case. The environment-dependent IMF {cite:p}`Marks2012,Jerabkova2018` sets the
+high-mass slope $\alpha_3$ from the metallicity and the cloud-core density, and
+the density from the embedded-cluster mass and the star-formation efficiency
+$\epsilon$. A complete census of $10^5$ birth masses measures $\alpha_3$ to
+$0.0046$, calibrated over 400 catalogues, but $\alpha_3$ is one number: on the
+top-heavy branch it is linear in $([{\rm Fe/H}],\log_{10}M_{\rm ecl},\log_{10}\epsilon)$
+and the Fisher matrix of the three is rank one. At fixed metallicity a cluster
+ten times more massive with $\epsilon$ four times higher has the same core
+density and the same IMF. The finding is what the efficiency needs from outside:
+each dex of uncertainty in $\log_{10}M_{\rm ecl}$ costs $0.61$ dex in
+$\log_{10}\epsilon$, against $0.14$ dex per dex of $[{\rm Fe/H}]$, so $\epsilon$ to
+$0.1$ dex needs the cluster mass to $0.16$ dex.
 
 [**Rotation + projection**](rotation.md) (B8) is the same rank-deficiency from
 *geometry*: a cluster with Lynden-Bell rotation of strength $\lambda$ viewed at

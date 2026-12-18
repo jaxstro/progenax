@@ -1,187 +1,202 @@
 ---
 title: Birth-environment archaeology (B5)
-description: "A historical synthetic birth-mass inference demo: only the high-mass slope responds to the environment, so the mass likelihood constrains at most one combination of metallicity, cluster mass and star-formation efficiency."
+description: "A complete census of birth masses measures the high-mass IMF slope to 0.3 per cent, calibrated over 400 catalogues; the slope carries one combination of metallicity and cloud density, so the star-formation efficiency needs external priors, and the demo measures how good they must be."
 ---
 
 # Birth-environment archaeology (B5)
 
-The environment-dependent IMF {cite:p}`Marks2012,Jerabkova2018` predicts that
-**metal-poor, massive clusters form top-heavy** — a shallower high-mass slope
-$\alpha_3$. This demo asks the inverse question: given an unevolved synthetic
-birth-mass catalogue, *what about the cluster's birth conditions can you recover?*
-It assumes a complete census with exact masses, without stellar evolution or selection.
+The environment-dependent IMF {cite:p}`Marks2012,Jerabkova2018` makes the
+high-mass slope $\alpha_3$ of a star cluster depend on where it formed: metal-poor
+gas and dense cloud cores form top-heavy clusters. This demo asks the inverse
+question. Given a complete census of birth masses, what can be read off about the
+metallicity, the embedded-cluster mass and the star-formation efficiency, and what
+external information does the star-formation efficiency need?
+
+The answer has two parts. The masses measure $\alpha_3$, and the measurement is
+calibrated: from $10^5$ stars, $\alpha_3 = 1.6267 \pm 0.0046$ against a true
+$1.6247$, and the errors of 400 catalogues scatter as forecast. But $\alpha_3$ is
+one number, so it fixes one combination of the three birth parameters. With
+external priors on the metallicity and the embedded-cluster mass, the
+star-formation efficiency follows; it is known to $0.1$ dex when
+$\log_{10} M_{\rm ecl}$ is known to $0.16$ dex and $[{\rm Fe/H}]$ to $0.1$ dex.
 
 ```{note}
-The numerical results and figure below are the historical 2026-06-12 CPU/float64
-run recorded in `scripts/demo_birth_environment.py`. They have not been rerun
-or qualified for optimizer convergence and repeated-catalogue coverage here.
-The structural rank argument follows from the stated forward model; the
-reported fit uncertainties use observed likelihood curvature.
+Numbers and figure from the 2026-12-18 CPU float64 run of
+`scripts/demo_birth_environment.py` (seed 0, wall time about 10 s). All seven
+gates passed.
 ```
 
 ## The forward model
 
-`BirthEnvironment` carries three birth parameters — metallicity $[\mathrm{Fe/H}]$,
-embedded-cluster mass $\log_{10}(M_{\rm ecl}/M_\odot)$, and star-formation efficiency
-$\mathrm{sfe}=M_{\rm ecl}/M_{\rm cl}$ — and `env_to_imf_params` (the Jerabkova generalized relation) maps
-them to the high-mass IMF slope $\alpha_3$, holding the low-mass slopes at their
-canonical Kroupa {cite:p}`Kroupa2001` values. The truth here is a metal-poor,
-massive cluster:
+`BirthEnvironment` carries three birth parameters: metallicity $[{\rm Fe/H}]$,
+embedded-cluster stellar mass $M_{\rm ecl}$, and star-formation efficiency
+$\epsilon = M_{\rm ecl}/M_{\rm cl}$, the fraction of the cloud core turned into
+stars. `env_to_imf_params` (model `jerabkova_generalized`) maps them to the IMF.
+The radius–mass relation $r_h = 0.1\,{\rm pc}\,(M_{\rm ecl}/M_\odot)^{0.13}$
+{cite:p}`MarksKroupa2012` gives the cloud-core density
+$\rho_{\rm cl} = 3M_{\rm ecl}/(8\pi r_h^3\epsilon)$, and the high-mass slope reads
+the metallicity and that density:
+
+```{math}
+:label: b5-x
+x = -0.14\,[{\rm Fe/H}] + 0.99\log_{10}\!\left(\frac{\rho_{\rm cl}}{10^6\,M_\odot\,{\rm pc^{-3}}}\right)
+  = -0.14\,[{\rm Fe/H}] + 0.6039\log_{10}\!\frac{M_{\rm ecl}}{10^6\,M_\odot}
+    + 0.2161 - 0.99\log_{10}\frac{\epsilon}{0.33},
+```
+
+```{math}
+:label: b5-alpha3
+\alpha_3 = \begin{cases} 1.94 - 0.41\,x, & x \ge -0.87,\\ 2.3, & x < -0.87. \end{cases}
+```
+
+Below $1\,M_\odot$ the IMF keeps its canonical slopes $1.3$ and $2.3$
+{cite:p}`Kroupa2001` on $0.08$–$1\,M_\odot$; the upper mass limit is
+$100\,M_\odot$. The constant $0.2161$ follows from the $8\pi$ half-mass density of
+{cite:t}`MarksKroupa2012`, which reproduces the densities the
+$\alpha_3$–$\rho_{\rm cl}$ relation was fitted to (see
+`progenax.imf.environment.density`).
+
+The truth is a metal-poor, massive cluster with a dense core:
 
 ```{math}
 :label: b5-truth
-[\mathrm{Fe/H}] = -1.5,\quad \log M_{\rm ecl} = 6.5,\quad \mathrm{sfe}=0.3
-\;\xrightarrow{\;\text{Jerabkova}\;}\; \alpha_3 = 1.625
+[{\rm Fe/H}] = -1.5,\quad \log_{10}(M_{\rm ecl}/M_\odot) = 6.5,\quad \epsilon = 0.3
+\;\Longrightarrow\; \rho_{\rm cl} = 3.7\times10^{6}\,M_\odot\,{\rm pc^{-3}},\quad
+x = 0.769,\quad \alpha_3 = 1.6247,
 ```
 
-— strongly **top-heavy** versus the canonical $\alpha_3=2.3$. We sample
-$N=10^5$ stars from this IMF and ask what they reveal.
+strongly top-heavy against the canonical $2.3$. The truth lies $1.64$ in $x$
+above the branch point, $145$ times the error on $x$ from $10^5$ stars, so the fit
+never sees the canonical branch.
 
-## Inputs and assumptions
-
-The fit recovers **one parameter**, the high-mass IMF slope $\alpha_3$. The three
-*birth-environment* axes are the scientific quantities of interest, but — as the
-next sections show — they are **not** individually recoverable; they are held at
-truth and enter only through $\alpha_3$.
-
-```{list-table} Model inputs
-:header-rows: 1
-:label: tbl-b5-inputs
-
-* - Input
-  - Meaning and role
-  - Status (fiducial)
-* - $\alpha_3$
-  - High-mass IMF slope — **the one observable**, read from the masses via $\sum_i\log p(m_i\mid\alpha_3)$ (`A3_BOX=(1.0,3.0)`).
-  - **recovered** (truth $\approx1.62$)
-* - $[\mathrm{Fe/H}]$, $\log M_{\rm ecl}$, sfe
-  - The three `BirthEnvironment` axes that map to $\alpha_3$ via `env_to_imf_params`; gradients $(0.057,-0.248,+0.588)$ — $\log M_{\rm ecl}$ is the strongest lever.
-  - known / fixed at truth (`-1.5, 6.5, 0.3`); **degenerate** (see below)
-* - $\alpha_3^{\rm canon}$
-  - Canonical (Kroupa) slope the top-heavy detection is measured against (sets $\Delta\alpha_3$ for the forecast).
-  - known / fixed (`ALPHA3_CANON=2.3`)
-* - IMF (low-mass)
-  - Four-segment broken-power-law slopes/bounds in `IMFParams`, sampled by `sample_masses_from_params`; `env_to_imf_params` varies **only** $\alpha_3$.
-  - known / fixed
-* - $N_\star$
-  - Number of sampled stars; sets the Fisher normalization and the $N^{-1/2}$ precision floor.
-  - known / fixed ($10^5$)
-* - `N_ADAM`, `n_emp`, `SEED`, `COND_GATE`, `RECOVERY_NSIG`
-  - Adam steps (400), empirical-CRLB draw size ($10^4$), seeds, the rank-deficiency condition gate ($10^8$), recovery pull gate ($3\sigma$).
-  - numerical choices
-```
-
-:::{important}
-:label: imp-b5-degeneracy
-**With only $\alpha_3$ varying, the masses constrain at most one local combination
-of the three birth parameters.** Write $\boldsymbol\theta$ for those parameters
-and $I_{\alpha_3}=\mathbb E[(\partial_{\alpha_3}\log p)^2]$ for the scalar
-information of the catalogue likelihood $p$. Then
-```{math}
-\mathcal F_{\rm env}
-= I_{\alpha_3}\,(\nabla_{\boldsymbol\theta}\alpha_3)
-                  (\nabla_{\boldsymbol\theta}\alpha_3)^\top,
-\qquad \operatorname{rank}(\mathcal F_{\rm env})\le1.
-```
-The rank is one in an informative active interior, with two zero eigenvalues;
-it is zero where the mapping is locally constant. This is structural: more
-stars shrink $\sigma_{\alpha_3}$ but the two flat directions stay flat at any $N$.
-Externally fixing the other two parameters is one way to recover the remaining one
-— the same role that an externally-calibrated $\epsilon$ plays in B12. Note the
-gradient magnitudes (and which axis is the weak one) are a *local* linearization at
-the fiducial point; the Jeřábková relation is nonlinear.
-:::
-
-## What you CAN read off the masses: $\alpha_3$
-
-A direct maximum-likelihood fit of the high-mass slope (the per-star IMF
-log-likelihood $\sum_i \log p(m_i\mid\alpha_3)$, differentiable in $\alpha_3$)
-recovers it cleanly:
-
-```{list-table}
-:header-rows: 1
-
-* - quantity
-  - truth
-  - recovered
-* - $\alpha_3$
-  - $1.6247$
-  - $1.6249 \pm 0.0054$  (pull $+0.04\sigma$)
-```
-
-The script constructs an $N^{-1/2}$ forecast by dividing the fitted observed
-curvature by $N$, then rescaling it to other sample sizes. Its 12 independent
-$N=10^4$-star refits give a recorded scatter $0.0144$ against the curvature-based
-forecast $0.0170$ (ratio $0.85$). This is a bounded consistency exposure, not an
-independently derived expected-information Cramér–Rao bound or a calibrated
-coverage measurement. Under the complete-census model the historical forecast
-gives a $\sim40\sigma$ separation from the canonical slope at $N=10^4$.
-
-## What you CANNOT: the birth environment
-
-The map $(\,[\mathrm{Fe/H}],\,\log M_{\rm ecl},\,\mathrm{sfe})\to\alpha_3$ is
-many-to-one. In the active interior the masses constrain one local combination — the gradient
-direction
+On the top-heavy branch $\alpha_3$ is linear in
+$\mathbf e = ([{\rm Fe/H}],\,\log_{10}M_{\rm ecl},\,\log_{10}\epsilon)$, with
 
 ```{math}
 :label: b5-grad
-\frac{\partial\alpha_3}{\partial([\mathrm{Fe/H}],\,\log M_{\rm ecl},\,\mathrm{sfe})}
-= (0.057,\; -0.248,\; 0.588),
+\mathbf g = \frac{\partial\alpha_3}{\partial\mathbf e} = 0.41\,(0.14,\; -0.6039,\; 0.99)
+          = (0.0574,\; -0.2476,\; 0.4059).
 ```
 
-The script illustrates this with the curvature-based outer product $\,\mathcal F_{\rm env} =
-(\nabla_{\rm env}\alpha_3)(\nabla_{\rm env}\alpha_3)^\top/\sigma_{\alpha_3}^2\,$ is
-**rank 1**. Its eigenvalues come out
+## Method
+
+**The fit.** For each catalogue the demo maximises the exact likelihood
+$\ln L(\alpha_3) = \sum_i \ln p(m_i\mid\alpha_3)$ of the broken power law
+(`log_prob_masses`). $\ln L$ is concave in $\alpha_3$, so Newton's method from the
+canonical slope converges; it stops when the step falls below $10^{-10}$ of the
+forecast error. Every fit, the fiducial one and all 400 of the pull test, took
+eight steps.
+
+**The error.** The forecast is the Cramér–Rao bound
+$\sigma(\alpha_3) = (N I_1)^{-1/2}$, with the expected information per star
 
 ```{math}
-:label: b5-eig
-\lambda(\mathcal F_{\rm env}) = (-1.8\times10^{-12},\;\; 1.8\times10^{-12},\;\;
-1.4\times10^{4}),
+:label: b5-fisher
+I_1 = \int p(m\mid\alpha_3)\left[\frac{\partial\ln p(m\mid\alpha_3)}{\partial\alpha_3}\right]^2 dm
+    = 0.4667,
 ```
 
-— two of them numerical zero relative to the nonzero eigenvalue. The reported
-condition number $\sim10^{304}$ uses the script's $10^{-300}$ denominator floor;
-the exact rank-deficient matrix has infinite condition number. There are
-**two flat directions**: a continuum of metallicities, cluster masses, and
-efficiencies all produce the *same* $\alpha_3$ and hence the *same* mass spectrum.
-Recovering the full environment needs two independent additional constraints
-that resolve those directions. Fixing the other two parameters is a sufficient
-choice when the remaining dependence is invertible locally.
+computed by Gauss–Legendre quadrature in $\ln m$ on each IMF segment. Doubling the
+nodes changes it by $3\times10^{-15}$ of itself, and the same quadrature
+integrates the IMF to one within the rounding error.
 
-This is the honest scientific message: *the IMF slope is an observable; the birth
-environment is an inference with two irreducible degeneracies.*
+**The gradient.** $\mathbf g$ comes from automatic differentiation of
+`env_to_imf_params`. It equals the closed form {eq}`b5-grad` to $2\times10^{-16}$.
 
-## Interpretation — why the degeneracy is fundamental
+**The gates,** frozen before the run:
 
-**It is the structure of the map, not measurement noise.** The two zero eigenvalues
-in {eq}`b5-eig` come from the scalar map itself, so they do not shrink with
-better data. More stars *do* tighten $\sigma_{\alpha_3}$ — the one well-measured
-eigenvalue (the $1.4\times10^{4}$) grows $\propto N$ — but the two machine-precision
-zeros **stay zero at any sample size**. This is qualitatively different from a "we
-need a bigger survey" degeneracy: no amount of data recovers the birth environment
-from the masses alone. That is what makes it a *floor* rather than a *forecast*.
+| Gate | Criterion | Measured |
+|---|---|---|
+| $\alpha_3$ pulls of 400 catalogues of $10^4$ stars, KS against $\mathcal N(0,1)$ | $p > 0.01$ | $p = 0.046$ |
+| pull mean | $< 3/\sqrt{400} = 0.150$ | $+0.096$ |
+| pull standard deviation | $\lvert s - 1\rvert < 3/\sqrt{2\cdot399} = 0.106$ | $1.021$ |
+| every Newton fit converged | all | $401/401$ |
+| automatic gradient against the closed form | $< 10^{-12}$ | $2.2\times10^{-16}$ |
+| prior-sweep formula against the matrix inverse | $< 10^{-10}$ | $4.5\times10^{-13}$ |
+| truth on the top-heavy branch | $> 10\,\sigma(x)$ | $145\,\sigma(x)$ |
 
-**Reading the one direction you do constrain.** The gradient {eq}`b5-grad` is the
-single combination of birth parameters that the mass spectrum measures, and its
-structure is physical. The signs match the environment-dependent IMF:
-$\partial\alpha_3/\partial[\mathrm{Fe/H}] > 0$ (metal-poor $\Rightarrow$ smaller
-$\alpha_3$ $\Rightarrow$ top-heavier) and $\partial\alpha_3/\partial\log M_{\rm ecl} < 0$
-(more massive $\Rightarrow$ top-heavier). And per a *natural* variation of each
-parameter ($\Delta[\mathrm{Fe/H}]\sim1$ dex, $\Delta\log M_{\rm ecl}\sim1$ dex,
-$\Delta\mathrm{sfe}\sim0.3$), the embedded-cluster mass and the star-formation
-efficiency are the **strong** levers and the metallicity the **weak** one — so in
-this regime the high-mass IMF slope encodes cluster mass and efficiency far more
-than metallicity.
+## What the masses measure: $\alpha_3$
 
-**The implication for IMF archaeology.** This is a caution for the IGIMF /
-top-heavy-IMF program. Inferring a cluster's birth conditions from the assumed unevolved
-mass census reads a **one-dimensional** quantity ($\alpha_3$) and projects it back
-onto a **three-dimensional** birth-parameter space — a non-invertible projection. The
-honest statement is *"the IMF is top-heavy, consistent with $\alpha_3 = X$"*, **not**
-*"therefore it formed at metallicity $Y$, embedded-cluster mass $Z$, and efficiency
-$W$."* Breaking the degeneracy requires supplying **two of the three independently**
-— e.g. a spectroscopic $[\mathrm{Fe/H}]$ *and* a dynamical $M_{\rm ecl}$ — at which
-point the third follows from $\alpha_3$.
+From the fiducial catalogue of $10^5$ stars ($17\,319$ of them above
+$1\,M_\odot$):
+
+```{math}
+\hat\alpha_3 = 1.6267 \pm 0.0046 \quad (\text{truth } 1.6247,\ \text{pull } +0.44).
+```
+
+The error from the observed curvature of $\ln L$ at the fit is also $0.0046$.
+Over 400 catalogues of $10^4$ stars the forecast error is $0.0146$ and the
+measured scatter is $0.0149$; the pulls have mean $+0.096$ and standard deviation
+$1.021$, both inside their gates. The top-heavy slope is $(2.3-1.6247)/0.0146 = 46$
+times the error at $N=10^4$, and the Cramér–Rao line in panel (d) crosses a
+$3\sigma$ detection near $N \approx 40$ stars (a forecast, not tested at that
+$N$).
+
+Where the information comes from matters for a real survey. Of the $0.4667$ per
+star, $46$ per cent comes from the shape of the mass function above
+$1\,M_\odot$ and the rest from the count of stars above $1\,M_\odot$, the
+fraction $0.1746$ that a top-heavy IMF raises. A survey that uses only the shape
+above $1\,M_\odot$ gets $\sigma(\alpha_3) = 0.0068$ from $10^5$ stars, $1.5$ times
+the complete-census error.
+
+## What they cannot measure alone: the birth environment
+
+$\alpha_3$ is one number, and on the top-heavy branch it is linear in the three
+birth parameters, so the masses constrain one combination of them,
+$\mathbf g\cdot\mathbf e$. The Fisher matrix of the birth parameters is
+
+```{math}
+:label: b5-fenv
+\mathcal F_{\rm env} = \frac{\mathbf g\,\mathbf g^{\mathsf T}}{\sigma(\alpha_3)^2},
+```
+
+rank one by construction: at $N=10^5$ its one non-zero eigenvalue is
+$1.07\times10^4$ and the other two are $1.6\times10^{-16}$ of it. This is a property
+of the model, checked by the demo, not a finding; more stars raise the one
+eigenvalue in proportion to $N$ and leave the other two at zero.
+
+The flat directions have a physical reading. At fixed metallicity, $x$ depends on
+the cloud-core density alone, so the iso-$\alpha_3$ lines in panel (a) are lines of
+constant $\rho_{\rm cl}$: $\epsilon \propto M_{\rm ecl}^{0.61}$. A cluster ten times
+more massive with $\epsilon$ four times higher has the same core density and the
+same IMF. Along the third direction, $0.23$ dex of $\log_{10}M_{\rm ecl}$ trades
+for $1$ dex of $[{\rm Fe/H}]$ at fixed $\epsilon$.
+
+## The finding: what the star-formation efficiency needs
+
+With Gaussian external priors of widths $\sigma_{\rm F}$ on $[{\rm Fe/H}]$ and
+$\sigma_{\rm L}$ on $\log_{10}M_{\rm ecl}$, and none on $\epsilon$, the model is
+linear and the posterior of $\log_{10}\epsilon$ is Gaussian with
+
+```{math}
+:label: b5-sweep
+\sigma(\log_{10}\epsilon)^2 =
+\frac{\sigma(\alpha_3)^2 + g_{\rm F}^2\sigma_{\rm F}^2 + g_{\rm L}^2\sigma_{\rm L}^2}{g_\epsilon^2},
+```
+
+exact for this model. Panel (b) maps it at $N = 10^5$; the demo checks it against
+the inverse of $\mathcal F_{\rm env}$ plus the prior precision to
+$4.5\times10^{-13}$.
+
+- **The floor.** With both priors exact, $\sigma(\log_{10}\epsilon) = 0.011$ dex, set
+  by the $\alpha_3$ error alone.
+- **The cluster mass dominates.** Each dex of prior width on $\log_{10}M_{\rm ecl}$
+  costs $0.61$ dex in $\log_{10}\epsilon$; each dex on $[{\rm Fe/H}]$ costs only $0.14$
+  dex. The metallicity enters $x$ weakly, $0.14$ per dex against $0.60$ per dex of
+  cluster mass.
+- **What typical priors give:**
+
+| $\sigma_{\rm F}$ [dex] | $\sigma_{\rm L}$ [dex] | $\sigma(\log_{10}\epsilon)$ [dex] | $\epsilon$ known to a factor |
+|---|---|---|---|
+| $0.1$ | $0.1$ | $0.064$ | $1.16$ |
+| $0.1$ | $0.2$ | $0.123$ | $1.33$ |
+| $0.1$ | $0.3$ | $0.184$ | $1.53$ |
+| $0.2$ | $0.3$ | $0.186$ | $1.53$ |
+| $0.1$ | $0.5$ | $0.306$ | $2.02$ |
+
+- **A $0.1$ dex efficiency** needs the embedded-cluster mass to $0.16$ dex (with
+  $[{\rm Fe/H}]$ to $0.1$ dex). Doubling the metallicity error from $0.1$ to $0.2$
+  dex hardly matters ($0.184 \to 0.186$ dex); the mass prior sets the answer.
 
 ## Figure
 
@@ -189,47 +204,45 @@ point the third follows from $\alpha_3$.
 :label: sci-birth-environment
 :width: 100%
 
-**Birth-environment archaeology** (`scripts/demo_birth_environment.py`, historical
-2026-06-12 run; panel gates reported passing in its run record).
-**(a)** The sampled high-mass IMF $dN/d\log m$ with the top-heavy truth slope
-($\alpha_3=1.62$) and the canonical $2.3$ for reference. **(b)** Forecast: the
-curvature-based $\sigma(\alpha_3)\propto N^{-1/2}$ forecast (green, labelled
-CRLB in the retained figure) with the 12-refit scatter (black square)
-and the $|\Delta\alpha_3|/3$ detection threshold.
-**(c)** The environment degeneracy: $\alpha_3$ over the $([\mathrm{Fe/H}],\log
-M_{\rm ecl})$ plane (sfe fixed); the recovered-$\alpha_3$ **ridge** (vermilion)
-passes through the truth ★, and every point on it is an equally good fit.
+**What a birth-mass census says about the birth environment**
+(`scripts/demo_birth_environment.py`, 2026-12-18). **(a)** Lines of constant
+$\alpha_3$ in the plane of embedded-cluster mass and star-formation efficiency at
+the true $[{\rm Fe/H}] = -1.5$; they are lines of constant cloud-core density,
+$\epsilon \propto M_{\rm ecl}^{0.61}$. The band is $\hat\alpha_3 \pm 1\sigma$ from
+$10^5$ stars and the star the truth: every point in the band fits the masses
+equally well. **(b)** The posterior width of $\log_{10}\epsilon$ against the prior
+widths on $[{\rm Fe/H}]$ and $\log_{10}M_{\rm ecl}$, at $N=10^5$, from
+{eq}`b5-sweep`; the floor with exact priors is $0.011$ dex. **(c)** Pulls of
+$\hat\alpha_3$ over 400 catalogues of $10^4$ stars against $\mathcal N(0,1)$: mean
+$+0.096$, standard deviation $1.021$, KS $p = 0.046$. **(d)** The Cramér–Rao bound
+on $\alpha_3$ against $N$, with the measured scatter of the pull test at
+$N=10^4$ ($0.0149$ against $0.0146$) and the $3\sigma$ detection level of the
+top-heavy slope.
 :::
 
 ## Caveats
 
 ```{warning}
-- **Mass channel only, complete census.** The likelihood assumes every star is
-  observed with a known mass and no selection/incompleteness. The strong $\alpha_3$
-  constraint partly comes from the high-mass *fraction* (the normalization), which a
-  realistic high-mass-only survey would not deliver; the slope alone is weaker.
-- **The "$N\sim60$" number is an unqualified extrapolation.** The script builds
-  its $N^{-1/2}$ forecast from one fitted curvature; the independent-refit
-  exposure is at $N=10^4$. Small-sample coverage and optimizer convergence
-  have not been established by that calculation.
-- **Default (high-mass-only) environment dependence.** Only $\alpha_3$ varies with
-  the environment here (`include_lowmass_variation=False`); turning on the Marks
-  low-mass-slope variation can add a second independent slope direction in
-  active interiors. All three slopes still depend on at most metallicity and
-  one density combination, so the three-parameter mass-only information has
-  rank at most two. Below the switch, where $\alpha_3$ is canonical, the
-  high-mass direction vanishes and the rank drops further.
-- **Clean Jerabkova relation.** Truth and fit share the same $\alpha_3(\text{env})$
-  map; the demo isolates the *inverse-problem structure*, not relation
-  uncertainty.
-- **Perfect, complete mass census.** Every star's mass is known exactly — there is
-  no mass-measurement error and no $\epsilon$-analogue (contrast B12); the
-  $\alpha_3$ uncertainty is the inverse-Hessian (`fisher_cov`) Gaussian
-  approximation, and the MLE is seeded at the truth (a convergence check, not a
-  multimodality test).
-- **The degeneracy figure is a 2-D slice.** Panel (c) plots $\alpha_3$ over
-  $([\mathrm{Fe/H}],\log M_{\rm ecl})$ at **fixed** sfe; the visualized ridge is one
-  slice of the true 3-D degenerate surface.
+- **Complete census of exact birth masses.** No mass errors, no selection, no
+  stellar evolution, no unresolved binaries. Of these, unresolved binaries
+  (B4) and the loss of massive stars to evolution matter most for a real cluster.
+- **Truth and fit share the relation.** The Jerabkova relation and its
+  coefficients are taken as exact; their own uncertainty (the scatter of the
+  $\alpha_3$–$\rho_{\rm cl}$ calibration) is not propagated and would add to
+  $\sigma(\alpha_3)$ in {eq}`b5-sweep`.
+- **Only $\alpha_3$ responds to the environment here**
+  (`include_lowmass_variation=False`). With the low-mass variation of
+  {cite:t}`Marks2012` switched on, the low-mass slopes respond to the metallicity
+  alone, which separates $[{\rm Fe/H}]$ from the core density and can raise the
+  rank to two. Every slope depends only on $[{\rm Fe/H}]$ and $\rho_{\rm cl}$, so
+  the rank cannot reach three: $M_{\rm ecl}$ and $\epsilon$ stay tied through the
+  density.
+- **Linear only on the top-heavy branch.** Near $x = -0.87$ the slope switches
+  to the canonical value and the sweep formula stops being exact. The truth is
+  $145\,\sigma(x)$ from the switch.
+- **Gaussian priors on $[{\rm Fe/H}]$ and $\log_{10}M_{\rm ecl}$,** independent of
+  each other. A dynamical mass and a spectroscopic metallicity are close to that;
+  correlated priors change the numbers in the table but not the formula's form.
 ```
 
 ## How to run
@@ -241,6 +254,7 @@ env -u VIRTUAL_ENV uv run --no-sync python scripts/demo_birth_environment.py
 ## References
 
 The environment-dependent IMF relations are {cite:t}`Marks2012` and
-{cite:t}`Jerabkova2018`; the canonical low-mass slopes are {cite:t}`Kroupa2001`.
-The `BirthEnvironment` + `env_to_imf_params` API is documented on the
+{cite:t}`Jerabkova2018`; the radius–mass relation and half-mass density are
+{cite:t}`MarksKroupa2012`; the canonical slopes are {cite:t}`Kroupa2001`. The
+`BirthEnvironment` and `env_to_imf_params` interface is documented on the
 [environment-dependent IMF](../10-theory/imfs/environment.md) theory page.

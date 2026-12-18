@@ -61,8 +61,8 @@ seeds + methods showcases):
   - Can the substructure $\mathcal{Q}$ and mass segregation $\Lambda_{\rm MSR}$ be computed exactly and differentiated?
   - yes: equal to SciPy to $4\times10^{-16}$; derivatives match finite differences within their error bound
 * - [Birth environment](birth-environment.md) (B5)
-  - Read the birth conditions off the IMF?
-  - $\alpha_3$ yes; environment **rank-1 unrecoverable**
+  - What does a birth-mass census say about the star-formation efficiency?
+  - $\alpha_3$ to $0.0046$ from $10^5$ stars (calibrated over 400 catalogues); it fixes one combination of the birth parameters, so $\epsilon$ to $0.1$ dex needs $\log_{10}M_{\rm ecl}$ to $0.16$ dex
 * - [Binary mass function](binary-mass-function.md) (B4)
   - Recover $f_b$ from the unresolved-binary distortion?
   - yes — ignoring Moe $P$–$q$ coupling biases it $-3.6\sigma$
@@ -140,7 +140,7 @@ python scripts/demo_halo_core.py           # B3 (~4 min, MLE-compile-dominated)
 python scripts/demo_binary_energy_budget.py  # B9 (~2.7 min)
 python scripts/demo_king_concentration.py    # B11 (~6.5 min)
 python scripts/demo_diff_diagnostics.py      # B10 (~90 s)
-python scripts/demo_birth_environment.py     # B5 (~7 s)
+python scripts/demo_birth_environment.py     # B5 (~10 s)
 python scripts/demo_binary_mass_function.py  # B4 (ZAMS relations in-package via progenax.stellar)
 python scripts/demo_binary_dynamical_mass.py # B12 (~90 s; kinematic companion to B4)
 python scripts/demo_anisotropy.py            # B6 (~6 min)
