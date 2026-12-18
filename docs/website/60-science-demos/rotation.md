@@ -5,8 +5,8 @@ description: "A Lynden-Bell rotating Plummer cluster viewed at an inclination. B
 
 # Rotation & the $\lambda$–inclination degeneracy (B8)
 
-The numbers below were measured on 2026-12-11 with `scripts/demo_rotation.py`
-(CPU, `float64`). A rotating cluster is viewed at an inclination $i$, and the
+The numbers below were measured on 2026-12-18 with `scripts/demo_rotation.py`
+(CPU, `float64`, wall $\approx 20$ s; ALL PASS). A rotating cluster is viewed at an inclination $i$, and the
 recovered rotation depends on a **line-of-sight projection**: the mean
 line-of-sight velocity measures the product $\lambda\sin i$, never the rotation
 strength $\lambda$ alone.
@@ -37,7 +37,15 @@ spherical). The profile is not linear in $x$: it rises steeply through the
 centre, because a star near the axis still carries $|v_\phi|\sim v/2$, and then
 falls with the velocity dispersion (panel b). The amplitude $A=\lambda\sin i$ is
 fitted against a template $g$ built from an independent $4\times10^5$-star model
-of the same mass.
+of the same mass. Both the binned means $\bar v_k$ (standard errors $s_k$) and the
+template $g_k$ (standard errors $s_{g,k}$, 0.22 of the data's) carry sampling
+noise, so $A$ is the maximum-likelihood estimate for Gaussian errors in both,
+
+```{math}
+:label: b8-chi2
+\chi^2(A)=\sum_{k=1}^{16}\frac{(\bar v_k-A\,g_k)^2}{s_k^2+A^2 s_{g,k}^2},
+\qquad \sigma_A^2=\frac{2}{\chi^{2\,\prime\prime}(\hat A)} .
+```
 
 ```{list-table}
 :header-rows: 1
@@ -47,7 +55,10 @@ of the same mass.
   - recovered
 * - $A=\lambda\sin i$
   - $0.520$ ($\lambda=0.6$, $i=60^\circ$)
-  - $0.507\pm0.012$ (pull $-1.02$)
+  - $0.507\pm0.012$ (pull $-1.02$, two-sided $p=0.31$)
+* - $\chi^2$ of the model at the true $A$
+  - $\chi^2_{16}$
+  - $17.3$ ($p=0.37$); at $\hat A$, $16.2$ for 15 degrees of freedom
 ```
 
 ## Inputs and assumptions
@@ -75,7 +86,7 @@ of the same mass.
   - Pure inclination tilt about sky $x$, no position angle; systemic velocity and centre known.
   - model assumption
 * - bins, gates
-  - 16 sky-$x$ quantile bins (min 30 stars); gates: self-consistency $4\sigma$, recovery $3\sigma$, degeneracy $10^{-12}$.
+  - 16 equal-count sky-$x$ bins ($1250$ stars each); gates: $\chi^2_{16}$ at the true $A$ and the pull of $\hat A$ each at $p>0.01$; degeneracy to the rounding of the bin sums, $(n-1)\epsilon = 6\times10^{-12}$.
   - numerical choices
 ```
 
@@ -86,16 +97,17 @@ $\lambda$ and $i$ enter {eq}`b8-vlos` only through their product, so the
 $(\lambda,i)$ Fisher information of the sky-$x$ profile is rank 1. The demo
 checks this on the model sample rather than assuming it: the predicted profiles
 for $(\lambda,i)=(0.6,60^\circ)$ and $(0.9,35.3^\circ)$, which share
-$A=0.520$, agree to $2\times10^{-16}$. Every $(\lambda,i)$ on
+$A=0.520$, agree to $2\times10^{-16}$, inside the $6\times10^{-12}$ rounding of
+the bin sums. Every $(\lambda,i)$ on
 $\lambda=\hat A/\sin i$ fits equally well (panel c).
 
 Lynden-Bell rotation adds one piece of information that solid-body rotation did
-not have: $\lambda\le1$, so $\sin i\ge\hat A$. The fit gives $i>30^\circ$ at
+not have: $\lambda\le1$, so $\sin i\ge\hat A$. The fit gives $i>30.5^\circ$ at
 $N=2\times10^4$, from the velocities alone.
 
 Binning also in sky $y$ would break the exact degeneracy, because sky $y=y\cos i-z\sin i$
 sorts stars into bins differently at different $i$. The breaking is weak: the
-two $(\lambda,i)$ above differ by at most $0.13$ pc Myr$^{-1}$ in a
+two $(\lambda,i)$ above differ by at most $0.13$ km s$^{-1}$ in a
 $16\times4$ map, $0.7$ standard errors of a 2D bin at $N=2\times10^4$. A
 quantitative 2D forecast is not made here.
 

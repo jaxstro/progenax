@@ -30,30 +30,37 @@ Physical bound: lam <= 1, so the measured A gives a LOWER limit on the
 inclination, sin(i) >= A.
 
 Channels & method: build_cluster(rotation=lam) for the truth; ``project_los`` ->
-binned <v_los>(x_sky) with per-bin SE; the template g from an independent model
-sample (N_MODEL stars, Rao-Blackwellized with |v|/2); weighted least squares for
-A (linear, closed form); the rank-1 (lam, i) Fisher from dA/d(lam, i) =
-(sin i, lam cos i).
+<v_los> in 16 equal-count sky-x bins with per-bin standard errors; the template g
+from an independent model sample (N_MODEL stars, Rao-Blackwellized with |v|/2).
+Both the binned means and the template carry sampling noise, so A is the
+maximum-likelihood estimate for Gaussian errors in both,
+
+    chi2(A) = sum_k (vbar_k - A g_k)^2 / (se_k^2 + A^2 se_g,k^2),
+
+minimized in one dimension, with sigma(A)^2 = 2 / chi2''(A_hat).
 
 Gates (exit 0 = all pass):
-  * self-consistency: the template at the true A matches the binned <v_los>;
-  * A = lam sin(i) recovered within 3 sigma;
+  * the model at the true A describes the binned <v_los>: chi2_16(A_true), p > 0.01;
+  * A = lam sin(i) recovered: two-sided p of the pull > 0.01;
   * DEGENERACY: on the model sample, two (lam, i) with the same lam sin(i) give
-    sky-x profiles equal to 1e-12 (so the (lam, i) Fisher is rank 1);
-  * forecast sigma(A) ~ N^-1/2.
+    the same sky-x profile to the rounding of the bin sums, (n - 1) eps.
 
 Usage:
     env -u VIRTUAL_ENV uv run --no-sync python scripts/demo_rotation.py
 """
 
 import os
+import shutil
 import sys
 
 import jax
 import jax.numpy as jnp
 import numpy as np
+from scipy import optimize, stats
 
 jax.config.update("jax_enable_x64", True)
+
+from jaxstro.units import STELLAR
 
 from progenax import PlummerProfile, build_cluster
 
@@ -72,9 +79,9 @@ N_MODEL = 400_000  # template sample: its standard error is 0.22 of the data's
 SEED = 0
 
 K_BINS = 16
-SELFCON_NSIG = 4.0
-RECOVERY_NSIG = 3.0
-COND_GATE = 1e8
+P_MIN = 0.01  # significance level of each statistical gate
+KMS = STELLAR.velocity_scale_km_s  # km/s per pc/Myr
+EPS = np.finfo(np.float64).eps
 
 
 def project_los(pos, vel, incl):
@@ -90,13 +97,15 @@ def project_los(pos, vel, incl):
 
 
 def _bin(sky_x, values, edges):
-    idx = np.clip(np.searchsorted(edges, sky_x, side="right") - 1, 0, K_BINS - 1)
+    """Mean, standard error of the mean, and count in each sky-x bin. The interior
+    edges assign every star (the outer edges are the sample extremes)."""
+    idx = np.searchsorted(edges[1:-1], sky_x, side="right")
     mean, se, n = [], [], []
     for k in range(K_BINS):
         sel = idx == k
         n.append(int(sel.sum()))
         mean.append(float(np.mean(values[sel])))
-        se.append(float(np.std(values[sel]) / np.sqrt(max(n[-1], 1))))
+        se.append(float(np.std(values[sel], ddof=1) / np.sqrt(n[-1])))
     return np.array(mean), np.array(se), np.array(n)
 
 
@@ -111,9 +120,8 @@ def build_truth_data():
     sky_x, _sky_y, v_los = project_los(ic.positions, ic.velocities, INCL_TRUE)
     edges = np.quantile(sky_x, np.linspace(0, 1, K_BINS + 1))
     x_mid, _, _ = _bin(sky_x, sky_x, edges)
-    vbar, se, n = _bin(sky_x, v_los, edges)
-    wt = (n >= 30).astype(float)
-    return edges, x_mid, vbar, se, wt, ic.positions, ic.velocities
+    vbar, se, _ = _bin(sky_x, v_los, edges)
+    return edges, x_mid, vbar, se, ic.positions, ic.velocities
 
 
 def build_template(edges):
@@ -139,12 +147,16 @@ def predicted_maps(pos, vel, lam, incl, x_edges, y_edges):
     los = np.array([0.0, np.sin(incl), np.cos(incl)])
     per_star = 0.5 * lam * np.linalg.norm(vel, axis=1) * (phi_hat @ los)
     sky_x, sky_y, _ = project_los(pos, vel, incl)
-    one_d, _, _ = _bin(sky_x, per_star, x_edges)
+    one_d, _, n = _bin(sky_x, per_star, x_edges)
     two_d = (
         np.histogram2d(sky_x, sky_y, [x_edges, y_edges], weights=per_star)[0]
         / (np.histogram2d(sky_x, sky_y, [x_edges, y_edges])[0])
     )
-    return one_d, two_d
+    return one_d, two_d, int(n.max())
+
+
+def chi2_amplitude(A, vbar, se, g, g_se):
+    return jnp.sum((vbar - A * g) ** 2 / (se**2 + (A * g_se) ** 2))
 
 
 def main():
@@ -157,97 +169,80 @@ def main():
         f"-> amplitude A = lam sin(i) = {A_true:.4f}"
     )
 
-    edges, x_mid, vbar, se, wt, pos, vel = build_truth_data()
+    edges, x_mid, vbar, se, pos, vel = build_truth_data()
     g, g_se, mpos, mvel = build_template(edges)
-    use = wt > 0
 
     # The degeneracy is a property of the channel, checked on the model sample:
     # two (lam, i) with the same lam sin(i) give the same sky-x profile.
     lam_b = 0.9
     incl_b = float(np.arcsin(A_true / lam_b))
     y_edges = np.quantile(project_los(mpos, mvel, INCL_TRUE)[1], np.linspace(0, 1, 5))
-    a1, a2 = predicted_maps(mpos, mvel, LAM_TRUE, INCL_TRUE, edges, y_edges)
-    b1, b2 = predicted_maps(mpos, mvel, lam_b, incl_b, edges, y_edges)
+    a1, a2, n_max = predicted_maps(mpos, mvel, LAM_TRUE, INCL_TRUE, edges, y_edges)
+    b1, b2, _ = predicted_maps(mpos, mvel, lam_b, incl_b, edges, y_edges)
     d1 = float(np.max(np.abs(a1 - b1)) / np.max(np.abs(a1)))
+    d1_bound = (n_max - 1) * EPS
     print(
         f"\n  same A, (lam,i)=({LAM_TRUE},{np.degrees(INCL_TRUE):.0f}) vs "
-        f"({lam_b},{np.degrees(incl_b):.1f} deg): sky-x profile max rel diff {d1:.1e}"
+        f"({lam_b},{np.degrees(incl_b):.1f} deg): sky-x profile max rel diff {d1:.1e} "
+        f"(rounding bound {d1_bound:.1e})"
     )
     d2 = np.abs(a2 - b2)
     print(
         "  for contrast, binned also in sky y (16 x 4): max diff "
-        f"{float(np.max(d2)):.3f} pc/Myr, i.e. {float(np.max(d2) / (2.0 * np.median(se))):.1f} "
+        f"{float(np.max(d2)) * KMS:.3f} km/s, i.e. {float(np.max(d2) / (2.0 * np.median(se))):.1f} "
         "standard errors of a 2D bin (a quarter of the stars, twice the 1D SE) at N = 2e4"
     )
 
-    # self-consistency at the true amplitude (template error added in quadrature)
-    sig_tot = np.sqrt(se**2 + (A_true * g_se) ** 2)
-    selfcon = float(np.max(np.abs((vbar - A_true * g) / sig_tot)[use]))
-    print(
-        f"\n  self-consistency: max|resid|/SE at true A = {selfcon:.2f} (gate < {SELFCON_NSIG})"
+    # the model at the true amplitude, both noise sources included
+    args = (jnp.asarray(vbar), jnp.asarray(se), jnp.asarray(g), jnp.asarray(g_se))
+    chi2_true = float(chi2_amplitude(A_true, *args))
+    p_true = float(stats.chi2.sf(chi2_true, K_BINS))
+    print(f"\n  model at the true A: chi2_{K_BINS} = {chi2_true:.1f}, p = {p_true:.3f}")
+
+    # maximum likelihood for A with errors in both the data and the template
+    res = optimize.minimize_scalar(
+        lambda A: float(chi2_amplitude(A, *args)), bracket=(0.0, 0.5, 1.0),
+        method="brent", tol=1e-12,
     )
-
-    # weighted least squares for the linear amplitude, then one refinement of the
-    # weights with the template error at the fitted amplitude
-    A_hat = A_true
-    for _ in range(2):
-        w = use / (se**2 + (A_hat * g_se) ** 2)
-        A_hat = float(np.sum(w * g * vbar) / np.sum(w * g * g))
-    sig_A = float(1.0 / np.sqrt(np.sum(w * g * g)))
+    A_hat = float(res.x)
+    curv = float(jax.grad(jax.grad(chi2_amplitude))(A_hat, *args))
+    sig_A = float(np.sqrt(2.0 / curv))
     pull = (A_hat - A_true) / sig_A
-    print(f"\n  amplitude recovery: A = {A_hat:.4f} +- {sig_A:.4f} (pull {pull:+.2f})")
-    i_min = float(np.degrees(np.arcsin(min(A_hat, 1.0))))
+    p_pull = float(2.0 * stats.norm.sf(abs(pull)))
+    print(f"  amplitude: A = {A_hat:.4f} +- {sig_A:.4f} (pull {pull:+.2f}, p = {p_pull:.3f}); "
+          f"chi2_min = {res.fun:.1f} for {K_BINS - 1} dof")
+    i_min = float(np.degrees(np.arcsin(A_hat)))
     print(f"  lam <= 1 -> sin(i) >= A: inclination lower limit i > {i_min:.1f} deg")
+    print(f"  dA/d(lam, i) = ({np.sin(INCL_TRUE):.3f}, {LAM_TRUE * np.cos(INCL_TRUE):.3f}): "
+          "one direction in (lam, i) is measured, the other not at all")
 
-    # (lam, i) degeneracy: A = lam sin(i) -> rank-1 Fisher.
-    gA = np.array([np.sin(INCL_TRUE), LAM_TRUE * np.cos(INCL_TRUE)])
-    F = np.outer(gA, gA) / sig_A**2
-    eig = np.linalg.eigvalsh(F)
-    cond = float(eig[-1] / max(abs(eig[0]), 1e-300))
-    print(f"\n  dA/d(lam, i) = {gA};  (lam,i) Fisher eigenvalues = {eig}")
-    print(f"  condition number = {cond:.2e} (gate > {COND_GATE:.0e} -> degenerate)")
-
-    info_per_star = 1.0 / (sig_A**2 * N_STARS)
-    n_grid = np.array([1e3, 3e3, 1e4, 3e4, 1e5, 3e5])
-    sig_grid = 1.0 / np.sqrt(n_grid * info_per_star)
-    slope = float(np.polyfit(np.log(n_grid), np.log(sig_grid), 1)[0])
-    print(f"  forecast sigma(A) ~ N^{slope:.3f}")
-
-    make_figure(pos, vel, x_mid, vbar, se, wt, g, A_hat, i_min)
-
-    selfcon_ok = selfcon < SELFCON_NSIG
-    recovery_ok = abs(pull) < RECOVERY_NSIG
-    degeneracy_ok = cond > COND_GATE and d1 < 1e-12
-    forecast_ok = -0.55 < slope < -0.45
+    make_figure(pos, vel, x_mid, vbar, se, g, A_hat, i_min)
 
     rows = [
-        ("self-consistency at truth", selfcon_ok, f"<{SELFCON_NSIG} sigma"),
-        ("A=lam sin(i) recovery", recovery_ok, f"<{RECOVERY_NSIG} sigma"),
-        ("(lam,i) degenerate in sky x", degeneracy_ok, "rel diff<1e-12"),
-        ("forecast sigma(A)~N^-1/2", forecast_ok, "slope -0.5"),
+        (f"model at true A (chi2_{K_BINS})", p_true > P_MIN, f"p = {p_true:.3f}"),
+        ("A = lam sin(i) recovery (pull)", p_pull > P_MIN, f"p = {p_pull:.3f}"),
+        ("(lam,i) degenerate in sky x", d1 <= d1_bound, f"{d1:.1e} <= {d1_bound:.0e}"),
     ]
     print("\n" + "-" * 78)
-    print(f"  {'CHECK':<34s} {'status':>6s} {'gate':>12s}")
-    print("-" * 78)
     all_ok = True
-    for name, ok, gate in rows:
+    for name, ok, val in rows:
         all_ok &= ok
-        print(f"  {name:<34s} {'PASS' if ok else 'FAIL':>6s} {gate:>12s}")
+        print(f"  [{'PASS' if ok else 'FAIL'}] {name:40s} {val}")
     print("-" * 78)
-    print(f"  saved {OUTPUT_DIR}/demo_rotation.{{png,pdf}}")
-    print("=" * 78)
     print("  ROTATION DEMO: ALL PASS" if all_ok else "  ROTATION DEMO: FAILED")
     return 0 if all_ok else 1
 
 
-def make_figure(pos, vel, x_mid, vbar, se, wt, g, A_hat, i_min):
+def make_figure(pos, vel, x_mid, vbar, se, g, A_hat, i_min):
     import matplotlib.pyplot as plt
 
     sky_x, sky_y, v_los = project_los(pos, vel, INCL_TRUE)
+    v_los = v_los * KMS
     x_mid = np.asarray(x_mid)
-    vbar = np.asarray(vbar)
-    se = np.asarray(se)
-    m = np.asarray(wt) > 0
+    vbar = np.asarray(vbar) * KMS
+    se = np.asarray(se) * KMS
+    g = np.asarray(g) * KMS
+    m = np.ones(x_mid.size, dtype=bool)
     fig, axes = plt.subplots(1, 3, figsize=(10.4, 3.2))
 
     # (a) the projected sky map coloured by v_los -- the rotation dipole.
@@ -257,7 +252,7 @@ def make_figure(pos, vel, x_mid, vbar, se, wt, g, A_hat, i_min):
     sc = ax.scatter(
         sky_x[sub], sky_y[sub], c=v_los[sub], s=4, cmap="RdBu_r", vmin=-vmax, vmax=vmax
     )
-    fig.colorbar(sc, ax=ax, label=r"$v_{\rm los}$", fraction=0.046)
+    fig.colorbar(sc, ax=ax, label=r"$v_{\rm los}$ [km s$^{-1}$]", fraction=0.046)
     lim = float(np.percentile(np.abs(np.concatenate([sky_x, sky_y])), 96))
     ax.set_xlim(-lim, lim)
     ax.set_ylim(-lim, lim)
@@ -286,7 +281,7 @@ def make_figure(pos, vel, x_mid, vbar, se, wt, g, A_hat, i_min):
         label=rf"$\hat A\,g(x)$, $\hat A={A_hat:.3f}$",
     )
     ax.set_xlabel(r"sky $x$  [pc]")
-    ax.set_ylabel(r"$\langle v_{\rm los}\rangle$  [pc Myr$^{-1}$]")
+    ax.set_ylabel(r"$\langle v_{\rm los}\rangle$  [km s$^{-1}$]")
     ax.legend(fontsize=7)
     panel_label(ax, "(b)")
 
@@ -321,6 +316,8 @@ def make_figure(pos, vel, x_mid, vbar, se, wt, g, A_hat, i_min):
 
     fig.tight_layout()
     save_fig(fig, OUTPUT_DIR, "demo_rotation")
+    shutil.copyfile(f"{OUTPUT_DIR}/demo_rotation.png",
+                    "docs/website/60-science-demos/figures/demo_rotation.png")
 
 
 if __name__ == "__main__":

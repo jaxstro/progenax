@@ -58,8 +58,8 @@ seeds + methods showcases):
   - What do star counts and velocities each measure?
   - counts fix $(W_0, r_c)$ ($\rho=-0.90$); velocities fix $M$ ($\sigma(\ln M)=0.063$) but not that ridge
 * - [Differentiable diagnostics](diff-diagnostics.md) (B10)
-  - Do JAX $Q$ / $\Lambda_{\rm MSR}$ surrogates track the exact statistics?
-  - yes (substructure regime); usable as a loss
+  - Can the substructure $\mathcal{Q}$ and mass segregation $\Lambda_{\rm MSR}$ be computed exactly and differentiated?
+  - yes: equal to SciPy to $4\times10^{-16}$; derivatives match finite differences within their error bound
 * - [Birth environment](birth-environment.md) (B5)
   - Read the birth conditions off the IMF?
   - $\alpha_3$ yes; environment **rank-1 unrecoverable**
@@ -76,8 +76,8 @@ seeds + methods showcases):
   - Recover $r_t$ from the outskirts, edge shape unknown?
   - yes: $\sigma(r_t)/r_t=5.8\%$ ($1.6\%$ if $g$ were known)
 * - [Rotation + projection](rotation.md) (B8)
-  - Recover the rotation rate from $\langle v_{\rm los}\rangle$?
-  - only $\omega\sin i$ — rank-1 with inclination
+  - Recover the rotation strength from $\langle v_{\rm los}\rangle$?
+  - only $\lambda\sin i=0.507\pm0.012$ (truth $0.520$); $\lambda\le1$ gives $i>30.5^\circ$
 * - [Optimal experimental design](optimal-design/index.md) (B14)
   - *Pre-data:* where to spend a star budget to pin $r_a$, and how deep to weigh $M$?
   - PMs to the outskirts ($3.66\times$ fewer stars); an **interior** optimal survey depth for $M_{\rm dyn}$
@@ -139,13 +139,13 @@ python scripts/demo_halo_core.py           # B3 (~4 min, MLE-compile-dominated)
 # --- Batch C (binaries, environment IMF, structure, diagnostics) ---
 python scripts/demo_binary_energy_budget.py  # B9 (~30 s)
 python scripts/demo_king_concentration.py    # B11 (~6.5 min)
-python scripts/demo_diff_diagnostics.py      # B10 (~6 s)
+python scripts/demo_diff_diagnostics.py      # B10 (~90 s)
 python scripts/demo_birth_environment.py     # B5 (~7 s)
 python scripts/demo_binary_mass_function.py  # B4 (ZAMS relations in-package via progenax.stellar)
 python scripts/demo_binary_dynamical_mass.py # B12 (~90 s; kinematic companion to B4)
 python scripts/demo_anisotropy.py            # B6 (~9 s)
 python scripts/demo_tidal_radius.py          # B7 (~2.5 min)
-python scripts/demo_rotation.py              # B8 (~4 s)
+python scripts/demo_rotation.py              # B8 (~20 s)
 ```
 
 Figures are written to `validation/plots/` (a gitignored, regeneratable

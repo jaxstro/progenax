@@ -39,6 +39,10 @@ and that the autodiff derivatives equal the derivatives of the exact statistics.
 
 ## What is checked, and the measured result
 
+Measured 2026-12-18 on current code (CPU, `float64`, wall $\approx 90$ s;
+`scripts/demo_diff_diagnostics.py`, ALL PASS); every number matches the
+2026-12-13 run.
+
 ```{list-table}
 :header-rows: 1
 :label: tbl-b10-gates

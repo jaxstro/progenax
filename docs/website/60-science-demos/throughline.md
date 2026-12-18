@@ -137,11 +137,12 @@ external constraint on two of the three. This is a caution for any claim that
 infers birth conditions from a present-day mass function.
 
 [**Rotation + projection**](rotation.md) (B8) is the same rank-deficiency from
-*geometry*: a cluster rotating at rate $\omega$ viewed at inclination $i$ has a mean
-line-of-sight velocity $\propto \omega\sin i$, so $\langle v_{\rm los}\rangle$
-constrains only the **product** — the $(\omega, i)$ Fisher is rank 1. Cluster
-rotation amplitudes from line-of-sight velocities are lower limits, degenerate with
-inclination in this mean-field model. Independent inclination information
+*geometry*: a cluster with Lynden-Bell rotation of strength $\lambda$ viewed at
+inclination $i$ has a mean line-of-sight velocity along the sky $x$-axis of
+$\lambda\sin i$ times a fixed profile, so $\langle v_{\rm los}\rangle$ constrains
+only the **product**; the $(\lambda, i)$ Fisher is rank 1. Because $\lambda\le1$,
+the measured product is also a lower limit on the inclination ($i>30.5^\circ$ in the
+demo). Independent inclination information
 would need another model/observable; inferring it from flattening additionally
 requires an intrinsic-shape model.
 
@@ -170,11 +171,11 @@ detectable way.
   (12–1900×) and is environment-dependent — the seed of binary-burning / core-collapse
   arrest. The naive resolved virial ratio is contaminated by orbital phase and is
   **not** the cluster's $Q$; virialize binary ICs on the system centers-of-mass.
-- [**Differentiable diagnostics**](diff-diagnostics.md) (B10): the JAX surrogates for
-  the CW04 substructure $Q$ {cite:p}`Cartwright2004` and the Allison mass-segregation
-  ratio {cite:p}`Allison2009` have selected value/ranking comparisons. The
-  segregation surrogate sharp limit is an NN ratio, not exact MST Lambda;
-  ranking agreement does not certify its likelihood or gradient target.
+- [**Differentiable diagnostics**](diff-diagnostics.md) (B10): the CW04 substructure
+  $\mathcal{Q}$ {cite:p}`Cartwright2004` and the Allison mass-segregation ratio
+  {cite:p}`Allison2009` are computed exactly in JAX (equal to SciPy to
+  $4\times10^{-16}$), and their derivatives match finite differences within the
+  differences' own error bound wherever the minimum spanning tree does not change.
 - [**Tidal radius**](tidal-radius.md) (B7): the shape of the edge matters as much
   as its position. Fitting the LIMEPY truncation $g$ alongside $r_t$ raises
   $\sigma(r_t)/r_t$ from $1.6\%$ to $5.8\%$ ($r_t$ and $g$ correlated at $+0.96$),
