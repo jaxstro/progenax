@@ -52,8 +52,8 @@ seeds + methods showcases):
   - Question
   - Result
 * - [Binary energy budget](binary-energy-budget.md) (B9)
-  - How big is the primordial-binary energy reservoir?
-  - dwarfs $|W|$ 12–1900×; environment-dependent
+  - Is the binaries' orbital binding kept apart from the cluster's virial balance?
+  - exactly ($Q_{\rm com}=1/2$ to $4\times10^{-16}$); binding $12$–$2200\times|W_{\rm com}|$ at $N_{\rm sys}=2000$, scaling as $1/N_{\rm sys}$
 * - [King structure and mass](king-concentration.md) (B11)
   - What do star counts and velocities each measure?
   - counts fix $(W_0, r_c)$ ($\rho=-0.90$); velocities fix $M$ ($\sigma(\ln M)=0.063$) but not that ridge
@@ -70,8 +70,8 @@ seeds + methods showcases):
   - Remove the binary-inflated virial-mass bias?
   - yes — from the velocity wings ($1.28\times$ bias removed; dispersion-only is rank-1)
 * - [Anisotropy](anisotropy.md) (B6)
-  - Measure the anisotropy radius from $\beta(r)$?
-  - yes (OM); a Michie cluster mis-fits $12.9\times$
+  - What does an Osipkov–Merritt fit say about a Michie cluster's $r_a$?
+  - $r_a=11.0$ pc vs true $6$ ($5.1\sigma$) with no visible misfit; rejecting OM at $3\sigma$ needs $1.5\times10^4$ proper motions
 * - [Tidal radius](tidal-radius.md) (B7)
   - Recover $r_t$ from the outskirts, edge shape unknown?
   - yes: $\sigma(r_t)/r_t=5.8\%$ ($1.6\%$ if $g$ were known)
@@ -137,13 +137,13 @@ python scripts/demo_delta_recovery.py --run-nuts   # + the ~52 min NUTS corner
 python scripts/demo_delta_recovery_bias.py # B2 wrong-IMF curve + robustness grid
 python scripts/demo_halo_core.py           # B3 (~4 min, MLE-compile-dominated)
 # --- Batch C (binaries, environment IMF, structure, diagnostics) ---
-python scripts/demo_binary_energy_budget.py  # B9 (~30 s)
+python scripts/demo_binary_energy_budget.py  # B9 (~2.7 min)
 python scripts/demo_king_concentration.py    # B11 (~6.5 min)
 python scripts/demo_diff_diagnostics.py      # B10 (~90 s)
 python scripts/demo_birth_environment.py     # B5 (~7 s)
 python scripts/demo_binary_mass_function.py  # B4 (ZAMS relations in-package via progenax.stellar)
 python scripts/demo_binary_dynamical_mass.py # B12 (~90 s; kinematic companion to B4)
-python scripts/demo_anisotropy.py            # B6 (~9 s)
+python scripts/demo_anisotropy.py            # B6 (~6 min)
 python scripts/demo_tidal_radius.py          # B7 (~2.5 min)
 python scripts/demo_rotation.py              # B8 (~20 s)
 ```

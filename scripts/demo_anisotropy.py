@@ -1,356 +1,531 @@
 #!/usr/bin/env python
-r"""B6 -- Anisotropy measurability and the OM-vs-Michie formalism (Batch C).
+r"""B6 -- Fitting Osipkov-Merritt anisotropy to a Michie cluster.
 
-A paper-seed demo on velocity anisotropy. The Binney anisotropy
-``beta(r) = 1 - sigma_t^2 / (2 sigma_r^2)`` is the observable; the **anisotropy
-radius** r_a is the parameter. Two questions:
+Anisotropy comes in different forms. The Osipkov-Merritt (OM) model makes the DF a
+function of Q = E - L^2 / (2 r_a^2) only, so beta(r) = r^2 / (r^2 + r_a^2) for any
+density. The Michie (1963) anisotropic King DF, f ~ exp(-L^2 / (2 r_a^2 s^2))
+[exp(E/s^2) - 1], is not of that form: its beta(r) rises from the centre, peaks
+and falls back to 0 at the tidal radius. This demo asks what an observer infers
+about r_a when they fit the OM form to a Michie cluster.
 
-(a) **Well-specified.** For an Osipkov-Merritt (OM) cluster, can r_a be recovered
-    from beta(r), and how many stars does detecting anisotropy take? The OM
-    anisotropy profile is the closed form ``beta_OM(r) = r^2 / (r^2 + r_a^2)``; a
-    Plummer+OM cluster is sampled, beta(r) binned, and r_a recovered by a
-    chi^2 fit. A Fisher forecast gives sigma(r_a) vs N.
+Truth: Michie DF, W0 = 7, r_c = 1 pc, r_a = 6 pc, M = 1e5 Msun.
+Data (design of the methods paper, chosen 2026-12-15): N_mem = 1e4 member
+positions in 11 on-sky annuli out to the true r_t; line-of-sight velocities for
+N_rv = 500 of them and proper-motion pairs (v_R, v_T) for N_pm = 2000 others,
+each component with a Gaussian error of 1 km/s; distance known. In each annulus
+the observer forms the mean of v_los^2 (RV stars) and of (v_R^2, v_T^2) (PM
+stars); their expectations are the model's bin moments plus e^2, and their
+sampling covariances follow from the exact fourth moments.
 
-(b) **Misspecified.** Anisotropy comes in different FORMALISMS. The Michie (1963)
-    anisotropic-King DF ``f ~ exp(-J^2/2 r_a^2 sigma^2)[exp(-E/sigma^2)-1]`` is NOT
-    a function of a single Q = E - J^2/2r_a^2 (the OM ansatz), so its beta(r) shape
-    differs. We sample a Michie cluster and fit it with the OM form: the recovered
-    r_a is biased and the fit leaves a systematic beta-shape residual (an inflated
-    reduced chi^2) -- the anisotropy formalism you ASSUME shapes what you infer.
+Likelihood (-2 ln L up to a constant):
+    -2 sum_b n_b ln p_b(theta) + sum_b (qbar_b - mu_b(theta))^T W_b (qbar_b - mu_b(theta)),
+multinomial member counts plus Gaussian bin means, W_b the number of stars of each
+channel in the bin times the per-star inverse covariance of the true model.
 
-There is no "King+OM" model in progenax (King's anisotropic form IS Michie), so the
-misspecification is an OM fit to a Michie SAMPLE on the beta(r) channel, not a
-fixed-density self-consistent refit -- stated plainly.
+Fits:
+  * headline:    OM on a King density, theta = (W0, ln r_c, ln r_a, ln M);
+  * attribution: OM on the true Michie density, theta = (ln r_a, ln M), which
+    isolates the anisotropy form.
+The pseudo-true parameters minimise the expected excess of -2 ln L over the true
+model, the non-centrality lambda(theta) (the fit to the noise-free expected data).
+All fits are Fisher scoring inside one jitted while_loop, stopped when every
+step component is below 1e-6 of its standard error.
 
-Channels & method: beta(r) from binned radial/tangential velocity moments
-(``binned_sigma_beta``) with the conservative SE ``beta_se = (1+|beta|)/sqrt(n)``;
-the OM model ``beta_OM(r; r_a)`` fit by a Gaussian chi^2 (``gaussian_loglike``),
-r_a by Adam MLE, sigma(r_a) and the forecast from the (ODE-free) Fisher.
+Errors of a wrong model: the sampling covariance of the fitted parameters is the
+sandwich H^-1 K H^-1 (H the expected Hessian of -2 ln L at the pseudo-true point,
+K the variance of its gradient under the truth), which equals F^-1 only for a
+correct model. H needs second derivatives of the model; the King and Jeans
+solves allow reverse mode only, so they are central differences of the exact
+reverse-mode Jacobian at steps h and h/2, Richardson-extrapolated, with the
+difference reported as their error.
+
+The proper-motion scan refits the pseudo-true point of the attribution fit for
+N_pm from 200 to 1e5 (500 RVs throughout). A 3 sigma misfit is the N_pm at which
+the median goodness-of-fit chi^2 (non-central, lambda) exceeds the 3 sigma point
+of the central chi^2.
+
+One mock catalogue is drawn from the Michie DF and fitted with both models.
 
 Gates (exit 0 = all pass):
-  * (a) OM r_a recovery within 3 sigma of truth;
-  * (a) the OM fit to an OM cluster is GOOD (reduced chi^2 ~ 1);
-  * (a) forecast sigma(r_a) ~ N^-1/2;
-  * (b) the OM fit to a Michie cluster is significantly WORSE (reduced chi^2
-        inflated by > 3x vs the well-specified fit) -- the formalism mismatch is
-        detectable in beta(r).
-
-Run record (2026-06-12, CPU/float64, N=30000, K=18 log bins, keys PRNGKey(0/1),
-wall ~9 s, exit 0 / ALL PASS):
-  (a) OM Plummer (r_h=1, r_a_true=1.5): recovered r_a = 1.5525 +- 0.0351 (pull
-      +1.49); OM-fit reduced chi^2 = 0.43 (good; the conservative beta_se deflates
-      it); forecast sigma(r_a) ~ N^-0.500, asymptotic 3-sigma anisotropy-detection
-      N ~ 148 (small -- r_a~r_h is strong anisotropy; small-N CRLB is optimistic).
-  (b) Michie King (W0=7, r_c=1, r_a_true=6, NON-OM formalism): OM-fit r_a = 8.90 +-
-      0.27, reduced chi^2 = 5.58 -- a 12.9x inflation over the well-specified fit.
-      The OM form mis-fits the Michie beta(r) (detectable formalism mismatch) AND
-      mis-estimates the anisotropy radius (8.9 vs 6.0).
+  * every fit converges (step < 1e-6 sigma within 100 iterations);
+  * the true model describes the mock: chi^2_43 of counts and bin means, p > 0.01.
 
 Usage:
     env -u VIRTUAL_ENV uv run --no-sync python scripts/demo_anisotropy.py
 """
 
 import os
+import shutil
 import sys
+import time
 
+import equinox as eqx
 import jax
 import jax.numpy as jnp
 import numpy as np
+from scipy import optimize, stats
 
 jax.config.update("jax_enable_x64", True)
 
 from jaxstro.units import STELLAR
 
-from progenax import (
-    MichieProfile,
-    MichieVelocityDF,
-    PlummerProfile,
-    PlummerVelocityDF,
+from progenax import KingProfile
+from progenax.kinematics.binned_moments import (
+    binned_sky_moments,
+    jeans_moment_source,
+    michie_moment_source,
 )
+from progenax.kinematics.michie_df import MichieVelocityDF
+from progenax.profiles.michie import MichieProfile, michie_velocity_moments
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _demo_inference import (
-    binned_sigma_beta,
-    expit,
-    fisher_cov,
-    gaussian_loglike,
-    mle_adam,
-)
 from _plotstyle import OI, apply_pub_style, panel_label, save_fig
 
 apply_pub_style()
 
 OUTPUT_DIR = "validation/plots"
-G = STELLAR.G
+DOCS_FIGURE = "docs/website/60-science-demos/figures/demo_anisotropy.png"
+G = STELLAR.G  # pc^3 Msun^-1 Myr^-2
+KMS = STELLAR.velocity_scale_km_s  # km/s per pc/Myr
 
-# (a) well-specified Osipkov-Merritt Plummer.
-R_H = 1.0
-RA_OM_TRUE = 1.5
-# (b) Michie anisotropic King (r_a=6 is the strongest anisotropy that still
-# truncates at W0=7; stronger gives infinite mass).
-MICHIE_W0, MICHIE_RC, RA_MICHIE_TRUE = 7.0, 1.0, 6.0
-
-N_STARS = 30_000
-K_BINS = 18
-N_MIN = 80
-RA_BOX = (0.2, 60.0)
-N_ADAM = 500
-ADAM_LR = 3e-2
+W0_TRUE, R_C_TRUE, R_A_TRUE, M_TRUE = 7.0, 1.0, 6.0, 1.0e5
+N_MEM, N_RV, N_PM, EPS_KMS = 1.0e4, 500.0, 2000.0, 1.0
 SEED = 0
+STEP_TOL, MAX_ITER = 1e-6, 100
+H_FD = 1e-3  # difference step in each fitted parameter (W0 and O(1) logarithms)
+P_MIN = 0.01
+P_3SIGMA = 2.0 * stats.norm.sf(3.0)
+N_PM_GRID = np.geomspace(200.0, 1.0e5, 28)
 
 
-def _beta_profile(pos, vel, r_edges):
-    """Binned beta_hat(r) with the conservative SE beta_se = (1+|beta|)/sqrt(n)."""
-    res = binned_sigma_beta(pos, vel, r_edges, component_id=None, n_min=N_MIN)
-    beta_hat, weight, n = res.beta_hat[0], res.weight[0], res.n[0]
-    beta_se = jnp.where(
-        weight > 0, (1.0 + jnp.abs(beta_hat)) / jnp.sqrt(jnp.maximum(n, 1.0)), 1.0
-    )
-    r_mid = jnp.sqrt(r_edges[:-1] * r_edges[1:])
-    return r_mid, beta_hat, beta_se, weight
-
-
-def _log_edges(radii):
-    r = np.asarray(radii)
-    lo = max(np.percentile(r, 1.0), 0.05)
-    hi = np.percentile(r, 99.0)
-    return jnp.asarray(np.geomspace(lo, hi, K_BINS + 1))
-
-
-def _beta_om(r, r_a):
-    return r**2 / (r**2 + r_a**2)
-
-
-def fit_om(r_mid, beta_hat, beta_se, weight):
-    """Fit beta_OM(r; r_a) to the binned beta(r); return (r_a_hat, sigma, red_chi2)."""
-    data = (beta_hat, beta_se, weight)
-    predict = lambda z: _beta_om(r_mid, expit(z[0], *RA_BOX))
-    nll = lambda z: -gaussian_loglike(data, predict)(z)
-    # init r_a at the radius where beta_hat first exceeds 0.5 (else the median bin).
-    above = np.where((np.asarray(weight) > 0) & (np.asarray(beta_hat) > 0.5))[0]
-    r_init = (
-        float(r_mid[above[0]]) if len(above) else float(np.median(np.asarray(r_mid)))
-    )
-    r_init = float(np.clip(r_init, RA_BOX[0] + 1e-3, RA_BOX[1] - 1e-3))
-    z0 = jnp.array([float(jnp.log((r_init - RA_BOX[0]) / (RA_BOX[1] - r_init)))])
-    z_hat, _ = mle_adam(jax.jit(nll), z0, n_steps=N_ADAM, lr=ADAM_LR)
-    r_a_hat = float(expit(z_hat[0], *RA_BOX))
-    cov = fisher_cov(nll, z_hat)
-    dra_dz = float(jax.grad(lambda z: expit(z[0], *RA_BOX))(z_hat)[0])
-    sigma = float(jnp.sqrt(cov[0, 0]) * abs(dra_dz))
-    dof = int(jnp.sum(weight > 0)) - 1
-    red_chi2 = 2.0 * float(nll(z_hat)) / max(dof, 1)
-    return r_a_hat, sigma, red_chi2
-
-
-def sample_plummer_om(r_a, key):
-    kp, kv = jax.random.split(key)
-    m = jnp.ones(N_STARS)
-    pos = PlummerProfile(r_h=R_H).sample_positions(m, kp)
-    vel = PlummerVelocityDF(r_h=R_H, anisotropy_radius=r_a).sample_velocities(
-        pos, m, kv, G=G
-    )
-    return pos, vel
-
-
-def sample_michie(key):
-    kp, kv = jax.random.split(key)
-    m = jnp.ones(N_STARS)
-    prof = MichieProfile.from_W0_rc(W0=MICHIE_W0, r_c=MICHIE_RC, r_a=RA_MICHIE_TRUE)
-    pos = prof.sample_positions(m, kp)
-    vel = MichieVelocityDF(
-        W0=MICHIE_W0, r_c=MICHIE_RC, r_a=RA_MICHIE_TRUE
-    ).sample_velocities(pos, m, kv, G=G)
-    return pos, vel
+def bin_edges(r_t):
+    """The annuli of the paper's design (pc): finer in the core, out to r_t."""
+    return np.array([0.0, 0.3, 0.6, 1.0, 1.5, 2.2, 3.2, 4.5, 6.5, 9.0, 13.0, r_t])
 
 
 # --------------------------------------------------------------------------- #
-def main():
-    print("=" * 78)
-    print("ANISOTROPY: OM measurability + OM-vs-Michie misspecification (B6)")
-    print("=" * 78)
+# Truth: exact bin moments and per-star covariances of the Michie DF
+# --------------------------------------------------------------------------- #
+def truth(prof, edges):
+    t = binned_sky_moments(michie_moment_source(prof, M_TRUE, G, N=1.0), jnp.asarray(edges))
+    e2 = (EPS_KMS / KMS) ** 2
+    p = np.asarray(t.number) / float(np.sum(t.number))
+    s2, f = np.asarray(t.second), np.asarray(t.fourth)
+    mu = s2 + e2
+    v4 = f[:, :3] + 6.0 * s2 * e2 + 3.0 * e2**2  # <(v + e)^4>, Gaussian e
+    C = np.zeros((p.size, 3, 3))  # per-star covariance of (v_los^2, v_R^2, v_T^2)
+    C[:, 0, 0] = v4[:, 0] - mu[:, 0] ** 2
+    C[:, 1, 1] = v4[:, 1] - mu[:, 1] ** 2
+    C[:, 2, 2] = v4[:, 2] - mu[:, 2] ** 2
+    cross = f[:, 5] + e2 * (s2[:, 1] + s2[:, 2]) + e2**2  # <(v_R+e)^2 (v_T+e')^2>
+    C[:, 1, 2] = C[:, 2, 1] = cross - mu[:, 1] * mu[:, 2]
+    W1 = np.zeros_like(C)  # per-star inverse covariance, block-diagonal (RV | PM)
+    W1[:, 0, 0] = 1.0 / C[:, 0, 0]
+    W1[:, 1:, 1:] = np.linalg.inv(C[:, 1:, 1:])
+    return dict(p=p, mu=mu, e2=e2, W1=W1)
 
-    # --- (a) well-specified: OM Plummer ------------------------------------ #
-    pos_a, vel_a = sample_plummer_om(RA_OM_TRUE, jax.random.PRNGKey(SEED))
-    edges_a = _log_edges(jnp.linalg.norm(pos_a, axis=1))
-    r_a_mid, beta_a, bse_a, w_a = _beta_profile(pos_a, vel_a, edges_a)
-    ra_hat, ra_sig, chi2_om = fit_om(r_a_mid, beta_a, bse_a, w_a)
-    pull = (ra_hat - RA_OM_TRUE) / ra_sig
-    print(f"\n  (a) OM Plummer (truth r_a={RA_OM_TRUE}):")
-    print(f"      recovered r_a = {ra_hat:.4f} +- {ra_sig:.4f}  (pull {pull:+.2f})")
-    print(f"      OM-fit reduced chi^2 = {chi2_om:.2f}  (well-specified -> ~1)")
 
-    # forecast: sigma(r_a) ~ N^-1/2 from the per-star Fisher info.
-    info_per_star = 1.0 / (ra_sig**2 * N_STARS)
-    # span low N so the 3-sigma detection N (~150) is in-range, not clipped at the edge.
-    n_grid = np.array([3e1, 1e2, 3e2, 1e3, 3e3, 1e4, 3e4, 1e5, 3e5])
-    sigma_grid = 1.0 / np.sqrt(n_grid * info_per_star)
-    slope = float(np.polyfit(np.log(n_grid), np.log(sigma_grid), 1)[0])
-    n_detect = 9.0 / (info_per_star * RA_OM_TRUE**2)  # 3-sigma r_a vs isotropic
-    print(
-        f"      forecast sigma(r_a) ~ N^{slope:.3f}; N for 3-sigma anisotropy "
-        f"detection ~ {n_detect:.0f}"
-    )
+def weight(W1, n_rv, n_pm):
+    """W_b = per-star inverse covariance times the stars of each channel in bin b."""
+    nmat = np.zeros_like(W1)
+    nmat[:, 0, 0] = n_rv
+    nmat[:, 1:, 1:] = n_pm[:, None, None]
+    return W1 * nmat
 
-    # --- (b) misspecified: OM fit to a Michie sample ----------------------- #
-    pos_b, vel_b = sample_michie(jax.random.PRNGKey(SEED + 1))
-    edges_b = _log_edges(jnp.linalg.norm(pos_b, axis=1))
-    r_b_mid, beta_b, bse_b, w_b = _beta_profile(pos_b, vel_b, edges_b)
-    ra_hat_b, ra_sig_b, chi2_michie = fit_om(r_b_mid, beta_b, bse_b, w_b)
-    print(f"\n  (b) Michie King (truth r_a={RA_MICHIE_TRUE}, NON-OM formalism):")
-    print(f"      OM-fit r_a = {ra_hat_b:.4f} +- {ra_sig_b:.4f}")
-    print(f"      OM-fit reduced chi^2 = {chi2_michie:.2f}  (misspecified -> inflated)")
-    print(f"      chi^2 inflation vs well-specified = {chi2_michie / chi2_om:.1f}x")
 
-    make_figure(
-        r_a_mid,
-        beta_a,
-        bse_a,
-        w_a,
-        ra_hat,
-        r_b_mid,
-        beta_b,
-        bse_b,
-        w_b,
-        ra_hat_b,
-        n_grid,
-        sigma_grid,
-        n_detect,
-    )
+def make_model(kind, prof_true, edges, e2):
+    """theta -> (ln p_b, mu_b) of an OM model: King density or the true Michie density."""
+    E = jnp.asarray(edges)
 
-    recovery_ok = abs(pull) < 3.0
-    goodfit_ok = chi2_om < 2.5
-    forecast_ok = -0.55 < slope < -0.45
-    misspec_ok = chi2_michie > 3.0 * chi2_om
+    def model(theta):
+        if kind == "king":
+            W0, ln_rc, ln_ra, ln_M = theta
+            prof = KingProfile.from_W0_rc(W0=W0, r_c=jnp.exp(ln_rc))
+        else:
+            ln_ra, ln_M = theta
+            prof = prof_true
+        m = binned_sky_moments(
+            jeans_moment_source(prof, jnp.exp(ln_ra), jnp.exp(ln_M), G, N=1.0), E
+        )
+        return jnp.log(m.number) - jnp.log(jnp.sum(m.number)), m.second + e2
 
-    rows = [
-        (
-            "(a) OM r_a recovery",
-            "PASS" if recovery_ok else "FAIL",
-            "<3 sigma",
-            recovery_ok,
-        ),
-        (
-            "(a) OM-fit good (red chi2~1)",
-            "PASS" if goodfit_ok else "FAIL",
-            "<2.5",
-            goodfit_ok,
-        ),
-        (
-            "(a) forecast sigma~N^-1/2",
-            "PASS" if forecast_ok else "FAIL",
-            "slope -0.5",
-            forecast_ok,
-        ),
-        (
-            "(b) Michie misfit detectable",
-            "PASS" if misspec_ok else "FAIL",
-            ">3x chi2",
-            misspec_ok,
-        ),
+    return model
+
+
+def objective(model, theta, n_mem, q, Wn):
+    """The three parts of -2 ln L: counts, line-of-sight means, proper-motion means."""
+    lnp, mu = model(theta)
+    r = q - mu
+    counts = -2.0 * jnp.sum(n_mem * lnp)
+    los = jnp.sum(Wn[:, 0, 0] * r[:, 0] ** 2)
+    pm = jnp.einsum("bi,bij,bj->", r[:, 1:], Wn[:, 1:, 1:], r[:, 1:])
+    return counts, los, pm
+
+
+def make_fitter(model):
+    """Fisher scoring in one jitted while_loop; the data are arguments, so one
+    compile serves the expected data and every mock."""
+
+    def info_and_score(theta, n_mem, q, Wn):
+        Jl, Jm = jax.jacrev(model)(theta)
+        lnp, mu = model(theta)
+        N = jnp.sum(n_mem)
+        F = N * jnp.einsum("b,bi,bj->ij", jnp.exp(lnp), Jl, Jl)
+        F = F + jnp.einsum("bci,bcd,bdj->ij", Jm, Wn, Jm)
+        score = jnp.einsum("b,bi->i", n_mem, Jl) + jnp.einsum("bci,bcd,bd->i", Jm, Wn, q - mu)
+        return F, score
+
+    def fit(theta0, n_mem, q, Wn):
+        def body(state):
+            th, it, _ = state
+            F, score = info_and_score(th, n_mem, q, Wn)
+            step = jnp.linalg.solve(F, score)
+            sig = jnp.sqrt(jnp.diag(jnp.linalg.inv(F)))
+            return th + step, it + 1, jnp.max(jnp.abs(step) / sig)
+
+        def cond(state):
+            return (state[1] < MAX_ITER) & (state[2] > STEP_TOL)
+
+        th, it, last = jax.lax.while_loop(cond, body, (theta0, 0, jnp.inf))
+        F, _ = info_and_score(th, n_mem, q, Wn)
+        return th, it, last, F
+
+    return jax.jit(fit)
+
+
+# --------------------------------------------------------------------------- #
+# Sandwich covariance of a misspecified fit
+# --------------------------------------------------------------------------- #
+def second_derivatives(jac, theta, h):
+    """Central differences of the exact Jacobian: d/d theta_j of every column,
+    for (ln p, mu), with the new derivative index last."""
+    eye = np.eye(theta.size)
+    plus = [jac(theta + h * e) for e in eye]
+    minus = [jac(theta - h * e) for e in eye]
+    return [
+        np.stack([(np.asarray(a[part]) - np.asarray(b[part])) / (2.0 * h)
+                  for a, b in zip(plus, minus)], axis=-1)
+        for part in range(2)
     ]
-    print("\n" + "-" * 78)
-    print(f"  {'CHECK':<32s} {'status':>6s} {'gate':>12s}")
-    print("-" * 78)
-    all_ok = True
-    for name, status, gate, ok in rows:
-        all_ok &= ok
-        print(f"  {name:<32s} {status:>6s} {gate:>12s}")
-    print("-" * 78)
-    print(f"  saved {OUTPUT_DIR}/demo_anisotropy.{{png,pdf}}")
-    print("=" * 78)
-    print("  ANISOTROPY DEMO: ALL PASS" if all_ok else "  ANISOTROPY DEMO: FAILED")
-    return 0 if all_ok else 1
+
+
+def sandwich(model, theta, tr):
+    """H^-1 K H^-1 at the pseudo-true point, with the H pieces per channel.
+
+    -2 ln L = -2 sum n_b ln p_b + sum r_b^T W_b r_b. Under the truth the member
+    numbers are multinomial (N_mem, p), the RV and PM stars independent
+    multinomial subsets (N_rv, p) and (N_pm, p) of them, and r_b = d_b + noise of
+    covariance C_b / n_b. With a_b = grad ln p_b, g_cb = J_cb^T W1_cb d_cb and
+    V(x, y) = sum p x y^T - (sum p x)(sum p y)^T:
+      K/4 = N_mem V(a,a) + sum_c N_c [V(g_c,g_c) + V(a,g_c) + V(g_c,a)
+                                       + sum_b p_b J_cb^T W1_cb J_cb],
+      H   = -2 N_mem sum_b p_b d2 ln p_b
+            + 2 sum_c N_c sum_b p_b [J^T W1 J - (W1 d) . d2 mu]_cb.
+    For a correct model (d = 0, p_hat = p) these are 4F and 2F.
+    """
+    jac = jax.jit(jax.jacrev(model))
+    Jl, Jm = (np.asarray(x) for x in jac(theta))
+    _, mu = jax.jit(model)(theta)
+    p, W1 = tr["p"], tr["W1"]
+    d = tr["mu"] - np.asarray(mu)
+    channels = (("los", N_RV, slice(0, 1)), ("pm", N_PM, slice(1, 3)))
+
+    def pieces(D2l, D2m):
+        H = {"counts": -2.0 * N_MEM * np.einsum("b,bij->ij", p, D2l)}
+        for name, Nc, s in channels:
+            J, W, dd = Jm[:, s], W1[:, s, s], d[:, s]
+            JWJ = np.einsum("b,bci,bcd,bdj->ij", p, J, W, J)
+            Wd = np.einsum("bcd,bd->bc", W, dd)
+            H[name] = 2.0 * Nc * (JWJ - np.einsum("b,bc,bcij->ij", p, Wd, D2m[:, s]))
+        return H
+
+    def V(x, y):
+        return np.einsum("b,bi,bj->ij", p, x, y) - np.outer(p @ x, p @ y)
+
+    K = N_MEM * V(Jl, Jl)
+    for _, Nc, s in channels:
+        g = np.einsum("bci,bcd,bd->bi", Jm[:, s], W1[:, s, s], d[:, s])
+        JWJ = np.einsum("b,bci,bcd,bdj->ij", p, Jm[:, s], W1[:, s, s], Jm[:, s])
+        K = K + Nc * (V(g, g) + V(Jl, g) + V(g, Jl) + JWJ)
+    K = 4.0 * K
+
+    th = np.asarray(theta)
+    Dh = second_derivatives(jac, th, H_FD)
+    Dh2 = second_derivatives(jac, th, H_FD / 2.0)
+    rich = [(4.0 * b - a) / 3.0 for a, b in zip(Dh, Dh2)]
+    H_r = pieces(*rich)
+    cov = {}
+    for tag, Hp in (("richardson", H_r), ("h/2", pieces(*Dh2))):
+        Hi = np.linalg.inv(sum(Hp.values()))
+        cov[tag] = Hi @ K @ Hi
+    sd = np.sqrt(np.diag(cov["richardson"]))
+    sd_err = np.abs(np.sqrt(np.diag(cov["h/2"])) - sd)
+    return dict(cov=cov["richardson"], sd=sd, sd_err=sd_err, H=H_r, d=d, Jm=Jm)
 
 
 # --------------------------------------------------------------------------- #
-def make_figure(
-    r_a_mid,
-    beta_a,
-    bse_a,
-    w_a,
-    ra_hat,
-    r_b_mid,
-    beta_b,
-    bse_b,
-    w_b,
-    ra_hat_b,
-    n_grid,
-    sigma_grid,
-    n_detect,
-):
+# Mock catalogue
+# --------------------------------------------------------------------------- #
+def draw(prof, edges, tr, seed):
+    n = int(N_MEM)
+    kp, kv = jax.random.split(jax.random.PRNGKey(seed))
+    m = jnp.full(n, M_TRUE / n)  # the sampler takes the velocity scale from sum(m)
+    x = prof.sample_positions(m, kp)
+    v = np.asarray(MichieVelocityDF.from_profile(prof).sample_velocities(x, m, kv, G))
+    x = np.asarray(x)
+    rng = np.random.default_rng(seed)
+    e = EPS_KMS / KMS
+    R = np.hypot(x[:, 0], x[:, 1])
+    v_los = v[:, 2] + e * rng.standard_normal(n)
+    v_R = (x[:, 0] * v[:, 0] + x[:, 1] * v[:, 1]) / R + e * rng.standard_normal(n)
+    v_T = (x[:, 0] * v[:, 1] - x[:, 1] * v[:, 0]) / R + e * rng.standard_normal(n)
+    nb = len(edges) - 1
+    idx = np.searchsorted(edges[1:-1], R, side="right")  # every R lies in [0, r_t]
+    order = rng.permutation(n)
+    rv, pm = order[: int(N_RV)], order[int(N_RV): int(N_RV) + int(N_PM)]
+    n_mem = np.bincount(idx, minlength=nb).astype(float)
+    n_rv = np.bincount(idx[rv], minlength=nb).astype(float)
+    n_pm = np.bincount(idx[pm], minlength=nb).astype(float)
+    sums = np.stack([np.bincount(idx[rv], weights=v_los[rv] ** 2, minlength=nb),
+                     np.bincount(idx[pm], weights=v_R[pm] ** 2, minlength=nb),
+                     np.bincount(idx[pm], weights=v_T[pm] ** 2, minlength=nb)], axis=1)
+    counts = np.stack([n_rv, n_pm, n_pm], axis=1)
+    assert np.all(counts > 0), "a bin has no RV or PM star"
+    return dict(n_mem=n_mem, n_rv=n_rv, n_pm=n_pm, q=sums / counts,
+                Wn=weight(tr["W1"], n_rv, n_pm))
+
+
+# --------------------------------------------------------------------------- #
+@eqx.filter_jit
+def _beta_michie(prof, r):
+    W = prof.potential(r / prof.r_c)
+    ur2, ut2 = jnp.vectorize(michie_velocity_moments)(W, r / prof.r_a)
+    return 1.0 - ut2 / (2.0 * ur2)
+
+
+def beta_michie(prof, r):
+    """Binney beta(r) of the Michie DF from its exact second moments."""
+    return np.asarray(_beta_michie(prof, jnp.asarray(r)))
+
+
+def tex_sci(x, digits=2):
+    """x as LaTeX m \\times 10^{e} with `digits` significant figures."""
+    e = int(np.floor(np.log10(abs(x))))
+    m = round(x / 10.0**e, digits - 1)
+    if m >= 10.0:
+        m, e = m / 10.0, e + 1
+    return rf"{m:.{digits - 1}f}\times10^{{{e}}}"
+
+
+def make_figure(prof, edges, tr, fits, mock, scan):
     import matplotlib.pyplot as plt
+    from matplotlib.gridspec import GridSpec
 
-    fig, axes = plt.subplots(1, 3, figsize=(10.4, 3.2))
+    fig = plt.figure(figsize=(7.4, 6.8))
+    outer = GridSpec(2, 2, hspace=0.36, wspace=0.34, figure=fig)
+    R1, R2 = edges[:-1], edges[1:]
+    Rc = np.sqrt(R1 * R2)
+    Rc[0] = 0.5 * R2[0]
+    e2 = tr["e2"]
+    colors = {"king": OI["vermilion"], "michie": OI["blue"]}
+    labels = {"king": "OM, King density", "michie": "OM, true Michie density"}
 
-    def _plot_beta(ax, r_mid, beta, bse, w, ra_fit, label, fitlabel):
-        m = np.asarray(w) > 0
-        rm = np.asarray(r_mid)[m]
-        ax.errorbar(
-            rm,
-            np.asarray(beta)[m],
-            yerr=np.asarray(bse)[m],
-            fmt="o",
-            ms=3.5,
-            color=OI["black"],
-            label=label,
-            zorder=4,
-        )
-        rr = np.geomspace(rm.min(), rm.max(), 100)
-        ax.plot(
-            rr, rr**2 / (rr**2 + ra_fit**2), "-", color=OI["vermilion"], label=fitlabel
-        )
-        ax.set_xscale("log")
-        ax.set_xlabel(r"$r$  [pc]")
-        ax.set_ylabel(r"$\beta(r)$")
-        ax.set_ylim(-0.15, 1.0)
-        ax.legend(fontsize=7)
+    ax = fig.add_subplot(outer[0, 0])
+    r = np.geomspace(0.05, 0.995 * float(prof.r_t), 300)
+    ax.semilogx(r, beta_michie(prof, r), color="k", lw=1.8, label="Michie truth\n$r_a=6$ pc")
+    for kind, f in fits.items():
+        ra = float(np.exp(f["theta"][-2]))
+        ax.semilogx(r, r**2 / (r**2 + ra**2), color=colors[kind], lw=1.4, ls="--",
+                    label=f"{labels[kind]}\n$r_a={ra:.1f}$ pc")
+    ax.set_xlabel(r"$r$ [pc]")
+    ax.set_ylabel(r"$\beta(r)$")
+    ax.set_ylim(-0.02, 1.05)
+    ax.legend(fontsize=6.3, frameon=False, loc="upper left", bbox_to_anchor=(0.0, 0.9),
+              labelspacing=0.9)
+    panel_label(ax, "(a)", loc="upper left")
 
-    # (a) OM Plummer: OM fits well.
-    _plot_beta(
-        axes[0],
-        r_a_mid,
-        beta_a,
-        bse_a,
-        w_a,
-        ra_hat,
-        "OM Plummer",
-        rf"OM fit $r_a={ra_hat:.2f}$",
-    )
-    panel_label(axes[0], "(a)")
+    def channel_panel(cell, tag, value, err, n_exp, n_mock, ylabel):
+        inner = cell.subgridspec(2, 1, height_ratios=[3, 1], hspace=0.06)
+        ax = fig.add_subplot(inner[0])
+        res = fig.add_subplot(inner[1], sharex=ax)
+        ax.tick_params(labelbottom=False)
+        tv = value(tr["mu"])
+        ax.semilogx(Rc, tv, "k-", lw=1.6, label="Michie truth")
+        for kind, f in fits.items():
+            mv = value(f["mu"])
+            ax.semilogx(Rc, mv, "--", color=colors[kind], lw=1.3, label=labels[kind])
+            res.semilogx(Rc, (mv - tv) / err, "o-", color=colors[kind], ms=3, lw=1.0)
+        ax.errorbar(Rc, value(mock["q"]), yerr=err * np.sqrt(n_exp / n_mock), fmt="o", ms=3,
+                    color="0.35", mfc="white", elinewidth=0.8, label="one mock")
+        ax.set_ylabel(ylabel)
+        res.axhline(0.0, color="0.6", lw=0.8, ls=":")
+        res.set_ylabel(r"$\Delta/\sigma_{\rm bin}$", fontsize=7)
+        res.set_xlabel(r"$R$ [pc]")
+        panel_label(ax, tag, loc="upper right")
+        return ax
 
-    # (b) Michie: OM fit leaves a residual.
-    _plot_beta(
-        axes[1],
-        r_b_mid,
-        beta_b,
-        bse_b,
-        w_b,
-        ra_hat_b,
-        "Michie King",
-        rf"OM fit $r_a={ra_hat_b:.2f}$",
-    )
-    panel_label(axes[1], "(b)")
+    # line-of-sight dispersion sqrt(<v_los^2> - e^2) in km/s, error of the bin mean
+    n_rv_exp, n_pm_exp = N_RV * tr["p"], N_PM * tr["p"]
+    sig_los = np.sqrt(tr["mu"][:, 0] - e2)
+    err_los = np.sqrt(1.0 / tr["W1"][:, 0, 0] / n_rv_exp) / (2.0 * sig_los) * KMS
+    ax = channel_panel(outer[0, 1], "(b)", lambda m: np.sqrt(m[:, 0] - e2) * KMS, err_los,
+                       n_rv_exp, mock["n_rv"], r"$\sigma_{\rm los}$ [km s$^{-1}$]")
+    ax.legend(fontsize=6.0, frameon=False, loc="lower left")
 
-    # (c) forecast sigma(r_a) vs N.
-    ax = axes[2]
-    ax.loglog(n_grid, sigma_grid, "o-", color=OI["green"])
-    ax.axvline(n_detect, color="0.6", ls=":")
-    ax.text(
-        n_detect * 1.25,
-        sigma_grid.min() * 1.5,
-        rf"$N\approx{n_detect:.0f}$",
-        fontsize=7.5,
-        ha="left",
-        va="bottom",
-        color="0.3",
-    )
-    ax.set_xlabel(r"$N_\star$")
-    ax.set_ylabel(r"$\sigma(r_a)$  [pc]")
-    panel_label(ax, "(c)")
+    # proper-motion ratio sigma_T / sigma_R, error by the delta method
+    C_pm = np.linalg.inv(tr["W1"][:, 1:, 1:])
 
-    fig.tight_layout()
+    def ratio(m):
+        return np.sqrt((m[:, 2] - e2) / (m[:, 1] - e2))
+
+    rt, sR2, sT2 = ratio(tr["mu"]), tr["mu"][:, 1] - e2, tr["mu"][:, 2] - e2
+    grad = np.stack([-0.5 * rt / sR2, 0.5 * rt / sT2], axis=1)
+    err_ratio = np.sqrt(np.einsum("bi,bij,bj->b", grad, C_pm, grad) / n_pm_exp)
+    channel_panel(outer[1, 0], "(c)", ratio, err_ratio, n_pm_exp, mock["n_pm"],
+                  r"$\sigma_T/\sigma_R$")
+
+    ax = fig.add_subplot(outer[1, 1])
+    ax.loglog(N_PM_GRID, scan["lam"], color=OI["blue"], lw=1.6,
+              label=r"OM on the Michie density")
+    ax.axhline(scan["lam_3sig"], color="0.4", ls="--", lw=1.0,
+               label=r"$3\sigma$ misfit in half of surveys")
+    ax.axvline(N_PM, color="0.6", ls=":", lw=1.0)
+    ax.axvline(scan["N_3sig"], color=OI["vermilion"], lw=1.0)
+    ax.text(scan["N_3sig"] / 1.1, scan["lam_3sig"] * 1.25,
+            rf"$N_{{\rm PM}} = {tex_sci(scan['N_3sig'])}$", color=OI["vermilion"], fontsize=7,
+            ha="right")
+    ax.set_xlabel(r"$N_{\rm PM}$ (500 RVs)")
+    ax.set_ylabel(r"non-centrality $\lambda$")
+    ax.legend(fontsize=6.3, frameon=False, loc="upper left")
+    panel_label(ax, "(d)", loc="lower right")
+
+    os.makedirs(OUTPUT_DIR, exist_ok=True)
     save_fig(fig, OUTPUT_DIR, "demo_anisotropy")
+    shutil.copyfile(f"{OUTPUT_DIR}/demo_anisotropy.png", DOCS_FIGURE)
+
+
+def main():
+    t0 = time.perf_counter()
+    print("=" * 78)
+    print("B6: OSIPKOV-MERRITT FITTED TO A MICHIE CLUSTER")
+    print("=" * 78)
+    prof = MichieProfile.from_W0_rc(W0_TRUE, R_C_TRUE, R_A_TRUE)
+    edges = bin_edges(float(prof.r_t))
+    tr = truth(prof, edges)
+    print(f"  truth: Michie W0={W0_TRUE}, r_c={R_C_TRUE} pc, r_a={R_A_TRUE} pc, "
+          f"M={M_TRUE:.0e} Msun; r_t = {float(prof.r_t):.2f} pc; {edges.size - 1} annuli; "
+          f"p_b = {np.array2string(tr['p'], precision=3)}")
+    rg = np.geomspace(1e-2, float(prof.r_t) * (1 - 1e-6), 4000)
+    bg = beta_michie(prof, rg)
+    i_pk = int(np.argmax(bg))
+    r_half = optimize.brentq(lambda r: float(beta_michie(prof, np.array([r]))[0]) - 0.5,
+                             rg[0], rg[i_pk])
+    print(f"  Michie beta(r): 1/2 at r = {r_half:.2f} pc (OM: beta = 1/2 at r = r_a); "
+          f"peak {bg[i_pk]:.3f} at r = {rg[i_pk]:.1f} pc; 0 at r_t")
+    n_exp = N_MEM * tr["p"]
+    Wn_exp = weight(tr["W1"], N_RV * tr["p"], N_PM * tr["p"])
+    obj_true_counts = -2.0 * np.sum(n_exp * np.log(tr["p"]))
+    dof = (edges.size - 2) + 3 * (edges.size - 1)  # counts (sum fixed) + 3 means per bin
+
+    ln = np.log
+    starts = {"king": np.array([W0_TRUE, ln(R_C_TRUE), ln(R_A_TRUE), ln(M_TRUE)]),
+              "michie": np.array([ln(R_A_TRUE), ln(M_TRUE)])}
+    names = {"king": ["W0", "ln r_c", "ln r_a", "ln M"], "michie": ["ln r_a", "ln M"]}
+    models, fitters, objs, fits = {}, {}, {}, {}
+    ok = True
+    for kind in ("king", "michie"):
+        models[kind] = make_model(kind, prof, edges, tr["e2"])
+        fitters[kind] = make_fitter(models[kind])
+        objs[kind] = jax.jit(lambda th, n, q, W, m=models[kind]: objective(m, th, n, q, W))
+        th, it, last, F = fitters[kind](jnp.asarray(starts[kind]), jnp.asarray(n_exp),
+                                        jnp.asarray(tr["mu"]), jnp.asarray(Wn_exp))
+        conv = int(it) < MAX_ITER and float(last) <= STEP_TOL
+        ok &= conv
+        c, lo, pm = (float(x) for x in objs[kind](th, jnp.asarray(n_exp),
+                                                  jnp.asarray(tr["mu"]), jnp.asarray(Wn_exp)))
+        lam = dict(counts=c - obj_true_counts, los=lo, pm=pm)
+        lam["total"] = sum(lam.values())
+        sw = sandwich(models[kind], th, tr)
+        th = np.asarray(th)
+        fits[kind] = dict(theta=th, F=np.asarray(F), lam=lam, sw=sw, k=th.size,
+                          mu=tr["mu"] - sw["d"])
+        sd_f = np.sqrt(np.diag(np.linalg.inv(np.asarray(F))))
+        print(f"\n  pseudo-true, {kind} density: {int(it)} scoring steps, last "
+              f"{float(last):.1e} sigma [{'PASS' if conv else 'FAIL'}]  "
+              f"({time.perf_counter() - t0:.0f} s)")
+        for nm, v, a, b, be in zip(names[kind], th, sd_f, sw["sd"], sw["sd_err"]):
+            print(f"    {nm:7s} {v:9.4f}   Fisher sd {a:.4f}   sandwich sd {b:.4f} "
+                  f"(difference error {be:.1e})")
+        print(f"    lambda = {lam['total']:.2f} (counts {lam['counts']:.2f}, los {lam['los']:.2f}, "
+              f"pm {lam['pm']:.2f}); expected chi2 = {dof - th.size + lam['total']:.1f} "
+              f"for {dof - th.size} dof")
+
+    for kind in ("king", "michie"):
+        f = fits[kind]
+        i = names[kind].index("ln r_a")
+        dln = f["theta"][i] - ln(R_A_TRUE)
+        print(f"  {kind}: r_a = {np.exp(f['theta'][i]):.2f} pc vs {R_A_TRUE}; ln r_a offset "
+              f"{dln / np.sqrt(np.linalg.inv(f['F'])[i, i]):.1f} Fisher sigma, "
+              f"{dln / f['sw']['sd'][i]:.1f} sandwich sigma")
+    mi = fits["michie"]
+    print(f"  OM on the Michie density: lambda per PM star {mi['lam']['pm'] / N_PM:.2e}, "
+          f"per RV star {mi['lam']['los'] / N_RV:.2e}")
+
+    # proper-motion scan: refit the pseudo-true point at each N_PM (one compile)
+    nu = dof - mi["k"]
+    lam_grid, ra_grid = [], []
+    for N in N_PM_GRID:
+        Wn = jnp.asarray(weight(tr["W1"], N_RV * tr["p"], N * tr["p"]))
+        th, it, last, _ = fitters["michie"](jnp.asarray(mi["theta"]), jnp.asarray(n_exp),
+                                            jnp.asarray(tr["mu"]), Wn)
+        ok &= int(it) < MAX_ITER and float(last) <= STEP_TOL
+        c, lo, pm = (float(x) for x in objs["michie"](th, jnp.asarray(n_exp),
+                                                      jnp.asarray(tr["mu"]), Wn))
+        lam_grid.append(c - obj_true_counts + lo + pm)
+        ra_grid.append(float(np.exp(th[0])))
+    lam_grid = np.array(lam_grid)
+    print(f"  scan N_PM = {N_PM_GRID[0]:.0f}-{N_PM_GRID[-1]:.0e}: lambda = "
+          + ", ".join(f"{lam:.2f} at {N:.0f}" for N, lam in zip(N_PM_GRID[::4], lam_grid[::4]))
+          + f"; pseudo-true r_a {min(ra_grid):.2f}-{max(ra_grid):.2f} pc")
+    crit = stats.chi2.isf(P_3SIGMA, nu)
+    lam_3sig = optimize.brentq(lambda L: stats.ncx2.median(nu, L) - crit, 1e-6, 1e3)
+    N_3sig = float(np.exp(np.interp(lam_3sig, lam_grid, np.log(N_PM_GRID))))
+    print(f"  a 3 sigma misfit in half of surveys (median chi2_{nu} > {crit:.1f}) needs "
+          f"lambda = {lam_3sig:.1f}: N_PM = {N_3sig:.3g} with 500 RVs")
+    scan = dict(lam=lam_grid, lam_3sig=lam_3sig, N_3sig=N_3sig)
+    print(f"  ({time.perf_counter() - t0:.0f} s)")
+
+    # one mock catalogue
+    mock = draw(prof, edges, tr, SEED)
+    print(f"  mock drawn ({time.perf_counter() - t0:.0f} s)")
+    r_true = mock["q"] - tr["mu"]
+    nm_ = mock["n_mem"]
+    G_counts = 2.0 * float(np.sum(nm_[nm_ > 0] * np.log(nm_[nm_ > 0] / (N_MEM * tr["p"][nm_ > 0]))))
+    kin = float(np.einsum("bi,bij,bj->", r_true, mock["Wn"], r_true))
+    chi2_true = G_counts + kin
+    p_true = float(stats.chi2.sf(chi2_true, dof))
+    ok &= p_true > P_MIN
+    obj_true_mock = -2.0 * float(np.sum(nm_ * np.log(tr["p"]))) + kin
+    print(f"\n  mock (seed {SEED}): truth chi2_{dof} = {chi2_true:.1f} (counts {G_counts:.1f}, "
+          f"means {kin:.1f}), p = {p_true:.3f} [{'PASS' if p_true > P_MIN else 'FAIL'}]")
+    for kind in ("king", "michie"):
+        th, it, last, F = fitters[kind](jnp.asarray(fits[kind]["theta"]), jnp.asarray(nm_),
+                                        jnp.asarray(mock["q"]), jnp.asarray(mock["Wn"]))
+        conv = int(it) < MAX_ITER and float(last) <= STEP_TOL
+        ok &= conv
+        val = sum(float(x) for x in objs[kind](th, jnp.asarray(nm_),
+                                               jnp.asarray(mock["q"]), jnp.asarray(mock["Wn"])))
+        th = np.asarray(th)
+        i = names[kind].index("ln r_a")
+        print(f"    {kind} density: {int(it)} steps [{'PASS' if conv else 'FAIL'}]; r_a = "
+              f"{np.exp(th[i]):.2f} pc; -2 ln L above the truth by {val - obj_true_mock:+.2f} "
+              f"(lambda {fits[kind]['lam']['total']:.2f})")
+
+    print(f"  ({time.perf_counter() - t0:.0f} s)")
+    make_figure(prof, edges, tr, fits, mock, scan)
+    print(f"\n  wall {time.perf_counter() - t0:.0f} s")
+    print("  B6 DEMO: ALL PASS" if ok else "  B6 DEMO: FAILED")
+    return 0 if ok else 1
 
 
 if __name__ == "__main__":

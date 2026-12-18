@@ -115,8 +115,8 @@ estimate hides.
   - $(W_0,\,r_c)$ from projected **star counts**, $M$ from 500 line-of-sight velocities
   - $\rho(W_0, r_c) = -0.90$: a more-concentrated/smaller-core model mimics the same counts. Tight marginals **hide a strong covariance**, and the velocities do **not** break it: their own ellipse lies along the same ridge and shrinks the counts' ellipse by $0.36\%$. They measure the mass instead
 * - [Anisotropy](anisotropy.md) (B6)
-  - the Osipkov–Merritt $r_a$ from $\beta(r)$
-  - fit the OM form to a *Michie* cluster and you get a **$12.9\times$ $\chi^2$ inflation and a biased $r_a$** — "the cluster has anisotropy radius $X$" is meaningless without naming the DF family
+  - the Osipkov–Merritt $r_a$ from counts, 500 RVs and 2000 proper motions of a *Michie* cluster
+  - the OM fit puts $r_a$ at $11.0$ pc against the Michie $6$ pc ($5.1\sigma$, sandwich errors) while its $\chi^2$ is only $\lambda = 4.4$ above the truth on 41 degrees of freedom; a $3\sigma$ rejection needs $1.5\times10^4$ proper motions. "The cluster has anisotropy radius $X$" is meaningless without naming the DF family
 ```
 
 ## Degenerate — the Fisher matrix is rank-deficient
@@ -161,16 +161,18 @@ and selection; it is not a universal bias for every independent-$q$ model.
 
 The [wrong-IMF curve](imf-equipartition.md) (B2d) and the OM-vs-Michie misfit
 ([B6](anisotropy.md)) are the same lesson in other channels: assume the wrong
-generative physics and the recovered parameter shifts in a quantifiable,
-detectable way.
+generative physics and the recovered parameter shifts by a quantifiable amount.
+B6 adds that the shift need not show in the goodness of fit: at the demo's
+survey size the wrong anisotropy model fits as well as the true one.
 
 ## Honest diagnostics — what the observables actually carry
 
-- [**Binary energy budget**](binary-energy-budget.md) (B9): the internal binary
-  binding energy is a *separate reservoir* that dwarfs the cluster potential
-  (12–1900×) and is environment-dependent — the seed of binary-burning / core-collapse
-  arrest. The naive resolved virial ratio is contaminated by orbital phase and is
-  **not** the cluster's $Q$; virialize binary ICs on the system centers-of-mass.
+- [**Binary energy budget**](binary-energy-budget.md) (B9): the binaries' orbital
+  binding is a *separate store* that the virial scaling of the system centres
+  never touches ($Q_{\rm com} = 1/2$ to $4\times10^{-16}$). At $N_{\rm sys} = 2000$
+  it exceeds the cluster's binding $12$–$2200$ times, a ratio that scales as
+  $1/N_{\rm sys}$. The resolved stars' $T/|W|$ ($0.32$–$0.76$) is set by the
+  orbital phases of the few most bound binaries and is **not** the cluster's $Q$.
 - [**Differentiable diagnostics**](diff-diagnostics.md) (B10): the CW04 substructure
   $\mathcal{Q}$ {cite:p}`Cartwright2004` and the Allison mass-segregation ratio
   {cite:p}`Allison2009` are computed exactly in JAX (equal to SciPy to

@@ -1,75 +1,46 @@
 #!/usr/bin/env python
-r"""B9 -- Binary energy budget: the primordial-binary energy reservoir (Batch C).
+r"""B9 -- Binary energy budget: the cluster's virial balance and its binaries' binding.
 
-A methods + mini-science figure for ``binaries.diagnostics.binary_energy_budget``.
-``build_binary_cluster`` virializes the *system COMs* to ``Q`` treating each binary
-as a point mass (the McLuster scale-separation convention, Kuepper+2011 SA8); the
-internal binary binding energy is a SEPARATE reservoir that ``Q`` never touches.
-This demo makes that explicit and shows why the naive resolved virial ratio is
-misleading.
+A cluster with primordial binaries carries two energies. ``build_binary_cluster``
+treats each binary as a point mass at its centre of mass (COM), virializes those
+system COMs to Q = 1/2, and then places the two stars on their Kepler orbit about
+the COM. The orbital binding of the binaries is therefore a separate store that
+the virial scaling never touches. This demo checks that separation exactly and
+explains the virial ratio of the resolved stars.
 
-Physics
--------
-Two energy scales of a primordial-binary cluster:
+Exact identities (gate: the float64 rounding bound of each sum, (n - 1) eps for a
+sum of n terms):
+  * Q_com = T_com/|W_com| reconstructed from the resolved stars equals the
+    requested 1/2;
+  * the kinetic energy splits exactly, T = T_com + sum_b mu_b v_rel,b^2 / 2;
+  * the same random key lays identical binaries into two different clusters
+    (EFF and King): E_internal agrees to the rounding of the stars' separations,
+    stored as differences of absolute positions.
 
-  * ``W_com`` -- the cluster's bulk gravitational binding on the system COMs; the
-    scale the cluster is virialized on (``Q_com = T_com/|W_com| ~ 0.5``).
-  * ``E_internal = sum_b (-G m1 m2 / 2 a_b)`` -- the internal binary binding, set
-    by periods + masses (vis-viva), INDEPENDENT of where the COM sits. The
-    reservoir ``Q`` leaves alone.
+Statistical tests of the population, recovered from each binary's phase-space
+state alone (gate p > 0.01 each):
+  * periods P = 2 pi sqrt(a^3 / G M_b), a from the orbital energy: log-uniform in
+    the band each was drawn from (KS, pooled over the 10 sweep clusters);
+  * eccentricities from the Runge-Lenz vector: thermal below each pair's Roche
+    ceiling e_max(P, m1, m2) = 1 - max_i R_i / (r_L(q_i) a), the eccentricity at
+    which either ZAMS star fills its Eggleton (1983) lobe at pericentre, so
+    (e/e_max)^2 is uniform (KS), with P and the masses also recovered;
+  * mass ratios: uniform on [0.3, 1] (KS);
+  * number of binaries: binomial with the requested f_b (chi^2 over the sweeps;
+    f_b = 1 must give every system a companion);
+  * the resolved virial ratio Q_res = T/|W| of all the stars is what random
+    orbital phases give: each binary is in virial balance only on time average
+    (<T_b> = |<W_b>|/2) and is caught at a random mean anomaly, so Q_res scatters
+    about 1/2 with a spread set by the few most bound binaries. For every cluster,
+    holding everything but the phases fixed, we redraw the mean anomalies, solve
+    Kepler's equation, and place the observed Q_res in that distribution; the 11
+    independent placements must be uniform (KS).
 
-``Q_resolved = T/|W|`` on the resolved stars MIXES the two scales and is NOT the
-cluster's virial ratio (audit S10). A hard binary's INTERNAL virial is itself ~0.5
-(time-averaged), so sampled at random orbital PHASES the resolved ratio scatters
-around 0.5 (contaminated), rather than deflating monotonically with hardness. The
-robust, gated statement is the energy SEPARATION: ``Q_com`` cleanly recovers 0.5
-and ``|E_internal|`` dwarfs ``|W_com|``.
-
-Young clusters (EFF), not GCs, are the natural home of a *primordial* binary
-population -- they are the birth state, before dynamical processing ionizes the
-soft binaries and hardens the rest. So the primary cluster here is an
-Elson-Fall-Freeman (1987) young-cluster profile; a concentrated King (W0=7,
-GC-like) appears only in the environment figure, as the SAME primordial population
-laid into a more tightly bound birth potential (NOT a claim that GCs are born as
-King models full of primordial binaries -- real GCs are old and processed; that is
-the deferred N-body evolution arc).
-
-Figures
--------
-1. ``demo_binary_energy_budget`` -- EFF young cluster, two controlled sweeps:
-   (a,b) binary HARDNESS (LogUniformPeriod band centre, hard->soft) and
-   (c,d) binary FRACTION f_b. As binaries harden / f_b rises, ``|E_internal|``
-   grows (panels b,d) while ``Q_com`` stays pinned at 0.5; ``Q_resolved`` scatters
-   around 0.5 (panels a,c) -- the visible contamination is the point.
-2. ``demo_binary_energy_budget_environment`` -- the SAME realistic Moe & Di Stefano
-   (2017) population (same key -> identical E_internal) in a young EFF vs a
-   concentrated King potential. The global reservoir FRACTION |E_internal|/|W_com|
-   is larger in the puffy young cluster (smaller |W_com|) than in the dense GC --
-   the binary energy store is relatively more important at birth in a young
-   cluster. (A per-binary hard/soft statement -- |E_bind| vs local kT -- is
-   related but distinct and not claimed here.)
-
-No inference. The gates ARE the contract (exit 0 = all pass):
-  * Q_com recovers the build target 0.5 at every sweep point (cluster virial intact
-    on the COMs);
-  * E_internal < 0 everywhere (bound binaries);
-  * realized f_b = n_binaries / N_systems matches ConstantBinaryFraction within
-    3 sigma Poisson on the IndependentCompanions sweeps;
-  * |E_internal| > |W_com| at every sampled point (the reservoir dwarfs the cluster
-    potential) -- Q_resolved itself is reported as a contaminated diagnostic, not gated;
-  * environment: E_internal identical across EFF/King at the same key (controlled),
-    and the reservoir fraction is larger for EFF than King.
-
-Run record (2026-06-12, CPU/float64, N_SYSTEMS=2000, seeds from PRNGKey(0),
-wall ~32 s, exit 0 / ALL PASS):
-  HARDNESS (EFF, f_b=0.5): Q_com = 0.5000 at every logP in {1.5..5.5}; |E_internal|
-    spans 1.22e6 (hard) -> 7.1e3 (soft); |W_com| ~ 6e2-1e3; Q_resolved scatters
-    {0.464, 0.420, 0.512, 0.491, 0.327}.
-  FRACTION (EFF, broad band): Q_com = 0.5000 for f_b in {0.1..1.0}; reservoir ratio
-    {183, 292, 197, 351, 411}; n_bin tracks f_b*2000.
-  ENVIRONMENT (Moe, same key): E_internal IDENTICAL 2.965e5 (EFF & King); |W_com|
-    674 (EFF, r_h=5.32 pc) vs 995 (King W0=7, r_h=3.26 pc) -> reservoir 440 vs 298.
-  Diagnostics: max|Q_resolved-Q_com| = 0.257; reservoir ratio in [11.6, 1918.6].
+Reported, not gated: the fraction of binaries whose ZAMS stars would touch at
+pericentre, a(1 - e) < R_1 + R_2; the tidal (quadrupole) remainder E - E_com - E_internal,
+and the ratio |E_internal|/|W_com|, which at fixed radius and population scales
+as 1/N_sys (E_internal grows as N, W_com as N^2), so its value belongs to this
+N_sys = 2000 cluster only.
 
 Usage:
     env -u VIRTUAL_ENV uv run --no-sync python scripts/demo_binary_energy_budget.py
@@ -77,13 +48,16 @@ Usage:
 
 import os
 import sys
+import time
 
 import jax
 import jax.numpy as jnp
 import numpy as np
+from scipy import stats
 
 jax.config.update("jax_enable_x64", True)
 
+from jaxstro.constants import RSUN_CM
 from jaxstro.units import STELLAR
 
 from progenax import (
@@ -92,6 +66,8 @@ from progenax import (
     KingProfile,
     KingVelocityDF,
     ThermalEccentricity,
+    compute_kinetic_energy,
+    compute_potential_energy,
 )
 from progenax.binaries import (
     IndependentCompanions,
@@ -109,7 +85,12 @@ from _plotstyle import OI, apply_pub_style, panel_label, save_fig
 apply_pub_style()
 
 OUTPUT_DIR = "validation/plots"
+DOCS_FIG = "docs/website/60-science-demos/figures"
 G = STELLAR.G  # pc^3 Msun^-1 Myr^-2 -> lengths pc, masses Msun, velocities pc/Myr
+ERG = STELLAR.mass_scale_cgs * STELLAR.velocity_scale_cgs**2  # erg per Msun pc^2 Myr^-2
+DAYS_PER_TIME_UNIT = STELLAR.time_scale_cgs / 86400.0
+EPS = np.finfo(np.float64).eps
+RSUN = RSUN_CM / STELLAR.length_scale_cgs  # pc
 
 # --- cluster + population configuration ------------------------------------- #
 N_SYSTEMS = 2000  # system COMs (resolved stars up to ~2N at f_b=1)
@@ -122,7 +103,8 @@ KING_W0, KING_RC = 7.0, 1.0
 
 # Maschberger (smooth, differentiable) primary IMF over the stellar range.
 PRIMARY_IMF = Maschberger(alpha=2.3, m_min=0.08, m_max=100.0)
-Q_DIST = FlatMassRatio(q_min=0.3)
+Q_MIN = 0.3
+Q_DIST = FlatMassRatio(q_min=Q_MIN)
 ECC_DIST = ThermalEccentricity()
 
 # Hardness sweep (EFF, f_b=0.5): log10(P/day) band centres, hard -> soft.
@@ -132,11 +114,11 @@ HARDNESS_FB = 0.5
 
 # Binary-fraction sweep (EFF, fixed broad Opik period band).
 FB_VALUES = [0.1, 0.3, 0.5, 0.7, 1.0]
-FB_SWEEP_PERIOD = LogUniformPeriod(log_P_min=1.5, log_P_max=5.5)
+FB_LOGP = (1.5, 5.5)
+FB_SWEEP_PERIOD = LogUniformPeriod(log_P_min=FB_LOGP[0], log_P_max=FB_LOGP[1])
 
-# Gate tolerances.
-Q_COM_TOL = 1.0e-2  # |Q_com - 0.5|
-NSIG_POISSON = 3.0
+P_MIN = 0.01  # significance level of every statistical test
+K_PHASE = 2000  # orbital-phase redraws per cluster
 
 
 def _eff():
@@ -160,8 +142,12 @@ def _indep(fbin, period_dist):
     )
 
 
+BUILD_SECONDS = []
+
+
 def _build(profile, df, companion_model, key):
-    return build_binary_cluster(
+    t0 = time.perf_counter()
+    ic = build_binary_cluster(
         profile=profile,
         velocity_df=df,
         primary_imf=PRIMARY_IMF,
@@ -171,12 +157,9 @@ def _build(profile, df, companion_model, key):
         units=STELLAR,
         Q=0.5,
     )
-
-
-def _budget(ic):
-    return binary_energy_budget(
-        ic.positions, ic.velocities, ic.masses, ic.primordial_system_id, G=G
-    )
+    jax.block_until_ready(ic.positions)
+    BUILD_SECONDS.append(time.perf_counter() - t0)
+    return ic
 
 
 def _half_mass_radius(ic):
@@ -199,7 +182,7 @@ def hardness_sweep():
     for i, c in enumerate(LOGP_CENTERS):
         period = LogUniformPeriod(log_P_min=c - LOGP_BAND, log_P_max=c + LOGP_BAND)
         ic = _build(prof, df, _indep(HARDNESS_FB, period), jax.random.PRNGKey(SEED + i))
-        out.append(_budget(ic))
+        out.append(analyse(ic, (c - LOGP_BAND, c + LOGP_BAND), HARDNESS_FB, 10 + i))
     return out
 
 
@@ -211,7 +194,7 @@ def fb_sweep():
         ic = _build(
             prof, df, _indep(fb, FB_SWEEP_PERIOD), jax.random.PRNGKey(SEED + 100 + i)
         )
-        out.append((fb, _budget(ic)))
+        out.append(analyse(ic, FB_LOGP, fb, 20 + i))
     return out
 
 
@@ -223,85 +206,173 @@ def environment_point():
     king_prof, king_df = _king()
     ic_eff = _build(eff_prof, eff_df, moe, key)
     ic_king = _build(king_prof, king_df, moe, key)
-    return (_budget(ic_eff), _half_mass_radius(ic_eff)), (
-        _budget(ic_king),
-        _half_mass_radius(ic_king),
+    return analyse(ic_eff, None, None, 30), analyse(ic_king, None, None, 31)
+
+
+# --------------------------------------------------------------------------- #
+# Figures
+# --------------------------------------------------------------------------- #
+
+
+# --------------------------------------------------------------------------- #
+# Per-binary state and the phase test
+# --------------------------------------------------------------------------- #
+def binary_state(ic):
+    """Internal orbit of every two-member system, from its stars' positions and
+    velocities alone: energy, semi-major axis, period, eccentricity, mass ratio."""
+    sid = np.asarray(ic.primordial_system_id)
+    m = np.asarray(ic.masses)
+    x = np.asarray(ic.positions)
+    v = np.asarray(ic.velocities)
+    order = np.argsort(sid, kind="stable")
+    _, start, count = np.unique(sid[order], return_index=True, return_counts=True)
+    pair = count == 2
+    i1, i2 = order[start[pair]], order[start[pair] + 1]
+    m1, m2 = m[i1], m[i2]
+    r = x[i2] - x[i1]
+    u = v[i2] - v[i1]
+    mu = m1 * m2 / (m1 + m2)
+    GM = G * (m1 + m2)
+    rr = np.linalg.norm(r, axis=1)
+    uu = np.linalg.norm(u, axis=1)
+    E = 0.5 * mu * uu**2 - G * m1 * m2 / rr
+    a = G * m1 * m2 / (2.0 * np.abs(E))
+    e_vec = (uu[:, None] ** 2 * r - np.sum(r * u, axis=1)[:, None] * u) / GM[:, None] - r / rr[:, None]
+    P_days = 2.0 * np.pi * np.sqrt(a**3 / GM) * DAYS_PER_TIME_UNIT
+    radii = np.asarray(ic.stellar_radii) * RSUN
+    contact = a * (1.0 - np.linalg.norm(e_vec, axis=1)) < radii[i1] + radii[i2]
+    xmag = np.maximum(np.linalg.norm(x[i1], axis=1), np.linalg.norm(x[i2], axis=1))
+    vmag = np.maximum(np.linalg.norm(v[i1], axis=1), np.linalg.norm(v[i2], axis=1))
+    # rounding of E_b from storing each star's absolute position and velocity:
+    # the separation carries eps |x| absolute error, the relative speed eps |v|
+    E_round = 4.0 * EPS * (G * m1 * m2 / rr * xmag / rr + mu * uu * vmag)
+    return dict(
+        m1=m1, m2=m2, mu=mu, k=G * m1 * m2, E=E, a=a, e=np.linalg.norm(e_vec, axis=1),
+        logP=np.log10(P_days), q=np.minimum(m1, m2) / np.maximum(m1, m2),
+        T_int=0.5 * mu * uu**2, W_int=-G * m1 * m2 / rr, E_round=E_round,
+        contact=contact,
+    )
+
+
+def solve_kepler(M, e):
+    """Eccentric anomaly for mean anomaly M in [0, pi]. Newton from E = pi: on
+    [0, pi] the residual E - e sin E - M is increasing and convex and is >= 0 at
+    pi, so the iterates decrease monotonically to the root."""
+    Ecc = np.full_like(M, np.pi)
+    for _ in range(200):
+        step = (Ecc - e * np.sin(Ecc) - M) / (1.0 - e * np.cos(Ecc))
+        Ecc = Ecc - step
+        if np.max(np.abs(step)) < 1e-15:
+            break
+    resid = np.max(np.abs(Ecc - e * np.sin(Ecc) - M))
+    assert resid < 1e-12, f"Kepler solve did not converge: {resid:.1e}"
+    return Ecc
+
+
+def phase_distribution(b, T_com, W_rest, seed):
+    """Q_res over random orbital phases with masses, orbits and COM state fixed.
+
+    r/a = 1 - e cos E depends on the mean anomaly only through cos E, which is
+    symmetric about pi, so drawing M uniform on [0, pi] gives the time-averaged
+    distribution of every separation. T_b = E_b - W_b, W_b = -G m1 m2 / r.
+    """
+    rng = np.random.default_rng(seed)
+    out = np.empty(K_PHASE)
+    chunk = 250
+    for j in range(0, K_PHASE, chunk):
+        M = rng.uniform(0.0, np.pi, (chunk, b["E"].size))
+        Ecc = solve_kepler(M, b["e"])
+        Wb = -b["k"] / (b["a"] * (1.0 - b["e"] * np.cos(Ecc)))
+        Tb = b["E"] - Wb
+        out[j:j + chunk] = (T_com + Tb.sum(axis=1)) / np.abs(W_rest + Wb.sum(axis=1))
+    return out
+
+
+def analyse(ic, band, f_b, seed):
+    bud = binary_energy_budget(ic.positions, ic.velocities, ic.masses,
+                               ic.primordial_system_id, G=G)
+    b = binary_state(ic)
+    T_res = float(compute_kinetic_energy(ic.velocities, ic.masses))
+    W_res = float(compute_potential_energy(ic.positions, ic.masses, G=G))
+    T_com, W_com = float(bud.T_com), float(bud.W_com)
+    E_int = float(np.sum(b["E"]))
+    n_res = int(np.asarray(ic.masses).size)
+    W_rest = W_res - float(np.sum(b["W_int"]))  # COM + tidal, held fixed over phases
+    Qdist = phase_distribution(b, T_com, W_rest, seed)
+    Q_res = T_res / abs(W_res)
+    return dict(
+        bud=bud, b=b, band=band, f_b=f_b, n_bin=int(b["E"].size),
+        Q_com=float(bud.Q_com), Q_res=Q_res, T_com=T_com, W_com=W_com, E_int=E_int,
+        E_int_budget=float(bud.E_internal),
+        T_split=abs(T_res - T_com - float(np.sum(b["T_int"]))) / T_res,
+        T_split_tol=(n_res - 1) * EPS,
+        Q_com_tol=(N_SYSTEMS * (N_SYSTEMS - 1) // 2) * EPS,
+        tidal=((T_res + W_res) - (T_com + W_com) - E_int) / abs(W_com),
+        Q_pit=float(np.mean(Qdist <= Q_res)),
+        Q_band=np.percentile(Qdist, [2.5, 16, 50, 84, 97.5]),
+        N_eff=float(np.sum(np.abs(b["E"])) ** 2 / np.sum(b["E"] ** 2)),
+        M_tot=float(np.sum(np.asarray(ic.masses))),
+        r_h=_half_mass_radius(ic),
     )
 
 
 # --------------------------------------------------------------------------- #
 # Figures
 # --------------------------------------------------------------------------- #
+def _q_panel(ax, xs, pts, xlabel):
+    ax.axhline(0.5, color="0.7", lw=0.8, ls=":")
+    band = np.array([p["Q_band"] for p in pts])
+    dx = 0.02 * (xs.max() - xs.min())
+    ax.vlines(xs + dx, band[:, 0], band[:, 4], color="0.55", lw=0.9)
+    ax.vlines(xs + dx, band[:, 1], band[:, 3], color="0.35", lw=3.0,
+              label="random orbital phases (68%, 95%)")
+    ax.plot(xs, [p["Q_com"] for p in pts], "o", color=OI["blue"], ms=4.5,
+            label=r"$Q_{\rm com}$ (system centres)")
+    ax.plot(xs, [p["Q_res"] for p in pts], "s", color=OI["vermilion"], ms=4.5,
+            label=r"$Q_{\rm res}$ (resolved stars)")
+    ax.set_xlabel(xlabel)
+    ax.set_ylabel(r"virial ratio $T/|W|$")
+
+
 def make_sweep_figure(hardness, fbs, moe_eff):
     import matplotlib.pyplot as plt
 
-    fig, axes = plt.subplots(2, 2, figsize=(7.2, 5.6))
+    fig, axes = plt.subplots(2, 2, figsize=(7.2, 5.8))
     logp = np.array(LOGP_CENTERS)
+    _q_panel(axes[0, 0], logp, hardness,
+             r"period band centre $\log_{10}(P/{\rm day})$ (hard $\rightarrow$ soft)")
+    axes[0, 0].legend(fontsize=6.5, loc="lower left", frameon=False)
+    panel_label(axes[0, 0], "(a)", loc="upper right")
 
-    qcom = np.array([float(b.Q_com) for b in hardness])
-    qres = np.array([float(b.Q_resolved) for b in hardness])
-    eint = np.array([abs(float(b.E_internal)) for b in hardness])
-    wcom = np.array([abs(float(b.W_com)) for b in hardness])
-
-    # (a) hardness: Q_com (flat ~0.5) vs Q_resolved (deflating).
-    ax = axes[0, 0]
-    ax.axhline(0.5, color="0.7", lw=0.8, ls=":")
-    ax.plot(logp, qcom, "o-", color=OI["blue"], label=r"$Q_{\rm com}$")
-    ax.plot(logp, qres, "s-", color=OI["vermilion"], label=r"$Q_{\rm resolved}$")
-    ax.set_xlabel(r"median $\log_{10}(P/{\rm day})$  (hard $\rightarrow$ soft)")
-    ax.set_ylabel(r"virial ratio")
-    ax.legend()
-    panel_label(ax, "(a)")
-
-    # (b) hardness: reservoir |E_internal| vs cluster |W_com|.
     ax = axes[0, 1]
-    ax.semilogy(logp, eint, "o-", color=OI["green"], label=r"$|E_{\rm internal}|$")
-    ax.semilogy(logp, wcom, "^-", color=OI["purple"], label=r"$|W_{\rm com}|$")
-    ax.set_xlabel(r"median $\log_{10}(P/{\rm day})$")
-    ax.set_ylabel(r"energy  [$M_\odot\,{\rm pc^2\,Myr^{-2}}$]")
-    ax.legend()
-    panel_label(ax, "(b)")
+    ax.semilogy(logp, [abs(p["E_int"]) * ERG for p in hardness], "o-", color=OI["green"],
+                label=r"$|E_{\rm int}|$ (binary orbits)")
+    ax.semilogy(logp, [abs(p["W_com"]) * ERG for p in hardness], "^-", color=OI["purple"],
+                label=r"$|W_{\rm com}|$ (cluster)")
+    ax.set_xlabel(r"period band centre $\log_{10}(P/{\rm day})$")
+    ax.set_ylabel(r"energy [erg]")
+    ax.set_ylim(5e45, 2e50)
+    ax.legend(fontsize=7, frameon=False, loc="upper right")
+    panel_label(ax, "(b)", loc="upper left")
 
-    fb = np.array([f for f, _ in fbs])
-    qcom_f = np.array([float(b.Q_com) for _, b in fbs])
-    qres_f = np.array([float(b.Q_resolved) for _, b in fbs])
-    ratio_f = np.array([abs(float(b.E_internal)) / abs(float(b.W_com)) for _, b in fbs])
+    fb = np.array([p["f_b"] for p in fbs])
+    _q_panel(axes[1, 0], fb, fbs, r"binary fraction $f_b$")
+    panel_label(axes[1, 0], "(c)", loc="upper right")
 
-    # (c) f_b: Q_com vs Q_resolved.
-    ax = axes[1, 0]
-    ax.axhline(0.5, color="0.7", lw=0.8, ls=":")
-    ax.plot(fb, qcom_f, "o-", color=OI["blue"], label=r"$Q_{\rm com}$")
-    ax.plot(fb, qres_f, "s-", color=OI["vermilion"], label=r"$Q_{\rm resolved}$")
-    ax.set_xlabel(r"binary fraction $f_b$")
-    ax.set_ylabel(r"virial ratio")
-    ax.legend()
-    panel_label(ax, "(c)")
-
-    # (d) f_b: reservoir fraction.
     ax = axes[1, 1]
-    ax.semilogy(
-        fb,
-        ratio_f,
-        "o-",
-        color=OI["orange"],
-        label=r"$|E_{\rm internal}|/|W_{\rm com}|$",
-    )
-    # Moe reference point (its realized f_b).
-    moe_fb = moe_eff.n_binaries / N_SYSTEMS
-    moe_ratio = abs(float(moe_eff.E_internal)) / abs(float(moe_eff.W_com))
-    ax.scatter(
-        [moe_fb],
-        [moe_ratio],
-        marker="*",
-        s=90,
-        color=OI["black"],
-        zorder=5,
-        label=r"Moe \& Di Stefano (2017)",
-    )
+    ax.semilogy(fb, [abs(p["E_int"] / p["W_com"]) for p in fbs], "o-", color=OI["orange"],
+                label=r"independent $P$, $q$, $e$ ($\log P = 1.5$–$5.5$)")
+    ax.scatter([moe_eff["n_bin"] / N_SYSTEMS], [abs(moe_eff["E_int"] / moe_eff["W_com"])],
+               marker="*", s=90, color=OI["black"], zorder=5,
+               label="Moe & Di Stefano (2017)")
     ax.set_xlabel(r"binary fraction $f_b$")
-    ax.set_ylabel(r"reservoir fraction")
-    ax.legend()
-    panel_label(ax, "(d)")
+    ax.set_ylabel(r"$|E_{\rm int}|/|W_{\rm com}|$ at $N_{\rm sys}=2000$")
+    ax.set_ylim(100.0, 5000.0)
+    ticks = [100, 200, 500, 1000, 2000, 5000]
+    ax.set_yticks(ticks)
+    ax.set_yticklabels([rf"${t}$" for t in ticks])
+    ax.legend(fontsize=7, frameon=False, loc="center right")
+    panel_label(ax, "(d)", loc="upper left")
 
     fig.tight_layout()
     save_fig(fig, OUTPUT_DIR, "demo_binary_energy_budget")
@@ -310,178 +381,135 @@ def make_sweep_figure(hardness, fbs, moe_eff):
 def make_environment_figure(eff, king):
     import matplotlib.pyplot as plt
 
-    (b_eff, rh_eff), (b_king, rh_king) = eff, king
     fig, axes = plt.subplots(1, 2, figsize=(7.2, 3.1))
     x = np.arange(2)
-    labels = [
-        f"EFF (young)\n$r_h={rh_eff:.2f}$ pc",
-        f"King $W_0=7$ (GC)\n$r_h={rh_king:.2f}$ pc",
-    ]
-
-    # (a) the two energy scales; E_internal is identical (same key), W_com differs.
+    labels = [f"EFF\n$r_h={eff['r_h']:.2f}$ pc", f"King $W_0=7$\n$r_h={king['r_h']:.2f}$ pc"]
+    eint = [abs(eff["E_int"]) * ERG, abs(king["E_int"]) * ERG]
+    wcom = [abs(eff["W_com"]) * ERG, abs(king["W_com"]) * ERG]
     ax = axes[0]
-    eint = [abs(float(b_eff.E_internal)), abs(float(b_king.E_internal))]
-    wcom = [abs(float(b_eff.W_com)), abs(float(b_king.W_com))]
-    ax.bar(x - 0.18, eint, 0.36, color=OI["green"], label=r"$|E_{\rm internal}|$")
+    ax.bar(x - 0.18, eint, 0.36, color=OI["green"], label=r"$|E_{\rm int}|$")
     ax.bar(x + 0.18, wcom, 0.36, color=OI["purple"], label=r"$|W_{\rm com}|$")
     ax.set_yscale("log")
     ax.set_xticks(x)
     ax.set_xticklabels(labels)
-    ax.set_ylabel(r"energy  [$M_\odot\,{\rm pc^2\,Myr^{-2}}$]")
-    ax.legend()
-    panel_label(ax, "(a)")
-
-    # (b) reservoir fraction: larger in the puffy young cluster.
+    ax.set_ylabel(r"energy [erg]")
+    ax.set_ylim(5e45, 3e50)
+    ax.legend(frameon=False, loc="upper center")
+    panel_label(ax, "(a)", loc="upper right")
     ax = axes[1]
     ratio = [eint[0] / wcom[0], eint[1] / wcom[1]]
     ax.bar(x, ratio, 0.5, color=[OI["blue"], OI["vermilion"]])
-    ax.set_yscale("log")
     ax.set_xticks(x)
     ax.set_xticklabels(labels)
-    ax.set_ylabel(r"$|E_{\rm internal}|/|W_{\rm com}|$")
-    panel_label(ax, "(b)")
-
+    ax.set_ylabel(r"$|E_{\rm int}|/|W_{\rm com}|$ at $N_{\rm sys}=2000$")
+    panel_label(ax, "(b)", loc="upper right")
     fig.tight_layout()
     save_fig(fig, OUTPUT_DIR, "demo_binary_energy_budget_environment")
-    return ratio
 
 
 # --------------------------------------------------------------------------- #
 def main():
+    t_start = time.perf_counter()
     print("=" * 78)
-    print("BINARY ENERGY BUDGET (B9): the primordial-binary energy reservoir")
-    print("(units: STELLAR -- lengths pc, masses Msun, velocities pc/Myr)")
+    print("BINARY ENERGY BUDGET (B9): cluster virial balance and binary binding")
     print("=" * 78)
-
-    print(
-        f"\n  EFF young cluster: a={EFF_A}, gamma={EFF_GAMMA}, r_t={EFF_RT} pc; "
-        f"N_systems={N_SYSTEMS}"
-    )
-    print(
-        f"  Maschberger IMF alpha=2.3 [{PRIMARY_IMF.m_min}, {PRIMARY_IMF.m_max}] Msun\n"
-    )
-
+    print(f"  EFF a={EFF_A} pc, gamma={EFF_GAMMA}, r_t={EFF_RT} pc; N_sys={N_SYSTEMS}; "
+          f"Maschberger alpha=2.3 [{PRIMARY_IMF.m_min}, {PRIMARY_IMF.m_max}] Msun")
     hardness = hardness_sweep()
-    print("  HARDNESS sweep (EFF, f_b=0.5):")
-    print(
-        f"  {'logP':>6s} {'Q_com':>9s} {'Q_res':>9s} {'|E_int|':>11s} "
-        f"{'|W_com|':>11s} {'n_bin':>6s}"
-    )
-    for c, b in zip(LOGP_CENTERS, hardness):
-        print(
-            f"  {c:>6.2f} {float(b.Q_com):>9.4f} {float(b.Q_resolved):>9.4f} "
-            f"{abs(float(b.E_internal)):>11.3e} {abs(float(b.W_com)):>11.3e} "
-            f"{b.n_binaries:>6d}"
-        )
-
     fbs = fb_sweep()
-    print("\n  BINARY-FRACTION sweep (EFF, broad period band):")
-    print(f"  {'f_b':>6s} {'Q_com':>9s} {'Q_res':>9s} {'ratio':>11s} {'n_bin':>6s}")
-    for fb, b in fbs:
-        ratio = abs(float(b.E_internal)) / abs(float(b.W_com))
-        print(
-            f"  {fb:>6.2f} {float(b.Q_com):>9.4f} {float(b.Q_resolved):>9.4f} "
-            f"{ratio:>11.3e} {b.n_binaries:>6d}"
-        )
+    eff, king = environment_point()
+    sweeps = hardness + fbs
+    every = sweeps + [eff, king]
 
-    (b_eff, rh_eff), (b_king, rh_king) = environment_point()
-    print("\n  ENVIRONMENT (same Moe population, same key):")
-    print(
-        f"    EFF  : r_h={rh_eff:.3f} pc  |E_int|={abs(float(b_eff.E_internal)):.3e} "
-        f" |W_com|={abs(float(b_eff.W_com)):.3e}  n_bin={b_eff.n_binaries}"
-    )
-    print(
-        f"    King : r_h={rh_king:.3f} pc  |E_int|={abs(float(b_king.E_internal)):.3e} "
-        f" |W_com|={abs(float(b_king.W_com)):.3e}  n_bin={b_king.n_binaries}"
-    )
+    hdr = (f"  {'cluster':>14s} {'n_bin':>5s} {'Q_com-1/2':>10s} {'Q_res':>7s} "
+           f"{'Q_res|phase 68%':>16s} {'N_eff':>6s} {'|E_int| erg':>11s} "
+           f"{'|W_com| erg':>11s} {'ratio':>7s} {'tidal':>8s}")
+    print("\n" + hdr)
+    names = ([f"logP={c:.1f}" for c in LOGP_CENTERS] + [f"f_b={f:.1f}" for f in FB_VALUES]
+             + ["EFF (Moe)", "King (Moe)"])
+    for nm, p in zip(names, every):
+        lo, hi = p["Q_band"][1], p["Q_band"][3]
+        print(f"  {nm:>14s} {p['n_bin']:>5d} {p['Q_com'] - 0.5:>10.1e} {p['Q_res']:>7.4f} "
+              f"{lo:>7.3f}-{hi:<8.3f} {p['N_eff']:>6.1f} {abs(p['E_int']) * ERG:>11.3e} "
+              f"{abs(p['W_com']) * ERG:>11.3e} {abs(p['E_int'] / p['W_com']):>7.1f} "
+              f"{p['tidal']:>8.1e}")
+    print("  binaries whose stars touch at pericentre, a(1-e) < R_1 + R_2: "
+          + ", ".join(f"{100 * np.mean(p['b']['contact']):.1f}%" for p in every))
+    print(f"  M_tot = {eff['M_tot']:.0f} Msun (EFF, Moe); r_h EFF {eff['r_h']:.2f} pc, "
+          f"King {king['r_h']:.2f} pc; build times {min(BUILD_SECONDS):.1f}-"
+          f"{max(BUILD_SECONDS):.1f} s")
 
-    make_sweep_figure(hardness, fbs, b_eff)
-    env_ratio = make_environment_figure((b_eff, rh_eff), (b_king, rh_king))
+    checks = []
+    # --- exact identities ---
+    worst = max(abs(p["Q_com"] - 0.5) / p["Q_com_tol"] for p in every)
+    checks.append(("Q_com = 1/2 (12 clusters), in units of its rounding bound", worst, worst <= 1.0))
+    worst = max(p["T_split"] / p["T_split_tol"] for p in every)
+    checks.append(("T = T_com + T_int, in units of its rounding bound", worst, worst <= 1.0))
+    same_m = np.array_equal(eff["b"]["m1"], king["b"]["m1"]) and np.array_equal(
+        eff["b"]["m2"], king["b"]["m2"])
+    dE = abs(eff["E_int"] - king["E_int"])
+    bound = float(np.sum(eff["b"]["E_round"]) + np.sum(king["b"]["E_round"]))
+    checks.append(("same key: E_int(EFF) = E_int(King), units of rounding bound",
+                   dE / bound, same_m and dE <= bound))
+    dbud = max(abs(p["E_int_budget"] - p["E_int"]) / float(np.sum(p["b"]["E_round"])) for p in every)
+    checks.append(("budget E_internal = sum of per-binary energies (rounding units)", dbud, dbud <= 1.0))
+    worst = max(float(np.max(p["b"]["E"])) for p in every)
+    checks.append(("every binary bound: max E_b [Msun pc^2 Myr^-2]", worst, worst < 0.0))
 
-    # ---- gates ------------------------------------------------------------- #
-    all_budgets = list(hardness) + [b for _, b in fbs] + [b_eff, b_king]
-    q_com_ok = all(abs(float(b.Q_com) - 0.5) < Q_COM_TOL for b in all_budgets)
-    bound_ok = all(float(b.E_internal) < 0.0 for b in all_budgets)
-
-    # realized f_b vs ConstantBinaryFraction (3 sigma Poisson) on the f_b sweep.
-    fb_ok = True
-    for fb, b in fbs:
-        exp = fb * N_SYSTEMS
-        sig = np.sqrt(max(fb * (1.0 - fb) * N_SYSTEMS, 1.0))
-        fb_ok &= abs(b.n_binaries - exp) < NSIG_POISSON * sig
-
-    # The internal reservoir dwarfs the cluster potential at every sampled point
-    # (|E_internal| > |W_com|) -- the robust headline. Q_resolved is NOT gated: a
-    # hard binary's internal virial is itself ~0.5 (time-averaged), so at random
-    # orbital PHASES the resolved ratio scatters around 0.5 rather than deflating
-    # monotonically; it is reported as a contaminated diagnostic (!= Q_com).
-    reservoir_ratios = [
-        abs(float(b.E_internal)) / abs(float(b.W_com)) for b in all_budgets
-    ]
-    reservoir_ok = all(rr > 1.0 for rr in reservoir_ratios)
-    qres_contam = max(abs(float(b.Q_resolved) - float(b.Q_com)) for b in all_budgets)
-
-    # environment: identical E_internal (same key) and larger reservoir in EFF.
-    e_identical = abs(float(b_eff.E_internal) - float(b_king.E_internal)) <= 1e-6 * abs(
-        float(b_eff.E_internal)
-    )
-    env_ok = env_ratio[0] > env_ratio[1]
-
-    print(
-        f"\n  diagnostic: max |Q_resolved - Q_com| = {qres_contam:.3f}  "
-        f"(contaminated; Q_resolved is NOT the cluster's virial ratio)"
-    )
-    print(
-        f"  diagnostic: reservoir ratio |E_int|/|W_com| in "
-        f"[{min(reservoir_ratios):.1f}, {max(reservoir_ratios):.1f}]"
-    )
-
-    rows = [
-        (
-            "Q_com ~ 0.5 (all points)",
-            "PASS" if q_com_ok else "FAIL",
-            f"< {Q_COM_TOL}",
-            q_com_ok,
-        ),
-        ("E_internal < 0 (all bound)", "PASS" if bound_ok else "FAIL", "< 0", bound_ok),
-        (
-            "realized f_b ~ set f_b",
-            "PASS" if fb_ok else "FAIL",
-            f"{NSIG_POISSON:.0f}sigma Poisson",
-            fb_ok,
-        ),
-        (
-            "|E_internal| > |W_com| (all)",
-            "PASS" if reservoir_ok else "FAIL",
-            "reservoir",
-            reservoir_ok,
-        ),
-        (
-            "E_int(EFF)==E_int(King) @key",
-            "PASS" if e_identical else "FAIL",
-            "controlled",
-            e_identical,
-        ),
-        ("reservoir EFF > King", "PASS" if env_ok else "FAIL", "environment", env_ok),
+    # --- statistical tests ---
+    u = np.concatenate([(p["b"]["logP"] - p["band"][0]) / (p["band"][1] - p["band"][0])
+                        for p in sweeps])
+    pP = float(stats.kstest(u, "uniform").pvalue)
+    e_all = np.concatenate([p["b"]["e"] for p in sweeps])
+    cap = np.concatenate([np.asarray(ECC_DIST.e_max(jnp.asarray(10.0 ** p["b"]["logP"]),
+                                                    jnp.asarray(p["b"]["m1"]),
+                                                    jnp.asarray(p["b"]["m2"])))
+                          for p in sweeps])
+    detached = cap > 0.0  # a pair that overfills a lobe even when circular is drawn circular
+    e2 = (e_all[detached] / cap[detached]) ** 2
+    pe = float(stats.kstest(e2, "uniform").pvalue)
+    print(f"  Roche ceilings e_max = {cap.min():.3f}-{cap.max():.4f}; "
+          f"{int((~detached).sum())} pairs in contact when circular "
+          f"(all circular to 1e-9: {bool(np.all(e_all[~detached] < 1e-9))})")
+    q = np.concatenate([p["b"]["q"] for p in sweeps])
+    pq = float(stats.kstest(q, "uniform", args=(Q_MIN, 1.0 - Q_MIN)).pvalue)
+    z = [(p["n_bin"] - N_SYSTEMS * p["f_b"]) / np.sqrt(N_SYSTEMS * p["f_b"] * (1 - p["f_b"]))
+         for p in sweeps if p["f_b"] < 1.0]
+    chi2_fb = float(np.sum(np.square(z)))
+    pfb = float(stats.chi2.sf(chi2_fb, len(z)))
+    full = all(p["n_bin"] == N_SYSTEMS for p in sweeps if p["f_b"] == 1.0)
+    pits = np.array([p["Q_pit"] for p in sweeps + [eff]])
+    pQ = float(stats.kstest(pits, "uniform").pvalue)
+    print(f"\n  pooled: {u.size} binaries; log P outside band by at most "
+          f"{max(-u.min(), u.max() - 1, 0.0):.1e} of the band width")
+    print(f"  Q_res placements in their phase distributions: "
+          f"{', '.join(f'{x:.2f}' for x in pits)}")
+    tests = [
+        ("log P uniform in its band (KS)", pP),
+        ("(e/e_max)^2 uniform below each pair's Roche ceiling (KS)", pe),
+        (f"q uniform on [{Q_MIN}, 1] (KS)", pq),
+        (f"n_bin binomial (chi2_{len(z)} = {chi2_fb:.1f}); f_b=1 full: {full}", pfb if full else 0.0),
+        ("Q_res explained by orbital phases (KS of 11)", pQ),
     ]
 
     print("\n" + "-" * 78)
-    print(f"  {'CHECK':<34s} {'status':>6s} {'gate':>18s}")
-    print("-" * 78)
     all_ok = True
-    for name, status, gate, ok in rows:
+    for name, val, ok in checks:
+        all_ok &= bool(ok)
+        print(f"  [{'PASS' if ok else 'FAIL'}] {name:62s} {val:.2e}")
+    for name, pv in tests:
+        ok = pv > P_MIN
         all_ok &= ok
-        print(f"  {name:<34s} {status:>6s} {gate:>18s}")
+        print(f"  [{'PASS' if ok else 'FAIL'}] {name:62s} p = {pv:.3f}")
     print("-" * 78)
-    print(
-        f"  saved {OUTPUT_DIR}/demo_binary_energy_budget{{,_environment}}.{{png,pdf}}"
-    )
-    print("=" * 78)
-    print(
-        "  BINARY ENERGY BUDGET DEMO: ALL PASS"
-        if all_ok
-        else "  BINARY ENERGY BUDGET DEMO: FAILED"
-    )
+
+    make_sweep_figure(hardness, fbs, eff)
+    make_environment_figure(eff, king)
+    import shutil
+    for nm in ("demo_binary_energy_budget", "demo_binary_energy_budget_environment"):
+        shutil.copyfile(f"{OUTPUT_DIR}/{nm}.png", f"{DOCS_FIG}/{nm}.png")
+    print(f"  wall {time.perf_counter() - t_start:.0f} s")
+    print("  BINARY ENERGY BUDGET DEMO: ALL PASS" if all_ok else "  BINARY ENERGY BUDGET DEMO: FAILED")
     return 0 if all_ok else 1
 
 

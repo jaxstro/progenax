@@ -1,22 +1,58 @@
 ---
-title: Anisotropy & the OM-vs-Michie formalism (B6)
-description: "A paper-seed demo on velocity anisotropy. For an Osipkov-Merritt cluster the anisotropy radius r_a is cleanly recovered from beta(r), with a detectability forecast. But the anisotropy FORMALISM matters: fitting the OM form to a Michie (anisotropic-King) cluster -- a genuinely different DF -- inflates the reduced chi^2 by 11.3x and mis-estimates r_a (8.9 vs 6.0). The anisotropy model you assume shapes what you infer."
+title: Anisotropy from projected kinematics, under the wrong DF (B6)
+description: "An Osipkov-Merritt (OM) model fitted to the projected kinematics of a Michie cluster (W0 = 7, r_a = 6 pc) with 10^4 member positions, 500 radial velocities and 2000 proper motions. On the true density the OM fit puts r_a at 11.0 pc, 5.1 standard deviations from 6 pc, while its goodness of fit is indistinguishable from the truth (non-centrality 4.4 on 41 degrees of freedom). A 3 sigma misfit in half of surveys needs 1.5 x 10^4 proper motions."
 ---
 
-# Anisotropy & the OM–vs–Michie formalism (B6)
+# Anisotropy from projected kinematics, under the wrong DF (B6)
 
-Velocity anisotropy is encoded in the **Binney anisotropy**
-$\beta(r) = 1 - \sigma_t^2/(2\sigma_r^2)$ — zero for isotropic orbits, rising toward
-1 for radially-biased ones — and parametrized by an **anisotropy radius** $r_a$.
-The quoted numbers below are retained measurements, not a new execution
-of the current source. This demo asks two questions: how well can $r_a$ be measured, and does it matter
-*which anisotropy formalism* you assume?
+This demo asks what an observer learns about a cluster's velocity anisotropy
+when the anisotropy model they fit is not the one the cluster follows. The
+cluster is a {cite:t}`Michie1963` model; the observer fits an Osipkov–Merritt
+(OM) model {cite:p}`Merritt1985` to star counts, line-of-sight velocities and
+proper motions, as one would for a real cluster. Both models have a parameter
+called the anisotropy radius $r_a$. The demo measures how far the OM value
+lands from the Michie one, how large the statistical error is when the model is
+wrong, and how many stars it takes before the data reject the OM form.
 
-## Inputs and assumptions
+## The physics
 
-The fit recovers **one parameter**, the anisotropy radius $r_a$ — but always *under
-the assumed OM formalism*. Part (b) makes the point that this assumed model form is
-itself the load-bearing input: fit the wrong formalism and $r_a$ is biased.
+Anisotropy is measured by $\beta(r) = 1 - \sigma_t^2/(2\sigma_r^2)$: zero for
+isotropic orbits, rising toward 1 when orbits are radial. In the OM model the
+distribution function depends on $Q = \mathcal E - L^2/2r_a^2$ alone, with
+$\mathcal E$ the positive relative binding energy, and for any density
+
+```{math}
+:label: b6-om
+\beta_{\rm OM}(r) = \frac{r^2}{r^2 + r_a^2},
+```
+
+so $r_a$ is the radius where $\beta = 1/2$, and $\beta \to 1$ far out. The
+Michie model is a lowered isothermal with an angular-momentum factor,
+
+```{math}
+:label: b6-michie
+f(\mathcal E, L) \;\propto\; \exp\!\left(-\frac{L^2}{2 r_a^2 \sigma^2}\right)
+              \left[\exp\!\left(\frac{\mathcal E}{\sigma^2}\right) - 1\right],
+```
+
+which is not a function of one variable $Q$. Its $\beta(r)$ rises from the
+centre, peaks, and falls back to zero at the tidal radius $r_t$: there the
+escape speed goes to zero, so $L \le r\,v_{\rm esc} \to 0$, the angular-momentum
+factor tends to 1, and the velocity distribution becomes isotropic. The same
+symbol $r_a$ therefore labels different curves in the two families (panel a of
+{numref}`sci-anisotropy`): for the Michie cluster of this demo, $\beta = 1/2$ is
+reached at $r = 9.99$ pc, not at $r_a = 6$ pc, and $\beta$ peaks at $0.82$ at $r = 55$ pc.
+
+```{important}
+:label: imp-b6-formalism
+**$r_a$ is defined by the DF family, not by the data.** An OM fit to a Michie
+cluster returns the OM radius whose $\beta(r)$ best matches the Michie
+$\beta(r)$ where the stars are: here $11.0$ pc against the Michie $6$ pc, an
+offset of $5.1$ standard deviations. With $2000$ proper motions and $500$
+radial velocities the fit gives no sign of the error.
+```
+
+## Data, likelihood and fit
 
 ```{list-table} Model inputs
 :header-rows: 1
@@ -25,97 +61,134 @@ itself the load-bearing input: fit the wrong formalism and $r_a$ is biased.
 * - Input
   - Meaning and role
   - Status (fiducial)
-* - $r_a$
-  - Osipkov–Merritt anisotropy radius — **the science target**; sets where orbits turn radial via $\beta_{\rm OM}=r^2/(r^2+r_a^2)$.
-  - **recovered** (1.5 pc; part (b) truth 6.0 pc fit under the *wrong* model)
-* - anisotropy model form
-  - The **assumed** fit model $\beta_{\rm OM}(r;r_a)=r^2/(r^2+r_a^2)$ — the load-bearing choice that part (b) deliberately violates.
-  - known / fixed (model assumption)
-* - $r_h$ / $W_0$, $r_c$
-  - Plummer half-mass radius (1 pc) for part (a); King $W_0=7$, $r_c=1$ pc for the part-(b) Michie cluster — concentration/scale held at truth.
-  - known / fixed
-* - masses, $G$
-  - Equal-mass tracers (1 $M_\odot$); $G$ (STELLAR) threaded into velocity sampling.
-  - known / fixed
-* - $N$, bins, occupancy, box, MLE, $\beta$-SE
-  - $3\times10^4$ stars; 18 log radial bins (min 80/bin); $r_a\in(0.2,60)$ pc; 500 Adam steps; conservative per-bin $\beta$ error $(1+|\beta|)/\sqrt n$.
-  - numerical choices
+* - truth
+  - Michie DF, $W_0 = 7$, $r_c = 1$ pc, $r_a = 6$ pc, $M = 10^5\,M_\odot$; $r_t = 108.15$ pc
+  - fixed
+* - members
+  - $N_{\rm mem} = 10^4$ projected radii in 11 annuli, edges $0, 0.3, 0.6, 1.0, 1.5, 2.2, 3.2, 4.5, 6.5, 9.0, 13.0$ pc and $r_t$
+  - one mock, seed 0
+* - radial velocities
+  - $N_{\rm RV} = 500$ members, Gaussian error $\epsilon = 1$ km s$^{-1}$
+  - one mock
+* - proper motions
+  - $N_{\rm PM} = 2000$ other members, $(v_R, v_T)$ each with $\epsilon = 1$ km s$^{-1}$; distance known
+  - one mock
+* - headline fit
+  - OM on a King density, $\theta = (W_0, \ln r_c, \ln r_a, \ln M)$
+  - fitted
+* - attribution fit
+  - OM on the true Michie density, $\theta = (\ln r_a, \ln M)$: isolates the anisotropy form
+  - fitted
 ```
 
-```{important}
-:label: imp-b6-formalism
-**The anisotropy formalism is the load-bearing assumption — $r_a$ is not a single
-number read off $\beta(r)$ independent of the DF family.** The fit always uses the
-OM closed form $\beta_{\rm OM}(r;r_a)=r^2/(r^2+r_a^2)$, which assumes the DF depends
-on a single variable $Q=\mathcal E-L^2/2r_a^2$. A genuinely different formalism (Michie's
-anisotropic-King DF, *not* a function of one $Q$) produces a different $\beta(r)$
-shape. Fitting the OM form to a Michie sample both **mis-estimates** $r_a$ (8.9 vs
-6.0 pc) and leaves a systematic shape residual (reduced $\chi^2$ inflated
-$11.3\times$). The model you assume shapes what you infer — the analogue, in model
-space, of B12's known-$\epsilon$ requirement.
-```
-
-## (a) Well-specified: recovering Osipkov–Merritt $r_a$
-
-The Osipkov–Merritt (OM) ansatz {cite:p}`Merritt1985` makes the DF a function of
-$Q = \mathcal E - L^2/2r_a^2$, with positive relative binding energy
-$\mathcal E$, giving the closed-form profile
+In each annulus $b$ the observer forms the mean of $v_{\rm los}^2$ over the
+radial-velocity stars and of $(v_R^2, v_T^2)$ over the proper-motion stars.
+Their expectations are the model's projected second moments in that annulus,
+computed by `binned_sky_moments` from the Jeans solution of the model, plus
+$\epsilon^2$. Their sampling covariances follow from the exact fourth moments of
+the true model with Gaussian errors. The likelihood is multinomial in the member
+counts and Gaussian in the bin means,
 
 ```{math}
-:label: b6-om
-\beta_{\rm OM}(r) = \frac{r^2}{r^2 + r_a^2}.
+:label: b6-likelihood
+-2\ln L(\theta) = -2\sum_b n_b \ln p_b(\theta)
+ + \sum_b \bigl[\bar q_b - \mu_b(\theta)\bigr]^{\rm T} W_b \bigl[\bar q_b - \mu_b(\theta)\bigr],
 ```
 
-A Plummer+OM cluster ($r_h=1$, true $r_a=1.5$ pc) is sampled, $\beta(r)$ binned, and
-$r_a$ recovered by a $\chi^2$ fit of {eq}`b6-om`:
+with $p_b$ the fraction of members in annulus $b$, $\bar q_b$ the measured
+means, $\mu_b$ their model expectations, and $W_b$ the number of stars of each
+kind in the annulus times the per-star inverse covariance. There are 43 data:
+10 independent counts and 33 means.
 
-```{list-table}
-:header-rows: 1
-
-* - quantity
-  - truth
-  - recovered
-* - $r_a$
-  - $1.5$ pc
-  - $1.5195 \pm 0.0343$ pc  (pull $+0.57$)
-```
-
-The OM form fits an OM cluster well (reduced $\chi^2 = 0.49$; the conservative
-$\beta$ error $\sigma_\beta = (1+|\beta|)/\sqrt n$ deflates it), and the Fisher
-forecast gives $\sigma(r_a)\propto N^{-1/2}$. Anisotropy this strong
-($r_a\sim r_h$) is detectable in a modest sample.
-
-## (b) Misspecified: an OM fit to a Michie cluster
-
-Anisotropy comes in **different formalisms**. The Michie (1963) anisotropic-King DF
-{cite:p}`Michie1963`
+**Where a wrong model converges.** A misspecified fit does not converge to the
+truth but to the pseudo-true point $\theta_*$ that minimises the non-centrality
 
 ```{math}
-:label: b6-michie
-f \;\propto\; \exp\!\left(-\frac{J^2}{2 r_a^2 \sigma^2}\right)
-              \left[\exp\!\left(\frac{\mathcal E}{\sigma^2}\right) - 1\right]
+:label: b6-lambda
+\lambda(\theta) = \mathbb E_{\rm true}\bigl[-2\ln L(\theta)\bigr]
+ - \mathbb E_{\rm true}\bigl[-2\ln L(\theta_{\rm true})\bigr],
 ```
 
-is **not** a function of a single $Q$, so its $\beta(r)$ shape differs from
-{eq}`b6-om`. Sampling a Michie cluster ($W_0=7$, true $r_a=6$ pc) and fitting it with
-the OM form:
+which is the fit to the noise-free expected data. At $\theta_*$ the
+goodness-of-fit $\chi^2$ is non-central, with mean $\nu + \lambda$ for $\nu$
+degrees of freedom.
 
-```{list-table}
+**Errors of a wrong model.** The scatter of the fitted parameters over repeated
+surveys is the sandwich covariance $H^{-1} K H^{-1}$, with $H$ the expected
+Hessian of $-2\ln L$ at $\theta_*$ and $K$ the variance of its gradient under
+the true model; it equals the inverse Fisher matrix only when the model is
+correct. $H$ needs second derivatives of the model. The King and Jeans solves
+are differentiable in reverse mode only, so $H$ is a central difference of the
+exact reverse-mode Jacobian at steps $10^{-3}$ and $5\times10^{-4}$,
+Richardson-extrapolated. The difference between the two changes each standard
+deviation by less than $10^{-8}$.
+
+All fits are Fisher scoring inside one compiled loop, stopped when every
+component of the step is below $10^{-6}$ of its standard error.
+
+## Retained result (2026-12-18)
+
+Measured 2026-12-18 (CPU, float64, wall 5.8 min; Progenax
+`fix/v0.1-hardening-2`, run from `scripts/demo_anisotropy.py`, ALL PASS).
+
+```{list-table} Pseudo-true fits of the OM model to the Michie cluster
 :header-rows: 1
+:label: tbl-b6-result
 
 * - quantity
-  - value
-* - OM-fit $r_a$
-  - $8.90 \pm 0.27$ pc  (vs true Michie $r_a = 6.0$)
-* - OM-fit reduced $\chi^2$
-  - $5.58$  — a **11.3× inflation** over the well-specified fit
+  - OM on a King density
+  - OM on the true Michie density
+* - $r_a$ (truth 6 pc)
+  - $10.27$ pc
+  - $11.03$ pc
+* - $\sigma(\ln r_a)$, Fisher / sandwich
+  - $0.088$ / $0.105$
+  - $0.098$ / $0.119$
+* - offset of $\ln r_a$, in sandwich $\sigma$
+  - $5.1$
+  - $5.1$
+* - other parameters
+  - $W_0 = 7.76$, $r_c = 0.82$ pc, $M = 1.02\times10^5\,M_\odot$
+  - $M = 0.99\times10^5\,M_\odot$
+* - non-centrality $\lambda$ (counts, RV, PM)
+  - $229.6$ ($221.8$, $1.2$, $6.5$)
+  - $4.39$ ($0.00$, $0.36$, $4.03$)
+* - expected $\chi^2$ / degrees of freedom
+  - $268.6 / 39$
+  - $45.4 / 41$
 ```
 
-So assuming the wrong anisotropy formalism does two things: it **mis-estimates**
-the anisotropy radius, and it leaves a **systematic $\beta(r)$ residual** (the
-$11.3\times$ $\chi^2$ inflation) that *detects* the mismatch. The anisotropy model
-you assume shapes what you infer — anisotropy is not a single number read off
-$\beta(r)$ independent of the DF family.
+**What the two fits say.** On the true density the OM form misplaces $r_a$ by a
+factor $1.84$, and the misfit it leaves is $\lambda = 4.4$ on 41 degrees of
+freedom. The $\chi^2_{41}$ distribution has a standard deviation of $9.1$, so the
+fit is half a standard deviation worse than the truth: an observer would accept
+it. On a King density the same offset in $r_a$ appears, but the misfit is now
+$\lambda = 230$, almost all of it in the member counts: a King density cannot
+follow the Michie density profile, and $10^4$ positions see that. The
+anisotropy channel is blind to the wrong DF; the density channel is not.
+
+The sandwich errors on $\ln r_a$ are 20 per cent larger than the Fisher errors,
+and those on $\ln M$ are equal. On the King density the sandwich errors on $W_0$
+and $\ln r_c$ are a quarter smaller than the Fisher ones. A wrong model misstates
+its own uncertainty in either direction, and the size of the misstatement is not
+known without the true model.
+
+**How many stars reject the OM form.** At fixed model, $\lambda$ grows in
+proportion to the number of stars: $2.0\times10^{-3}$ per proper-motion star and
+$7.1\times10^{-4}$ per radial-velocity star. Proper motions measure $\sigma_R$ and
+$\sigma_T$ separately, which is where the two $\beta(r)$ curves differ, while a
+line-of-sight velocity mixes them. Refitting $\theta_*$ at each $N_{\rm PM}$ with
+500 RVs gives $\lambda = 0.76$ at $N_{\rm PM} = 200$, $6.7$ at $3.2\times10^3$,
+$41$ at $2.0\times10^4$ and $101$ at $5.0\times10^4$, while $r_a$ stays at
+$11.0$ pc. A misfit at $3\sigma$ in half of surveys (median $\chi^2_{41}$ above
+$70.7$, the $3\sigma$ point of the central distribution) needs $\lambda = 30.6$,
+which is reached at $N_{\rm PM} = 1.5\times10^4$.
+
+**One mock.** The true model describes the mock: $\chi^2_{43} = 44.6$ ($p = 0.41$).
+The OM fits to it give $r_a = 9.99$ pc on the King density and $10.78$ pc on the
+Michie density, with $-2\ln L$ above the truth by $264.8$ and $7.2$. Between two
+fixed models this difference scatters about $\lambda$ with a standard deviation
+of about $2\sqrt\lambda$ (30 and 4), so both are typical.
 
 ## Figure
 
@@ -123,39 +196,37 @@ $\beta(r)$ independent of the DF family.
 :label: sci-anisotropy
 :width: 100%
 
-**Anisotropy & the OM–vs–Michie formalism** (`scripts/demo_anisotropy.py`, ALL
-PASS). **(a)** A Plummer+OM cluster: $\beta(r)$ (points, conservative errors) with
-the recovered OM fit — a good match (reduced $\chi^2=0.49$). **(b)** A Michie
-cluster fit with the OM form: the OM curve cannot follow the Michie $\beta(r)$
-shape (reduced $\chi^2=5.58$, $11.3\times$ worse), and the best-fit $r_a=8.9$
-mis-locates the true $6.0$. **(c)** Forecast: $\sigma(r_a)\propto N^{-1/2}$ for the
-well-specified OM case.
+**An OM model fitted to a Michie cluster** (`scripts/demo_anisotropy.py`).
+**(a)** $\beta(r)$ of the true Michie DF ($r_a = 6$ pc) and of the two
+pseudo-true OM fits ($r_a = 10.3$ and $11.0$ pc). **(b)** Line-of-sight
+dispersion in the 11 annuli: truth, the two fits, and one mock (500 RVs), with
+the fit residuals in units of the bin's standard error below. **(c)** The ratio
+$\sigma_T/\sigma_R$ from proper motions, as in (b). **(d)** The non-centrality of
+the OM fit on the true density against the number of proper-motion stars, with
+500 RVs: a $3\sigma$ misfit in half of surveys needs $N_{\rm PM} = 1.5\times10^4$.
 :::
 
 ## Caveats
 
 ```{warning}
-- **This demo does not compare two DFs at fixed density.** The standalone
-  `KingVelocityDF` is isotropic; `MichieVelocityDF` is a distinct lowered
-  angular-momentum model. Engine B can instead invert a prescribed King density
-  with an OM augmentation, subject to its realizability and numerical checks.
-  The comparison here fits an OM anisotropy curve to a Michie sample, rather
-  than rebuilding both models at the same prescribed density.
-- **$\beta(r)$ channel only.** The demo fits anisotropy alone; it does not co-fit
-  concentration or the density (the $r_a$–concentration degeneracy needs the
-  $\sigma(r)$ channel, already exercised in [B3](halo-core.md)).
-- **Conservative $\beta$ errors.** $\sigma_\beta=(1+|\beta|)/\sqrt n$ deflates the
-  reduced $\chi^2$; the misspecification result is the *ratio* ($11.3\times$),
-  unchanged by a common rescaling of all errors. The ratio itself is not a
-  calibrated significance or false-positive probability.
-- **The forecast $N\sim141$ is the asymptotic CRLB** for this strong anisotropy
-  ($r_a\sim r_h$); the small-$N$ bound is optimistic, and weaker anisotropy needs
-  far more stars.
-- **Perfect 3-D phase space, equal-mass tracers, clean census.** $\beta$ is built
-  from full 3-D radial/tangential velocity moments — no line-of-sight projection, no
-  proper-motion or RV errors; all stars are equal-mass ($1\,M_\odot$) tracers with no
-  mass-dependent anisotropy or segregation; and there is no foreground/membership
-  contamination (only the per-bin occupancy cut applies).
+- **One pair of families.** The demo compares OM with Michie. Other anisotropic
+  families (LIMEPY's, or models with a tangentially biased outer halo) were not
+  tested and would give other offsets.
+- **Equal-mass tracers, no binaries, no contamination.** All members are drawn
+  from one DF; mass segregation, binary orbital motion
+  ([B12](binary-dynamical-mass.md)) and field stars would add their own terms
+  to the second moments.
+- **Distance known, errors Gaussian and equal.** Proper motions are converted
+  to km s$^{-1}$ with the true distance; a distance error would rescale $v_R$
+  and $v_T$ together.
+- **Binned second moments.** The bin means use the second moments only; their
+  sampling covariance uses the true fourth moments. A likelihood built on the
+  full line-of-sight velocity distribution would use more of the information,
+  but anisotropic LOSVDs are not built yet, and how much sooner it would reject
+  the OM form is not measured.
+- **The 3$\sigma$ criterion is a reporting choice**: the median non-central
+  $\chi^2$ against the one-sided 3$\sigma$ point ($p = 1.35\times10^{-3}$) of the
+  central one.
 ```
 
 ## How to run
@@ -166,7 +237,9 @@ env -u VIRTUAL_ENV uv run --no-sync python scripts/demo_anisotropy.py
 
 ## References
 
-Osipkov–Merritt anisotropy is {cite:t}`Merritt1985`; the Michie anisotropic-King
-DF is {cite:t}`Michie1963`. The OM and Michie velocity DFs are documented on the
-[anisotropy and rotation](../10-theory/velocity-dfs/rotation-anisotropy.md) page;
-B3's two-component OM recovery is at [halo + core](halo-core.md).
+Osipkov–Merritt anisotropy is {cite:t}`Merritt1985`; the Michie DF is
+{cite:t}`Michie1963`, and its lowered isothermal parent is {cite:t}`King1966`.
+The velocity DFs are documented on the
+[Michie–King](../10-theory/velocity-dfs/michie-king.md) and
+[anisotropy and rotation](../10-theory/velocity-dfs/rotation-anisotropy.md)
+pages.
