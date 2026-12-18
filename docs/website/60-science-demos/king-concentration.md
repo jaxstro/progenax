@@ -1,60 +1,49 @@
 ---
-title: King concentration from star counts (B11)
-description: "The methods showcase for the Poisson number-density channel: a single-population King model's concentration (W0, r_c) recovered from binned radial STAR COUNTS alone (no kinematics) by MLE + reverse-mode Poisson Fisher. Recovers both parameters and the King concentration c=log10(r_t/r_c), and exposes the strong W0-r_c degeneracy intrinsic to the count channel."
+title: King structure and mass from counts and velocities (B11)
+description: "A King cluster's concentration W0, core radius r_c and mass M from projected star counts against a field and 500 line-of-sight velocities, with the exact projected likelihoods. Counts fix the structure (sigma(W0)=0.052, sigma(r_c)=0.026 pc, correlation -0.90) and carry no information on the mass; the velocities measure the mass (sigma(ln M)=0.063) but their own (W0, r_c) ellipse lies along the same ridge, so they shrink the structural ellipse by only 0.4%."
 ---
 
-# King concentration from star counts (B11)
+# King structure and mass from counts and velocities (B11)
 
-The quoted measurements are retained results from the dated run below; the
-current documentation review did not rerun this inference calculation.
+This demo asks what each observable channel of a King {cite:p}`King1966` cluster
+measures. Projected star counts against a field fix the structure, the
+concentration $W_0$ and the core radius $r_c$, and say nothing about the mass.
+Line-of-sight velocities of a few hundred members measure the mass. They do not
+break the strong correlation between $W_0$ and $r_c$ that the counts leave,
+because their own constraint on $(W_0, r_c)$ lies along the same ridge.
 
-This demo recovers a King {cite:p}`King1966` cluster's concentration
-from the observable a photometric survey actually delivers — the **radial star
-counts** — and nothing else. It is the methods showcase for the Poisson
-number-density channel (`binned_number_density` / `poisson_loglike` /
-`poisson_fisher_information`).
+## The physics
 
-## The physics being recovered
-
-A King lowered-isothermal model is fixed by two structural parameters:
-
-- $W_0$ — the dimensionless central potential (**concentration**). It sets the
-  *shape* of the number-density profile in units of the core radius and the
-  truncation ratio, summarized by the King concentration $c = \log_{10}(r_t/r_c)$.
-- $r_c$ — the **core radius**, the physical *scale* at which the profile breaks.
-
-So binned counts $N_k$ constrain both: the profile *shape* pins $W_0$, the physical
-*break radius* pins $r_c$. The forward model is **Engine A** — a single King-limit
-LIMEPY component {cite:p}`Gieles2015` ($g=1$): the coupled Poisson ODE gives
-$\psi(r/r_c)$, and the King volume density is the closed form
+A King model is the $g=1$ member of the lowered isothermal (LIMEPY) family
+{cite:p}`Gieles2015`. It is fixed by three numbers: $W_0$, the central potential
+in units of the velocity scale, which sets the shape of the profile and the ratio
+$r_t/r_c$; $r_c$, the physical scale; and the mass $M$, which with $r_c$ sets the
+velocity scale through the Poisson equation. In projection,
 
 ```{math}
-:label: b11-density
-\hat n(r) = E_\gamma\!\left(g + \tfrac32,\, W(r)\right), \qquad W(r) = \psi(r/r_c),
+:label: b11-channels
+\Sigma(R) = \frac{N}{r_c^{2}}\,\hat\Sigma\!\left(\frac{R}{r_c};\,W_0\right),
+\qquad
+\sigma_{\rm los}^{2}(R) = \frac{G M}{r_c}\,\hat s^{2}\!\left(\frac{R}{r_c};\,W_0\right),
 ```
 
-(`limepy_density_hat`), differentiable in $(W_0, r_c)$ through the Engine A potential. Beyond
-$r_t$ the potential $W\le 0$ and the density is **exactly zero** — the hard
-truncation that pins the outer profile, and the regime where the Poisson model
-(honest counting errors on low-occupancy bins) matters most.
+so the star counts depend on $(W_0, r_c)$ only, while the velocities depend on
+$(W_0, r_c)$ through the shape of the dispersion profile and on $M/r_c$ through its
+amplitude. The full line-of-sight velocity distribution at each $R$, not only its
+second moment, enters the likelihood below.
 
-## The likelihood
+```{important}
+:label: imp-b11-ridges
+**Counts fix the structure; velocities fix the mass; neither breaks the
+$W_0$–$r_c$ correlation of the other.** A more concentrated model with a smaller
+core reproduces nearly the same count profile ($\rho=-0.90$). The velocities alone
+constrain $(W_0, r_c)$ some thirty times more weakly, along a ridge in the same
+direction ($\rho=-0.98$), so adding them to the counts shrinks the structural
+ellipse by only $0.36\%$. What they add is the mass, which the counts cannot see
+at all.
+```
 
-The expected counts are $\mu_k(W_0, r_c) = N_{\rm obs}\, p_k$, with $p_k$ the
-fraction of the model's enclosed number in radial bin $k$ (the number-weighted
-integral of $4\pi r^2\,\hat n(r)$ over the bin). The data are the **frozen** counts;
-gradients flow through the model only. The per-bin Poisson log-likelihood is
-$\sum_k\left(N_k\log\mu_k - \mu_k\right)$. The Fisher information is the
-**reverse-mode** Poisson form $J^\top\mathrm{diag}(1/\mu)\,J$
-(`poisson_fisher_information`): the Engine A diffrax solve carries a `custom_vjp`,
-so `jax.hessian` would crash — exactly the constraint that makes the
-[B2 demo](imf-equipartition.md) use Gauss–Newton.
-
-## Inputs and assumptions
-
-The fit recovers **two parameters** $(W_0, r_c)$ from star counts alone; the
-concentration $c=\log_{10}(r_t/r_c)$ is *derived* at the solution, not separately
-fit. Everything else is an assumed-known input or a numerical choice.
+## Data, likelihood and fit
 
 ```{list-table} Model inputs
 :header-rows: 1
@@ -63,89 +52,131 @@ fit. Everything else is an assumed-known input or a numerical choice.
 * - Input
   - Meaning and role
   - Status (fiducial)
-* - $W_0$
-  - Dimensionless central potential (concentration); sets the profile shape and $r_t/r_c$. **A science target.**
-  - **recovered** (6.0)
-* - $r_c$
-  - Core radius — the physical break scale. **The second science target.**
-  - **recovered** (1.0 pc)
-* - $c=\log_{10}(r_t/r_c)$
-  - King concentration — *reported* at the MLE, derived from $(W_0,r_c)$, not independently fit.
-  - derived
-* - $g$
-  - LIMEPY truncation index fixed to the King limit.
-  - known / fixed (1.0)
-* - $N$, $G$
-  - Stars sampled / Poisson normalization ($3\times10^4$); gravitational constant (STELLAR) for the sampling.
+* - $W_0$, $r_c$
+  - concentration and core radius; **science targets**
+  - **fitted** (truth 7, 1 pc; $r_t = 33.71$ pc)
+* - $M$
+  - cluster mass; sets the velocity scale; **science target**
+  - **fitted** as $\ln M$ (truth $10^5\,M_\odot$)
+* - $A$
+  - expected number of members in the footprint
+  - fitted as $\ln A$ (truth $10^4$)
+* - counts
+  - all stars at projected radius $R\le r_t$ in 20 annuli: a disk to $0.05\,r_c$, then log-spaced to $r_t$; members drawn from the model, field uniform in area
+  - one mock, seed 0
+* - field
+  - uniform surface density, 10% of the stars in the footprint
+  - known (1111 stars expected)
+* - velocities
+  - line-of-sight velocities of 500 members chosen at random, each with a Gaussian error of $1\ {\rm km\,s^{-1}}$
+  - same mock
+* - $g$, distance
+  - King edge; radii in pc and velocities in km s$^{-1}$ (distance known)
   - known / fixed
-* - bins, $r_{\rm lo}$, $N_{\rm fine}$, boxes
-  - 20 log-spaced count bins; inner edge $0.10$ pc (excludes the flat core); 3000-pt enclosed-number integration grid; sigmoid boxes $W_0\in(3.5,7.5)$ (capped — the ODE hits `max_steps` above $\sim$8), $r_c\in(0.3,3.0)$.
-  - numerical choices
-* - $N_{\rm inits}$, Adam, gates, seeds
-  - 3 dispersed Adam starts (400 steps, lr 3e-2); gates self-consistency $4\sigma$, recovery $3\sigma$; seeds (data / inits).
-  - numerical choices
 ```
 
-```{important}
-:label: imp-b11-degeneracy
-**The count channel alone carries a strong $W_0$–$r_c$ degeneracy** ($\rho=-0.91$):
-a more concentrated model ($W_0\uparrow$) with a smaller core ($r_c\downarrow$)
-reproduces nearly the same radial count profile. The counts pin *both* parameters
-only because the data carry two distinct features — the profile shape pins $W_0$
-and the physical break radius pins $r_c$ — with most of the $W_0$ leverage coming
-from the low-occupancy **outer** bins (the hard truncation at $r_t$, where the
-density is exactly zero). This is why the per-bin **Poisson** likelihood (not a
-Gaussian on counts) is essential: it gives those near-empty outer bins honest
-weight. The marginals stay tight ($\lesssim2\%$), but the parameters are far from
-independent; breaking the correlation needs the *velocity* channel $\sigma(r)$,
-which this count-only demo deliberately omits.
+The counts in annulus $b$ are Poisson with mean $\mu_b(W_0, r_c, A)+\beta_b$, where
+$\mu_b = A\int_b 2\pi R\,\hat\Sigma\,dR$ (Gauss–Legendre, 8 nodes per annulus) and
+$\beta_b$ is the field. Each velocity star contributes the probability of its
+measured velocity given its radius,
+
+```{math}
+:label: b11-velocity
+L_e(v\mid R) = \frac{1}{\Sigma(R)}\int f_{\rm los}(v', R)\,
+\frac{e^{-(v-v')^{2}/2\epsilon^{2}}}{\sqrt{2\pi}\,\epsilon}\,dv' ,
 ```
 
-## Retained result (2026-06-12)
+the projected King line-of-sight distribution convolved with the measurement error
+$\epsilon$, from [`sky_projection`](../30-api/kinematics.md). Both are exact: no
+Gaussian approximation to the velocity distribution and no moments.
 
-Measured 2026-06-12 ($N=3\times10^4$ stars, $K=20$ log-spaced bins over
-$[0.10, 16.8]$ pc, three dispersed Adam starts; wall $\approx 29$ s; exit 0).
+The forecast is the expected Fisher information of each channel at the truth:
+$F_c=\sum_b\partial\mu_b\,\partial\mu_b^{\rm T}/(\mu_b+\beta_b)$ for the counts, and
+$F_v = N_v\int p(R)\,dR\int s\,s^{\rm T}L_e\,dv$ with $s=\partial\ln L_e/\partial\theta$
+for the velocities, by Gauss–Legendre quadrature in $R$ (5 nodes per annulus) and
+$v$ (panels over the bulk of the distribution, then panels no wider than
+$\epsilon$ across the escape speed, where the error-free distribution ends). The
+derivatives go through the Poisson solve and the projections in forward mode.
 
-```{list-table}
+The fit is Fisher scoring with the forecast information, started 1 to $2\sigma$
+from the truth in every parameter, and stops when every component of the step
+$F^{-1}\nabla\ln L$ is below $10^{-6}\sigma$. The quoted error bars and pulls use
+the expected information at the estimate.
+
+## Retained result (2026-12-18)
+
+Measured 2026-12-18 (CPU, float64, one mock, wall $\approx 6.5$ min; Progenax
+59a23702, run from `scripts/demo_king_concentration.py`, ALL PASS).
+
+```{list-table} Forecast at the truth
 :header-rows: 1
+:label: tbl-b11-forecast
 
-* - Parameter
-  - Truth
-  - $\hat\theta \pm \hat\sigma$
-  - Pull
-* - $W_0$ (concentration)
-  - $6.000$
-  - $6.028 \pm 0.024$
-  - $+1.15$
-* - $r_c$ (core radius)
-  - $1.000$ pc
-  - $0.995 \pm 0.010$ pc
-  - $-0.47$
+* - channel
+  - $\sigma(W_0)$
+  - $\sigma(r_c)$ [pc]
+  - correlation of $W_0$ and $r_c$
+  - $\sigma(\ln M)$
+* - counts only
+  - 0.0515
+  - 0.0262
+  - $-0.902$
+  - unconstrained
+* - velocities only
+  - 1.518
+  - 0.759
+  - $-0.981$
+  - 0.117
+* - counts + velocities
+  - 0.0515
+  - 0.0261
+  - $-0.902$
+  - 0.0626
 ```
 
-Both within $1.2\sigma$. Supporting diagnostics, same run:
+Adding the velocities shrinks the $(W_0, r_c)$ ellipse area by $0.36\%$. The counts
+halve the mass error of the velocities ($0.117\to0.063$) by fixing the structure
+that the velocities alone leave loose. The counts' information on $\ln M$ is
+$10^{-29}$ of the velocities': none, as eq. {eq}`b11-channels` requires.
 
-- **King concentration recovered.** $c = \log_{10}(r_t/r_c) = 1.263$ at the MLE
-  vs $1.255$ at truth — the model's $c(W_0)$ relation is validated against
-  King (1966) Table II on the [King validation page](../50-validation/physics-tests.md).
-- **Robust optimum.** All three dispersed initializations converged to the
-  *identical* loss $-2.02978\times10^{5}$.
-- **Self-consistency.** The analytic prediction at truth matches the binned counts
-  to $\max|N_k-\mu_k|/\sqrt{\mu_k} = 2.51$ over the 20 bins — no oracle/binning bias.
+```{list-table} Fit of the mock (10039 members, 1026 field stars; 8 scoring steps)
+:header-rows: 1
+:label: tbl-b11-fit
 
-### The honest catch: counts alone are degenerate
+* - parameter
+  - truth
+  - fit
+  - pull
+* - $W_0$
+  - 7
+  - $6.949\pm0.052$
+  - $-0.98$
+* - $r_c$
+  - 1 pc
+  - $1.025\pm0.027$ pc
+  - $+0.93$
+* - $\ln A$
+  - 9.2103
+  - $9.209\pm0.010$
+  - $-0.14$
+* - $\ln M$
+  - 11.5129
+  - $11.526\pm0.063$
+  - $+0.21$
+```
 
-The Gauss–Newton Fisher correlation is $\rho(W_0, r_c) = -0.91$. The number-density
-profile alone leaves a **strong $W_0$–$r_c$ degeneracy**: a more concentrated model
-($W_0\!\uparrow$) with a smaller core ($r_c\!\downarrow$) reproduces almost the same
-count profile over the binned range. Both *marginals* are still tight (the demo
-recovers each to $\lesssim 2\%$), but the parameters are far from independent — the
-$2\sigma$ Fisher ellipse is a thin diagonal sliver (panel b). This is precisely the
-degeneracy the *velocity* channel breaks: $\sigma(r)$ adds the gravitational-mass /
-velocity-scale information that counts cannot supply, which is why the
-multi-channel demos ([B2](imf-equipartition.md), [B3](halo-core.md)) pin their
-parameters far more tightly. B11 isolates what the count channel *can* and *cannot*
-do on its own.
+The joint $\chi^2_4$ of the fit against the truth is 1.03 (gate $<18.5$). The
+opposite signs of the $W_0$ and $r_c$ pulls are the ridge: the mock fell along the
+direction the counts resolve worst.
+
+- **Quadrature.** Doubling every node count (counts, velocity radii, velocity
+  speeds) changes every reported $\sigma$ by at most $4\times10^{-8}$; the
+  convolved line-of-sight distribution integrates to 1 within $5\times10^{-10}$ at
+  every node radius.
+
+A Monte Carlo check of this forecast (100 mock catalogues at $W_0=7$ and at
+$W_0=11$, all four parameters fitted) is part of the progenax methods paper, in
+preparation.
 
 ## Figure
 
@@ -153,36 +184,33 @@ do on its own.
 :label: sci-king-concentration
 :width: 100%
 
-**King concentration from star counts** (`scripts/demo_king_concentration.py`,
-ALL PASS). **(a)** The radial number-density profile: binned counts per shell
-volume (points, $\sqrt N$ errors) with the best-fit (vermilion) and truth (blue
-dashed) King profiles, across the core-to-truncation dynamic range. **(b)** The
-$2\sigma$ Fisher ellipse in $(W_0, r_c)$: a thin diagonal sliver
-($\rho=-0.91$) — the strong count-channel degeneracy — with the truth ★ inside,
-near the MLE.
+**King structure and mass from counts and velocities**
+(`scripts/demo_king_concentration.py`, ALL PASS). **(a)** The mock's projected
+counts per unit area in the 20 annuli ($\sqrt N$ errors), the fitted members plus
+field, and the known field level. **(b)** The 500 line-of-sight velocities and the
+fitted $\pm\sigma_{\rm los}$ profile including the $1\ {\rm km\,s^{-1}}$ error.
+**(c)** The forecast $1\sigma$ and $2\sigma$ ellipses of $(W_0, r_c)$ from the
+counts alone and from counts plus velocities (indistinguishable), the direction of
+the velocity-only ellipse, which is thirty times longer ($\sigma(W_0)=1.52$), the
+truth and the fit: the two channels' ridges are parallel, and the velocities
+shrink the ellipse by $0.36\%$.
 :::
 
 ## Caveats
 
 ```{warning}
-- **Clean mock, single family.** Truth and fit are the same Engine A King model;
-  the data are 3-D radial counts with no projection, completeness, or
-  contamination. This isolates the *count-channel inference*, not observational
-  recovery.
-- **Counts alone are degenerate** ($\rho(W_0,r_c)=-0.91$). The point of B11 is to
-  *show* this, not hide it; breaking the degeneracy needs the velocity channel.
-- **Inner $0.1$ pc excluded.** The flat King core inside the first bin edge
-  ($0.1\,r_c$, $\sim$0.1% of the mass) is dropped from the fit; the normalization
-  is over the binned range.
-- **$W_0$ box capped at $7.5$.** Above $W_0\sim 8$ the Engine A diffrax solve hits
-  its step limit; the fit is bounded to the safe range (truth $6$ is well interior).
-  The $r_c$ box $(0.3,3.0)$ is a bound of the same kind.
-- **3-D radial counts, not projected.** The demo bins true 3-D radii; a real survey
-  delivers the *projected* surface-density profile (an Abel-related but distinct
-  observable), which this demo does not model.
-- **Single realization.** One seed (`SEED=0`) draws the data; the headline pulls and
-  uncertainties are from a single mock (not an ensemble), and the outer bin edge is
-  data-dependent ($\min(r_{\max},r_t)$), a minor reproducibility subtlety.
+- **One profile family.** Truth and fit are both isotropic, single-mass King
+  models. Mass segregation, anisotropy or a different edge ($g\neq1$, see
+  [B7](tidal-radius.md)) are different models.
+- **Known uniform field, clean velocity sample.** The field is uniform in area
+  and known; the velocity stars are all members, chosen at random. A real
+  spectroscopic sample is selected in magnitude and radius and includes field
+  stars and binaries, which inflate the dispersion.
+- **Complete counts.** Every star inside $r_t$ is detected; crowding losses in
+  the core are not modelled.
+- **Known distance.** $r_c$ in pc and the mass scale both assume it.
+- **One mock.** Its pulls are illustrative; the calibration of the error bars
+  needs many mocks (see above).
 ```
 
 ## How to run
@@ -193,8 +221,9 @@ env -u VIRTUAL_ENV uv run --no-sync python scripts/demo_king_concentration.py
 
 ## References
 
-The King lowered-isothermal model is {cite:t}`King1966`; the LIMEPY family and the
-$g=1$ King limit are {cite:t}`Gieles2015`. The Engine A construction and its
-$c(W_0)$ validation against King (1966) Table II are documented on the
-[populations](../10-theory/populations/index.md) and
-[physics-tests](../50-validation/physics-tests.md) pages.
+The King model is {cite:t}`King1966`; the lowered isothermal (LIMEPY) family and
+its $g=1$ King limit are {cite:t}`Gieles2015`. The projected densities and
+velocity distributions are documented under
+[`sky_projection`](../30-api/kinematics.md); the King profile's $c(W_0)$ check
+against King (1966) is on the [physics-tests](../50-validation/physics-tests.md)
+page.

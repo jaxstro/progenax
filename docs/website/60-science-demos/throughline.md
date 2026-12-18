@@ -111,9 +111,9 @@ estimate hides.
 * - [Halo + core](halo-core.md) (B3)
   - $(t,\,r_a,\,r_h)$ for a two-family cluster
   - the three are *near-orthogonal* (Fisher correlations $\sim$0) — a best case, by contrast with B11 below
-* - [King concentration](king-concentration.md) (B11)
-  - $(W_0,\,r_c)$ from **star counts alone**
-  - $\rho(W_0, r_c) = -0.91$: a more-concentrated/smaller-core model mimics the same counts. Tight marginals **hide a strong covariance** — counts need kinematics to break it
+* - [King structure and mass](king-concentration.md) (B11)
+  - $(W_0,\,r_c)$ from projected **star counts**, $M$ from 500 line-of-sight velocities
+  - $\rho(W_0, r_c) = -0.90$: a more-concentrated/smaller-core model mimics the same counts. Tight marginals **hide a strong covariance**, and the velocities do **not** break it: their own ellipse lies along the same ridge and shrinks the counts' ellipse by $0.36\%$. They measure the mass instead
 * - [Anisotropy](anisotropy.md) (B6)
   - the Osipkov–Merritt $r_a$ from $\beta(r)$
   - fit the OM form to a *Michie* cluster and you get a **$12.9\times$ $\chi^2$ inflation and a biased $r_a$** — "the cluster has anisotropy radius $X$" is meaningless without naming the DF family

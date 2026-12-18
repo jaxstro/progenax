@@ -54,9 +54,9 @@ seeds + methods showcases):
 * - [Binary energy budget](binary-energy-budget.md) (B9)
   - How big is the primordial-binary energy reservoir?
   - dwarfs $|W|$ 12–1900×; environment-dependent
-* - [King concentration](king-concentration.md) (B11)
-  - Recover $(W_0, r_c)$ from star **counts** alone?
-  - yes — with a $\rho=-0.91$ degeneracy
+* - [King structure and mass](king-concentration.md) (B11)
+  - What do star counts and velocities each measure?
+  - counts fix $(W_0, r_c)$ ($\rho=-0.90$); velocities fix $M$ ($\sigma(\ln M)=0.063$) but not that ridge
 * - [Differentiable diagnostics](diff-diagnostics.md) (B10)
   - Do JAX $Q$ / $\Lambda_{\rm MSR}$ surrogates track the exact statistics?
   - yes (substructure regime); usable as a loss
@@ -138,7 +138,7 @@ python scripts/demo_delta_recovery_bias.py # B2 wrong-IMF curve + robustness gri
 python scripts/demo_halo_core.py           # B3 (~4 min, MLE-compile-dominated)
 # --- Batch C (binaries, environment IMF, structure, diagnostics) ---
 python scripts/demo_binary_energy_budget.py  # B9 (~30 s)
-python scripts/demo_king_concentration.py    # B11 (~30 s)
+python scripts/demo_king_concentration.py    # B11 (~6.5 min)
 python scripts/demo_diff_diagnostics.py      # B10 (~6 s)
 python scripts/demo_birth_environment.py     # B5 (~7 s)
 python scripts/demo_binary_mass_function.py  # B4 (ZAMS relations in-package via progenax.stellar)
