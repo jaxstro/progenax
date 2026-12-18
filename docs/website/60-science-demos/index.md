@@ -73,8 +73,8 @@ seeds + methods showcases):
   - Measure the anisotropy radius from $\beta(r)$?
   - yes (OM); a Michie cluster mis-fits $12.9\times$
 * - [Tidal radius](tidal-radius.md) (B7)
-  - Recover $r_t$ → Galactocentric distance?
-  - from the count-limited outskirts (93% of the info)
+  - Recover $r_t$ from the outskirts, edge shape unknown?
+  - yes: $\sigma(r_t)/r_t=5.8\%$ ($1.6\%$ if $g$ were known)
 * - [Rotation + projection](rotation.md) (B8)
   - Recover the rotation rate from $\langle v_{\rm los}\rangle$?
   - only $\omega\sin i$ — rank-1 with inclination
@@ -144,7 +144,7 @@ python scripts/demo_birth_environment.py     # B5 (~7 s)
 python scripts/demo_binary_mass_function.py  # B4 (ZAMS relations in-package via progenax.stellar)
 python scripts/demo_binary_dynamical_mass.py # B12 (~90 s; kinematic companion to B4)
 python scripts/demo_anisotropy.py            # B6 (~9 s)
-python scripts/demo_tidal_radius.py          # B7 (~5 s)
+python scripts/demo_tidal_radius.py          # B7 (~2.5 min)
 python scripts/demo_rotation.py              # B8 (~4 s)
 ```
 

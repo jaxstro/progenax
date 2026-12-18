@@ -1,385 +1,368 @@
 #!/usr/bin/env python
-r"""B7 -- Tidal radius from the count-limited outskirts; Galactocentric distance.
+r"""B7 -- Tidal radius from the outskirts of a lowered-isothermal cluster.
 
-A stretch demo reusing the Poisson number-density channel (B11): an EFF young
-cluster's TRUNCATION radius r_t is recovered from the outer star counts -- the
-sparse regime where an honest Poisson likelihood matters -- and converted to a
-Galactocentric distance via the Jacobi (tidal) radius.
+The truncation radius r_t of a King-like cluster is measured from the on-sky
+positions of its stars, against a uniform field, with the shape of the edge
+(LIMEPY truncation parameter g; Gieles & Zocchi 2015) fitted at the same time.
 
 Physics
 -------
-The Elson-Fall-Freeman (1987) profile rho(r) = (1 + r^2/a^2)^(-gamma/2) is sharply
-truncated at r_t. The scale radius ``a`` is pinned by the INNER profile (where most
-stars are), so it is held fixed; the truncation r_t is read from the OUTSKIRTS.
-Bins are placed out PAST r_t so the outermost ones are empty in the data: a model
-with too-large r_t predicts stars in those empty bins (penalized by the Poisson
-``-mu`` term), while a too-small r_t cannot explain the observed outer stars. So
-r_t is pinned by the few/zero outermost counts -- a Gaussian-on-log-count would be
-ill-defined there; the Poisson channel is honest. The per-bin Fisher information
-peaks at the truncation edge (panel b).
+Near the edge of a lowered isothermal model rho ~ Psi^(g + 3/2), with Psi
+vanishing linearly at r_t, so the projected density vanishes as
+(r_t - R)^(g + 2): smoothly, for every g >= 0. The information a star carries
+about r_t is then finite, r_t is a regular parameter, and its error falls as
+N^(-1/2). (A profile cut sharply at r_t, such as a truncated EFF law, is not
+regular: the per-star information on r_t diverges at the cut, and a binned fit
+returns an error set by the bin width, not by the stars.)
 
-A steep halo (large gamma) self-truncates -- the density at r_t is already ~0, so
-r_t sits in the noise; this uses a SHALLOW gamma=2.5 (YMC-typical) so stars reach
-out to r_t and pin it.
+How sharp the edge is matters as much as where it is. Fitting r_t with g held at
+the truth assumes the edge shape is known; with g free, a softer edge (larger g)
+trades against a larger r_t, and the error on r_t grows.
 
-The recovered r_t IS the Jacobi/tidal radius, giving the cluster's **Galactocentric
-distance**: r_t = R_gal (M_cl / 3 M_gal)^(1/3) (King 1962), hence
-R_gal = r_t (3 M_gal / M_cl)^(1/3), with sigma(R_gal)/R_gal = sigma(r_t)/r_t.
+Data and likelihood
+-------------------
+Truth: isotropic King (g = 1), W0 = 7 (r_t/r_c = 33.7), r_c = 1 pc, 1e4 members;
+field stars uniform in area, 10% of the stars inside r_t; every star's projected
+radius R is kept out to R_max = 2 r_t (unbinned). theta = (W0, r_c, g, ln N,
+ln Sigma_f). Poisson point process with intensity
+    lambda(R) = 2 pi R [N Sigma_hat(R) + Sigma_f],
+    ln L = sum_i ln lambda(R_i) - (N + pi R_max^2 Sigma_f)   (r_t <= R_max),
+Sigma_hat the member surface density per star (progenax.sky_projection).
 
-Method: Engine-free closed-form EFF density on a fixed grid -> binned expected
-counts mu_k(r_t); per-bin Poisson MLE (poisson_loglike) + reverse-mode Poisson
-Fisher (poisson_fisher_information, which floors mu so the empty outer bins are
-NaN-safe); sigma(r_t) vs N forecast.
+Fisher information F = int_0^R_max dlambda dlambda^T / lambda dR, by
+Gauss-Legendre panels graded towards the centre and towards r_t (field only
+beyond r_t, exact). r_t is a derived parameter: its derivatives come through the
+Poisson solve (forward mode), sigma(r_t)^2 = J F^-1 J^T, J = dr_t/dtheta.
+The fit is Fisher scoring with the forecast information of the design model,
+from a start a few sigma away, stopping when every component of the step
+F^-1 grad ln L is below 1e-6 sigma; its error bar uses F at the estimate.
 
 Gates (exit 0 = all pass):
-  * self-consistency: predict(truth) matches the data within 4 sigma Poisson;
-  * r_t recovery within 3 sigma;
-  * the outer (count-limited) bins dominate the r_t Fisher information;
-  * forecast sigma(r_t) ~ N^-1/2;
-  * Jacobi: R_gal round-trips through jacobi_radius.
+  * quadrature: sigma(r_t) changes by < 1e-6 (relative) when the Gauss-Legendre
+    order per panel doubles;
+  * the fit converges (step < 1e-6 sigma within 50 iterations), with the fitted
+    r_t inside the footprint;
+  * recovery: joint chi^2_5 of the fit against the truth below the 0.999
+    quantile (20.5);
+  * Jacobi: R_gal round-trips through jacobi_radius to 1e-12.
 
-Run record (2026-06-12, CPU/float64, N=20000, gamma=2.5, a=1 fixed, r_t_true=12,
-K=22 bins to 15.6 pc, keys PRNGKey(0/1/2), wall ~5 s, exit 0 / ALL PASS):
-  self-consistency max|N_k - mu_k|/sqrt(mu_k) = 2.56 (< 4).
-  r_t: 12.0 -> 12.0087 +- 0.0371 pc (pull +0.24).
-  r_t Fisher info: 93% from the outer bins (r > 0.6 r_t) -- the count-limited
-    outskirts pin r_t (the per-bin info spikes at the truncation edge, panel b).
-  forecast sigma(r_t) ~ N^-0.500.
-  Jacobi -> R_gal = 2.79 +- 0.01 kpc (M_gal=5e10 Msun, point-mass interior);
-    jacobi_radius round-trip r_t = 12.009.
-  NB: r_t is differentiable via the cumulative-clip-at-r_t trick (a hard jnp.where
-  truncation has ZERO gradient through its boundary condition); the harness
-  poisson_fisher_information floors mu so the empty outer bins stay NaN-safe.
+Run record: the "Retained result" section of
+docs/website/60-science-demos/tidal-radius.md.
 
 Usage:
     env -u VIRTUAL_ENV uv run --no-sync python scripts/demo_tidal_radius.py
 """
 
 import os
+import shutil
 import sys
+import time
 
+import diffrax
 import jax
 import jax.numpy as jnp
 import numpy as np
+from numpy.polynomial.legendre import leggauss
 
 jax.config.update("jax_enable_x64", True)
 
 from jaxstro.units import STELLAR
 
-from progenax import EFFProfile
-from progenax.imf import Maschberger
-from progenax.tidal import jacobi_radius
+from progenax import LIMEPYProfile, jacobi_radius, sky_projection
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _demo_inference import (
-    binned_number_density,
-    expit,
-    mle_adam,
-    poisson_fisher_information,
-    poisson_loglike,
-)
 from _plotstyle import OI, apply_pub_style, panel_label, save_fig
 
 apply_pub_style()
 
 OUTPUT_DIR = "validation/plots"
+DOCS_FIGURE = "docs/website/60-science-demos/figures/demo_tidal_radius.png"
 G = STELLAR.G
 
-# Truth EFF young cluster: shallow halo (gamma=2.5), scale a pinned by the inner profile.
-A_FIXED, GAMMA, RT_TRUE = 1.0, 2.5, 12.0
-N_STARS = 20_000
+# truth: King (g = 1) at W0 = 7, r_t/r_c = 33.7
+W0_TRUE, R_C_TRUE, G_TRUE = 7.0, 1.0, 1.0
+N_MEM = 1.0e4
+FIELD_FRACTION = 0.1  # of the stars inside r_t
+X_MAX = 2.0  # footprint R_max / r_t
+M_CL = 1.0e5  # Msun: velocity scale (does not enter positions) and Jacobi step
+M_GALAXY = 5.0e10  # Msun inside the orbit, point-mass host, for the Jacobi step
 SEED = 0
 
-# Galaxy model for the Jacobi -> Galactocentric conversion (point-mass MW interior).
-M_GALAXY = 5.0e10  # Msun within the cluster's orbit (representative)
-
-K_BINS = 22
-R_LO = 0.2
-R_HI_FAC = 1.3  # bin out to 1.3 r_t so the outer bins are EMPTY (pin r_t)
-N_FINE = 3000
-RT_BOX = (6.0, 18.0)
-N_INITS = 3
-N_ADAM = 400
-ADAM_LR = 3e-2
-SELFCON_NSIG = 4.0
-RECOVERY_NSIG = 3.0
+N_PANELS, N_GL = 24, 8
+STEP_TOL, MAX_ITER = 1e-6, 50
+CHI2_5_Q999 = 20.515
 
 
-def _rt_of_z(z):
-    return expit(z[0], *RT_BOX)
+def profile(W0, r_c, g):
+    """Forward-mode adjoint: the tangents go through the Poisson solve."""
+    return LIMEPYProfile.from_W0_rc(W0, g, r_c, adjoint=diffrax.ForwardMode())
 
 
-def _drt_dz(z):
-    s = jax.nn.sigmoid(z[0])
-    return (RT_BOX[1] - RT_BOX[0]) * s * (1.0 - s)
+def sigma_hat(W0, r_c, g, R):
+    """Member surface density per star (unit total) [pc^-2] at on-sky radii R."""
+    return sky_projection(profile(W0, r_c, g), M_CL, G, N=1.0).surface_density(R)[:, 0]
 
 
-def _z_of_rt(r_t):
-    return jnp.array([float(jnp.log((r_t - RT_BOX[0]) / (RT_BOX[1] - r_t)))])
+def r_t_of(theta):
+    return profile(theta[0], theta[1], theta[2]).r_t
 
 
-def make_predict_counts(r_edges, n_obs):
-    """mu_k(r_t) = n_obs * (EFF enclosed fraction in bin k), hard-truncated at r_t.
-
-    r_t is made DIFFERENTIABLE without a hard ``jnp.where`` on the density (whose
-    boundary condition has zero gradient w.r.t. r_t): integrate the UNtruncated EFF
-    cumulative once, then evaluate it at bin edges CLIPPED at r_t and normalize by
-    ``enc(r_t)``. r_t flows through the (differentiable) ``minimum`` clip and the
-    ``interp`` normalization -- a sharp truncation with a real dmu/dr_t."""
-    # grid spans past the r_t box so interp(r_t) is always in-range.
-    r_grid = jnp.linspace(float(r_edges[0]), RT_BOX[1] + 1.0, N_FINE)
-    rho = (1.0 + r_grid**2 / A_FIXED**2) ** (-GAMMA / 2.0)
-    integrand = 4.0 * jnp.pi * r_grid**2 * rho
-    incr = 0.5 * (integrand[1:] + integrand[:-1]) * jnp.diff(r_grid)
-    cum = jnp.concatenate([jnp.zeros(1), jnp.cumsum(incr)])  # untruncated enclosed(r)
-
-    def predict_mu(z):
-        r_t = _rt_of_z(z)
-        enc = jnp.interp(
-            jnp.minimum(r_edges, r_t), r_grid, cum
-        )  # clip bin edges at r_t
-        total = jnp.interp(r_t, r_grid, cum)  # enclosed up to r_t
-        p_k = (enc[1:] - enc[:-1]) / total
-        return n_obs * p_k
-
-    return predict_mu
+def intensity(theta, R):
+    """lambda(R) = 2 pi R [N Sigma_hat(R) + Sigma_f], stars per pc of radius."""
+    S = sigma_hat(theta[0], theta[1], theta[2], R)
+    return 2.0 * jnp.pi * R * (jnp.exp(theta[3]) * S + jnp.exp(theta[4]))
 
 
-def build_truth_data():
-    masses = Maschberger(alpha=2.3, m_min=0.08, m_max=100.0).sample(
-        jax.random.PRNGKey(SEED + 2), N_STARS
+def quadrature(r_t, n_gl):
+    """Gauss-Legendre nodes on [0, r_t]: panels geometric towards the core and
+    towards r_t, where Sigma falls as (r_t - R)^(g + 2)."""
+    core = np.geomspace(1e-3, 0.5, N_PANELS // 2) * r_t
+    edge = r_t - np.geomspace(0.5, 1e-4, N_PANELS // 2) * r_t
+    e = np.unique(np.concatenate([[0.0], core, edge[1:], [r_t]]))
+    x, w = leggauss(n_gl)
+    x, w = 0.5 * (x + 1.0), 0.5 * w
+    lo, hi = e[:-1], e[1:]
+    return (lo[:, None] + (hi - lo)[:, None] * x).ravel(), ((hi - lo)[:, None] * w).ravel()
+
+
+def fisher(theta, R_max, n_gl):
+    """Information density on [0, r_t] (per pc) and the total F; the field-only
+    annulus r_t < R <= R_max adds pi Sigma_f (R_max^2 - r_t^2) to F[ln Sigma_f]."""
+    theta = jnp.asarray(theta)
+    r_t = float(r_t_of(theta))
+    R, W = quadrature(r_t, n_gl)
+    Rj = jnp.asarray(R)
+    lam, dlam = jax.jit(lambda th: (intensity(th, Rj), jax.jacfwd(intensity)(th, Rj)))(theta)
+    lam, dlam = np.asarray(lam), np.asarray(dlam)
+    density = dlam[:, :, None] * dlam[:, None, :] / lam[:, None, None]
+    F = np.einsum("i,ijk->jk", W, density)
+    sigma_f = float(np.exp(theta[4]))
+    F[4, 4] += np.pi * sigma_f * (R_max**2 - r_t**2)
+    J = np.zeros(5)
+    J[:3] = np.asarray(jax.jacfwd(r_t_of)(theta))[:3]
+    return dict(F=F, R=R, W=W, density=density, r_t=r_t, J=J, sigma_f=sigma_f)
+
+
+def sigma_rt(F, J, free=(0, 1, 2, 3, 4)):
+    """sigma(r_t) with the parameters ``free`` fitted (the rest held known)."""
+    k = list(free)
+    C = np.linalg.inv(F[np.ix_(k, k)])
+    j = J[k]
+    return float(np.sqrt(j @ C @ j))
+
+
+def footprint_curve(fi, X_grid):
+    """sigma(r_t)/r_t when the data stop at R = X r_t (g fitted and g known)."""
+    out = {"free": [], "g_known": []}
+    for X in X_grid:
+        keep = fi["R"] <= X * fi["r_t"]
+        FX = np.einsum("i,ijk->jk", fi["W"][keep], fi["density"][keep])
+        if X > 1.0:
+            FX[4, 4] += np.pi * fi["sigma_f"] * (X**2 - 1.0) * fi["r_t"] ** 2
+        out["free"].append(sigma_rt(FX, fi["J"]) / fi["r_t"])
+        out["g_known"].append(sigma_rt(FX, fi["J"], (0, 1, 3, 4)) / fi["r_t"])
+    return {k: np.array(v) for k, v in out.items()}
+
+
+def draw_catalogue(sigma_f, R_max):
+    """Members from the model (Poisson number), field uniform in area inside R_max."""
+    rng = np.random.default_rng(SEED)
+    n_mem = int(rng.poisson(N_MEM))
+    x = profile(W0_TRUE, R_C_TRUE, G_TRUE).sample_positions(
+        jnp.ones(n_mem), jax.random.PRNGKey(SEED)
     )
-    prof = EFFProfile(a=A_FIXED, gamma=GAMMA, r_t=RT_TRUE)
-    pos = prof.sample_positions(masses, jax.random.PRNGKey(SEED))
-    r_edges = jnp.geomspace(R_LO, R_HI_FAC * RT_TRUE, K_BINS + 1)
-    counts = binned_number_density(pos, r_edges)
-    return r_edges, counts, float(jnp.sum(counts)), float(jnp.sum(masses))
+    R_mem = np.hypot(np.asarray(x[:, 0]), np.asarray(x[:, 1]))
+    n_field = int(rng.poisson(sigma_f * np.pi * R_max**2))
+    R_field = R_max * np.sqrt(rng.uniform(size=n_field))
+    return np.concatenate([R_mem, R_field]), n_mem, n_field
 
 
-def run_mle(negloglike, key):
-    z_true = _z_of_rt(RT_TRUE)
-    inits = jnp.concatenate(
-        [
-            z_true[None, :],
-            z_true[None, :] + jax.random.normal(key, (N_INITS - 1, 1)) * 0.4,
-        ]
-    )
-    nll = jax.jit(negloglike)
-    finals = [mle_adam(nll, z0, n_steps=N_ADAM, lr=ADAM_LR)[0] for z0 in inits]
-    losses = [float(nll(z)) for z in finals]
-    return finals[int(np.argmin(losses))]
+def make_fit(R_data, R_max, F):
+    """Fisher scoring with the design-model information F, stopping when every
+    component of the step is below STEP_TOL sigma."""
+    Rj = jnp.asarray(R_data)
+    Finv = jnp.asarray(np.linalg.inv(F))
+    sig = jnp.sqrt(jnp.diag(Finv))
+
+    def lnL(theta):
+        return jnp.sum(jnp.log(intensity(theta, Rj))) - (
+            jnp.exp(theta[3]) + jnp.pi * R_max**2 * jnp.exp(theta[4])
+        )
+
+    @jax.jit
+    def fit(theta_start):
+        def body(c):
+            th, it, _ = c
+            step = Finv @ jax.jacfwd(lnL)(th)
+            return th + step, it + 1, jnp.max(jnp.abs(step) / sig)
+
+        def cond(c):
+            return (c[2] > STEP_TOL) & (c[1] < MAX_ITER)
+
+        return jax.lax.while_loop(cond, body, (theta_start, 0, jnp.inf))
+
+    return fit
 
 
 def main():
+    t0 = time.time()
     print("=" * 78)
-    print("TIDAL RADIUS FROM THE COUNT-LIMITED OUTSKIRTS (B7)")
+    print("TIDAL RADIUS FROM THE OUTSKIRTS: LIMEPY EDGE, g FREE (B7)")
     print("=" * 78)
 
-    r_edges, counts, n_obs, m_cl = build_truth_data()
+    r_t = float(r_t_of(jnp.array([W0_TRUE, R_C_TRUE, G_TRUE])))
+    R_max = X_MAX * r_t
+    sigma_f = FIELD_FRACTION / (1.0 - FIELD_FRACTION) * N_MEM / (np.pi * r_t**2)
+    theta0 = np.array([W0_TRUE, R_C_TRUE, G_TRUE, np.log(N_MEM), np.log(sigma_f)])
     print(
-        f"\n  truth EFF a={A_FIXED} (fixed), gamma={GAMMA}, r_t={RT_TRUE} pc; N={N_STARS}, "
-        f"M_cl={m_cl:.0f} Msun"
+        f"\n  truth: King g=1, W0={W0_TRUE}, r_c={R_C_TRUE} pc -> r_t={r_t:.3f} pc "
+        f"(r_t/r_c={r_t / R_C_TRUE:.2f}); N={N_MEM:.0f}; field {FIELD_FRACTION:.0%} "
+        f"inside r_t (Sigma_f={sigma_f:.4f} pc^-2); R_max={R_max:.1f} pc"
+    )
+
+    # forecast, and its quadrature convergence
+    fi = fisher(theta0, R_max, N_GL)
+    fi2 = fisher(theta0, R_max, 2 * N_GL)
+    s_free, s_free2 = sigma_rt(fi["F"], fi["J"]), sigma_rt(fi2["F"], fi2["J"])
+    quad_change = abs(s_free2 / s_free - 1.0)
+    s_known = sigma_rt(fi["F"], fi["J"], (0, 1, 3, 4))
+    C = np.linalg.inv(fi["F"])
+    sig_theta = np.sqrt(np.diag(C))
+    A = np.vstack([fi["J"], np.eye(5)[2]])  # (r_t, g)
+    C_rtg = A @ C @ A.T
+    rho_rtg = float(C_rtg[0, 1] / np.sqrt(C_rtg[0, 0] * C_rtg[1, 1]))
+    print(
+        f"\n  forecast sigma(r_t)/r_t: {100 * s_free / r_t:.2f}% with g fitted, "
+        f"{100 * s_known / r_t:.2f}% with g known; sigma(g)={sig_theta[2]:.3f}, "
+        f"rho(r_t, g)={rho_rtg:+.3f}"
+    )
+    print(f"  quadrature: doubling the order changes sigma(r_t) by {quad_change:.1e}")
+    X_grid = np.array([0.25, 0.5, 0.75, 0.9, 1.0, 1.25, 1.5, 1.75, 2.0])
+    fp = footprint_curve(fi, X_grid)
+    for X, a, b in zip(X_grid, fp["free"], fp["g_known"]):
+        print(
+            f"    data to R = {X:4.2f} r_t: sigma(r_t)/r_t = {100 * a:6.2f}% "
+            f"(g known {100 * b:5.2f}%)"
+        )
+
+    # one mock catalogue and its fit
+    R_data, n_mem, n_field = draw_catalogue(sigma_f, R_max)
+    outer = R_data > 0.75 * R_max  # an observer's field estimate: the outer annulus
+    sf_start = outer.sum() / (np.pi * R_max**2 * (1.0 - 0.75**2))
+    theta_start = np.array(
+        [6.8, 1.05, 1.2, np.log(R_data.size - sf_start * np.pi * R_max**2), np.log(sf_start)]
     )
     print(
-        f"  binned N_obs={n_obs:.0f} over {K_BINS} bins to {float(r_edges[-1]):.1f} pc"
+        f"\n  mock: {n_mem} members + {n_field} field stars; start pulls "
+        f"{np.round((theta_start - theta0) / sig_theta, 2)}"
     )
-
-    predict_mu = make_predict_counts(r_edges, n_obs)
-    negloglike = lambda z: (
-        -poisson_loglike((counts, jnp.ones_like(counts)), predict_mu)(z)
-    )
-
-    z_true = _z_of_rt(RT_TRUE)
-    mu_true = np.asarray(predict_mu(z_true))
-    selfcon = float(
-        np.max(np.abs(np.asarray(counts) - mu_true) / np.sqrt(np.maximum(mu_true, 1.0)))
+    fit = make_fit(R_data, R_max, fi["F"])
+    th, it, last = fit(jnp.asarray(theta_start))
+    th, it, last = np.asarray(th), int(it), float(last)
+    fit_ok = (last < STEP_TOL) and it < MAX_ITER
+    fh = fisher(th, R_max, N_GL)  # error bar from the information at the estimate
+    rt_hat, s_hat = fh["r_t"], sigma_rt(fh["F"], fh["J"])
+    inside = rt_hat < R_max
+    d = th - theta0
+    chi2 = float(d @ fi["F"] @ d)
+    print(
+        f"  fit: {it} scoring steps, last step {last:.1e} sigma; r_t = {rt_hat:.3f} +- "
+        f"{s_hat:.3f} pc (truth {r_t:.3f}, pull {(rt_hat - r_t) / s_hat:+.2f}); "
+        f"g = {th[2]:.3f} +- {np.sqrt(np.linalg.inv(fh['F'])[2, 2]):.3f}"
     )
     print(
-        f"\n  self-consistency: max|N_k - mu_k|/sqrt(mu_k) = {selfcon:.2f} (gate < {SELFCON_NSIG})"
+        f"  pulls {np.round(d / sig_theta, 2)}; joint chi2_5 = {chi2:.2f} "
+        f"(gate < {CHI2_5_Q999})"
     )
 
-    z_hat = run_mle(negloglike, jax.random.PRNGKey(SEED + 1))
-    rt_hat = float(_rt_of_z(z_hat))
-    F_z = poisson_fisher_information(predict_mu, z_hat)
-    drt = float(_drt_dz(z_hat))
-    sig_rt = float(jnp.sqrt(1.0 / F_z[0, 0]) * abs(drt))
-    pull = (rt_hat - RT_TRUE) / sig_rt
+    # conditional Jacobi conversion
+    fac = (3.0 * M_GALAXY / M_CL) ** (1.0 / 3.0)
+    R_gal, s_Rgal = rt_hat * fac, s_hat * fac
+    rt_check = float(jacobi_radius(M_CL, M_GALAXY, R_gal))
+    jacobi_ok = abs(rt_check / rt_hat - 1.0) < 1e-12
     print(
-        f"\n  r_t recovery: {RT_TRUE} -> {rt_hat:.4f} +- {sig_rt:.4f} pc (pull {pull:+.2f})"
+        f"\n  Jacobi (circular orbit, point-mass host {M_GALAXY:.0e} Msun, "
+        f"M_cl={M_CL:.0e} Msun): R_gal = {R_gal / 1e3:.2f} +- {s_Rgal / 1e3:.2f} kpc; "
+        f"round trip r_t = {rt_check:.6f}"
     )
 
-    # per-bin Fisher information for r_t: info_k = (dmu_k/dr_t)^2 / mu_k.
-    J = np.asarray(jax.jacrev(predict_mu)(z_hat))[:, 0]  # dmu_k/dz
-    mu_hat = np.asarray(predict_mu(z_hat))
-    info_k = J**2 / np.maximum(mu_hat, 1e-300)
-    r_mid = np.sqrt(np.asarray(r_edges)[:-1] * np.asarray(r_edges)[1:])
-    outer = r_mid > 0.6 * rt_hat
-    outer_frac = float(info_k[outer].sum() / info_k.sum())
-    print(
-        f"  r_t Fisher info: {outer_frac * 100:.0f}% from the outer bins (r > 0.6 r_t) "
-        f"-- the count-limited outskirts pin r_t"
-    )
-
-    # forecast sigma(r_t) ~ N^-1/2.
-    info_rt = 1.0 / (sig_rt**2 * N_STARS)
-    n_grid = np.array([1e3, 3e3, 1e4, 3e4, 1e5, 3e5])
-    sig_rt_grid = 1.0 / np.sqrt(n_grid * info_rt)
-    slope = float(np.polyfit(np.log(n_grid), np.log(sig_rt_grid), 1)[0])
-
-    # Jacobi -> Galactocentric distance.
-    fac = (3.0 * M_GALAXY / m_cl) ** (1.0 / 3.0)
-    R_gal, sig_Rgal = rt_hat * fac, sig_rt * fac
-    rt_check = float(jacobi_radius(m_cl, M_GALAXY, R_gal))
-    print(f"\n  forecast sigma(r_t) ~ N^{slope:.3f}")
-    print(
-        f"  Jacobi -> R_gal = {R_gal / 1e3:.2f} +- {sig_Rgal / 1e3:.2f} kpc "
-        f"(M_gal={M_GALAXY:.0e} Msun); jacobi_radius round-trip r_t={rt_check:.3f}"
-    )
-
-    make_figure(
-        r_edges,
-        counts,
-        mu_hat,
-        rt_hat,
-        sig_rt,
-        r_mid,
-        info_k,
-        n_grid,
-        sig_rt_grid,
-        R_gal / 1e3,
-        sig_Rgal / 1e3,
-    )
-
-    selfcon_ok = selfcon < SELFCON_NSIG
-    recovery_ok = abs(pull) < RECOVERY_NSIG
-    outer_ok = outer_frac > 0.5
-    forecast_ok = -0.55 < slope < -0.45
-    jacobi_ok = np.isfinite(R_gal) and abs(rt_check - rt_hat) < 1e-6 * rt_hat
-
-    rows = [
-        (
-            "self-consistency at truth",
-            "PASS" if selfcon_ok else "FAIL",
-            f"<{SELFCON_NSIG} sigma",
-            selfcon_ok,
-        ),
-        (
-            "r_t recovery",
-            "PASS" if recovery_ok else "FAIL",
-            f"<{RECOVERY_NSIG} sigma",
-            recovery_ok,
-        ),
-        (
-            "outskirts pin r_t (>50% info)",
-            "PASS" if outer_ok else "FAIL",
-            f"{outer_frac * 100:.0f}%",
-            outer_ok,
-        ),
-        (
-            "forecast sigma(r_t)~N^-1/2",
-            "PASS" if forecast_ok else "FAIL",
-            "slope -0.5",
-            forecast_ok,
-        ),
-        (
-            "Jacobi R_gal round-trip",
-            "PASS" if jacobi_ok else "FAIL",
-            "consistent",
-            jacobi_ok,
-        ),
+    gates = [
+        ("quadrature converged (< 1e-6)", quad_change < 1e-6),
+        ("fit converged, r_t inside footprint", fit_ok and inside),
+        ("recovery chi2_5 < 20.5", chi2 < CHI2_5_Q999),
+        ("Jacobi round trip", jacobi_ok),
     ]
-    print("\n" + "-" * 78)
-    print(f"  {'CHECK':<32s} {'status':>6s} {'gate':>14s}")
-    print("-" * 78)
-    all_ok = True
-    for name, status, gate, ok in rows:
-        all_ok &= ok
-        print(f"  {name:<32s} {status:>6s} {gate:>14s}")
-    print("-" * 78)
-    print(f"  saved {OUTPUT_DIR}/demo_tidal_radius.{{png,pdf}}")
-    print("=" * 78)
+    print()
+    for name, ok in gates:
+        print(f"  [{'PASS' if ok else 'FAIL'}] {name}")
+    all_ok = all(ok for _, ok in gates)
+
+    make_figure(R_data, R_max, th, rt_hat, s_hat, X_grid, fp, C_rtg, r_t)
+    print(f"\n  wall {time.time() - t0:.0f} s")
     print("  TIDAL RADIUS DEMO: ALL PASS" if all_ok else "  TIDAL RADIUS DEMO: FAILED")
     return 0 if all_ok else 1
 
 
-def make_figure(
-    r_edges,
-    counts,
-    mu_hat,
-    rt_hat,
-    sig_rt,
-    r_mid,
-    info_k,
-    n_grid,
-    sig_rt_grid,
-    R_gal_kpc,
-    sig_Rgal_kpc,
-):
+def make_figure(R_data, R_max, th, rt_hat, s_hat, X_grid, fp, C_rtg, r_t):
     import matplotlib.pyplot as plt
 
-    e = np.asarray(r_edges)
-    cen = np.sqrt(e[:-1] * e[1:])
-    shell = 4.0 / 3.0 * np.pi * (e[1:] ** 3 - e[:-1] ** 3)
-    cnt = np.asarray(counts)
     fig, axes = plt.subplots(1, 3, figsize=(10.4, 3.2))
 
-    # (a) number-density profile + the recovered truncation.
+    # (a) binned surface density of the mock (display only) and the fitted model
     ax = axes[0]
+    e = np.geomspace(0.05, R_max, 33)
+    cnt = np.histogram(R_data, bins=e)[0]
+    area = np.pi * (e[1:] ** 2 - e[:-1] ** 2)
+    cen = np.sqrt(e[:-1] * e[1:])
     pop = cnt > 0
-    ax.errorbar(
-        cen[pop],
-        (cnt / shell)[pop],
-        yerr=(np.sqrt(cnt) / shell)[pop],
-        fmt="o",
-        ms=3.5,
-        color=OI["black"],
-        label="counts",
-        zorder=4,
-    )
-    ax.plot(cen, mu_hat / shell, "-", color=OI["vermilion"], label="MLE")
-    ax.axvline(
-        rt_hat,
-        color=OI["green"],
-        ls="--",
-        label=rf"$\hat r_t={rt_hat:.2f}\pm{sig_rt:.2f}$ pc",
-    )
+    ax.errorbar(cen[pop], (cnt / area)[pop], yerr=(np.sqrt(cnt) / area)[pop], fmt="o",
+                ms=3, color=OI["black"], label="mock (binned for display)", zorder=4)
+    Rf = np.geomspace(0.05, R_max, 400)
+    model = np.exp(th[3]) * np.asarray(sigma_hat(th[0], th[1], th[2], jnp.asarray(Rf)))
+    ax.plot(Rf, model + np.exp(th[4]), color=OI["vermilion"], lw=1.2,
+            label="fit: members + field")
+    ax.axhline(np.exp(th[4]), color="0.4", ls=":", lw=0.9, label="fitted field")
+    ax.axvline(rt_hat, color=OI["green"], ls="--", lw=1.0,
+               label=rf"$\hat r_t={rt_hat:.1f}\pm{s_hat:.1f}$ pc")
     ax.set_xscale("log")
     ax.set_yscale("log")
-    ax.set_xlabel(r"$r$  [pc]")
-    ax.set_ylabel(r"number density  [pc$^{-3}$]")
-    ax.legend(fontsize=7)
-    panel_label(ax, "(a)")
+    ax.set_ylim(1e-3, 5e3)
+    ax.set_xlabel(r"$R$  [pc]")
+    ax.set_ylabel(r"$\Sigma$  [stars pc$^{-2}$]")
+    ax.legend(fontsize=6.5, loc="lower left")
+    panel_label(ax, "(a)", loc="upper right")
 
-    # (b) per-bin Fisher information for r_t -- peaks at the truncation edge.
+    # (b) how far out the survey must reach
     ax = axes[1]
-    ax.fill_between(cen, info_k, step="mid", color=OI["sky"], alpha=0.6)
-    ax.plot(cen, info_k, "o-", ms=3, color=OI["blue"])
-    ax.axvline(rt_hat, color=OI["green"], ls="--", label=r"$\hat r_t$")
-    ax.set_xscale("log")
-    ax.set_xlabel(r"$r$  [pc]")
-    ax.set_ylabel(r"$r_t$ Fisher info per bin")
-    ax.legend(fontsize=7)
-    panel_label(ax, "(b)")
+    ax.semilogy(X_grid, 100 * fp["free"], "o-", ms=3.5, color=OI["blue"], label=r"$g$ fitted")
+    ax.semilogy(X_grid, 100 * fp["g_known"], "s--", ms=3.5, color=OI["orange"],
+                label=r"$g$ known")
+    ax.axvline(1.0, color="0.5", ls=":", lw=0.8)
+    ax.set_xlabel(r"survey edge $R_{\max}/r_t$")
+    ax.set_ylabel(r"$\sigma(r_t)/r_t$  [%]")
+    ax.legend(fontsize=7, loc="center right")
+    panel_label(ax, "(b)", loc="upper right")
 
-    # (c) forecast sigma(r_t) vs N + the Galactocentric distance.
+    # (c) the r_t - g degeneracy: forecast ellipses at the truth, and the fit
     ax = axes[2]
-    ax.loglog(n_grid, sig_rt_grid, "o-", color=OI["green"])
-    ax.set_xlabel(r"$N_\star$")
-    ax.set_ylabel(r"$\sigma(r_t)$  [pc]")
-    ax.text(
-        0.5,
-        0.92,
-        rf"$R_{{\rm gal}}={R_gal_kpc:.2f}\pm{sig_Rgal_kpc:.2f}$ kpc",
-        transform=ax.transAxes,
-        ha="center",
-        va="top",
-        fontsize=7.5,
-        bbox=dict(boxstyle="round,pad=0.2", fc="white", ec="0.7"),
-    )
-    panel_label(ax, "(c)")
+    w, V = np.linalg.eigh(C_rtg)
+    t = np.linspace(0, 2 * np.pi, 200)
+    for k, ls in ((1.0, "-"), (2.0, "--")):
+        xy = V @ (k * np.sqrt(w)[:, None] * np.vstack([np.cos(t), np.sin(t)]))
+        ax.plot(r_t + xy[0], G_TRUE + xy[1], color=OI["blue"], ls=ls, lw=1.0,
+                label=rf"forecast {k:.0f}$\sigma$")
+    ax.plot([r_t], [G_TRUE], marker="*", ms=9, color=OI["orange"], mec="k", mew=0.4,
+            ls="none", label="truth")
+    ax.plot([rt_hat], [th[2]], "o", ms=4, color=OI["vermilion"], ls="none", label="fit")
+    ax.set_xlabel(r"$r_t$  [pc]")
+    ax.set_ylabel(r"$g$")
+    ax.legend(fontsize=6.5, loc="upper left")
+    panel_label(ax, "(c)", loc="lower right")
 
     fig.tight_layout()
+    os.makedirs(OUTPUT_DIR, exist_ok=True)
     save_fig(fig, OUTPUT_DIR, "demo_tidal_radius")
+    shutil.copyfile(f"{OUTPUT_DIR}/demo_tidal_radius.png", DOCS_FIGURE)
 
 
 if __name__ == "__main__":
