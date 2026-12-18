@@ -175,13 +175,16 @@ detectable way.
   ratio {cite:p}`Allison2009` have selected value/ranking comparisons. The
   segregation surrogate sharp limit is an NN ratio, not exact MST Lambda;
   ranking agreement does not certify its likelihood or gradient target.
-- [**Tidal radius**](tidal-radius.md) (B7): $93\%$ of the truncation-radius
-  information lives in the few outermost (count-limited) bins, so the Poisson
-  treatment matters in this mock. Converting the imposed cutoff to a
-  Galactocentric radius additionally assumes tidal filling, known masses,
-  a circular orbit and a point-mass host; counts alone do not measure an orbit.
-- [**Cross-engine agreement**](cross-engine.md) (B1): two independent engines build
-  the *same* cluster — the consistency check the recoveries rest on.
+- [**Tidal radius**](tidal-radius.md) (B7): the shape of the edge matters as much
+  as its position. Fitting the LIMEPY truncation $g$ alongside $r_t$ raises
+  $\sigma(r_t)/r_t$ from $1.6\%$ to $5.8\%$ ($r_t$ and $g$ correlated at $+0.96$),
+  and data inside half of $r_t$ say almost nothing about it. Converting $r_t$ to a
+  Galactocentric radius additionally assumes tidal filling, known masses, a
+  circular orbit and a point-mass host; counts alone do not measure an orbit.
+- [**Cross-engine agreement**](cross-engine.md) (B1): the DF-defined and the
+  density-defined constructions build the same King model to $2\times10^{-11}$–$3\times10^{-10}$,
+  inside the $10^{-9}$ accuracy each is solved to: the consistency check the
+  recoveries rest on.
 
 ## What this is, and what it is not
 

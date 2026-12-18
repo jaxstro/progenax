@@ -1,6 +1,6 @@
 ---
 title: Cross-engine agreement (B1)
-description: "One King model built two ways — Engine A (DF-defined lowered-isothermal + coupled Poisson ODE) and Engine B (density-defined Eddington inversion) — shown to agree on rho(r), sigma_1d(r) and f(E) with freshly measured KS and dispersion gates."
+description: "One King model built two ways: Engine A (lowered isothermal DF + coupled Poisson ODE) and Engine B (prescribed density + Eddington inversion). They agree on r_t, M(<r), rho(r), sigma(r), f(E) and the virial ratio to 2e-11 to 3e-10, inside the 1e-9 accuracy each is solved to, and samples from each pass KS and chi^2 tests against their own analytic profiles."
 ---
 
 # Cross-engine agreement (B1)
@@ -13,9 +13,10 @@ first demo checks that they describe the *same physical cluster*.
   {cite:p}`Gieles2015`. The density is whatever that DF produces in its own
   self-consistent potential, found by integrating the coupled Poisson ODE.
 - **Engine B** (`MultiComponentCluster.from_density_profiles`) starts from a
-  **prescribed density** (here a `KingProfile`), builds the shared potential by
-  one cumulative-trapezoid Poisson pass, and recovers the DF by **Eddington
-  inversion**.
+  **prescribed density** (here a `KingProfile`), solves Poisson's equation for the
+  shared potential as one error-controlled ODE solution (relative tolerance
+  $10^{-10}$), and recovers the DF by **Eddington inversion**, stored as
+  piecewise Chebyshev series certified to a relative accuracy of $10^{-9}$.
 
 If both engines are correct, the King model `(W₀=5, g=1, r_c=1 pc)` built either
 way must sample the same radial profile, the same dispersion profile, and the
@@ -65,9 +66,7 @@ density$\to$DF — so agreement is a true round-trip cross-validation.
 
 ## Inputs and assumptions
 
-This demo **fits nothing** — there are no recovered parameters. It builds one King
-model two ways and compares them, so every quantity is either a known/fixed model
-input or a numerical choice.
+This demo **fits nothing**. It builds one King model two ways and compares them.
 
 ```{list-table} Model inputs
 :header-rows: 1
@@ -76,93 +75,91 @@ input or a numerical choice.
 * - Input
   - Meaning and role
   - Status (fiducial)
-* - $W_0$
-  - King central dimensionless potential (concentration); the shared model both engines build (`W0`).
-  - known / fixed (5.0)
-* - $g$
-  - LIMEPY truncation order; $g=1$ is the classic King DF (`GG`).
-  - known / fixed (1.0)
-* - $r_c$
-  - King core radius — the length scale (`R_C`).
-  - known / fixed (1.0 pc)
+* - $W_0$, $g$, $r_c$
+  - the King model both engines build
+  - known / fixed (5, 1, 1 pc; $r_t = 10.697$ pc)
 * - $\alpha_j, w_j, m_j$
-  - Single mass component (weight, velocity-scale weight, mass label all $=1$), so the two engines compare like-for-like.
-  - known / fixed (one component)
-* - $G$
-  - Gravitational constant (STELLAR units); sets the physical velocity scale.
+  - a single mass component, so the engines compare like for like
   - known / fixed
 * - $N$
-  - Stars drawn from **each** engine to measure the sampled radial CDF and binned $\sigma$, at the same PRNG key for a paired comparison; shared randomness can reduce
-    sampling differences but does not eliminate finite-sample noise.
-  - numerical choice ($2\times10^4$, seed 0)
-* - $\sigma$-bins, oracle grids, quadrature, gates
-  - 6 bins over the 5%–90% radial quantiles; 300–400-pt analytic-oracle grids; 400-pt speed-moment quadrature; gate thresholds (KS $<0.02$, $|\sigma_B/\sigma_A-1|<0.02$, $Q_j=0.5\pm3\times10^{-3}$).
-  - numerical choices
+  - stars drawn from each engine for the sampling tests
+  - $2\times10^4$ (Engine A key 0; Engine B key 1, and key 0 for the star-by-star comparison)
 ```
 
-```{important}
-:label: imp-b1-conventions
-**The two engines are handed the *same physics under two incompatible
-conventions*, so the comparison is fair only as a shape comparison.** Engine A's DF
-lives on a dimensionless lowered-potential argument $\hat E\in[0,W_0]$; Engine B's
-Eddington $f$ lives on physical relative energy $E\in[0,\Psi_0]$. They are
-reconciled only through the linear map $\hat E=(W_0/\Psi_0)E$ and a peak
-normalization, and the $\rho(r)$ residual is taken after re-normalizing each curve
-to its central value. The agreement claim therefore rests on the *convention-free*
-gates — the sampled-CDF KS distance and the binned dispersion ratio — while the
-$f(E)$ overlay has a retained $\sim$5% maximum residual after this matching.
-That discrepancy is not an expected physical difference between two exact
-King DFs; it needs numerical/normalization investigation and is not a passed gate.
-```
+## What is compared, and the gates
 
-## Retained measurements (2026-06-11)
+Each engine is solved to a requested accuracy: Engine A's Poisson ODE and Engine
+B's potential to a relative tolerance of $10^{-10}$, Engine B's DF and its virial
+integrals to $10^{-9}$. Two correct engines must agree to the loosest of these,
+$10^{-9}$, and that is the gate for every analytic comparison below. The density,
+dispersion and DF are compared in units of their central values: all three
+vanish at $r_t$, so a difference taken relative to the local value near the edge
+would only measure the $10^{-11}$ difference in $r_t$ amplified by
+$r_t/(r_t-r)$.
 
-Both engines are sampled at $N = 2\times10^4$ with the **same** PRNG key, so the
-draws are paired. This can reduce sampling variance, but does not establish
-that all residuals are deterministic model errors. No fresh run of the
-current source is implied by these retained numbers. Measured 2026-06-11 (`key=0`):
+The DFs are compared on the dimensionless energy $\hat E=(W_0/\Psi_0)E$, on which
+Engine A's King DF is $e^{\hat E}-1$, each normalized at the centre
+($\hat E = W_0$).
 
-```{list-table}
+The samples are tested against each engine's own analytic profiles: a
+one-sample Kolmogorov–Smirnov test of the radii against $M(<r)/M$, and a
+$\chi^2$ test of the mean $v^2$ in 10 equal-count radial bins against
+$3\sigma_{1\rm D}^2$ averaged over the same stars, with the standard error of each
+bin's mean from the sample. Each test must give $p>0.01$.
+
+## Result (2026-12-18)
+
+Measured 2026-12-18 (CPU, float64, wall $\approx 40$ s; Progenax daac0b6c, run
+from `scripts/demo_cross_engine.py`, ALL PASS).
+
+```{list-table} Analytic agreement of the two engines (gate $\le 10^{-9}$)
 :header-rows: 1
+:label: tbl-b1-analytic
 
-* - Check
-  - Measured
-  - Gate
-* - Tidal radius $r_t$ (A vs B)
-  - $10.8054$ pc (both)
-  - consistency
-* - Theory virial $Q_j = T_j/|W_j|$ — Engine A
-  - $0.50019$
-  - $0.5 \pm 3\times10^{-3}$
-* - Theory virial $Q_j$ — Engine B
-  - $0.50000$
-  - $0.5 \pm 3\times10^{-3}$
-* - Radial Kolmogorov–Smirnov distance (sampled CDF)
-  - $1.5\times10^{-4}$
-  - $< 0.02$
-* - Max $|\sigma_B/\sigma_A - 1|$ (interior bins)
-  - $3.5\times10^{-4}$
-  - $< 0.02$
-* - $\rho(r)$ shape max fractional diff (diagnostic)
-  - $7.95\times10^{-13}$
-  - —
-* - $f(E)$ peak-matched max diff (diagnostic)
-  - $5.05\times10^{-2}$
-  - —
+* - quantity
+  - largest difference
+* - tidal radius $r_t$ (relative)
+  - $9.1\times10^{-12}$
+* - enclosed mass fraction $M(<r)/M$
+  - $1.6\times10^{-10}$
+* - density $\rho(r)/\rho_0$, $0.02$–$0.98\,r_t$
+  - $2.0\times10^{-11}$
+* - dispersion $\sigma_{1\rm D}(r)/\sigma_0$, $0.02$–$0.98\,r_t$
+  - $3.4\times10^{-10}$
+* - DF $f(\hat E)/f(W_0)$
+  - $4.5\times10^{-11}$
+* - virial ratio $|Q-\tfrac12|$, Engine A / Engine B
+  - $9.4\times10^{-12}$ / $5.0\times10^{-11}$
 ```
 
-The two independent engines agree on the sampled radial CDF to a KS distance of
-$1.5\times10^{-4}$ and on the dispersion profile to $3.5\times10^{-4}$ — two
-orders of magnitude inside the $0.02$ gate. The density *shape* agrees to
-$8\times10^{-13}$ (essentially the floating-point floor, since both reduce the
-same King profile after re-normalizing to the central value).
+```{list-table} Sampling tests ($N=2\times10^4$ per engine, gate $p>0.01$)
+:header-rows: 1
+:label: tbl-b1-sampling
+
+* - test
+  - Engine A
+  - Engine B
+* - radii against $M(<r)/M$ (Kolmogorov–Smirnov)
+  - $p=0.19$
+  - $p=0.52$
+* - $\langle v^2\rangle$ in 10 bins against $3\sigma_{1\rm D}^2$ ($\chi^2_{10}$)
+  - $3.5$, $p=0.97$
+  - $19.3$, $p=0.04$
+```
+
+Drawn with the same random numbers, the two engines place every star at the same
+radius to $4.9\times10^{-9}$ and give it the same $v^2$ to $8.7\times10^{-8}$:
+the two samplers invert the same distributions.
+
+The June 2026 version of this page reported a 5% disagreement in $f(E)$. That
+was the old tabulated Eddington inversion, rebuilt on 2026-12-10; the
+disagreement is now $4.5\times10^{-11}$.
 
 ```{note}
-The virial $Q_j = 0.5$ check is **necessary but not sufficient**: the Clausius
-identity $2T_j + W_j = 0$ holds for *any* positive DF in a consistent
-$(\Psi, d\Psi/dr)$ pair, so it tests self-consistency, not inversion
-correctness. The KS and $\sigma$-dev anchors carry the cross-validation weight —
-they would fail if either engine's DF were wrong even though $Q_j$ stayed $0.5$.
+The virial check $Q = 1/2$ is **necessary but not sufficient**: the Clausius
+identity $2T + W = 0$ holds for any positive DF in a consistent potential, so it
+tests self-consistency, not the inversion. The DF, dispersion and sampling
+comparisons carry the cross-validation.
 ```
 
 ## Figure
@@ -171,41 +168,28 @@ they would fail if either engine's DF were wrong even though $Q_j$ stayed $0.5$.
 :label: sci-cross-engine
 :width: 100%
 
-**Cross-engine King agreement** (`scripts/demo_cross_engine.py`, ALL PASS).
-**(a)** $\rho(r)/\rho_0$ for Engine A (DF-defined) and Engine B
-(density-defined) with a residual strip — coincident to $8\times10^{-13}$ after
-central re-normalization. **(b)** $\sigma_{1\mathrm D}(r)$ from the two
-independent oracles plus both sampled profiles ($N=2\times10^4$, same key);
-$\max|\sigma_B/\sigma_A-1| = 3.5\times10^{-4}$. **(c)** $f(E)$ overlay on the
-dimensionless energy axis $\hat E = (W_0/\Psi_0)E$ — the lowered-isothermal DF
-shape (A) and the Eddington $f$-row (B), peak-matched.
+**Two constructions of one King model** (`scripts/demo_cross_engine.py`, ALL
+PASS). **(a)** $\rho(r)/\rho_0$ from Engine A (DF and Poisson ODE) and Engine B
+(prescribed density), with their difference in units of $\rho_0$, at most
+$2\times10^{-11}$. **(b)** $\sigma_{1\rm D}(r)$ from Engine A's closed form and
+Engine B's DF moment, with the sampled dispersions in 10 bins of each engine's
+$2\times10^4$ stars; the two curves differ by at most $3.4\times10^{-10}$ of
+$\sigma_0$. **(c)** The DFs on $\hat E=(W_0/\Psi_0)E$, normalized at the centre;
+they differ by at most $4.5\times10^{-11}$.
 :::
 
 ## Caveats
 
 ```{warning}
-- **The $f(E)$ overlay is matched by peak, and shows a $\sim 5\%$ edge
-  residual.** The two engines parametrize energy and normalize the DF
-  differently; after matching the peak on a common dimensionless axis, the
-  largest discrepancy ($5.05\times10^{-2}$) sits at the truncation edge / central
-  cusp, where the lowered-exponential cutoff and the Abel-inverted tail differ in
-  shape numerically. Exact inversion of the same King density should recover
-  the same ergodic DF after consistent normalization. This unresolved
-  discrepancy is a diagnostic, not a passed accuracy claim; agreement of
-  sampled CDFs and interior second moments does not exclude DF-shape errors.
-- **This is one model, not a sweep.** A single concentration ($W_0=5$) at one
-  resolution is checked. The wider parameter agreement is established separately
-  by the [Engine B validation suite](../50-validation/engine-b-eddington.md),
-  whose King A-vs-B anchor measures $0.0002$ / $0.0003$ across its own headline
-  mix.
-- **Single shared seed; interior bins only.** The headline KS / $\sigma$-deviation
-  numbers are *one-seed* measurements (`key=0`, deliberately shared to cancel shot
-  noise), not an ensemble; and the $\sigma$ gate is evaluated only over the 5%–90%
-  radial quantiles — the cusp and truncation edge (exactly where the $f(E)$
-  residual peaks) are excluded.
-- **Single mass component.** The cross-check uses a one-component ($w_j=m_j=1$)
-  model; the multimass machinery both engines support is exercised in the Engine B
-  validation suite, not here.
+- **Not fully independent.** Engine B inverts the density of the ODE-defined
+  `KingProfile`, and both engines share numerical helpers; the comparison tests
+  the DF-to-density and density-to-DF routes against each other, not against an
+  outside code.
+- **One model.** One concentration ($W_0=5$), one component. Other
+  concentrations and multimass mixtures are covered by the
+  [Engine B validation suite](../50-validation/engine-b-eddington.md).
+- **One draw per engine.** The sampling tests are single draws; Engine B's
+  $\chi^2$ at $p=0.04$ is within what one draw in 25 gives by chance.
 ```
 
 ## How to run

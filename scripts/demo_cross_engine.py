@@ -1,48 +1,53 @@
 #!/usr/bin/env python
-r"""Cross-engine agreement demo (B1): one King model built TWICE, two engines agree.
+r"""Cross-engine agreement demo (B1): one King model built twice, two engines agree.
 
-The methods-paper "two independent derivations agree" credibility figure. We
-build ONE King model (W0=5, g=1, r_c=1 pc) by two INDEPENDENT engines and show
-they agree on the three quantities that pin a self-consistent equilibrium:
+We build one King model (W0 = 5, g = 1, r_c = 1 pc) by two constructions that
+start from opposite ends and compare what they predict:
 
-  * rho(r): Engine A's total dimensionless density vs the prescribed King
-    density that Engine B inverts. Both use the unit-CENTRAL-density convention
-    (rho(r)/rho_0, =1 at the centre), so they overlay directly; we additionally
-    re-normalize each by its innermost-interior value before differencing so the
-    residual is a pure SHAPE comparison free of any central-amplitude offset.
-  * sigma_1d(r): Engine A's analytic lowered-isothermal moment oracle
-    (s_j sqrt(I4/I2/3)) vs Engine B's Eddington speed-moment oracle
-    (sqrt((m2/m0)/3)), overlaid with the per-bin sigma measured from N=2e4
-    same-key samples of each engine.
-  * f(E): Engine A's lowered-exponential DF shape vs Engine B's
-    Eddington DF F_0(E)/sqrt(E). Engine B's energy is the PHYSICAL relative
-    energy (0..Psi_0, G=1 model units); Engine A's lowered_exponential(g, .) is
-    a function of the DIMENSIONLESS lowered-potential argument (0..W0). Under
-    the linear map hat E = (W0/Psi_0) E they share the King DF shape, so we plot
-    both on hat E and match by PEAK -- a SHAPE comparison, the only meaningful
-    one across the two conventions. The residual is the Eddington inversion's
-    error against the closed-form lowered exponential (the former table showed a
-    ~5% edge/cusp residual; the run prints the present one).
+  * Engine A starts from the distribution function (the lowered isothermal DF)
+    and solves the coupled Poisson ODE for the density it implies.
+  * Engine B starts from the prescribed King density, solves Poisson's equation
+    for the potential, and recovers the DF by Eddington inversion.
 
-This is assembly of already-validated machinery (mirrors
-tests/validation/test_engine_b_physics.py::test_king_density_engine_b_matches_engine_a
-and the analytic oracles in test_multimass_equilibrium_physics.py /
-test_engine_b_physics.py); there are NO STOP points. The gates ARE the contract.
+Analytic comparisons (no sampling). Each engine is solved to a requested relative
+accuracy: Engine A's ODE and Engine B's potential to 1e-10, Engine B's DF to
+DF_RTOL = 1e-9 and its virial integrals to 1e-9. Two correct engines must
+therefore agree to the loosest of these, 1e-9, and that is the gate for every
+analytic comparison:
+  * tidal radius r_t (relative);
+  * enclosed-mass fraction M(<r)/M (absolute, both engines' exact profiles);
+  * density rho(r), in units of its central value (0.02-0.98 r_t);
+  * sigma_1d(r): Engine A's closed form s sqrt(E_g(g+5/2, W)/E_g(g+3/2, W)) against
+    Engine B's DF speed moment sqrt(<w^2>/3), in units of the central value;
+Profiles are compared in units of their central values, not point by point
+relative to themselves: both vanish at r_t (rho as (r_t - r)^(g+3/2)), so a
+relative difference near the edge is the 1e-11 difference in r_t amplified by
+r_t/(r_t - r), not an error of either engine.
+  * f(E): Engine A's lowered exponential against Engine B's Eddington f on the
+    common dimensionless energy E_hat = (W0/Psi_0) E, both normalized at the
+    centre (absolute, in units of the central value);
+  * virial ratio Q = T/|W| = 1/2 of each engine (absolute).
 
-Measured gate values (this build, N=2e4, key=PRNGKey(0)) are printed in the
-PASS/FAIL table at the end and re-asserted as exit status. The validated ledger
-anchors are ~2e-4 (radial KS) / ~3e-4 (sigma-dev); the gates sit at 0.02.
+Sampling checks (N = 2e4 stars from each engine, independent keys; statistical
+tests, each must have p > 0.01):
+  * one-sample Kolmogorov-Smirnov test of each engine's radii against its own
+    analytic M(<r)/M;
+  * chi^2 test of the binned mean v^2 against 3 sigma_1d^2(r) of its own oracle,
+    averaged over the stars in each of 10 equal-count bins, with the standard
+    error of the mean from the sample.
 
 Usage:
     env -u VIRTUAL_ENV uv run --no-sync python scripts/demo_cross_engine.py
 """
 
 import os
+import shutil
 import sys
 
 import jax
 import jax.numpy as jnp
 import numpy as np
+from scipy import stats
 
 jax.config.update("jax_enable_x64", True)
 
@@ -50,6 +55,7 @@ from jaxstro.units import STELLAR
 
 from progenax import KingProfile
 from progenax.cluster.multicomponent import MultiComponentCluster
+from progenax.kinematics.eddington_df import DF_RTOL
 from progenax.profiles.limepy import lowered_exponential
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -58,379 +64,227 @@ from _plotstyle import OI, apply_pub_style, panel_label, save_fig
 apply_pub_style()
 
 OUTPUT_DIR = "validation/plots"
+DOCS_FIGURE = "docs/website/60-science-demos/figures/cross_engine.png"
 G = STELLAR.G  # pc^3 Msun^-1 Myr^-2 -> lengths pc, velocities pc/Myr
 N_SAMPLE = 20000
 W0, GG, R_C = 5.0, 1.0, 1.0
-
-
-# ---------------------------------------------------------------------------
-# model builds (verbatim from the gold reference test)
-# ---------------------------------------------------------------------------
+TOL = DF_RTOL  # the loosest accuracy either construction is asked for (see docstring)
+P_MIN = 0.01  # significance level of each sampling test
+N_SIG_BINS = 10
 
 
 def build_models():
-    """The SAME King(W0=5, g=1, r_c=1) by two independent engines.
+    """The same King(W0=5, g=1, r_c=1) by two constructions.
 
-    Engine B: prescribed King density -> Poisson quadrature -> Eddington
-    inversion. Engine A: lowered-isothermal DF -> coupled Poisson ODE.
+    Engine B: prescribed King density -> Poisson solve -> Eddington inversion.
+    Engine A: lowered-isothermal DF -> coupled Poisson ODE.
     """
     king = KingProfile.from_W0_rc(W0=W0, r_c=R_C)
     mB = MultiComponentCluster.from_density_profiles(
         [king], jnp.array([1.0]), m_j=jnp.array([1.0])
     )
     mA = MultiComponentCluster.from_components(
-        alpha_j=jnp.array([1.0]),
-        w_j=jnp.array([1.0]),
-        m_j=jnp.array([1.0]),
-        W0=W0,
-        g=GG,
-        r_c=R_C,
+        alpha_j=jnp.array([1.0]), w_j=jnp.array([1.0]), m_j=jnp.array([1.0]),
+        W0=W0, g=GG, r_c=R_C,
     )
     return king, mA, mB
 
 
-def _com_arrays(ic):
-    """COM-frame numpy (positions, velocities, masses) from an ICResult."""
-    p = np.asarray(ic.positions - jnp.average(ic.positions, axis=0, weights=ic.masses))
-    v = np.asarray(
-        ic.velocities - jnp.average(ic.velocities, axis=0, weights=ic.masses)
-    )
-    return p, v, np.asarray(ic.masses)
-
-
-# ---------------------------------------------------------------------------
-# analytic sigma_1d(r) oracles (verbatim recipes)
-# ---------------------------------------------------------------------------
-
-
 def sigma_engine_a(mA, r, m_total):
-    r"""Engine A analytic sigma_1d(r): s_j sqrt(I4/I2/3) on the lowered DF.
-
-    Recipe from test_multimass_equilibrium_physics.py: the velocity scale
-    s = sqrt(G M / (9 r_c mu_tot)), s_j = s w_j; W_j(r) = rescale_j psi(r)
-    (the solve's continuous potential); sigma_j^2 = s_j^2 E_gamma(g+5/2, W_j) /
-    E_gamma(g+3/2, W_j), the closed form of the speed moment. Single component
-    here (j=0, w_j=1, rescale_j=1). ``m_total`` is the PHYSICAL total cluster
-    mass actually realized by the sample -- sample_cluster sets the velocity
-    scale from M = sum_i m_i (not sum_j m_j), so the oracle must use the same M
-    to land in physical pc/Myr.
-    """
-    s = float(jnp.sqrt(G * m_total / (9.0 * mA.r_c * mA.mu_tot)))
-    s_j = s * float(mA.w_j[0])
-    rescale0 = float(mA.rescale_j[0])
-
-    def sigma_at(rr):
-        W_j = rescale0 * float(mA.solution.potential(rr / mA.r_c))
-        if W_j <= 0.0:
-            return np.nan
-        ratio = lowered_exponential(mA.g + 2.5, W_j) / lowered_exponential(
-            mA.g + 1.5, W_j
-        )
-        return s_j * float(jnp.sqrt(ratio))
-
-    return np.array([sigma_at(float(rr)) for rr in np.asarray(r)])
+    """Engine A sigma_1d(r) = s sqrt(E_g(g+5/2, W) / E_g(g+3/2, W)), the closed-form
+    speed moment of the lowered DF, with s^2 = G M / (9 r_c mu) and W(r) the ODE
+    potential (0 beyond r_t). ``m_total`` is the mass that sets the sampled
+    velocity scale."""
+    s = jnp.sqrt(G * m_total / (9.0 * mA.r_c * mA.mu_tot)) * mA.w_j[0]
+    W = mA.rescale_j[0] * mA.solution.potential(jnp.asarray(r) / mA.r_c)
+    inside = W > 0.0
+    Ws = jnp.where(inside, W, 1.0)
+    ratio = lowered_exponential(mA.g + 2.5, Ws) / lowered_exponential(mA.g + 1.5, Ws)
+    return np.asarray(jnp.where(inside, s * jnp.sqrt(ratio), jnp.nan))
 
 
 def sigma_engine_b(mB, r, m_total):
-    r"""Engine B analytic sigma_1d(r): sqrt(<w^2>/3) from the Eddington DF.
-
-    Recipe from test_engine_b_physics.py: at each radius the DF's exact speed
-    moment <w^2> = m2/m0 of the distribution the sampler draws, in the shared
-    (unit-mass) Psi, gives the DIMENSIONLESS sigma_1d(r) = sqrt(<w^2>/3). Engine B's sampler scales speeds by
-    v = sqrt(G M / (4 pi mu)) w (eddington_engine; 4 pi mu == 1 for the
-    mass-normalized densities), so we multiply by that PHYSICAL velocity scale
-    with M = m_total to match the sampled pc/Myr.
-    """
+    """Engine B sigma_1d(r) = v_scale sqrt(<w^2>/3) from the Eddington DF's exact
+    speed moments in the shared potential; v_scale = sqrt(G M / (4 pi mu))."""
     st = mB.engine_b
-    v_scale = float(jnp.sqrt(G * m_total / (4.0 * jnp.pi * st.mu)))
+    v_scale = jnp.sqrt(G * m_total / (4.0 * jnp.pi * st.mu))
     Psi = st.potential.potential(jnp.asarray(r))
-    w2 = np.asarray(st.component_df(0).speed_second_moment(Psi))
-    # no bound speeds at or beyond the tidal radius
-    return np.where(np.asarray(Psi) > 0.0, v_scale * np.sqrt(w2 / 3.0), np.nan)
+    w2 = st.component_df(0).speed_second_moment(Psi)
+    return np.asarray(jnp.where(Psi > 0.0, v_scale * jnp.sqrt(w2 / 3.0), jnp.nan))
 
 
-# ---------------------------------------------------------------------------
-# sampling + gate measurement
-# ---------------------------------------------------------------------------
-
-
-def sample_both(mA, mB):
-    """Same-key N=2e4 draw from both engines -> (rA, vsq_A, rB, vsq_B, m_total)."""
-    key = jax.random.PRNGKey(0)
-    icA = mA.sample_cluster(key, n_stars=N_SAMPLE, G=G)
-    icB = mB.sample_cluster(key, n_stars=N_SAMPLE, G=G)
-    _, vA, mA_i = _com_arrays(icA)
-    _, vB, _ = _com_arrays(icB)
-    rA = np.asarray(jnp.linalg.norm(icA.positions, axis=1))
-    rB = np.asarray(jnp.linalg.norm(icB.positions, axis=1))
-    m_total = float(mA_i.sum())  # physical M = sum_i m_i (sets the velocity scale)
-    return rA, np.sum(vA**2, axis=1), rB, np.sum(vB**2, axis=1), m_total
-
-
-def radial_ks(rA, rB):
-    """Two-sample KS distance between the two radial samples (gate < 0.02)."""
-    grid = np.sort(np.concatenate([rA, rB]))
-    return float(
-        np.max(
-            np.abs(
-                np.searchsorted(np.sort(rA), grid, side="right") / len(rA)
-                - np.searchsorted(np.sort(rB), grid, side="right") / len(rB)
-            )
-        )
-    )
-
-
-def binned_sigma_dev(rA, vsqA, rB, vsqB):
-    """Per-bin sampled sigma_1d for A and B over interior 5%-90% quantile bins.
-
-    Returns (centers, sigA, sigB, max_dev) where sigX = sqrt(<v^2>/3) in bin
-    and max_dev = max |sigma_B/sigma_A - 1| (gate < 0.02).
-    """
-    edges = np.quantile(rA, np.linspace(0.05, 0.90, 7))
-    centers, sigA, sigB = [], [], []
-    for lo, hi in zip(edges[:-1], edges[1:]):
-        selA = (rA >= lo) & (rA < hi)
-        selB = (rB >= lo) & (rB < hi)
-        centers.append(0.5 * (lo + hi))
-        sigA.append(np.sqrt(vsqA[selA].mean() / 3.0))
-        sigB.append(np.sqrt(vsqB[selB].mean() / 3.0))
-    centers, sigA, sigB = map(np.array, (centers, sigA, sigB))
-    max_dev = float(np.max(np.abs(sigB / sigA - 1.0)))
-    return centers, sigA, sigB, max_dev
-
-
-# ---------------------------------------------------------------------------
-# panel painters (each draws a main axis + its residual strip)
-# ---------------------------------------------------------------------------
-
-
-def panel_rho(ax, res, king, mA):
-    r"""rho(r) panel: Engine A total_density vs prescribed King density.
-
-    Both unit-central-density (rho/rho_0). Residual = fractional difference
-    after re-normalizing each by its innermost interior value (pure shape).
-    """
-    r = np.linspace(0.02 * float(mA.r_t), 0.98 * float(mA.r_t), 400)
-    rho_A = np.asarray(mA.total_density(jnp.asarray(r)))
-    rho_B = np.asarray(king.density(jnp.asarray(r)))  # prescribed King (Engine B input)
-    # Re-normalize each to its innermost value (central convention) for a pure
-    # SHAPE residual immune to any central-amplitude offset.
-    nA, nB = rho_A / rho_A[0], rho_B / rho_B[0]
-    frac = nB / np.where(nA > 0, nA, np.nan) - 1.0
-    max_frac = float(np.nanmax(np.abs(frac[nA > 1e-6])))
-
-    ax.semilogy(
-        r,
-        rho_A,
-        color=OI["blue"],
-        lw=1.7,
-        label=r"Engine A: $\rho_{\rm tot}(r)$ (ODE + lowered DF)",
-    )
-    ax.semilogy(
-        r,
-        rho_B,
-        color=OI["vermilion"],
-        lw=1.5,
-        ls="--",
-        label=r"Engine B: prescribed King $\rho(r)$",
-    )
-    ax.set_ylabel(r"$\rho(r)/\rho_0$")
-    ax.legend(frameon=False, fontsize=7, loc="lower left")
-    res.plot(r, 100.0 * frac, color=OI["green"], lw=1.2)
-    res.axhline(0.0, color="0.6", lw=0.8, ls=":")
-    res.set_ylabel(r"$\Delta\rho\,[\%]$", fontsize=7)
-    res.set_xlabel(r"$r$ [pc]")
-    return max_frac
-
-
-def panel_sigma(ax, res, mA, mB, r_grid, samp, m_total):
-    r"""sigma_1d(r) panel: A & B analytic oracles + measured per-bin sigma."""
-    centers, sigA_s, sigB_s, _ = samp
-    sigA = sigma_engine_a(mA, r_grid, m_total)
-    sigB = sigma_engine_b(mB, r_grid, m_total)
-    good = np.isfinite(sigA) & np.isfinite(sigB)
-
-    ax.plot(
-        r_grid[good],
-        sigA[good],
-        color=OI["blue"],
-        lw=1.7,
-        label=r"Engine A oracle $s_j\sqrt{I_4/I_2/3}$",
-    )
-    ax.plot(
-        r_grid[good],
-        sigB[good],
-        color=OI["vermilion"],
-        lw=1.5,
-        ls="--",
-        label=r"Engine B oracle $\sqrt{(m_2/m_0)/3}$",
-    )
-    ax.plot(
-        centers,
-        sigA_s,
-        ls="none",
-        marker="o",
-        ms=4,
-        color=OI["blue"],
-        mfc="white",
-        label=r"sampled A ($N=2\times10^4$)",
-    )
-    ax.plot(
-        centers,
-        sigB_s,
-        ls="none",
-        marker="s",
-        ms=4,
-        color=OI["vermilion"],
-        mfc="white",
-        label=r"sampled B",
-    )
-    ax.set_ylabel(r"$\sigma_{1d}$ [pc Myr$^{-1}$]")
-    ax.legend(frameon=False, fontsize=6.5, loc="upper right")
-
-    # residual: oracle ratio sigma_B/sigma_A - 1 over the analytic grid.
-    ratio = sigB[good] / sigA[good] - 1.0
-    res.plot(r_grid[good], 100.0 * ratio, color=OI["green"], lw=1.2)
-    res.axhline(0.0, color="0.6", lw=0.8, ls=":")
-    res.set_ylabel(r"$\sigma_B/\sigma_A-1\,[\%]$", fontsize=6.5)
-    res.set_xlabel(r"$r$ [pc]")
-
-
-def panel_fe(ax, res, mA, mB):
-    r"""f(E) panel: Engine A lowered-exponential shape vs Engine B Eddington f.
-
-    Engine B's energy is the PHYSICAL relative energy (0..Psi_0 in G=1 model
-    units); Engine A's lowered_exponential(g, .) is a function of the
-    DIMENSIONLESS lowered potential argument W (0..W0). The two share the same
-    King DF shape under the linear map W = (W0/Psi_0) E, so we plot both on the
-    dimensionless energy axis E_hat = (W0/Psi_0) E and match by PEAK (each
-    normalized to its own maximum on the shared support) -- the only meaningful
-    comparison across the two unit conventions. Residual is the peak-normalized
-    difference: the Eddington inversion's error against the closed-form lowered
-    exponential.
-    """
+def f_on_common_axis(mA, mB, n=2001):
+    """Both DFs on E_hat = (W0/Psi_0) E in (0, W0], each divided by its central value."""
     st = mB.engine_b
     Psi0 = float(st.potential.Psi0)
-    E = np.linspace(0.0, Psi0, 1001)
-    E_hat = E * (W0 / Psi0)  # physical -> dimensionless lowered-potential argument
-    E_pos = np.where(E > 0, E, 1.0)
-    F_B = np.asarray(st.component_df(0).F(jnp.asarray(E)))
-    f_B = np.where(E > 0, F_B / np.sqrt(E_pos), 0.0)
+    E = np.linspace(0.0, Psi0, n)[1:]
+    E_hat = E * (W0 / Psi0)
+    f_B = np.asarray(st.component_df(0).F(jnp.asarray(E))) / np.sqrt(E)
     f_A = np.asarray(lowered_exponential(mA.g, jnp.asarray(E_hat)))
-
-    sel = E > 0
-    nA = f_A / f_A[sel].max()
-    nB = f_B / f_B[sel].max()
-
-    ax.plot(
-        E_hat[sel],
-        nA[sel],
-        color=OI["blue"],
-        lw=1.7,
-        label=r"Engine A: lowered exp. $E_\gamma(g, \hat E)$",
-    )
-    ax.plot(
-        E_hat[sel],
-        nB[sel],
-        color=OI["vermilion"],
-        lw=1.5,
-        ls="--",
-        label=r"Engine B: Eddington $f_0(\hat E)$",
-    )
-    ax.set_ylabel(r"$f/f_{\rm max}$ (peak-matched)")
-    ax.legend(frameon=False, fontsize=7, loc="upper left")
-
-    res.plot(E_hat[sel], 100.0 * (nB[sel] - nA[sel]), color=OI["green"], lw=1.2)
-    res.axhline(0.0, color="0.6", lw=0.8, ls=":")
-    res.set_ylabel(r"$\Delta f\,[\%]$", fontsize=7)
-    res.set_xlabel(r"$\hat E = (W_0/\Psi_0)\,E$ (dimensionless)")
-    return float(np.max(np.abs(nB[sel] - nA[sel])))
+    return E_hat, f_A / f_A[-1], f_B / f_B[-1]
 
 
-# ---------------------------------------------------------------------------
-# figure + driver
-# ---------------------------------------------------------------------------
+def analytic_comparisons(king, mA, mB, m_total):
+    r_t = float(mA.r_t)
+    r = np.linspace(0.02 * r_t, 0.98 * r_t, 400)
+    rho_A = np.asarray(mA.total_density(jnp.asarray(r)))
+    rho_B = np.asarray(king.density(jnp.asarray(r)))
+    nA, nB = rho_A / rho_A[0], rho_B / rho_B[0]
+    cdf_A = np.asarray(mA.component_cdf(jnp.asarray(r)))[:, 0]
+    cdf_B = np.asarray(mB.component_cdf(jnp.asarray(r)))[:, 0]
+    rs = np.linspace(0.02 * r_t, 0.98 * r_t, 300)
+    sA, sB = sigma_engine_a(mA, rs, m_total), sigma_engine_b(mB, rs, m_total)
+    E_hat, fA, fB = f_on_common_axis(mA, mB)
+    QA = float(np.asarray(mA.component_virial_ratios())[0])
+    QB = float(np.asarray(mB.component_virial_ratios())[0])
+    rows = [
+        ("tidal radius r_t (relative)", abs(float(mB.r_t) / r_t - 1.0)),
+        ("enclosed mass fraction (absolute)", float(np.max(np.abs(cdf_B - cdf_A)))),
+        ("density, in units of the central density", float(np.max(np.abs(nB - nA)))),
+        ("sigma_1d(r), in units of its central value",
+         float(np.nanmax(np.abs(sB - sA)) / sA[0])),
+        ("f(E) (absolute, central units)", float(np.max(np.abs(fB - fA)))),
+        ("virial ratio, Engine A |Q - 1/2|", abs(QA - 0.5)),
+        ("virial ratio, Engine B |Q - 1/2|", abs(QB - 0.5)),
+    ]
+    curves = dict(r=r, rho_A=rho_A, rho_B=rho_B, rs=rs, sA=sA, sB=sB, E_hat=E_hat,
+                  fA=fA, fB=fB, r_t=r_t)
+    return rows, curves
 
 
-def make_figure(king, mA, mB, samp, m_total):
-    """Three stacked panels (rho, sigma, f) each with a residual strip below."""
+def sample(model, key):
+    ic = model.sample_cluster(key, n_stars=N_SAMPLE, G=G)
+    m = np.asarray(ic.masses)
+    x = np.asarray(ic.positions) - np.average(np.asarray(ic.positions), axis=0, weights=m)
+    v = np.asarray(ic.velocities) - np.average(np.asarray(ic.velocities), axis=0, weights=m)
+    return np.linalg.norm(x, axis=1), np.sum(v**2, axis=1), float(m.sum())
+
+
+def sampling_tests(model, r, v2, sigma_fn, m_total):
+    """KS of the radii against the model's own M(<r)/M; chi^2 of binned <v^2>
+    against the mean of 3 sigma_1d^2 over the same stars."""
+    cdf = lambda x: np.asarray(model.component_cdf(jnp.asarray(x)))[:, 0]  # noqa: E731
+    p_ks = float(stats.kstest(r, cdf).pvalue)
+    order = np.argsort(r)
+    bins = np.array_split(order, N_SIG_BINS)
+    s2 = sigma_fn(r, m_total) ** 2
+    z, cen, mean_s, se_s, ora_s = [], [], [], [], []
+    for b in bins:
+        mv, se = v2[b].mean(), v2[b].std(ddof=1) / np.sqrt(b.size)
+        pred = 3.0 * np.mean(s2[b])
+        z.append((mv - pred) / se)
+        cen.append(np.median(r[b]))
+        mean_s.append(np.sqrt(mv / 3.0))
+        se_s.append(se / (6.0 * np.sqrt(mv / 3.0)))
+        ora_s.append(np.sqrt(pred / 3.0))
+    chi2 = float(np.sum(np.square(z)))
+    p_chi2 = float(stats.chi2.sf(chi2, N_SIG_BINS))
+    return p_ks, chi2, p_chi2, (np.array(cen), np.array(mean_s), np.array(se_s))
+
+
+def make_figure(c, binsA, binsB):
     import matplotlib.pyplot as plt
     from matplotlib.gridspec import GridSpec
 
-    fig = plt.figure(figsize=(6.6, 9.4))
-    gs = GridSpec(6, 1, height_ratios=[3, 1, 3, 1, 3, 1], hspace=0.08, figure=fig)
-    ax_rho, res_rho = fig.add_subplot(gs[0]), fig.add_subplot(gs[1])
-    ax_sig, res_sig = fig.add_subplot(gs[2]), fig.add_subplot(gs[3])
-    ax_fe, res_fe = fig.add_subplot(gs[4]), fig.add_subplot(gs[5])
-    for ax in (ax_rho, ax_sig, ax_fe):
+    fig = plt.figure(figsize=(6.6, 10.0))
+    outer = GridSpec(3, 1, hspace=0.32, figure=fig)
+    axes = []
+    for k in range(3):
+        inner = outer[k].subgridspec(2, 1, height_ratios=[3, 1], hspace=0.06)
+        top = fig.add_subplot(inner[0])
+        axes += [top, fig.add_subplot(inner[1], sharex=top)]
+    for ax in axes[::2]:
         ax.tick_params(labelbottom=False)
+    for ax in axes[1::2]:
+        ax.axhline(0.0, color="0.6", lw=0.8, ls=":")
 
-    r_grid = np.linspace(0.02 * float(mA.r_t), 0.95 * float(mA.r_t), 300)
-    max_rho = panel_rho(ax_rho, res_rho, king, mA)
-    panel_sigma(ax_sig, res_sig, mA, mB, r_grid, samp, m_total)
-    max_fe = panel_fe(ax_fe, res_fe, mA, mB)
+    def residual(ax, x, y, name):
+        """Residual strip in units of 10^k, k from its largest value."""
+        k = int(np.floor(np.log10(np.nanmax(np.abs(y)))))
+        ax.plot(x, y / 10.0**k, color=OI["green"], lw=1.1)
+        ax.set_ylabel(name + rf" [$10^{{{k}}}$]", fontsize=7)
 
-    for ax, tag in ((ax_rho, "(a)"), (ax_sig, "(b)"), (ax_fe, "(c)")):
-        panel_label(ax, tag, loc="upper right" if ax is ax_fe else "upper left")
+    ax, res = axes[0], axes[1]
+    ax.semilogy(c["r"], c["rho_A"], color=OI["blue"], lw=1.7, label="Engine A (DF, Poisson ODE)")
+    ax.semilogy(c["r"], c["rho_B"], color=OI["vermilion"], lw=1.5, ls="--",
+                label="Engine B (prescribed King density)")
+    ax.set_ylabel(r"$\rho(r)/\rho_0$")
+    ax.legend(frameon=False, fontsize=7, loc="lower left")
+    nA, nB = c["rho_A"] / c["rho_A"][0], c["rho_B"] / c["rho_B"][0]
+    residual(res, c["r"], nB - nA, r"$\Delta\rho/\rho_0$")
+    res.set_xlabel(r"$r$ [pc]")
+
+    ax, res = axes[2], axes[3]
+    kms = STELLAR.velocity_scale_km_s
+    ax.plot(c["rs"], c["sA"] * kms, color=OI["blue"], lw=1.7, label="Engine A closed form")
+    ax.plot(c["rs"], c["sB"] * kms, color=OI["vermilion"], lw=1.5, ls="--",
+            label="Engine B DF moment")
+    for (cen, ms, se), col, mk, lab in ((binsA, OI["blue"], "o", "sampled A"),
+                                        (binsB, OI["vermilion"], "s", "sampled B")):
+        ax.errorbar(cen, ms * kms, yerr=se * kms, fmt=mk, ms=3.5, color=col, mfc="white",
+                    elinewidth=0.8, capsize=0, label=rf"{lab} ($N=2\times10^4$)")
+    ax.set_ylabel(r"$\sigma_{1\rm D}$ [km s$^{-1}$]")
+    ax.legend(frameon=False, fontsize=6.5, loc="upper right")
+    residual(res, c["rs"], (c["sB"] - c["sA"]) / c["sA"][0], r"$\Delta\sigma/\sigma_0$")
+    res.set_xlabel(r"$r$ [pc]")
+
+    ax, res = axes[4], axes[5]
+    ax.semilogy(c["E_hat"], c["fA"], color=OI["blue"], lw=1.7, label=r"Engine A: $e^{\hat E}-1$")
+    ax.semilogy(c["E_hat"], c["fB"], color=OI["vermilion"], lw=1.5, ls="--",
+                label="Engine B: Eddington inversion")
+    ax.set_ylabel(r"$f(\hat E)/f(W_0)$")
+    ax.legend(frameon=False, fontsize=7, loc="lower right")
+    residual(res, c["E_hat"], c["fB"] - c["fA"], r"$\Delta f/f(W_0)$")
+    res.set_xlabel(r"$\hat E = (W_0/\Psi_0)\,E$")
+
+    for ax, tag in ((axes[0], "(a)"), (axes[2], "(b)"), (axes[4], "(c)")):
+        panel_label(ax, tag, loc={"(a)": "upper right", "(b)": "lower left", "(c)": "upper left"}[tag])
 
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     save_fig(fig, OUTPUT_DIR, "demo_cross_engine")
-    return max_rho, max_fe
+    shutil.copyfile(f"{OUTPUT_DIR}/demo_cross_engine.png", DOCS_FIGURE)
 
 
 def main():
     print("=" * 78)
-    print("CROSS-ENGINE AGREEMENT (B1): King W0=5, r_c=1 pc by two engines")
-    print("(units: STELLAR -- lengths pc, masses Msun, velocities pc/Myr)")
+    print("CROSS-ENGINE AGREEMENT (B1): King W0=5, r_c=1 pc built two ways")
     print("=" * 78)
-
     king, mA, mB = build_models()
-    print(
-        f"\n  r_t:  Engine A = {float(mA.r_t):.4f} pc   "
-        f"Engine B = {float(mB.r_t):.4f} pc"
-    )
+    key = jax.random.PRNGKey(0)
+    rA, v2A, m_total = sample(mA, key)
+    rB0, v2B0, _ = sample(mB, key)  # same key: star-by-star comparison
+    rB, v2B, m_total_B = sample(mB, jax.random.PRNGKey(1))  # independent draw: tests
+    assert m_total == m_total_B
 
-    # theory virial sanity gate (both engines).
-    QA = float(np.asarray(mA.component_virial_ratios())[0])
-    QB = float(np.asarray(mB.component_virial_ratios())[0])
-    print(
-        f"  theory Q_j:  Engine A = {QA:.5f}   Engine B = {QB:.5f}  (gate 0.5 +- 3e-3)"
-    )
+    rows, curves = analytic_comparisons(king, mA, mB, m_total)
+    print(f"\n  r_t = {curves['r_t']:.6f} pc; analytic comparisons (gate <= {TOL:.0e}):")
+    analytic_ok = True
+    for name, val in rows:
+        ok = val <= TOL
+        analytic_ok &= ok
+        print(f"    [{'PASS' if ok else 'FAIL'}] {name:36s} {val:.2e}")
 
-    rA, vsqA, rB, vsqB, m_total = sample_both(mA, mB)
-    ks = radial_ks(rA, rB)
-    samp = binned_sigma_dev(rA, vsqA, rB, vsqB)
-    max_sig_dev = samp[3]
-    print(f"\n  radial KS distance         = {ks:.5f}  (gate < 0.02)")
-    print(f"  max |sigma_B/sigma_A - 1|  = {max_sig_dev:.5f}  (gate < 0.02)")
-
-    max_rho, max_fe = make_figure(king, mA, mB, samp, m_total)
-    print(f"  rho shape max frac diff    = {max_rho:.2e}  (diagnostic)")
-    print(f"  f(E) peak-matched max diff = {max_fe:.2e}  (diagnostic)")
-
-    rows = [
-        ("radial KS distance", f"{ks:.5f}", "< 0.02", ks < 0.02),
-        (
-            "max |sigma_B/sigma_A - 1|",
-            f"{max_sig_dev:.5f}",
-            "< 0.02",
-            max_sig_dev < 0.02,
-        ),
-        ("Engine A theory Q_j", f"{QA:.5f}", "0.5 +- 3e-3", abs(QA - 0.5) < 3e-3),
-        ("Engine B theory Q_j", f"{QB:.5f}", "0.5 +- 3e-3", abs(QB - 0.5) < 3e-3),
+    p_ksA, chi2A, p_chi2A, binsA = sampling_tests(mA, rA, v2A, lambda r, M: sigma_engine_a(mA, r, M), m_total)
+    p_ksB, chi2B, p_chi2B, binsB = sampling_tests(mB, rB, v2B, lambda r, M: sigma_engine_b(mB, r, M), m_total)
+    tests = [
+        ("Engine A radii vs its M(<r) (KS)", p_ksA),
+        ("Engine B radii vs its M(<r) (KS)", p_ksB),
+        (f"Engine A <v^2> in {N_SIG_BINS} bins (chi2 = {chi2A:.1f})", p_chi2A),
+        (f"Engine B <v^2> in {N_SIG_BINS} bins (chi2 = {chi2B:.1f})", p_chi2B),
     ]
-
-    print("\n" + "-" * 78)
-    print(f"  {'CHECK':<32s} {'measured':>12s} {'gate':>14s}   status")
-    print("-" * 78)
-    all_ok = True
-    for name, measured, gate, ok in rows:
-        all_ok &= ok
-        print(f"  {name:<32s} {measured:>12s} {gate:>14s}   {'PASS' if ok else 'FAIL'}")
-    print("-" * 78)
-    print(f"  saved {OUTPUT_DIR}/demo_cross_engine.{{png,pdf}}")
-    print("=" * 78)
-    print("  CROSS-ENGINE DEMO: ALL PASS" if all_ok else "  CROSS-ENGINE DEMO: FAILED")
+    print(f"\n  sampling tests, N = {N_SAMPLE} per engine (gate p > {P_MIN}):")
+    sampling_ok = True
+    for name, p in tests:
+        ok = p > P_MIN
+        sampling_ok &= ok
+        print(f"    [{'PASS' if ok else 'FAIL'}] {name:44s} p = {p:.3f}")
+    print(
+        f"\n  same key, star by star: max |r_B/r_A - 1| = {np.max(np.abs(rB0 / rA - 1)):.1e}, "
+        f"max |v2_B/v2_A - 1| = {np.max(np.abs(v2B0 / v2A - 1)):.1e} (diagnostic)"
+    )
+    make_figure(curves, binsA, binsB)
+    all_ok = analytic_ok and sampling_ok
+    print("\n  CROSS-ENGINE DEMO: ALL PASS" if all_ok else "\n  CROSS-ENGINE DEMO: FAILED")
     return 0 if all_ok else 1
 
 

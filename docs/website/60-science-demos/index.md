@@ -33,7 +33,7 @@ they are not fresh release qualification. Each demo is a standalone gated CLI in
   - Recovered
 * - [Cross-engine agreement](cross-engine.md) (B1)
   - Do the DF-defined and density-defined engines build the *same* cluster?
-  - (none — a consistency check)
+  - yes, to $\le3\times10^{-10}$ (a consistency check)
 * - [IMF + equipartition](imf-equipartition.md) (B2)
   - Can IMF slope $\alpha$ be recovered from one cluster’s component counts and kinematics?
   - $(\alpha,\ \delta,\ W_0)$; revised single-catalogue experiment under qualification
@@ -131,7 +131,7 @@ env -u VIRTUAL_ENV uv pip install -e ".[dev,experimental]"
 
 # each demo is a gated CLI (exits nonzero on a recovery-gate failure)
 # --- Batch B (kinematic recovery) ---
-python scripts/demo_cross_engine.py        # B1 (seconds)
+python scripts/demo_cross_engine.py        # B1 (~40 s)
 python scripts/demo_delta_recovery.py      # B2 headline MLE + Fisher (minutes)
 python scripts/demo_delta_recovery.py --run-nuts   # + the ~52 min NUTS corner
 python scripts/demo_delta_recovery_bias.py # B2 wrong-IMF curve + robustness grid
