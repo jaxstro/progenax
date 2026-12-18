@@ -9,7 +9,7 @@ description: Auto-generated API reference for `progenax.protocols` — signature
 
 Import path: `progenax.protocols`
 
-Public symbols: **9**
+Public symbols: **7**
 
 ## Contents
 
@@ -18,8 +18,6 @@ Public symbols: **9**
 - [`IMFProtocol`](#api-protocols-imfprotocol)
 - [`PeriodDistribution`](#api-protocols-perioddistribution)
 - [`EccentricityDistribution`](#api-protocols-eccentricitydistribution)
-- [`ConditionalEccentricityDistribution`](#api-protocols-conditionaleccentricitydistribution)
-- [`MassPeriodEccentricityDistribution`](#api-protocols-massperiodeccentricitydistribution)
 - [`BinaryFractionModel`](#api-protocols-binaryfractionmodel)
 - [`CompanionModel`](#api-protocols-companionmodel)
 
@@ -302,57 +300,20 @@ Sample n periods [days].
 EccentricityDistribution(*args, **kwargs)
 ```
 
-Protocol for unconditional binary-eccentricity distributions.
+Protocol for binary-eccentricity laws, p(e | P, m1, m2).
 
-Implementations expose the standard sample/pdf/cdf/ppf quartet.
+Every law draws one eccentricity per orbit given its period [days] and the
+primary and companion masses [Msun]; a law that does not depend on some of
+them accepts and ignores them. The thermal laws need all three, for each
+pair's Roche-lobe ceiling.
 
 Example implementations:
-    - ThermalEccentricity (f(e) = 2e; Ambartsumian 1937 / Heggie 1975)
+    - ThermalEccentricity (f(e) = 2e up to the Roche-lobe ceiling)
     - UniformEccentricity
+    - LogisticThermalEccentricity
+    - MoeEccentricity (Moe & Di Stefano 2017 e^η(logP, M1))
 
 *Source: [`src/progenax/protocols.py#L161`](https://github.com/jaxstro/progenax/blob/main/src/progenax/protocols.py#L161)*
-
-(api-protocols-eccentricitydistribution-cdf)=
-### `EccentricityDistribution.cdf`
-
-*method*
-
-```python
-cdf(self, e: Float[Array, '...']) -> Float[Array, '...']
-```
-
-Cumulative distribution at eccentricity e.
-
-*Source: [`src/progenax/protocols.py#L180`](https://github.com/jaxstro/progenax/blob/main/src/progenax/protocols.py#L180)*
-
-(api-protocols-eccentricitydistribution-pdf)=
-### `EccentricityDistribution.pdf`
-
-*method*
-
-```python
-pdf(self, e: Float[Array, '...']) -> Float[Array, '...']
-```
-
-Probability density at eccentricity e.
-
-*Source: [`src/progenax/protocols.py#L176`](https://github.com/jaxstro/progenax/blob/main/src/progenax/protocols.py#L176)*
-
-(api-protocols-eccentricitydistribution-ppf)=
-### `EccentricityDistribution.ppf`
-
-*method*
-
-```python
-ppf(self, u: Float[Array, '...']) -> Float[Array, '...']
-```
-
-Percent point function (inverse CDF). Differentiable on (0, 1).
-
-u may be clamped to (eps, 1-eps) internally so gradients stay finite at the
-open boundary of unbounded-support distributions.
-
-*Source: [`src/progenax/protocols.py#L184`](https://github.com/jaxstro/progenax/blob/main/src/progenax/protocols.py#L184)*
 
 (api-protocols-eccentricitydistribution-sample)=
 ### `EccentricityDistribution.sample`
@@ -360,77 +321,12 @@ open boundary of unbounded-support distributions.
 *method*
 
 ```python
-sample(self, key: PRNGKeyArray, n: int) -> Float[Array, 'n']
+sample(self, key: PRNGKeyArray, periods: Float[Array, 'N'], m1: Float[Array, 'N'], m2: Float[Array, 'N']) -> Float[Array, 'N']
 ```
 
-Sample n eccentricities.
+Sample one eccentricity per (period [days], m1 [Msun], m2 [Msun]).
 
-*Source: [`src/progenax/protocols.py#L172`](https://github.com/jaxstro/progenax/blob/main/src/progenax/protocols.py#L172)*
-
-(api-protocols-conditionaleccentricitydistribution)=
-## `protocols.ConditionalEccentricityDistribution`
-
-*protocol*
-
-```python
-ConditionalEccentricityDistribution(*args, **kwargs)
-```
-
-Protocol for period-CONDITIONAL eccentricity distributions, p(e | P).
-
-Sampling takes (key, periods); n is implied by `periods.shape`. Distinct
-from the unconditional [`EccentricityDistribution`](protocols.md#api-protocols-eccentricitydistribution) (sample(key, n)).
-
-Example implementations:
-    - MoeEccentricity (period-dependent circular->thermal heuristic)
-
-*Source: [`src/progenax/protocols.py#L193`](https://github.com/jaxstro/progenax/blob/main/src/progenax/protocols.py#L193)*
-
-(api-protocols-conditionaleccentricitydistribution-sample)=
-### `ConditionalEccentricityDistribution.sample`
-
-*method*
-
-```python
-sample(self, key: PRNGKeyArray, periods: Float[Array, 'N']) -> Float[Array, 'N']
-```
-
-Sample one eccentricity per period [days].
-
-*Source: [`src/progenax/protocols.py#L204`](https://github.com/jaxstro/progenax/blob/main/src/progenax/protocols.py#L204)*
-
-(api-protocols-massperiodeccentricitydistribution)=
-## `protocols.MassPeriodEccentricityDistribution`
-
-*protocol*
-
-```python
-MassPeriodEccentricityDistribution(*args, **kwargs)
-```
-
-Protocol for period- AND mass-conditional eccentricity distributions,
-p(e | P, M1).
-
-Sampling takes (key, periods, masses).
-
-Example implementations:
-    - MoeEccentricity (Moe & Di Stefano 2017 e^η(logP, M1))
-    - LogisticThermalEccentricity (accepts masses but ignores them)
-
-*Source: [`src/progenax/protocols.py#L211`](https://github.com/jaxstro/progenax/blob/main/src/progenax/protocols.py#L211)*
-
-(api-protocols-massperiodeccentricitydistribution-sample)=
-### `MassPeriodEccentricityDistribution.sample`
-
-*method*
-
-```python
-sample(self, key: PRNGKeyArray, periods: Float[Array, 'N'], masses: Float[Array, 'N']) -> Float[Array, 'N']
-```
-
-Sample one eccentricity per (period [days], primary mass [Msun]).
-
-*Source: [`src/progenax/protocols.py#L223`](https://github.com/jaxstro/progenax/blob/main/src/progenax/protocols.py#L223)*
+*Source: [`src/progenax/protocols.py#L177`](https://github.com/jaxstro/progenax/blob/main/src/progenax/protocols.py#L177)*
 
 (api-protocols-binaryfractionmodel)=
 ## `protocols.BinaryFractionModel`
@@ -452,7 +348,7 @@ Example implementations:
     - ConstantBinaryFraction, MassDependentBinaryFraction (stellar companions)
     - DifferentiableBinaryFraction
 
-*Source: [`src/progenax/protocols.py#L233`](https://github.com/jaxstro/progenax/blob/main/src/progenax/protocols.py#L233)*
+*Source: [`src/progenax/protocols.py#L188`](https://github.com/jaxstro/progenax/blob/main/src/progenax/protocols.py#L188)*
 
 (api-protocols-binaryfractionmodel-probability)=
 ### `BinaryFractionModel.probability`
@@ -465,7 +361,7 @@ probability(self, masses: Float[Array, 'N']) -> Float[Array, 'N']
 
 Binary fraction f_bin in [0, 1] for each star.
 
-*Source: [`src/progenax/protocols.py#L247`](https://github.com/jaxstro/progenax/blob/main/src/progenax/protocols.py#L247)*
+*Source: [`src/progenax/protocols.py#L202`](https://github.com/jaxstro/progenax/blob/main/src/progenax/protocols.py#L202)*
 
 (api-protocols-companionmodel)=
 ## `protocols.CompanionModel`
@@ -489,7 +385,7 @@ Example implementations (progenax.binaries):
     - MoeCompanions(q_min) — faithful Moe+2017 joint (P, q, e) with Moe's own
       mass-dependent f_b; the same q sets m2 (self-consistent).
 
-*Source: [`src/progenax/protocols.py#L252`](https://github.com/jaxstro/progenax/blob/main/src/progenax/protocols.py#L252)*
+*Source: [`src/progenax/protocols.py#L207`](https://github.com/jaxstro/progenax/blob/main/src/progenax/protocols.py#L207)*
 
 (api-protocols-companionmodel-sample)=
 ### `CompanionModel.sample`
@@ -506,4 +402,4 @@ Companion masses use M_sun. G uses the chosen length/time units per
 M_sun, and day_in_time_units converts sampled periods from days.
 Binary-cluster wrappers perform the mass-unit conversion for dynamics.
 
-*Source: [`src/progenax/protocols.py#L268`](https://github.com/jaxstro/progenax/blob/main/src/progenax/protocols.py#L268)*
+*Source: [`src/progenax/protocols.py#L223`](https://github.com/jaxstro/progenax/blob/main/src/progenax/protocols.py#L223)*

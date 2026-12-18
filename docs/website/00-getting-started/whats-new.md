@@ -12,6 +12,22 @@ qualification or a complete account of later changes. The
 coverage record, with explicit freshness limits. Historical timings, grades,
 test counts, and PASS statements below should be read with their recorded dates.
 
+## 2026-12-18 — Eccentricity laws stop at Roche contact
+
+- **Per-pair ceiling.** `ThermalEccentricity` and `LogisticThermalEccentricity`
+  no longer cap every orbit at a fixed $e_{\max} = 0.99$. Each pair stops at
+  the eccentricity where either zero-age main-sequence star
+  {cite:p}`Tout1996` would fill its {cite:t}`Eggleton1983` Roche lobe at
+  pericentre; a pair in contact even when circular is drawn circular. See
+  [the thermal law](../10-theory/binaries/eccentricity.md).
+- **One eccentricity interface.** Every law is drawn as
+  `sample(key, periods, m1, m2)`; the protocols
+  `ConditionalEccentricityDistribution` and `MassPeriodEccentricityDistribution`
+  are removed, and `sample_mass_dependent_orbits` takes the companion masses.
+- **Registry.** Eggleton (1983) Eq. 2 and Table 1 are registered and tested:
+  production reproduces the Eq. 2 column to the printed four decimals and the
+  integrated lobes to better than 1 per cent.
+
 ## 2026-06-20 — Documentation site hardening pass (v0.1.0)
 
 A section-by-section review and hardening pass over the whole documentation

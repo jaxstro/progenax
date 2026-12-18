@@ -75,7 +75,7 @@ SYMBOL_TESTS: dict[str, str] = {
     "LogUniformPeriod": "tests/unit/binaries/test_population.py::TestLogUniformPeriod::test_log_uniform_distribution",  # assert <log P> ~ 4.0
     "SanaOBPeriod": "tests/unit/binaries/test_population.py::TestSanaOBPeriod::test_mean_shorter_than_solar_type",  # assert mean_sana < mean_solar
     # --- Eccentricity distributions ---
-    "ThermalEccentricity": "tests/unit/binaries/test_population.py::TestThermalEccentricity::test_thermal_mean",  # assert <e> ~ thermal expectation
+    "ThermalEccentricity": "tests/unit/binaries/test_population.py::TestThermalEccentricity::test_thermal_within_ceiling",  # assert (e/e_max)^2 uniform below each pair's Roche ceiling (KS)
     "UniformEccentricity": "tests/unit/binaries/test_population.py::TestUniformEccentricity::test_uniform_mean",  # assert <e> ~ 0.5
     "LogisticThermalEccentricity": "tests/unit/binaries/test_population.py::TestLogisticThermalEccentricity::test_short_periods_more_circular",  # assert <e>(short P) < <e>(long P)
     # --- Kepler / orbital state ---
@@ -148,9 +148,7 @@ SYMBOL_TESTS: dict[str, str] = {
     "VelocityDF": "tests/unit/test_protocols.py::test_velocity_dfs_conform",  # assert issubclass(DFs, VelocityDF)
     "IMFProtocol": "tests/unit/test_protocols.py::test_imfs_conform",  # assert isinstance(imfs, IMFProtocol)
     "PeriodDistribution": "tests/unit/binaries/test_population.py::TestDistributionProtocols::test_period_distributions_conform",  # assert isinstance(period dists, PeriodDistribution)
-    "EccentricityDistribution": "tests/unit/binaries/test_population.py::TestDistributionProtocols::test_unconditional_eccentricity_conform",  # assert isinstance(Thermal/Uniform, EccentricityDistribution)
-    "ConditionalEccentricityDistribution": "tests/unit/binaries/test_population.py::TestDistributionProtocols::test_conditional_eccentricity_protocols",  # assert isinstance(LogisticThermal, ConditionalEccentricityDistribution)
-    "MassPeriodEccentricityDistribution": "tests/unit/binaries/test_population.py::TestDistributionProtocols::test_conditional_eccentricity_protocols",  # assert isinstance(MoeEccentricity, MassPeriodEccentricityDistribution)
+    "EccentricityDistribution": "tests/unit/binaries/test_population.py::TestDistributionProtocols::test_eccentricity_laws_conform",  # every law conforms and draws from (key, P, m1, m2)
     "BinaryFractionModel": "tests/unit/binaries/test_fraction_unification.py::TestBinaryFractionProtocol::test_all_models_conform",  # assert isinstance(models, BinaryFractionModel)
     "CompanionModel": "tests/unit/binaries/test_companions.py::TestProtocolConformance::test_both_are_companion_models",  # assert isinstance(Independent/Moe, CompanionModel)
 }

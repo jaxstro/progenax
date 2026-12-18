@@ -54,6 +54,7 @@ filenames are fragile for tooling (consolidation candidate).
 | IAU 2009 CBE / Luzum et al. 2011 | 1 | ✅ fetched | planet/Sun mass ratios `analytical/base.py` |
 | Zahn 1977, A&A 57, 383 | 2 | ✅ fetched | tidal circularization, `LogisticThermalEccentricity` |
 | Hurley, Pols & Tout 2000 (+ Tout, Pols 2002) | 2 | ✅ fetched | tidal-circularization timescale, `eccentricity.md` |
+| Eggleton 1983, ApJ 268, 368 | 2 | ✅ fetched 2026-12-18 (ADS scan; sha256 dadec822…; registry `eggleton1983`) | Roche-lobe radius Eq. 2 and Table 1, the per-pair Roche eccentricity ceiling of `ThermalEccentricity` / `LogisticThermalEccentricity` |
 | Lucy 2006, A&A 457, 629 | 2 | ✅ fetched | twin excess, `TwinPeakedMassRatio` |
 | King 1962, AJ 67, 471 | 2 | ✅ fetched | tidal-radius definition, `tidal.py`/`king.py` |
 | Aarseth, Hénon & Wielen 1974, A&A 37, 183 | 2 | ✅ fetched | Q=T/\|V\| convention (cited 13×); Plummer Beta(3/2,9/2) recipe |

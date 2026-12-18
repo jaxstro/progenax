@@ -5,7 +5,9 @@ period/eccentricity/orientation/mass_dependent, clean orbital_state.py, typed
 NamedTuple returns, Protocols) and adjusts API signatures (Moe arg order,
 pdf/cdf/ppf). It must NOT change any sampled value. These references were
 captured from the post-4a code (commit 17666ac) at PRNGKey(0); every sampler
-retain the historical entropy layout. Equivalent stable power-law evaluation
+retains the historical entropy layout. On 2026-12-18 the thermal laws' fixed
+ceiling e_max = 0.99 became each pair's Roche-lobe ceiling (Anna's choice): their
+pins now check the same uniforms, e / ceiling = reference / 0.99. Equivalent stable power-law evaluation
 may differ by floating-point rounding; distribution-law checks live separately.
 """
 
@@ -126,16 +128,31 @@ def test_period_samplers_bit_identical():
     _assert_eq("sana_neg1", SanaOBPeriod(power=-1.0, log_P_min=0.3).sample(k, 4))
 
 
+_OLD_CAP = 0.99  # the thermal laws' former fixed ceiling, in the frozen references
+_P4 = jnp.array([5.0, 50.0, 500.0, 5000.0])
+
+
+def _assert_scaled(name, got_over_cap):
+    """e / ceiling reproduces the frozen draw / 0.99: the same uniforms."""
+    ref = jnp.asarray(REFS[name]) / _OLD_CAP
+    got = jnp.ravel(got_over_cap)[:4]
+    assert jnp.allclose(got, ref, rtol=0.0, atol=1e-12), (
+        f"{name}: {list(map(float, got))} != {list(map(float, ref))}"
+    )
+
+
 def test_eccentricity_samplers_bit_identical():
     k = jax.random.PRNGKey(0)
-    _assert_eq("thermal", ThermalEccentricity().sample(k, 4))
-    _assert_eq("uniform", UniformEccentricity().sample(k, 4))
+    m1 = jnp.array([1.0, 2.0, 5.0, 0.5])
+    m2 = 0.5 * m1
+    thermal = ThermalEccentricity()
+    cap = thermal.e_max(_P4, m1, m2)
+    assert bool(jnp.all(cap > 0.0))
+    _assert_scaled("thermal", thermal.sample(k, _P4, m1, m2) / cap)
+    _assert_eq("uniform", UniformEccentricity().sample(k, jnp.ones(4)))
     # The 4a heuristic MoeEccentricity was renamed to LogisticThermalEccentricity
-    # in 4c (values unchanged); the "moe" reference pins that bit-identical rename.
-    _assert_eq(
-        "moe",
-        LogisticThermalEccentricity().sample(k, jnp.array([5.0, 50.0, 500.0, 5000.0])),
-    )
+    # in 4c; e = blend(P) e_max sqrt(u), so e / e_max keeps the frozen blend sqrt(u).
+    _assert_scaled("moe", LogisticThermalEccentricity().sample(k, _P4, m1, m2) / cap)
 
 
 def test_orientation_massdep_bit_identical():
@@ -150,6 +167,7 @@ def test_orientation_massdep_bit_identical():
         low_mass_eccentricity=ThermalEccentricity(),
         high_mass_eccentricity=LogisticThermalEccentricity(),
     )
-    P, e = sample_mass_dependent_orbits(jnp.array([1.0, 5.0, 10.0, 20.0]), cfg, k)
+    m1 = jnp.array([1.0, 5.0, 10.0, 20.0])
+    P, e = sample_mass_dependent_orbits(m1, 0.5 * m1, cfg, k)
     _assert_eq("mdep_P", P)
-    _assert_eq("mdep_e", e)
+    _assert_scaled("mdep_e", e / ThermalEccentricity().e_max(P, m1, 0.5 * m1))

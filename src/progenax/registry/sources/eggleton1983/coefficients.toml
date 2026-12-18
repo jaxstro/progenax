@@ -1,0 +1,197 @@
+[[coefficient]]
+id = "EGGLETON1983-T1-INT-1000"
+symbol = "rL_int_1000"
+name = "Table 1 r_L at q=1000, column a: integrated lobe volume radius (Eggleton's integration)"
+value = 0.7817
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "r_L^{\\rm a}(q=1000)"
+note = "Table 1, printed p.368 (PDF page 1), row q=1000, column a (integrated lobe volume radius (Eggleton's integration)): printed 0.7817."
+source_ids = ["eggleton1983"]
+
+[[coefficient]]
+id = "EGGLETON1983-T1-EQ2-1000"
+symbol = "rL_eq2_1000"
+name = "Table 1 r_L at q=1000, column d: Eq.2 evaluated by the author"
+value = 0.7853
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "r_L^{\\rm d}(q=1000)"
+note = "Table 1, printed p.368 (PDF page 1), row q=1000, column d (Eq.2 evaluated by the author): printed 0.7853."
+source_ids = ["eggleton1983"]
+
+[[coefficient]]
+id = "EGGLETON1983-T1-INT-100"
+symbol = "rL_int_100"
+name = "Table 1 r_L at q=100, column a: integrated lobe volume radius (Eggleton's integration)"
+value = 0.7182
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "r_L^{\\rm a}(q=100)"
+note = "Table 1, printed p.368 (PDF page 1), row q=100, column a (integrated lobe volume radius (Eggleton's integration)): printed 0.7182."
+source_ids = ["eggleton1983"]
+
+[[coefficient]]
+id = "EGGLETON1983-T1-EQ2-100"
+symbol = "rL_eq2_100"
+name = "Table 1 r_L at q=100, column d: Eq.2 evaluated by the author"
+value = 0.7203
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "r_L^{\\rm d}(q=100)"
+note = "Table 1, printed p.368 (PDF page 1), row q=100, column d (Eq.2 evaluated by the author): printed 0.7203."
+source_ids = ["eggleton1983"]
+
+[[coefficient]]
+id = "EGGLETON1983-T1-INT-10"
+symbol = "rL_int_10"
+name = "Table 1 r_L at q=10, column a: integrated lobe volume radius (Eggleton's integration)"
+value = 0.5803
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "r_L^{\\rm a}(q=10)"
+note = "Table 1, printed p.368 (PDF page 1), row q=10, column a (integrated lobe volume radius (Eggleton's integration)): printed 0.5803."
+source_ids = ["eggleton1983"]
+
+[[coefficient]]
+id = "EGGLETON1983-T1-EQ2-10"
+symbol = "rL_eq2_10"
+name = "Table 1 r_L at q=10, column d: Eq.2 evaluated by the author"
+value = 0.5782
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "r_L^{\\rm d}(q=10)"
+note = "Table 1, printed p.368 (PDF page 1), row q=10, column d (Eq.2 evaluated by the author): printed 0.5782."
+source_ids = ["eggleton1983"]
+
+[[coefficient]]
+id = "EGGLETON1983-T1-INT-2.5"
+symbol = "rL_int_2p5"
+name = "Table 1 r_L at q=2.5, column a: integrated lobe volume radius (Eggleton's integration)"
+value = 0.4621
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "r_L^{\\rm a}(q=2.5)"
+note = "Table 1, printed p.368 (PDF page 1), row q=2.5, column a (integrated lobe volume radius (Eggleton's integration)): printed 0.4621."
+source_ids = ["eggleton1983"]
+
+[[coefficient]]
+id = "EGGLETON1983-T1-EQ2-2.5"
+symbol = "rL_eq2_2p5"
+name = "Table 1 r_L at q=2.5, column d: Eq.2 evaluated by the author"
+value = 0.4599
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "r_L^{\\rm d}(q=2.5)"
+note = "Table 1, printed p.368 (PDF page 1), row q=2.5, column d (Eq.2 evaluated by the author): printed 0.4599."
+source_ids = ["eggleton1983"]
+
+[[coefficient]]
+id = "EGGLETON1983-T1-INT-1"
+symbol = "rL_int_1"
+name = "Table 1 r_L at q=1, column a: integrated lobe volume radius (Eggleton's integration)"
+value = 0.3799
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "r_L^{\\rm a}(q=1)"
+note = "Table 1, printed p.368 (PDF page 1), row q=1, column a (integrated lobe volume radius (Eggleton's integration)): printed 0.3799."
+source_ids = ["eggleton1983"]
+
+[[coefficient]]
+id = "EGGLETON1983-T1-EQ2-1"
+symbol = "rL_eq2_1"
+name = "Table 1 r_L at q=1, column d: Eq.2 evaluated by the author"
+value = 0.3789
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "r_L^{\\rm d}(q=1)"
+note = "Table 1, printed p.368 (PDF page 1), row q=1, column d (Eq.2 evaluated by the author): printed 0.3789."
+source_ids = ["eggleton1983"]
+
+[[coefficient]]
+id = "EGGLETON1983-T1-INT-0.4"
+symbol = "rL_int_0p4"
+name = "Table 1 r_L at q=0.4, column a: integrated lobe volume radius (Eggleton's integration)"
+value = 0.3026
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "r_L^{\\rm a}(q=0.4)"
+note = "Table 1, printed p.368 (PDF page 1), row q=0.4, column a (integrated lobe volume radius (Eggleton's integration)): printed 0.3026."
+source_ids = ["eggleton1983"]
+
+[[coefficient]]
+id = "EGGLETON1983-T1-EQ2-0.4"
+symbol = "rL_eq2_0p4"
+name = "Table 1 r_L at q=0.4, column d: Eq.2 evaluated by the author"
+value = 0.3031
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "r_L^{\\rm d}(q=0.4)"
+note = "Table 1, printed p.368 (PDF page 1), row q=0.4, column d (Eq.2 evaluated by the author): printed 0.3031."
+source_ids = ["eggleton1983"]
+
+[[coefficient]]
+id = "EGGLETON1983-T1-INT-0.1"
+symbol = "rL_int_0p1"
+name = "Table 1 r_L at q=0.1, column a: integrated lobe volume radius (Eggleton's integration)"
+value = 0.2054
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "r_L^{\\rm a}(q=0.1)"
+note = "Table 1, printed p.368 (PDF page 1), row q=0.1, column a (integrated lobe volume radius (Eggleton's integration)): printed 0.2054."
+source_ids = ["eggleton1983"]
+
+[[coefficient]]
+id = "EGGLETON1983-T1-EQ2-0.1"
+symbol = "rL_eq2_0p1"
+name = "Table 1 r_L at q=0.1, column d: Eq.2 evaluated by the author"
+value = 0.2068
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "r_L^{\\rm d}(q=0.1)"
+note = "Table 1, printed p.368 (PDF page 1), row q=0.1, column d (Eq.2 evaluated by the author): printed 0.2068."
+source_ids = ["eggleton1983"]
+
+[[coefficient]]
+id = "EGGLETON1983-T1-INT-0.01"
+symbol = "rL_int_0p01"
+name = "Table 1 r_L at q=0.01, column a: integrated lobe volume radius (Eggleton's integration)"
+value = 0.1012
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "r_L^{\\rm a}(q=0.01)"
+note = "Table 1, printed p.368 (PDF page 1), row q=0.01, column a (integrated lobe volume radius (Eggleton's integration)): printed 0.1012."
+source_ids = ["eggleton1983"]
+
+[[coefficient]]
+id = "EGGLETON1983-T1-EQ2-0.01"
+symbol = "rL_eq2_0p01"
+name = "Table 1 r_L at q=0.01, column d: Eq.2 evaluated by the author"
+value = 0.102
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "r_L^{\\rm d}(q=0.01)"
+note = "Table 1, printed p.368 (PDF page 1), row q=0.01, column d (Eq.2 evaluated by the author): printed 0.1020."
+source_ids = ["eggleton1983"]
+
+[[coefficient]]
+id = "EGGLETON1983-T1-INT-0.001"
+symbol = "rL_int_0p001"
+name = "Table 1 r_L at q=0.001, column a: integrated lobe volume radius (Eggleton's integration)"
+value = 0.0482
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "r_L^{\\rm a}(q=0.001)"
+note = "Table 1, printed p.368 (PDF page 1), row q=0.001, column a (integrated lobe volume radius (Eggleton's integration)): printed 0.0482."
+source_ids = ["eggleton1983"]
+
+[[coefficient]]
+id = "EGGLETON1983-T1-EQ2-0.001"
+symbol = "rL_eq2_0p001"
+name = "Table 1 r_L at q=0.001, column d: Eq.2 evaluated by the author"
+value = 0.0484
+unit = "dimensionless"
+verification = "agent-verified"
+latex = "r_L^{\\rm d}(q=0.001)"
+note = "Table 1, printed p.368 (PDF page 1), row q=0.001, column d (Eq.2 evaluated by the author): printed 0.0484."
+source_ids = ["eggleton1983"]

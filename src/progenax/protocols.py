@@ -160,73 +160,28 @@ class PeriodDistribution(Protocol):
 
 @runtime_checkable
 class EccentricityDistribution(Protocol):
-    """Protocol for unconditional binary-eccentricity distributions.
+    """Protocol for binary-eccentricity laws, p(e | P, m1, m2).
 
-    Implementations expose the standard sample/pdf/cdf/ppf quartet.
+    Every law draws one eccentricity per orbit given its period [days] and the
+    primary and companion masses [Msun]; a law that does not depend on some of
+    them accepts and ignores them. The thermal laws need all three, for each
+    pair's Roche-lobe ceiling.
 
     Example implementations:
-        - ThermalEccentricity (f(e) = 2e; Ambartsumian 1937 / Heggie 1975)
+        - ThermalEccentricity (f(e) = 2e up to the Roche-lobe ceiling)
         - UniformEccentricity
-    """
-
-    def sample(self, key: PRNGKeyArray, n: int) -> Float[Array, "n"]:
-        """Sample n eccentricities."""
-        ...
-
-    def pdf(self, e: Float[Array, "..."]) -> Float[Array, "..."]:
-        """Probability density at eccentricity e."""
-        ...
-
-    def cdf(self, e: Float[Array, "..."]) -> Float[Array, "..."]:
-        """Cumulative distribution at eccentricity e."""
-        ...
-
-    def ppf(self, u: Float[Array, "..."]) -> Float[Array, "..."]:
-        """Percent point function (inverse CDF). Differentiable on (0, 1).
-
-        u may be clamped to (eps, 1-eps) internally so gradients stay finite at the
-        open boundary of unbounded-support distributions.
-        """
-        ...
-
-
-@runtime_checkable
-class ConditionalEccentricityDistribution(Protocol):
-    """Protocol for period-CONDITIONAL eccentricity distributions, p(e | P).
-
-    Sampling takes (key, periods); n is implied by ``periods.shape``. Distinct
-    from the unconditional :class:`EccentricityDistribution` (sample(key, n)).
-
-    Example implementations:
-        - MoeEccentricity (period-dependent circular->thermal heuristic)
-    """
-
-    def sample(
-        self, key: PRNGKeyArray, periods: Float[Array, "N"]
-    ) -> Float[Array, "N"]:
-        """Sample one eccentricity per period [days]."""
-        ...
-
-
-@runtime_checkable
-class MassPeriodEccentricityDistribution(Protocol):
-    """Protocol for period- AND mass-conditional eccentricity distributions,
-    p(e | P, M1).
-
-    Sampling takes (key, periods, masses).
-
-    Example implementations:
+        - LogisticThermalEccentricity
         - MoeEccentricity (Moe & Di Stefano 2017 e^η(logP, M1))
-        - LogisticThermalEccentricity (accepts masses but ignores them)
     """
 
     def sample(
         self,
         key: PRNGKeyArray,
         periods: Float[Array, "N"],
-        masses: Float[Array, "N"],
+        m1: Float[Array, "N"],
+        m2: Float[Array, "N"],
     ) -> Float[Array, "N"]:
-        """Sample one eccentricity per (period [days], primary mass [Msun])."""
+        """Sample one eccentricity per (period [days], m1 [Msun], m2 [Msun])."""
         ...
 
 
@@ -288,8 +243,6 @@ __all__ = [
     "IMFProtocol",
     "PeriodDistribution",
     "EccentricityDistribution",
-    "ConditionalEccentricityDistribution",
-    "MassPeriodEccentricityDistribution",
     "BinaryFractionModel",
     "CompanionModel",
 ]

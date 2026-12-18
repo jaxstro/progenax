@@ -9,7 +9,7 @@ description: Auto-generated API reference for `progenax.binaries` — signatures
 
 Import path: `progenax.binaries`
 
-Public symbols: **32**
+Public symbols: **34**
 
 ## Contents
 
@@ -45,6 +45,8 @@ Public symbols: **32**
 - [`primordial_survival`](#api-binaries-primordial_survival)
 - [`BinaryEnergyBudget`](#api-binaries-binaryenergybudget)
 - [`binary_energy_budget`](#api-binaries-binary_energy_budget)
+- [`eggleton_roche_lobe_radius`](#api-binaries-eggleton_roche_lobe_radius)
+- [`roche_eccentricity_ceiling`](#api-binaries-roche_eccentricity_ceiling)
 
 (api-binaries-keplerelements)=
 ## `binaries.KeplerElements`
@@ -837,25 +839,25 @@ Sample n periods [days] via inverse-transform sampling.
 [📇 model card](../15-model-reference/binaries.md#card-eccentricity) · [∇ gradient-verified — 1 audit case](../50-validation/differentiability-audit.md)
 
 ```python
-ThermalEccentricity(e_max: 'float' = 0.99) -> None
+ThermalEccentricity() -> None
 ```
 
-Thermal eccentricity distribution f(e) = 2e.
+Thermal eccentricity distribution f(e) = 2e up to each pair's Roche ceiling.
 
-Arises from energy equipartition in dynamically relaxed systems.
-CDF: F(e) = e²  =>  PPF: e = √u
+Energy equipartition in a dynamically relaxed population gives f(e) = 2e on
+[0, 1]. Orbits with a(1 - e) small enough that a star overfills its Roche lobe
+at pericentre are not detached binaries, so the law is truncated at the
+pair's ceiling e_max(P, m1, m2) ([`roche_eccentricity_ceiling`](binaries.md#api-binaries-roche_eccentricity_ceiling)):
+
+    f(e) = 2e / e_max^2 on [0, e_max],   F(e) = (e / e_max)^2,   e = e_max sqrt(u).
+
+A pair with e_max <= 0 overfills a lobe even when circular; it is given e = 0.
 
 Reference:
-    Heggie (1975) MNRAS 173, 729
-    Jeans (1919) "Problems of Cosmogony and Stellar Dynamics"
+    Heggie (1975) MNRAS 173, 729; Jeans (1919) "Problems of Cosmogony and
+    Stellar Dynamics" — f(e) = 2e. Eggleton (1983) ApJ 268, 368 — r_L(q).
 
-**Parameters**
-
-| Parameter | Description |
-|---|---|
-| `e_max` | Maximum eccentricity (default: 0.99, avoids singularity) |
-
-*Source: [`src/progenax/binaries/eccentricity.py#L24`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L24)*
+*Source: [`src/progenax/binaries/eccentricity.py#L86`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L86)*
 
 (api-binaries-thermaleccentricity-cdf)=
 ### `ThermalEccentricity.cdf`
@@ -863,12 +865,25 @@ Reference:
 *method*
 
 ```python
-cdf(self, e: "Float[Array, '...']") -> "Float[Array, '...']"
+cdf(self, e, periods, m1, m2) -> "Float[Array, '...']"
 ```
 
-CDF: F(e) = e² / e_max².
+F(e | P, m1, m2) = (e / e_max)^2 on [0, e_max], 0 below and 1 above.
 
-*Source: [`src/progenax/binaries/eccentricity.py#L50`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L50)*
+*Source: [`src/progenax/binaries/eccentricity.py#L128`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L128)*
+
+(api-binaries-thermaleccentricity-e_max)=
+### `ThermalEccentricity.e_max`
+
+*method*
+
+```python
+e_max(self, periods, m1, m2) -> "Float[Array, 'N']"
+```
+
+Roche-lobe ceiling e_max(P, m1, m2) ([`roche_eccentricity_ceiling`](binaries.md#api-binaries-roche_eccentricity_ceiling)).
+
+*Source: [`src/progenax/binaries/eccentricity.py#L103`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L103)*
 
 (api-binaries-thermaleccentricity-pdf)=
 ### `ThermalEccentricity.pdf`
@@ -876,12 +891,14 @@ CDF: F(e) = e² / e_max².
 *method*
 
 ```python
-pdf(self, e: "Float[Array, '...']") -> "Float[Array, '...']"
+pdf(self, e, periods, m1, m2) -> "Float[Array, '...']"
 ```
 
-PDF: p(e) = 2e / e_max².
+p(e | P, m1, m2) = 2e / e_max^2 on [0, e_max], elementwise.
 
-*Source: [`src/progenax/binaries/eccentricity.py#L45`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L45)*
+A pair with e_max <= 0 has an atom at e = 0; the density is 0 there.
+
+*Source: [`src/progenax/binaries/eccentricity.py#L118`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L118)*
 
 (api-binaries-thermaleccentricity-ppf)=
 ### `ThermalEccentricity.ppf`
@@ -889,16 +906,15 @@ PDF: p(e) = 2e / e_max².
 *method*
 
 ```python
-ppf(self, u: "Float[Array, '...']") -> "Float[Array, '...']"
+ppf(self, u, periods, m1, m2) -> "Float[Array, '...']"
 ```
 
-Inverse CDF: e = e_max × √u, exact on [0, 1].
+Inverse CDF e = e_max sqrt(u); 0 for a pair with e_max <= 0.
 
-Derivatives in e_max are exact everywhere; d e/d u = e_max/(2√u) is
-infinite at u = 0, as it is for the distribution. (The former clamp of u
-at 1e-12 moved those draws to e = 1e-6 e_max.)
+Derivatives in (P, m1, m2) are exact; de/du = e_max/(2 sqrt(u)) is infinite at
+u = 0, as it is for the distribution.
 
-*Source: [`src/progenax/binaries/eccentricity.py#L55`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L55)*
+*Source: [`src/progenax/binaries/eccentricity.py#L136`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L136)*
 
 (api-binaries-thermaleccentricity-sample)=
 ### `ThermalEccentricity.sample`
@@ -906,12 +922,12 @@ at 1e-12 moved those draws to e = 1e-6 e_max.)
 *method*
 
 ```python
-sample(self, key: 'PRNGKeyArray', n: 'int') -> "Float[Array, 'n']"
+sample(self, key: 'PRNGKeyArray', periods: "Float[Array, 'N']", m1: "Float[Array, 'N']", m2: "Float[Array, 'N']") -> "Float[Array, 'N']"
 ```
 
-Sample n eccentricities from f(e) = 2e.
+One eccentricity per orbit (periods [days], masses [Msun]).
 
-*Source: [`src/progenax/binaries/eccentricity.py#L40`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L40)*
+*Source: [`src/progenax/binaries/eccentricity.py#L107`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L107)*
 
 (api-binaries-uniformeccentricity)=
 ## `binaries.UniformEccentricity`
@@ -935,7 +951,7 @@ Simple uniform distribution, useful for circular-dominated populations.
 | `e_min` | Minimum eccentricity (default: 0.0) |
 | `e_max` | Maximum eccentricity (default: 0.9) |
 
-*Source: [`src/progenax/binaries/eccentricity.py#L65`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L65)*
+*Source: [`src/progenax/binaries/eccentricity.py#L145`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L145)*
 
 (api-binaries-uniformeccentricity-cdf)=
 ### `UniformEccentricity.cdf`
@@ -948,7 +964,7 @@ cdf(self, e: "Float[Array, '...']") -> "Float[Array, '...']"
 
 Uniform CDF.
 
-*Source: [`src/progenax/binaries/eccentricity.py#L88`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L88)*
+*Source: [`src/progenax/binaries/eccentricity.py#L175`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L175)*
 
 (api-binaries-uniformeccentricity-pdf)=
 ### `UniformEccentricity.pdf`
@@ -961,7 +977,7 @@ pdf(self, e: "Float[Array, '...']") -> "Float[Array, '...']"
 
 Uniform PDF.
 
-*Source: [`src/progenax/binaries/eccentricity.py#L83`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L83)*
+*Source: [`src/progenax/binaries/eccentricity.py#L170`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L170)*
 
 (api-binaries-uniformeccentricity-ppf)=
 ### `UniformEccentricity.ppf`
@@ -974,7 +990,7 @@ ppf(self, u: "Float[Array, '...']") -> "Float[Array, '...']"
 
 Inverse CDF.
 
-*Source: [`src/progenax/binaries/eccentricity.py#L93`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L93)*
+*Source: [`src/progenax/binaries/eccentricity.py#L180`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L180)*
 
 (api-binaries-uniformeccentricity-sample)=
 ### `UniformEccentricity.sample`
@@ -982,46 +998,52 @@ Inverse CDF.
 *method*
 
 ```python
-sample(self, key: 'PRNGKeyArray', n: 'int') -> "Float[Array, 'n']"
+sample(self, key: 'PRNGKeyArray', periods: "Float[Array, 'N']", m1: "Float[Array, 'N'] | None" = None, m2: "Float[Array, 'N'] | None" = None) -> "Float[Array, 'N']"
 ```
 
-Sample n eccentricities uniformly.
+One eccentricity per orbit, uniform on [e_min, e_max]; independent of the
+period and the masses (accepted for the common law interface).
 
-*Source: [`src/progenax/binaries/eccentricity.py#L78`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L78)*
+*Source: [`src/progenax/binaries/eccentricity.py#L158`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L158)*
 
 (api-binaries-logisticthermaleccentricity)=
 ## `binaries.LogisticThermalEccentricity`
 
 *class*
 
-[∇ gradient-verified — 1 audit case](../50-validation/differentiability-audit.md)
+[📇 model card](../15-model-reference/binaries.md#card-eccentricity) · [∇ gradient-verified — 1 audit case](../50-validation/differentiability-audit.md)
 
 ```python
-LogisticThermalEccentricity(P_circ: 'float' = 10.0, P_thermal: 'float' = 1000.0, e_max: 'float' = 0.99, transition_width: 'float' = 0.5) -> None
+LogisticThermalEccentricity(P_circ: 'float' = 10.0, P_thermal: 'float' = 1000.0, transition_width: 'float' = 0.5) -> None
 ```
 
 Smooth circular->thermal eccentricity heuristic (period-conditional).
 
-A differentiable heuristic that interpolates a thermal f(e)=2e distribution
-from near-circular at short P to fully thermal at long P, via a logistic
-blend in log10(P):  e = blend(P) * e_max * sqrt(u),  u ~ U(0,1).
+A differentiable heuristic that scales a thermal f(e)=2e distribution from
+near-circular at short P to fully thermal at long P, via a logistic blend in
+log10(P), up to each pair's Roche-lobe ceiling ([`roche_eccentricity_ceiling`](binaries.md#api-binaries-roche_eccentricity_ceiling)):
+
+    e = blend(P) * e_max(P, m1, m2) * sqrt(u),   u ~ U(0, 1).
 
 This captures the QUALITATIVE three-period structure of solar-type
 eccentricities measured by Duquennoy & Mayor (1991) (§6.1/§7.2): P < ~10 d
 tidally circularized (e ~ 0; their circularization period P_circ ~ 11.6 d),
 P > ~1000 d approaching thermal f(e)=2e (Ambartsumian 1937), with a smooth
 transition between. The logistic midpoint defaults to the geometric mean of
-P_circ=10 d and P_thermal=1000 d (log10 P = 2.0).
+P_circ=10 d and P_thermal=1000 d (log10 P = 2.0). A pair with e_max <= 0
+overfills a Roche lobe even when circular and is given e = 0.
 
 It is NOT Moe & Di Stefano's (2017) f(e) ∝ e^η(P, M1) law — for that, use
 [`MoeEccentricity`](binaries.md#api-binaries-moeeccentricity). This class is a smooth, mass-independent surrogate
-motivated by the tidal-circularization physics (Zahn 1977).
+motivated by the tidal-circularization physics (Zahn 1977); the masses enter
+only through the Roche ceiling.
 
 **References**
 
 Duquennoy & Mayor (1991) A&A 248, 485 §6.1/§7.2 - three-period e model.
 Ambartsumian (1937); Heggie (1975) MNRAS 173, 729 - thermal f(e)=2e.
 Zahn (1977) A&A 57, 383 - tidal circularization.
+Eggleton (1983) ApJ 268, 368 - Roche-lobe radius.
 
 **Parameters**
 
@@ -1029,10 +1051,9 @@ Zahn (1977) A&A 57, 383 - tidal circularization.
 |---|---|
 | `P_circ` | Circularization period [days] (default: 10.0; DM91 ~11.6 d) |
 | `P_thermal` | Thermalization period [days] (default: 1000.0; DM91 wide onset) |
-| `e_max` | Maximum eccentricity (default: 0.99) |
 | `transition_width` | Width of transition region in log10(P) (default: 0.5) |
 
-*Source: [`src/progenax/binaries/eccentricity.py#L98`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L98)*
+*Source: [`src/progenax/binaries/eccentricity.py#L185`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L185)*
 
 (api-binaries-logisticthermaleccentricity-pdf)=
 ### `LogisticThermalEccentricity.pdf`
@@ -1040,15 +1061,14 @@ Zahn (1977) A&A 57, 383 - tidal circularization.
 *method*
 
 ```python
-pdf(self, e: "Float[Array, '...']", periods: "Float[Array, 'N']", masses: "Float[Array, 'N'] | None" = None) -> "Float[Array, '...']"
+pdf(self, e, periods, m1, m2) -> "Float[Array, '...']"
 ```
 
-Conditional pdf p(e | P): thermal scaled to [0, blend*e_max].
+Conditional pdf p(e | P, m1, m2) = 2e / c^2 on [0, c], c = blend(P) e_max.
 
-With e = c*sqrt(u), c = blend(P)*e_max, the conditional density is
-p(e|P) = 2e/c^2 for 0 <= e <= c, else 0.
+A pair with c <= 0 has an atom at e = 0; the density is 0 there.
 
-*Source: [`src/progenax/binaries/eccentricity.py#L160`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L160)*
+*Source: [`src/progenax/binaries/eccentricity.py#L245`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L245)*
 
 (api-binaries-logisticthermaleccentricity-sample)=
 ### `LogisticThermalEccentricity.sample`
@@ -1056,24 +1076,12 @@ p(e|P) = 2e/c^2 for 0 <= e <= c, else 0.
 *method*
 
 ```python
-sample(self, key: 'PRNGKeyArray', periods: "Float[Array, 'N']", masses: "Float[Array, 'N'] | None" = None) -> "Float[Array, 'N']"
+sample(self, key: 'PRNGKeyArray', periods: "Float[Array, 'N']", m1: "Float[Array, 'N']", m2: "Float[Array, 'N']") -> "Float[Array, 'N']"
 ```
 
-Sample eccentricities given periods (mass-independent; masses ignored).
+One eccentricity per orbit (periods [days], masses [Msun]).
 
-**Args**
-
-| Parameter | Description |
-|---|---|
-| `key` | JAX random key |
-| `periods` | Orbital periods [days] (shape N,) |
-| `masses` | Ignored; accepted so this is drop-in interchangeable with the mass-conditional [`MoeEccentricity`](binaries.md#api-binaries-moeeccentricity) in mass-dependent configs. |
-
-**Returns**
-
-Eccentricities (shape N,), period-dependent.
-
-*Source: [`src/progenax/binaries/eccentricity.py#L139`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L139)*
+*Source: [`src/progenax/binaries/eccentricity.py#L233`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L233)*
 
 (api-binaries-moeeccentricity)=
 ## `binaries.MoeEccentricity`
@@ -1129,7 +1137,7 @@ Reference:
         eccentricity-poor; the precise slope is in their supplementary Table S3
         (not reproduced in the held main report).
 
-*Source: [`src/progenax/binaries/eccentricity.py#L176`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L176)*
+*Source: [`src/progenax/binaries/eccentricity.py#L256`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L256)*
 
 (api-binaries-moeeccentricity-e_max_of_period)=
 ### `MoeEccentricity.e_max_of_period`
@@ -1156,7 +1164,7 @@ side stays finite under differentiation.
 
 Period-dependent maximum eccentricity (shape N,), in [0, 1).
 
-*Source: [`src/progenax/binaries/eccentricity.py#L222`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L222)*
+*Source: [`src/progenax/binaries/eccentricity.py#L302`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L302)*
 
 (api-binaries-moeeccentricity-eta)=
 ### `MoeEccentricity.eta`
@@ -1173,7 +1181,7 @@ Defined for logP > 0.5, where both fits are finite; η -> -inf as
 logP -> 0.5+. At and below logP = 0.5 the fits do not apply and the orbit
 is circular (see `_is_circular`); η is returned as -inf there.
 
-*Source: [`src/progenax/binaries/eccentricity.py#L242`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L242)*
+*Source: [`src/progenax/binaries/eccentricity.py#L322`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L322)*
 
 (api-binaries-moeeccentricity-pdf)=
 ### `MoeEccentricity.pdf`
@@ -1191,7 +1199,7 @@ against (periods, masses): result[..., i, j] is p(e_j | P_i, M_i).
 Circular branches have a point mass at zero; this continuous-density
 method returns zero there and does not encode that atom.
 
-*Source: [`src/progenax/binaries/eccentricity.py#L294`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L294)*
+*Source: [`src/progenax/binaries/eccentricity.py#L378`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L378)*
 
 (api-binaries-moeeccentricity-sample)=
 ### `MoeEccentricity.sample`
@@ -1199,7 +1207,7 @@ method returns zero there and does not encode that atom.
 *method*
 
 ```python
-sample(self, key: 'PRNGKeyArray', periods: "Float[Array, 'N']", masses: "Float[Array, 'N']") -> "Float[Array, 'N']"
+sample(self, key: 'PRNGKeyArray', periods: "Float[Array, 'N']", m1: "Float[Array, 'N']", m2: "Float[Array, 'N'] | None" = None) -> "Float[Array, 'N']"
 ```
 
 Sample e ∝ e^η(logP, M1) on [0, e_max(P)] via inverse-CDF.
@@ -1210,13 +1218,14 @@ Sample e ∝ e^η(logP, M1) on [0, e_max(P)] via inverse-CDF.
 |---|---|
 | `key` | JAX random key |
 | `periods` | Orbital periods [days] (shape N,) |
-| `masses` | Primary masses [Msun] (shape N,) — sets η via Eqs. 17-18. |
+| `m1` | Primary masses [Msun] (shape N,) — sets η via Eqs. 17-18. |
+| `m2` | Companion masses; not used (the ceiling is Moe & Di Stefano's population Eq. 3, which depends on P only). Accepted for the common law interface. |
 
 **Returns**
 
 Eccentricities (shape N,). η <= -1 (very short P) -> circular (e=0).
 
-*Source: [`src/progenax/binaries/eccentricity.py#L267`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L267)*
+*Source: [`src/progenax/binaries/eccentricity.py#L347`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L347)*
 
 (api-binaries-sample_isotropic_orientations)=
 ## `binaries.sample_isotropic_orientations`
@@ -1297,8 +1306,9 @@ Duquennoy & Mayor (1991) A&A 248, 485 - Solar-type binary periods
 ...     high_mass_eccentricity=MoeEccentricity(),
 ... )
 >>> masses = jnp.array([1.0, 5.0, 10.0, 20.0])
+>>> companions = 0.5 * masses
 >>> key = jax.random.PRNGKey(42)
->>> periods, ecc = sample_mass_dependent_orbits(masses, config, key)
+>>> periods, ecc = sample_mass_dependent_orbits(masses, companions, config, key)
 ```
 
 *Source: [`src/progenax/binaries/mass_dependent.py#L33`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/mass_dependent.py#L33)*
@@ -1309,7 +1319,7 @@ Duquennoy & Mayor (1991) A&A 248, 485 - Solar-type binary periods
 *function*
 
 ```python
-sample_mass_dependent_orbits(masses: "Float[Array, 'N']", config: 'MassDependentBinaryConfig', key: 'PRNGKeyArray') -> "Tuple[Float[Array, 'N'], Float[Array, 'N']]"
+sample_mass_dependent_orbits(masses: "Float[Array, 'N']", companion_masses: "Float[Array, 'N']", config: 'MassDependentBinaryConfig', key: 'PRNGKeyArray') -> "Tuple[Float[Array, 'N'], Float[Array, 'N']]"
 ```
 
 Sample orbital parameters with mass-dependent prescriptions.
@@ -1324,7 +1334,8 @@ Uses JAX-native branching (jnp.where) for JIT compatibility.
 
 | Parameter | Description |
 |---|---|
-| `masses` | Stellar masses [Msun] (shape N,) |
+| `masses` | Primary masses [Msun] (shape N,) |
+| `companion_masses` | Companion masses [Msun] (shape N,), > 0; they set the Roche-lobe eccentricity ceiling of the thermal laws. |
 | `config` | Mass-dependent binary configuration |
 | `key` | JAX random key |
 
@@ -1336,10 +1347,8 @@ Tuple of:
 
 **Note**
 
-Only the high-mass branch supports period-dependent eccentricity
-(MoeEccentricity, conditioned on the high-mass periods). The low-mass
-eccentricity is sampled unconditionally (Thermal/Uniform), enforced by
-the config type hints.
+Each branch's eccentricity law is conditioned on that branch's periods and
+on (masses, companion_masses).
 
 **Example**
 
@@ -1352,11 +1361,12 @@ the config type hints.
 ...     high_mass_eccentricity=MoeEccentricity(),
 ... )
 >>> masses = jnp.array([1.0, 5.0, 10.0, 20.0])
+>>> companions = 0.5 * masses
 >>> key = jax.random.PRNGKey(42)
->>> periods, ecc = sample_mass_dependent_orbits(masses, config, key)
+>>> periods, ecc = sample_mass_dependent_orbits(masses, companions, config, key)
 ```
 
-*Source: [`src/progenax/binaries/mass_dependent.py#L72`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/mass_dependent.py#L72)*
+*Source: [`src/progenax/binaries/mass_dependent.py#L73`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/mass_dependent.py#L73)*
 
 (api-binaries-resolvedbinaries)=
 ## `binaries.ResolvedBinaries`
@@ -1528,7 +1538,7 @@ companion_probability(self, m1: "Float[Array, 'N']") -> "Float[Array, 'N']"
 
 Probability f(m1) that a primary of mass m1 [Msun] has a companion.
 
-*Source: [`src/progenax/binaries/companions.py#L157`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/companions.py#L157)*
+*Source: [`src/progenax/binaries/companions.py#L159`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/companions.py#L159)*
 
 (api-binaries-independentcompanions-mean_mass_ratio)=
 ### `IndependentCompanions.mean_mass_ratio`
@@ -1541,7 +1551,7 @@ mean_mass_ratio(self, m1: "Float[Array, 'N']") -> "Float[Array, 'N']"
 
 Mean mass ratio E[q | m1] of the companion law [dimensionless].
 
-*Source: [`src/progenax/binaries/companions.py#L161`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/companions.py#L161)*
+*Source: [`src/progenax/binaries/companions.py#L163`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/companions.py#L163)*
 
 (api-binaries-independentcompanions-sample)=
 ### `IndependentCompanions.sample`
@@ -1581,7 +1591,7 @@ Companion elements for primaries known to have a companion.
 The same draws as `sample` with every system a binary (same key
 layout, the multiplicity stream unused). Units as in `sample`.
 
-*Source: [`src/progenax/binaries/companions.py#L142`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/companions.py#L142)*
+*Source: [`src/progenax/binaries/companions.py#L144`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/companions.py#L144)*
 
 (api-binaries-moecompanions)=
 ## `binaries.MoeCompanions`
@@ -1607,7 +1617,7 @@ carry larger q than long-period ones.
 
 Reference: Moe & Di Stefano (2017) ApJS 230, 15; Duchene & Kraus (2013) ARA&A 51.
 
-*Source: [`src/progenax/binaries/companions.py#L168`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/companions.py#L168)*
+*Source: [`src/progenax/binaries/companions.py#L170`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/companions.py#L170)*
 
 (api-binaries-moecompanions-companion_probability)=
 ### `MoeCompanions.companion_probability`
@@ -1620,7 +1630,7 @@ companion_probability(self, m1: "Float[Array, 'N']") -> "Float[Array, 'N']"
 
 Probability f(m1) of a stellar companion for primaries m1 [Msun].
 
-*Source: [`src/progenax/binaries/companions.py#L246`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/companions.py#L246)*
+*Source: [`src/progenax/binaries/companions.py#L248`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/companions.py#L248)*
 
 (api-binaries-moecompanions-mean_mass_ratio)=
 ### `MoeCompanions.mean_mass_ratio`
@@ -1633,7 +1643,7 @@ mean_mass_ratio(self, m1: "Float[Array, 'N']") -> "Float[Array, 'N']"
 
 Mean mass ratio E[q | m1] of the joint law (exact to rounding).
 
-*Source: [`src/progenax/binaries/companions.py#L250`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/companions.py#L250)*
+*Source: [`src/progenax/binaries/companions.py#L252`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/companions.py#L252)*
 
 (api-binaries-moecompanions-sample)=
 ### `MoeCompanions.sample`
@@ -1656,7 +1666,7 @@ gradients at a fixed key, but multiplicity is a DISCRETE draw
 (`is_binary = u < f_b`) whose gradient w.r.t. the binary fraction is
 exactly zero — infer `f_b` via a likelihood, not through this sampler.
 
-*Source: [`src/progenax/binaries/companions.py#L197`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/companions.py#L197)*
+*Source: [`src/progenax/binaries/companions.py#L199`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/companions.py#L199)*
 
 (api-binaries-moecompanions-sample_given_binary)=
 ### `MoeCompanions.sample_given_binary`
@@ -1671,7 +1681,7 @@ Correlated (P, q, e) companion elements for primaries known to have a
 stellar companion: the same draws as `sample` with every system a binary
 (same key layout, the multiplicity stream unused). Units as in `sample`.
 
-*Source: [`src/progenax/binaries/companions.py#L232`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/companions.py#L232)*
+*Source: [`src/progenax/binaries/companions.py#L234`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/companions.py#L234)*
 
 (api-binaries-relative_energy)=
 ## `binaries.relative_energy`
@@ -1837,3 +1847,60 @@ members (triples/quadruples) are skipped (the higher-multiplicity seam).
 [`BinaryEnergyBudget`](binaries.md#api-binaries-binaryenergybudget).
 
 *Source: [`src/progenax/binaries/diagnostics.py#L262`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/diagnostics.py#L262)*
+
+(api-binaries-eggleton_roche_lobe_radius)=
+## `binaries.eggleton_roche_lobe_radius`
+
+*function*
+
+[📇 model card](../15-model-reference/binaries.md#card-eccentricity)
+
+```python
+eggleton_roche_lobe_radius(q: "Float[Array, '...']") -> "Float[Array, '...']"
+```
+
+Roche-lobe volume radius in units of the separation (Eggleton 1983 Eq. 2).
+
+    r_L(q) = 0.49 q^(2/3) / (0.6 q^(2/3) + ln(1 + q^(1/3))),   0 < q < inf,
+
+where q = M_star / M_companion is the mass ratio of the star whose lobe is
+measured. Within 1% of Eggleton's integrated lobe volumes for all q
+(r_L(1) = 0.3789 vs 0.3799 integrated; r_L(inf) = 0.8167 vs 0.8149).
+
+*Source: [`src/progenax/binaries/eccentricity.py#L40`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L40)*
+
+(api-binaries-roche_eccentricity_ceiling)=
+## `binaries.roche_eccentricity_ceiling`
+
+*function*
+
+[📇 model card](../15-model-reference/binaries.md#card-eccentricity)
+
+```python
+roche_eccentricity_ceiling(periods: "Float[Array, 'N']", m1: "Float[Array, 'N']", m2: "Float[Array, 'N']") -> "Float[Array, 'N']"
+```
+
+Largest eccentricity at which neither star overfills its Roche lobe at pericentre.
+
+    e_max = 1 - max_i R_i / (r_L(q_i) a),   q_1 = m1/m2,  q_2 = m2/m1,
+
+with a from Kepler's third law, a^3 = G (m1 + m2) P^2 / (4 pi^2), and R_i the
+Tout et al. (1996) ZAMS radii (`progenax.zams_radius`, the radii the
+builders assign). Eggleton's r_L is the lobe of a circular, synchronous orbit;
+here it is applied at the pericentre separation a (1 - e).
+
+A value <= 0 means the pair overfills a lobe even on a circular orbit: no
+detached orbit of that period exists, and the laws return e = 0 for it.
+
+**Args**
+
+| Parameter | Description |
+|---|---|
+| `periods` | Orbital periods [days]. |
+| `m1, m2` | Primary and companion masses [Msun], both > 0. |
+
+**Returns**
+
+e_max, dimensionless, < 1.
+
+*Source: [`src/progenax/binaries/eccentricity.py#L54`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py#L54)*

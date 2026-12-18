@@ -1,0 +1,22 @@
+[[equation]]
+id = "EQ-EGGLETON1983-TABLE1"
+name = "Roche-lobe radii by integration and by Eq.2 (Table 1)"
+representation = "literal-coefficient"
+emits = ["latex"]
+equation_ref = "Table 1, printed p.368 (PDF page 1), columns a (integration) and d (Eq.2) at q = 1000, 100, 10, 2.5, 1, 0.4, 0.1, 0.01, 0.001"
+source_ids = ["eggleton1983"]
+symbol_ids = []
+coefficient_ids = ["EGGLETON1983-T1-INT-1000", "EGGLETON1983-T1-INT-100", "EGGLETON1983-T1-INT-10", "EGGLETON1983-T1-INT-2.5", "EGGLETON1983-T1-INT-1", "EGGLETON1983-T1-INT-0.4", "EGGLETON1983-T1-INT-0.1", "EGGLETON1983-T1-INT-0.01", "EGGLETON1983-T1-INT-0.001", "EGGLETON1983-T1-EQ2-1000", "EGGLETON1983-T1-EQ2-100", "EGGLETON1983-T1-EQ2-10", "EGGLETON1983-T1-EQ2-2.5", "EGGLETON1983-T1-EQ2-1", "EGGLETON1983-T1-EQ2-0.4", "EGGLETON1983-T1-EQ2-0.1", "EGGLETON1983-T1-EQ2-0.01", "EGGLETON1983-T1-EQ2-0.001"]
+note = "18 printed cells. Column a is Eggleton's numerical integration of the lobe volume; column d is Eq.2. The rows q = infinity and q = 0 (0.8149/0.8167 and 0) are limits, not registered. Production eggleton_roche_lobe_radius reproduces column d to the printed four decimals and column a within 1 per cent (tests/unit/registry/test_eggleton1983.py)."
+
+[[equation]]
+id = "EQ-EGGLETON1983-RL"
+name = "Roche-lobe volume radius in units of the separation"
+representation = "symbolic"
+emits = ["latex", "oracle"]
+equation_ref = "Eq.2, printed p.368 (PDF page 1), r_L = 0.49 q^(2/3) / (0.6 q^(2/3) + ln(1 + q^(1/3))), 0 < q < inf"
+source_ids = ["eggleton1983"]
+symbol_ids = ["SYM-q_rl"]
+expression = "Rational(49,100)*q_rl**Rational(2,3)/(Rational(3,5)*q_rl**Rational(2,3) + log(1 + q_rl**Rational(1,3)))"
+returns = "roche_lobe_radius_over_separation"
+note = "The paper states Eq.2 approximates the integrated lobe volumes to better than 1 per cent over the whole range of q, with a continuous derivative. It is the lobe of a circular, synchronous orbit; production (src/progenax/binaries/eccentricity.py eggleton_roche_lobe_radius) evaluates this expression and roche_eccentricity_ceiling applies it at the pericentre separation a(1-e) of an eccentric orbit, the Roche-lobe eccentricity ceiling of ThermalEccentricity and LogisticThermalEccentricity (Anna's choice of 2026-12-18). Table 1 columns a and d are registered under EQ-EGGLETON1983-TABLE1; production equals column d to the printed four decimals and column a within 1 per cent (tested)."

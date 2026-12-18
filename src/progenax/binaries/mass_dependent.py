@@ -58,8 +58,9 @@ class MassDependentBinaryConfig(eqx.Module):
         ...     high_mass_eccentricity=MoeEccentricity(),
         ... )
         >>> masses = jnp.array([1.0, 5.0, 10.0, 20.0])
+        >>> companions = 0.5 * masses
         >>> key = jax.random.PRNGKey(42)
-        >>> periods, ecc = sample_mass_dependent_orbits(masses, config, key)
+        >>> periods, ecc = sample_mass_dependent_orbits(masses, companions, config, key)
     """
 
     m_break: float
@@ -71,6 +72,7 @@ class MassDependentBinaryConfig(eqx.Module):
 
 def sample_mass_dependent_orbits(
     masses: Float[Array, "N"],
+    companion_masses: Float[Array, "N"],
     config: MassDependentBinaryConfig,
     key: PRNGKeyArray,
 ) -> Tuple[Float[Array, "N"], Float[Array, "N"]]:
@@ -83,7 +85,9 @@ def sample_mass_dependent_orbits(
     Uses JAX-native branching (jnp.where) for JIT compatibility.
 
     Args:
-        masses: Stellar masses [Msun] (shape N,)
+        masses: Primary masses [Msun] (shape N,)
+        companion_masses: Companion masses [Msun] (shape N,), > 0; they set the
+            Roche-lobe eccentricity ceiling of the thermal laws.
         config: Mass-dependent binary configuration
         key: JAX random key
 
@@ -93,10 +97,8 @@ def sample_mass_dependent_orbits(
             - eccentricities: Orbital eccentricities (shape N,)
 
     Note:
-        Only the high-mass branch supports period-dependent eccentricity
-        (MoeEccentricity, conditioned on the high-mass periods). The low-mass
-        eccentricity is sampled unconditionally (Thermal/Uniform), enforced by
-        the config type hints.
+        Each branch's eccentricity law is conditioned on that branch's periods and
+        on (masses, companion_masses).
 
     Example:
         >>> config = MassDependentBinaryConfig(
@@ -107,8 +109,9 @@ def sample_mass_dependent_orbits(
         ...     high_mass_eccentricity=MoeEccentricity(),
         ... )
         >>> masses = jnp.array([1.0, 5.0, 10.0, 20.0])
+        >>> companions = 0.5 * masses
         >>> key = jax.random.PRNGKey(42)
-        >>> periods, ecc = sample_mass_dependent_orbits(masses, config, key)
+        >>> periods, ecc = sample_mass_dependent_orbits(masses, companions, config, key)
     """
     N = masses.shape[0]
     # One split: the four sub-keys below are independent; we deliberately consume
@@ -123,13 +126,14 @@ def sample_mass_dependent_orbits(
     periods_low = config.low_mass_period.sample(key_p_low, N)
     periods_high = config.high_mass_period.sample(key_p_high, N)
 
-    # Sample eccentricities from both distributions. The high-mass eccentricity
-    # is period+mass conditional (faithful MoeEccentricity uses both; the
-    # LogisticThermalEccentricity heuristic accepts masses but ignores them), so
-    # it is always passed (periods_high, masses). The low-mass eccentricity is
-    # unconditional (Thermal/Uniform).
-    ecc_low = config.low_mass_eccentricity.sample(key_e_low, N)
-    ecc_high = config.high_mass_eccentricity.sample(key_e_high, periods_high, masses)
+    # Sample eccentricities from both distributions, each conditioned on its own
+    # branch's periods and on both masses (the common law interface).
+    ecc_low = config.low_mass_eccentricity.sample(
+        key_e_low, periods_low, masses, companion_masses
+    )
+    ecc_high = config.high_mass_eccentricity.sample(
+        key_e_high, periods_high, masses, companion_masses
+    )
 
     # Route based on mass threshold
     is_high_mass = masses >= config.m_break

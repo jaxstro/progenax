@@ -135,7 +135,9 @@ class IndependentCompanions(eqx.Module):
         m2 = jnp.where(is_binary, m1 * q, 0.0)
         P_days = self.period_distribution.sample(kP, n)
         a = period_to_semimajor_axis(P_days * day_in_time_units, m1 + m2, G)
-        e = self.eccentricity_distribution.sample(ke, n)
+        # the eccentricity law sees the drawn companion mass m1 q for every system
+        # (singles' elements are unused), so its Roche ceiling is always defined
+        e = self.eccentricity_distribution.sample(ke, P_days, m1, m1 * q)
         inc, Omega, omega, M_anom = sample_isotropic_orientations(ko, n)
         return CompanionElements(m2, a, e, inc, Omega, omega, M_anom)
 

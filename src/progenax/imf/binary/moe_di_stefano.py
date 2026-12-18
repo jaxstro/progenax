@@ -441,5 +441,5 @@ class MoeJointOrbit(eqx.Module):
         q = self.massratio.sample(k_q, masses, P)
         # eccentricity is declared as the generic eqx.Module base but is always a
         # MoeEccentricity (set in from_defaults); narrow for the type checker.
-        e = cast("MoeEccentricity", self.eccentricity).sample(k_e, P, masses)
+        e = cast("MoeEccentricity", self.eccentricity).sample(k_e, P, masses, q * masses)
         return P, q, e

@@ -163,7 +163,7 @@ class StellarCompanionJoint(eqx.Module):
     Fields:
         period: Moe & Di Stefano period law (sets the log P window).
         massratio: Moe & Di Stefano mass-ratio law.
-        eccentricity: any ``.sample(key, periods, masses)`` (MoeEccentricity);
+        eccentricity: any ``.sample(key, periods, m1, m2)`` law (MoeEccentricity);
             may be None when only ``binary_probability`` is used.
     """
 
@@ -325,7 +325,7 @@ class StellarCompanionJoint(eqx.Module):
         e = (
             None
             if self.eccentricity is None
-            else self.eccentricity.sample(k_e, periods, m1)
+            else self.eccentricity.sample(k_e, periods, m1, q_s * m1)
         )
         return periods, q_s, e
 

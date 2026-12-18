@@ -600,12 +600,16 @@ each landed measured-first (≥3 seeds, ±3σ band, no weakened tolerance), grow
 - **`build_binary_cluster`** end-to-end — the full IMF→companion→spatial assembly gradient in
   $r_h$, **machine-exact** (the assembly is $r_h$-linear, AD/FD ratio $1.0$ to $\sim10^{-13}$).
 - **Binary orbital-distribution params** — three period samplers, four eccentricity samplers,
-  and the `IndependentCompanions` thermal `e_max` through the full companion assembly.
+  and the `IndependentCompanions` thermal eccentricity through the full companion assembly.
+  Since 2026-12-18 the thermal laws stop each pair at its Roche ceiling, so their cases
+  differentiate in the period (re-measured that day; rows below).
 
 The closed-form anchors landed exactly: `LogNormalPeriod` gives
 $\mathrm{d}\langle\log_{10}P\rangle/\mathrm{d}\mu = 1$; the `Uniform`/`LogUniform` channels
-recover $\langle u\rangle = \tfrac12$ ($0.4939$); and `ThermalEccentricity` recovers
-$\langle\sqrt{u}\rangle = \tfrac23$ ($0.6620$).
+recover $\langle u\rangle = \tfrac12$ ($0.4939$); and `ThermalEccentricity`, whose
+ceiling obeys $1-e_{\max}\propto P^{-2/3}$, gives
+$\mathrm{d}\langle e\rangle/\mathrm{d}\ln P = \langle\sqrt{u}\rangle\,\tfrac23(1-e_{\max})$
+($1.916\times10^{-2}$ for a $1+0.5\,M_\odot$ pair at $P = 30$ d), with AD/FD $-1 = 7\times10^{-9}$.
 
 ```{list-table} The 11 Tier-5 (D4) cases — all params → IC, all FD-consistent, 0 new hazards
 :header-rows: 1
@@ -639,23 +643,23 @@ $\langle\sqrt{u}\rangle = \tfrac23$ ($0.6620$).
   - $1.000000$
   - ✅ clean ($\langle u\rangle = \tfrac12$)
 * - `ThermalEccentricity.sample`
-  - $e_{\max}$
+  - period scale (through the Roche ceiling)
   - $1.000000$
-  - ✅ clean ($\langle\sqrt{u}\rangle = \tfrac23$)
+  - ✅ clean (closed form $\langle\sqrt{u}\rangle\,\tfrac23(1-e_{\max})$)
 * - `UniformEccentricity.sample`
   - $e_{\max}$
   - $1.000000$
   - ✅ clean ($\langle u\rangle = \tfrac12$)
 * - `MoeEccentricity.sample`
-  - $e_{\max}$ (Roche cap at long $P$)
+  - period scale (Roche cap and slope $\eta$)
   - $1.000000$
   - ✅ clean
 * - `LogisticThermalEccentricity.sample`
-  - $e_{\max}$ (DM91 circular→thermal blend)
+  - period scale (DM91 blend times the Roche ceiling)
   - $1.000000$
   - ✅ clean
 * - `IndependentCompanions.sample`
-  - $e_{\max}$ (through the full companion assembly)
+  - $\log P_{\max}$ (period draw and Roche ceiling, through the full companion assembly)
   - $1.000000$
   - ✅ clean
 ```

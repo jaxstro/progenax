@@ -1,0 +1,7 @@
+[source]
+id = "eggleton1983"
+reference = "Eggleton (1983), ApJ 268, 368-369"
+verification = "agent-verified"
+source_version = "Rendered PDF pages 1-2 (printed pp.368-369; NASA ADS scan 1983ApJ...268..368E) inspected 2026-12-18: Eq.2 (Roche-lobe volume radius), its stated accuracy (better than 1 per cent for 0<q<inf) and Table 1 columns a (integration) and d (Eq.2). q is the mass ratio of the star whose lobe is measured to its companion (Table 1: q=inf gives 0.8149)."
+pdf_sha256 = "dadec8226679f5eed4866293b55e0f4a287e4f61e8293687bff1e912db71a0f1"
+source_note_ref = "src-eggleton1983"

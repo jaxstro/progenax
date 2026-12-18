@@ -7,7 +7,7 @@ description: Alphabetical index of every public progenax symbol with classificat
 
 *Auto-generated alphabetical index of every public progenax symbol. Click the symbol name to jump to its per-module page entry.*
 
-Total API entries: **462**, including public methods and documented properties.
+Total API entries: **458**, including public methods and documented properties.
 
 > Entries include each submodule export, public class members and `DEFAULT_UNITS`. The top-level `progenax` package re-exports a curated subset for convenience (e.g. `from progenax import PlummerProfile`); import the submodule (e.g. `from progenax.imf import ...`) to reach the rest.
 
@@ -116,8 +116,6 @@ Total API entries: **462**, including public methods and documented properties.
 | [`compute_rho_ecl`](imf.md#api-imf-compute_rho_ecl) | function | `progenax.imf` |
 | [`compute_stellar_radii`](builders.md#api-builders-compute_stellar_radii) | function | `progenax.builders` |
 | [`compute_virial_ratio`](dynamics.md#api-dynamics-compute_virial_ratio) | function | `progenax.dynamics` |
-| [`ConditionalEccentricityDistribution`](protocols.md#api-protocols-conditionaleccentricitydistribution) | protocol | `progenax.protocols` |
-| [`ConditionalEccentricityDistribution.sample`](protocols.md#api-protocols-conditionaleccentricitydistribution-sample) | method | `progenax.protocols` |
 | [`ConstantBinaryFraction`](imf.md#api-imf-constantbinaryfraction) | class | `progenax.imf` |
 | [`ConstantBinaryFraction.probability`](imf.md#api-imf-constantbinaryfraction-probability) | method | `progenax.imf` |
 | [`DEFAULT_SFE`](imf.md#api-imf-default_sfe) | value | `progenax.imf` |
@@ -126,9 +124,6 @@ Total API entries: **462**, including public methods and documented properties.
 | [`earth_sun_2body`](analytical.md#api-analytical-earth_sun_2body) | function | `progenax.analytical` |
 | [`earth_sun_eccentric`](analytical.md#api-analytical-earth_sun_eccentric) | function | `progenax.analytical` |
 | [`EccentricityDistribution`](protocols.md#api-protocols-eccentricitydistribution) | protocol | `progenax.protocols` |
-| [`EccentricityDistribution.cdf`](protocols.md#api-protocols-eccentricitydistribution-cdf) | method | `progenax.protocols` |
-| [`EccentricityDistribution.pdf`](protocols.md#api-protocols-eccentricitydistribution-pdf) | method | `progenax.protocols` |
-| [`EccentricityDistribution.ppf`](protocols.md#api-protocols-eccentricitydistribution-ppf) | method | `progenax.protocols` |
 | [`EccentricityDistribution.sample`](protocols.md#api-protocols-eccentricitydistribution-sample) | method | `progenax.protocols` |
 | [`EFFProfile`](profiles.md#api-profiles-effprofile) | class | `progenax.profiles` |
 | [`EFFProfile.cdf`](profiles.md#api-profiles-effprofile-cdf) | method | `progenax.profiles` |
@@ -139,6 +134,7 @@ Total API entries: **462**, including public methods and documented properties.
 | [`EFFProfile.sample_positions`](profiles.md#api-profiles-effprofile-sample_positions) | method | `progenax.profiles` |
 | [`EFFVelocityDF`](kinematics.md#api-kinematics-effvelocitydf) | class | `progenax.kinematics` |
 | [`EFFVelocityDF.sample_velocities`](kinematics.md#api-kinematics-effvelocitydf-sample_velocities) | method | `progenax.kinematics` |
+| [`eggleton_roche_lobe_radius`](binaries.md#api-binaries-eggleton_roche_lobe_radius) | function | `progenax.binaries` |
 | [`energy_sorted_segregation`](cluster.md#api-cluster-energy_sorted_segregation) | function | `progenax.cluster` |
 | [`env_to_imf_params`](imf.md#api-imf-env_to_imf_params) | function | `progenax.imf` |
 | [`estimate_N_max_for_M_total`](imf.md#api-imf-estimate_n_max_for_m_total) | function | `progenax.imf` |
@@ -257,8 +253,6 @@ Total API entries: **462**, including public methods and documented properties.
 | [`MassDependentBinaryConfig`](binaries.md#api-binaries-massdependentbinaryconfig) | class | `progenax.binaries` |
 | [`MassDependentBinaryFraction`](imf.md#api-imf-massdependentbinaryfraction) | class | `progenax.imf` |
 | [`MassDependentBinaryFraction.probability`](imf.md#api-imf-massdependentbinaryfraction-probability) | method | `progenax.imf` |
-| [`MassPeriodEccentricityDistribution`](protocols.md#api-protocols-massperiodeccentricitydistribution) | protocol | `progenax.protocols` |
-| [`MassPeriodEccentricityDistribution.sample`](protocols.md#api-protocols-massperiodeccentricitydistribution-sample) | method | `progenax.protocols` |
 | [`MassRatioProtocol`](imf.md#api-imf-massratioprotocol) | protocol | `progenax.imf` |
 | [`MassRatioProtocol.cdf`](imf.md#api-imf-massratioprotocol-cdf) | method | `progenax.imf` |
 | [`MassRatioProtocol.pdf`](imf.md#api-imf-massratioprotocol-pdf) | method | `progenax.imf` |
@@ -373,6 +367,7 @@ Total API entries: **462**, including public methods and documented properties.
 | [`rescale_velocities_to_virial`](dynamics.md#api-dynamics-rescale_velocities_to_virial) | function | `progenax.dynamics` |
 | [`resolve_binary_components`](binaries.md#api-binaries-resolve_binary_components) | function | `progenax.binaries` |
 | [`ResolvedBinaries`](binaries.md#api-binaries-resolvedbinaries) | class | `progenax.binaries` |
+| [`roche_eccentricity_ceiling`](binaries.md#api-binaries-roche_eccentricity_ceiling) | function | `progenax.binaries` |
 | [`RotationParams`](kinematics.md#api-kinematics-rotationparams) | class | `progenax.kinematics` |
 | [`RotationSpec`](builders_cluster.md#api-builders_cluster-rotationspec) | class | `progenax.builders_cluster` |
 | [`rqmc_expectation_and_gradient`](cluster.md#api-cluster-rqmc_expectation_and_gradient) | function | `progenax.cluster` |
@@ -429,6 +424,7 @@ Total API entries: **462**, including public methods and documented properties.
 | [`TaperedPowerLaw.sample_n`](imf.md#api-imf-taperedpowerlaw-sample_n) | method | `progenax.imf` |
 | [`ThermalEccentricity`](binaries.md#api-binaries-thermaleccentricity) | class | `progenax.binaries` |
 | [`ThermalEccentricity.cdf`](binaries.md#api-binaries-thermaleccentricity-cdf) | method | `progenax.binaries` |
+| [`ThermalEccentricity.e_max`](binaries.md#api-binaries-thermaleccentricity-e_max) | method | `progenax.binaries` |
 | [`ThermalEccentricity.pdf`](binaries.md#api-binaries-thermaleccentricity-pdf) | method | `progenax.binaries` |
 | [`ThermalEccentricity.ppf`](binaries.md#api-binaries-thermaleccentricity-ppf) | method | `progenax.binaries` |
 | [`ThermalEccentricity.sample`](binaries.md#api-binaries-thermaleccentricity-sample) | method | `progenax.binaries` |

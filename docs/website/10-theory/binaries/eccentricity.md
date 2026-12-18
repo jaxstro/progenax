@@ -13,7 +13,9 @@ calibration. Unlike $P$ and $q$, the eccentricity distribution is
 formed with. The empirical distribution depends on primary mass as well
 as period; long-period solar-type binaries need not be thermal. progenax
 implements the three families below, plus a qualitative
-`LogisticThermalEccentricity` blend.
+`LogisticThermalEccentricity` blend. Every law is drawn per binary as
+`sample(key, periods, m1, m2)`, because its upper limit depends on the
+orbit and the two stars.
 
 :::{admonition} Who this page is for
 :class: note
@@ -68,18 +70,58 @@ The mean and median:
 e_{\mathrm{med}} \;=\; 1/\sqrt{2} \approx 0.71.
 ```
 
-On the implemented interval $[0,e_{\max}]$, the normalized density is
-$2e/e_{\max}^2$, the mean is $2e_{\max}/3$ and the median is
-$e_{\max}/\sqrt2$. `ThermalEccentricity()` defaults to $e_{\max}=0.99$
-and samples via inverse-CDF:
+### The Roche ceiling of each pair
 
-```python
-u = jax.random.uniform(key, (N,))
-e = thermal.e_max * jnp.sqrt(u)  # F(e) = (e/e_max)^2
+A thermal law on the whole of $[0,1]$ puts some pairs on orbits whose
+pericentre $a(1-e)$ lies inside a star. progenax truncates the law at the
+eccentricity where either star, at its zero-age main-sequence radius
+{cite:p}`Tout1996`, would fill its Roche lobe at pericentre. The lobe is
+{cite:t}`Eggleton1983`'s volume-equivalent radius in units of the separation,
+
+```{math}
+:label: eggleton-rl
+r_L(q) \;=\; \frac{0.49\,q^{2/3}}{0.6\,q^{2/3} + \ln\!\left(1 + q^{1/3}\right)},
+\qquad 0 < q < \infty,
 ```
 
-The interior quantile is analytic. Endpoints and parameter/support
-boundaries require their own derivative convention.
+where $q$ is the mass of the star whose lobe is measured over its companion's.
+Eggleton states that the formula matches his integrated lobe volumes to better
+than 1 per cent over the whole range of $q$; the registry test reproduces his
+Table 1 to the printed four decimals. Contact at pericentre, $R_i = r_L(q_i)\,a(1-e)$,
+gives the ceiling
+
+```{math}
+:label: roche-ceiling
+e_{\max}(P, m_1, m_2) \;=\; 1 - \max_{i=1,2} \frac{R_i}{r_L(q_i)\,a},
+\qquad q_1 = \frac{m_1}{m_2},\; q_2 = \frac{m_2}{m_1},
+```
+
+with $a$ from Kepler's third law, $a^3 = G(m_1+m_2)P^2/4\pi^2$. At fixed
+masses $1-e_{\max} \propto a^{-1} \propto P^{-2/3}$. Two $1\,M_\odot$ ZAMS
+stars ($R = 0.888\,R_\odot$) have $e_{\max} = 0.558$ at $P = 1$ d, $0.905$ at
+10 d, $0.954$ at 30 d and $0.996$ at $10^3$ d; wide pairs approach
+$e_{\max} = 1$. Because it is the contact limit, it lies above the
+{cite:t}`MoeDiStefano2017` population ceiling of the next section, which keeps
+Roche filling below 70 per cent ($0.66$ at 10 d). A pair with $e_{\max} \le 0$ overfills a lobe even
+on a circular orbit; it is a contact system, and the law draws it circular.
+
+The lobe of {eq}`eggleton-rl` belongs to a circular orbit with the stars
+rotating synchronously. Applying it at the pericentre of an eccentric orbit is
+an approximation and the one assumption of this ceiling; the lobe of an
+eccentric or non-synchronous orbit is not modelled.
+
+On $[0,e_{\max}]$ the normalized density is $2e/e_{\max}^2$, the mean is
+$2e_{\max}/3$ and the median is $e_{\max}/\sqrt2$. `ThermalEccentricity()`
+has no parameters and samples via inverse-CDF:
+
+```python
+u = jax.random.uniform(key, periods.shape)
+e_max = thermal.e_max(periods, m1, m2)      # Roche ceiling of each pair
+e = jnp.where(e_max > 0, e_max * jnp.sqrt(u), 0.0)  # F(e) = (e/e_max)^2
+```
+
+The quantile is analytic, and its derivative with respect to the period is
+exact: $\partial e/\partial \ln P = \sqrt{u}\,\tfrac{2}{3}(1-e_{\max})$.
 
 ## Uniform: $f(e) = 1$
 
@@ -97,7 +139,8 @@ f(e) \;=\; 1,\qquad e \in [0, 1].
 
 `UniformEccentricity(e_max=c)` instead normalizes on $[0,c]$, with
 density $1/c$, quantile $e=cu$, and mean and median $c/2$. Its default
-is $c=0.9$, with `e_min=0`. A nonzero lower bound gives density
+is $c=0.9$, with `e_min=0`. This fixed limit is not a Roche ceiling: at short
+periods it admits orbits whose pericentre lies inside a star. A nonzero lower bound gives density
 $1/(e_{\max}-e_{\min})$ and quantile
 $e_{\min}+u(e_{\max}-e_{\min})$. Choosing it for a physical population requires an explicit
 model assumption; there is no universal short-period default law.
@@ -162,15 +205,14 @@ e_{\max}(P) \;=\; 1 - \Bigl(\frac{P}{2\,\mathrm{d}}\Bigr)^{-2/3} \quad (P > 2\ \
 
 used by the paper for main-sequence binary populations (e.g.
 $e_{\max}(10\,\mathrm{d}) \approx 0.66$, $e_{\max}(100\,\mathrm{d})
-\approx 0.93$); $P \le 2$ d has zero cap. The implementation additionally clips the cap
-to its `e_max` field, floors $\log_{10}(P/\mathrm{day})-0.5$ at $10^{-3}$
-in the slope denominator, and assigns $e=0$ when $\eta+1\le10^{-6}$.
-These are explicit numerical extensions around the short-period regime,
-where the source fit is not well defined. On the active branch the quantile
-is $e=c u^{1/(\eta+1)}$. The circular branch is a point mass at zero;
-`pdf` returns only the continuous part, zero on that branch. Clipping,
-branch thresholds and inverse-angle degeneracies exclude a universal
-smoothness claim across the whole parameter domain.
+\approx 0.93$); $P \le 2$ d has zero cap. The slope fits of Eqs. 17 and 18
+are finite only for $\log_{10}(P/\mathrm{d}) > 0.5$; where they are not, or
+where $\eta \le -1$ makes $e^\eta$ non-normalizable, or where the cap is
+zero, the orbit is circular. On the active branch the quantile is
+$e=c u^{1/(\eta+1)}$. The circular branch is a point mass at zero; `pdf`
+returns only the continuous part, zero on that branch. The branch
+boundaries are discontinuities of the law, so no smoothness claim holds
+across them.
 
 ## Sampling implementation
 
@@ -181,23 +223,25 @@ from progenax.binaries import (
     MoeEccentricity,
 )
 
-# Thermal statistical model on [0, 0.99]
+# periods_days, m1, m2: one entry per binary (days, Msun)
+
+# Thermal below each pair's Roche ceiling
 thermal = ThermalEccentricity()
-e_thermal = thermal.sample(key, 10000)
+e_thermal = thermal.sample(key, periods_days, m1, m2)
 
-# Uniform baseline on [0, 0.9]
+# Uniform baseline on [0, 0.9]; ignores the orbit
 uniform = UniformEccentricity()
-e_uniform = uniform.sample(key, 10000)
+e_uniform = uniform.sample(key, periods_days)
 
-# Moe17 period- and mass-dependent
+# Moe17 period- and mass-dependent; m2 is not used
 moe = MoeEccentricity()
-e_moe = moe.sample(key, periods_days, primary_masses)  # masses REQUIRED
+e_moe = moe.sample(key, periods_days, m1, m2)
 ```
 
-The `MoeEccentricity` sampler signature is `sample(key, periods,
-masses)` — **both** the per-binary periods (in days) and the primary
-masses are required, because the slope $\eta(\log P, M_1)$
-({eq}`moe-eta-ecc`) depends on both. The module has no fields: the only
+Every law has the signature `sample(key, periods, m1, m2)`, with periods in
+days and masses in $M_\odot$. The thermal laws use both masses through the
+ceiling {eq}`roche-ceiling`; `MoeEccentricity` uses the primary mass, because
+its slope $\eta(\log P, M_1)$ ({eq}`moe-eta-ecc`) depends on it. The module has no fields: the only
 ceiling is the period-dependent Roche relation {eq}`moe-emax-ecc`, which is
 below 1 at every finite period. Eqs. 17 and 18 are fitted to $\log P < 6$ and
 $\log P < 5$ and are applied to the full period range ($\log P \le 8$); for
@@ -228,8 +272,8 @@ slightly longer periods.
 progenax's `MoeEccentricity` handles short-period circularisation
 *intrinsically*: where the Roche ceiling {eq}`moe-emax-ecc` and the
 $\eta \le -1$ branch drive $e \to 0$ (at $P \le 2$ d the ceiling is
-exactly 0). There is **no** separate circular-cutoff knob — the module's
-only field is `e_max`, the long-$P$ numerical ceiling. Surveys
+exactly 0). There is **no** separate circular-cutoff knob, and the module
+has no fields. Surveys
 targeting evolved stars (red giants with $R_\star \gg R_\odot$) need a
 longer effective cutoff than the main-sequence relation provides; that
 would require a stellar-evolution-aware Roche radius (a future
@@ -261,8 +305,9 @@ config = MassDependentBinaryConfig(
 )
 
 primary_masses = jnp.array([1.0, 5.0, 10.0, 20.0])
+companion_masses = 0.5 * primary_masses
 periods, eccentricities = sample_mass_dependent_orbits(
-    primary_masses, config, key
+    primary_masses, companion_masses, config, key
 )
 ```
 
@@ -275,13 +320,13 @@ binary module, not in this eccentricity sampler.
 1. **Bound orbits only** ($e < 1$). Marginally-bound or hyperbolic
    encounters are not represented — they are not "binaries" in the
    sense progenax models.
-2. **Population ceiling, not individual contact rejection.** The
-   `MoeEccentricity` cap depends on period, not supplied stellar radii,
-   masses or mass ratio. It follows the source's main-sequence population
-   prescription; it does not prove that each realized system avoids
-   contact or Roche-lobe overflow. Use component radii and periapsis
-   diagnostics for a particular catalogue. Evolved-star tides and
-   radius changes require a separate stellar-evolution prescription.
+2. **Two kinds of ceiling.** The thermal laws stop each pair where either
+   ZAMS star would fill its Roche lobe at pericentre
+   ({eq}`roche-ceiling`). The `MoeEccentricity` cap depends on period alone,
+   following the source's main-sequence population prescription (Roche
+   filling at most 70 per cent); it does not prove that each realized system
+   avoids contact. Neither ceiling follows stellar evolution: evolved stars,
+   with $R_\star \gg R_\odot$, need a radius from an evolution model.
 3. **Metallicity assumption** — the {cite:t}`MoeDiStefano2017` calibration is
    solar-metallicity. Tidal-circularisation efficiency varies with
    internal stellar structure, which is metallicity-dependent. For
@@ -294,7 +339,9 @@ binary module, not in this eccentricity sampler.
 ## Implementation, validation & references
 
 - **In code:** `src/progenax/binaries/eccentricity.py`
-  (`ThermalEccentricity`, `UniformEccentricity`, `MoeEccentricity`),
+  (`ThermalEccentricity`, `UniformEccentricity`, `MoeEccentricity`,
+  `LogisticThermalEccentricity`, and the ceiling `roche_eccentricity_ceiling`
+  with `eggleton_roche_lobe_radius`),
   with mixed-population routing in
   `src/progenax/binaries/mass_dependent.py`. See the
   [binaries API](../../30-api/binaries.md).

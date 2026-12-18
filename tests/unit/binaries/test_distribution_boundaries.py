@@ -19,7 +19,10 @@ _period_derivatives = jax.jit(
         jax.jacrev(_period_law)(power, uniform, query),
     )
 )
-_thermal_cdf = jax.jit(jax.vmap(jax.value_and_grad(ThermalEccentricity().cdf)))
+_ORBIT = (jnp.asarray(300.0), jnp.asarray(2.0), jnp.asarray(1.0))  # P [d], m1, m2
+_thermal_cdf = jax.jit(
+    jax.vmap(jax.value_and_grad(lambda e: ThermalEccentricity().cdf(e, *_ORBIT)))
+)
 _moe_pdf = jax.jit(
     jax.value_and_grad(
         lambda period: jnp.sum(
@@ -33,7 +36,8 @@ def test_thermal_cdf_has_zero_probability_and_slope_below_support():
     """Catch squaring a negative eccentricity into a positive cumulative probability."""
     eccentricity = jnp.array([-1.0, -0.1, 0.5, 2.0])
     value, derivative = _thermal_cdf(eccentricity)
-    cap = 0.99
+    cap = float(ThermalEccentricity().e_max(*_ORBIT))
+    assert 0.5 < cap < 1.0
     np.testing.assert_allclose(
         value, [0.0, 0.0, 0.25 / cap**2, 1.0], rtol=2e-15, atol=0
     )

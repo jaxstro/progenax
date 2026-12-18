@@ -1294,13 +1294,12 @@ def _loguniform_period_logpmax(log_P_max):
 # location-scale derivatives (Thermal->2/3, Uniform->1/2), two are FD-targets where
 # e_max threads a period/mass-conditional sampler (Moe, LogisticThermal).
 #
-#   (1) ThermalEccentricity.e_max — e = e_max*sqrt(u), so d<e>/de_max = <sqrt(u)>
-#       (CLOSED-FORM ANALYTIC) -> 2/3 in the N->inf limit (<sqrt u> for u~U(0,1)).
-#       MEASURED (theta0=0.99, h=1e-4, mean(e) over N=4000), 3 seeds:
-#         seed 0: AD=6.619815e-1  FD=6.619815e-1  |ratio-1|=1.2e-13
-#         seed 1: AD=6.708214e-1  FD=6.708214e-1  |ratio-1|=1.0e-12
-#         seed 2: AD=6.728200e-1  FD=6.728200e-1  |ratio-1|=4.4e-13
-#       <sqrt u>~0.66-0.67 (the finite-N draw, -> 2/3); seed-stable. tol=1e-5.
+#   (1) ThermalEccentricity, period scale s — e = e_max(sP, m1, m2) sqrt(u), the
+#       Roche ceiling of each pair (since 2026-12-18). 1 - e_max is proportional to
+#       a^-1, i.e. to P^(-2/3), so d<e>/ds = <sqrt(u)> (2/3)(1 - e_max) at s = 1
+#       (CLOSED-FORM ANALYTIC). FIXED P = 30 d, m1 = 1, m2 = 0.5 Msun.
+#       MEASURED 2026-12-18 (theta0=1, mean(e) over N=4000, seed 0):
+#         AD=1.915507e-2  FD=1.915507e-2  |ratio-1|=7.4e-9. tol=1e-5.
 #
 #   (2) UniformEccentricity.e_max — e = u*e_max (e_min=0), so d<e>/de_max = <u>
 #       (CLOSED-FORM ANALYTIC) -> 1/2. MEASURED (theta0=0.9, h=9e-5), 3 seeds:
@@ -1317,16 +1316,11 @@ def _loguniform_period_logpmax(log_P_max):
 #       MEASURED (theta0=1, h=1e-4, mean(e) over N=4000), 3 seeds, 2026-12-11:
 #         AD = 8.515e-3, 8.586e-3, 8.595e-3; |AD/FD - 1| <= 7.1e-9. tol=1e-5.
 #
-#   (4) LogisticThermalEccentricity.e_max — e = blend(P)*e_max*sqrt(u), so
-#       d<e>/de_max = <blend(P)*sqrt(u)>. FIXED periods = logspace(0.5, 3.5, N)
-#       (scattered test config) span the circular->thermal transition, so the blend
-#       half-suppresses the thermal scale -> AD~0.33 (vs Thermal's 0.66). The e_max
-#       field threads linearly through every sample (mass-independent).
-#       MEASURED (theta0=0.99, h=1e-4, mean(e) over N=4000), 3 seeds:
-#         seed 0: AD=3.308037e-1  FD=3.308037e-1  |ratio-1|=4.7e-13
-#         seed 1: AD=3.362300e-1  FD=3.362300e-1  |ratio-1|=1.3e-13
-#         seed 2: AD=3.363630e-1  FD=3.363630e-1  |ratio-1|=9.7e-13
-#       |AD|~0.33 >> eps (live); seed-stable; max |ratio-1| = 9.7e-13. tol=1e-5.
+#   (4) LogisticThermalEccentricity, period scale — e = blend(P) e_max(P, m1, m2)
+#       sqrt(u). FIXED periods = logspace(0.5, 3.5, N) (scattered test config) span
+#       the circular->thermal transition; m1 = 1, m2 = 0.5 Msun. The derivative runs
+#       through the blend and the Roche ceiling. MEASURED 2026-12-18 (theta0=1,
+#       N=4000, seed 0): AD=8.751286e-2  FD=8.751286e-2  |ratio-1|=3.2e-9. tol=1e-5.
 _ECC_N = 4000  # inner-loop sample size (N-stable for the bounded ecc mean)
 _mean_ecc = lambda e: jnp.mean(e)  # the scattered-test observable (mean ecc, not log)
 _MOE_PERIODS = jnp.full(_ECC_N, 1e3)  # Roche cap e_max(1e3 d) = 0.984 (Eq. 3)
@@ -1334,47 +1328,49 @@ _MOE_MASSES = jnp.full(_ECC_N, 20.0)  # 20 Msun O-star (eta=0.873, non-circular)
 _LT_PERIODS = jnp.logspace(0.5, 3.5, _ECC_N)  # spans the circular->thermal transition
 
 
-def _thermal_ecc_emax(e_max):
-    return ThermalEccentricity(e_max=e_max).sample(_KEY, _ECC_N)
+_TH_PERIODS = jnp.full(_ECC_N, 30.0)  # 1 + 0.5 Msun at 30 d: Roche ceiling 0.93
+_TH_M1 = jnp.full(_ECC_N, 1.0)
+_TH_M2 = jnp.full(_ECC_N, 0.5)
+
+
+def _thermal_ecc_period_scale(scale):
+    return ThermalEccentricity().sample(_KEY, _TH_PERIODS * scale, _TH_M1, _TH_M2)
 
 
 def _uniform_ecc_emax(e_max):
-    return UniformEccentricity(e_min=0.0, e_max=e_max).sample(_KEY, _ECC_N)
+    return UniformEccentricity(e_min=0.0, e_max=e_max).sample(_KEY, jnp.ones(_ECC_N))
 
 
 def _moe_ecc_period_scale(scale):
     return MoeEccentricity().sample(_KEY, _MOE_PERIODS * scale, _MOE_MASSES)
 
 
-def _logistic_thermal_ecc_emax(e_max):
-    return LogisticThermalEccentricity(e_max=e_max).sample(_KEY, _LT_PERIODS)
+def _logistic_thermal_ecc_period_scale(scale):
+    return LogisticThermalEccentricity().sample(
+        _KEY, _LT_PERIODS * scale, _TH_M1, _TH_M2
+    )
 
 
-# Task B6: IndependentCompanions.e_max — the SAME mean(e) observable as B5's bare
-# ThermalEccentricity case, but routed through the FULL IndependentCompanions
-# ASSEMBLY (companions.py:91-112): the kb is_binary = uniform < f_bin Heaviside draw,
-# the q->m2 = where(is_binary, m1·q, 0) gate, the period->a Kepler map, and the
-# 7-field CompanionElements pytree. This confirms the e_max gradient SURVIVES the
-# assembly graph — a stop_gradient anywhere in the connector (or an e field
-# accidentally gated by is_binary) would zero it. COMPLEMENTARY to B5: B5 audits
-# ThermalEccentricity.sample in ISOLATION; B6 audits the same e_max flowing through
-# the companion-model assembly. Config reproduces test_companions.py::
+# Task B6: IndependentCompanions, period-law upper bound — the same mean(e)
+# observable as the bare ThermalEccentricity case, but routed through the FULL
+# IndependentCompanions ASSEMBLY (companions.py): the kb is_binary = uniform < f_bin
+# Heaviside draw, the q -> m2 gate, the period->a Kepler map, and the 7-field
+# CompanionElements pytree. The thermal law's Roche ceiling depends on the drawn
+# period and on (m1, m1 q), so d mean(e)/d log_P_max runs through the period draw,
+# the mass-ratio draw and the ceiling; a stop_gradient anywhere in the connector
+# would zero it. Config reproduces test_companions.py::
 # test_grad_fd_accurate_eccentricity: m1 = full(4000, 2.0), FlatMassRatio(q_min=0.2),
-# LogUniformPeriod(2,4), ConstantBinaryFraction(0.5), ThermalEccentricity(e_max).
-# REDUCTION = mean(comp.e) over ALL N (matches the scattered test). e is NOT gated by
-# is_binary (companions.py:110 — e is sampled unconditionally; only m2 is gated), so
-# singles carry the full thermal scale and mean(e) over all N is the clean observable.
-# The closure REBUILDS IndependentCompanions with a fresh ThermalEccentricity(e_max=
-# theta) so the traced e_max threads the assembly.
-def _independent_companions_e_max(e_max):
+# LogUniformPeriod(2, log_P_max), ConstantBinaryFraction(0.5), ThermalEccentricity().
+# REDUCTION = mean(comp.e) over ALL N (e is drawn for every system from m1 q).
+def _independent_companions_logp_max(log_p_max):
     from progenax.binaries import IndependentCompanions
     from progenax.imf.binary import ConstantBinaryFraction, FlatMassRatio
 
     model = IndependentCompanions(
         binary_fraction=ConstantBinaryFraction(0.5),
         q_distribution=FlatMassRatio(q_min=0.2),
-        period_distribution=LogUniformPeriod(log_P_min=2.0, log_P_max=4.0),
-        eccentricity_distribution=ThermalEccentricity(e_max=e_max),
+        period_distribution=LogUniformPeriod(log_P_min=2.0, log_P_max=log_p_max),
+        eccentricity_distribution=ThermalEccentricity(),
     )
     _, comp = model.sample(_KEY, _IC_M1, G=STELLAR.G, day_in_time_units=_MOE_DAY)
     return comp.e
@@ -2174,14 +2170,15 @@ REGISTRY: list[Case] = [
     # Pure e_max->ecc draws (bounded [0,1]; no G/units). Observable mean(e) at the fixed
     # module key. See the B5 block above for the per-seed measured table + the Moe
     # circular-flip diagnostic (0 flips at the chosen long-P config).
-    # (1) ThermalEccentricity.e_max: CLOSED-FORM d<e>/de_max = <sqrt(u)> -> 2/3.
-    # MEASURED 3 seeds at e_max=0.99: AD~0.66-0.67, |ratio-1| <= 1.0e-12. tol=1e-5.
+    # (1) ThermalEccentricity, period scale s: e = e_max(sP) sqrt(u) with
+    # 1 - e_max proportional to P^(-2/3), so d<e>/ds = <sqrt(u)> (2/3)(1 - e_max)
+    # at s = 1 (1 + 0.5 Msun at 30 d).
     Case(
         id="ThermalEccentricity.sample",
         direction="params->IC",
-        fn=_thermal_ecc_emax,
-        param="e_max",
-        theta0=0.99,
+        fn=_thermal_ecc_period_scale,
+        param="period_scale",
+        theta0=1.0,
         reduce=_mean_ecc,
         expect="consistent",
         tol=1e-5,
@@ -2210,42 +2207,34 @@ REGISTRY: list[Case] = [
         expect="consistent",
         tol=1e-5,
     ),
-    # (4) LogisticThermalEccentricity.e_max: FD-target. e = blend(P)*e_max*sqrt(u) over
-    # logspace(0.5,3.5) periods -> AD~0.33 (blend half-suppresses the thermal scale).
-    # MEASURED 3 seeds at e_max=0.99: AD~0.33, |ratio-1| <= 9.7e-13. tol=1e-5.
+    # (4) LogisticThermalEccentricity, period scale: FD-target. e = blend(P) e_max(P,
+    # m1, m2) sqrt(u) over logspace(0.5, 3.5) periods (1 + 0.5 Msun); the derivative
+    # runs through the blend and the Roche ceiling.
     Case(
         id="LogisticThermalEccentricity.sample",
         direction="params->IC",
-        fn=_logistic_thermal_ecc_emax,
-        param="e_max",
-        theta0=0.99,
+        fn=_logistic_thermal_ecc_period_scale,
+        param="period_scale",
+        theta0=1.0,
         reduce=_mean_ecc,
         expect="consistent",
         tol=1e-5,
     ),
-    # --- Task B6: IndependentCompanions.e_max (the FINAL D4 hole) ---
+    # --- Task B6: IndependentCompanions, period-law upper bound (the FINAL D4 hole) ---
     # Same mean(e) observable as B5's ThermalEccentricity.sample, but routed THROUGH
     # the full IndependentCompanions ASSEMBLY (is_binary Heaviside draw + q->m2 gate +
-    # period->a Kepler map + 7-field CompanionElements pytree). Confirms the e_max
-    # gradient SURVIVES the assembly graph (a stop_gradient in the connector, or an e
-    # field gated by is_binary, would zero it). COMPLEMENTARY to B5's bare-dist case.
-    # DISCRETENESS: is_binary depends on the kb-uniform draw + fbin, NOT on e_max, so
-    # it is e_max-invariant by construction -> 0 flips at +/-h (MEASURED: n_binary=
-    # 2023/4000, flips(+h)=0, flips(-h)=0). e is NOT gated by is_binary, so mean(e)
-    # over ALL N is FD-clean (singles carry the full thermal scale; max e_single=0.99).
-    # AD ~ <sqrt u> ~ 0.66 -> 2/3 (the thermal location-scale derivative flowing
-    # through the assembly). MEASURED (theta0=0.99, h=1e-4, mean(comp.e) over N=4000),
-    # 3 seeds:
-    #   seed 0: AD=6.681601e-1  FD=6.681601e-1  |ratio-1|=1.0e-12
-    #   seed 1: AD=6.667383e-1  FD=6.667383e-1  |ratio-1|=9.6e-13
-    #   seed 2: AD=6.624480e-1  FD=6.624480e-1  |ratio-1|=2.4e-13
-    # |AD|~0.66 >> eps (live); seed-stable; max |ratio-1| = 1.0e-12. tol=1e-5.
+    # period->a Kepler map + 7-field CompanionElements pytree). The Roche ceiling
+    # depends on the drawn period and on (m1, m1 q), so the derivative runs through
+    # the period draw and the ceiling. is_binary depends on the kb-uniform draw and
+    # fbin only, so it is log_P_max-invariant (no flips at +/-h).
+    # MEASURED 2026-12-18 (theta0=4, mean(comp.e) over N=4000, seed 0):
+    #   AD=2.505934e-3  FD=2.505934e-3  |ratio-1|=1.8e-8. tol=1e-5.
     Case(
         id="IndependentCompanions.sample",
         direction="params->IC",
-        fn=_independent_companions_e_max,
-        param="e_max",
-        theta0=0.99,
+        fn=_independent_companions_logp_max,
+        param="log_P_max",
+        theta0=4.0,
         reduce=_mean_ecc,
         expect="consistent",
         tol=1e-5,

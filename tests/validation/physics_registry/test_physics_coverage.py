@@ -58,8 +58,6 @@ _PROTOCOL_NAMES = frozenset(
         "IMFProtocol",
         "PeriodDistribution",
         "EccentricityDistribution",
-        "ConditionalEccentricityDistribution",
-        "MassPeriodEccentricityDistribution",
         "BinaryFractionModel",
         "CompanionModel",
     }

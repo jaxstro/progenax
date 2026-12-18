@@ -80,7 +80,7 @@ companions = IndependentCompanions(
     binary_fraction=ConstantBinaryFraction(f_bin=0.5),  # 50% of primaries are binaries
     q_distribution=FlatMassRatio(q_min=0.1),            # m2 = q * m1
     period_distribution=LogUniformPeriod(log_P_min=1.0, log_P_max=6.0),  # days
-    eccentricity_distribution=ThermalEccentricity(),    # f(e) = 2e
+    eccentricity_distribution=ThermalEccentricity(),    # f(e) = 2e below each pair's Roche ceiling
 )
 
 ic = build_binary_cluster(

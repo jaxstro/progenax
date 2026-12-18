@@ -197,8 +197,6 @@ EXEMPT_NON_MODEL: dict[str, str] = {
     "IMFProtocol": "typing Protocol, not a concrete model (grad-audit EXEMPT_PROTOCOL)",
     "PeriodDistribution": "typing Protocol for period distributions, not a model",
     "EccentricityDistribution": "typing Protocol for ecc distributions, not a model",
-    "ConditionalEccentricityDistribution": "typing Protocol (p(e|P)), not a model",
-    "MassPeriodEccentricityDistribution": "typing Protocol (p(e|P,M1)), not a model",
     "BinaryFractionModel": "typing Protocol for binary-fraction models, not a model",
     "CompanionModel": "typing Protocol for the companion/orbit layer, not a model",
     # --- PyTree / data containers (no standalone equilibrium physics) ---

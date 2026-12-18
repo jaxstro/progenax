@@ -148,30 +148,39 @@ f(\log_{10} P) \;\propto\; (\log_{10} P)^{\pi}, \qquad \pi = -0.55,\ \ 0.15 \le 
 (card-eccentricity)=
 ## Eccentricity distributions (thermal / uniform / Moe)
 
-✅ verified · 2 equations · 2 sources · [API: `ThermalEccentricity`](../30-api/binaries.md#api-binaries-thermaleccentricity)
+✅ verified · 3 equations · 4 sources · [API: `ThermalEccentricity`](../30-api/binaries.md#api-binaries-thermaleccentricity)
 
-The three eccentricity samplers: Heggie's thermal f(e) = 2e (dynamical equilibrium), the uniform baseline, and the Moe & Di Stefano period-and-mass-dependent power law with the Roche ceiling.
+The four eccentricity samplers, all drawn as sample(key, periods, m1, m2): Heggie's thermal f(e) = 2e (dynamical equilibrium) below each pair's Roche ceiling, the uniform baseline, the logistic circular-to-thermal blend, and the Moe & Di Stefano period-and-mass-dependent power law with its Roche ceiling.
 
 | Use it for | Not for |
 |---|---|
-| ✓ dynamically processed populations: ThermalEccentricity (f = 2e, <e> = 2/3) | ✗ post-tidal-circularization populations at short P without the Moe ceiling |
-| ✓ observationally faithful primordial e: MoeEccentricity (couples to P, M1) |  |
+| ✓ dynamically processed populations: ThermalEccentricity (f = 2e below the pair's Roche ceiling) | ✗ post-tidal-circularization populations at short P without the Moe ceiling |
+| ✓ observationally faithful primordial e: MoeEccentricity (couples to P, M1) | ✗ UniformEccentricity at short periods: its fixed e_max = 0.9 does not stop a pair from touching at pericentre |
 
 ### Parameters
 
 | Name | Meaning | Units | Typical range | Code |
 |---|---|---|---|---|
-| `e_max` | optional hard ceiling on ThermalEccentricity/UniformEccentricity draws | dimensionless | 0.9–1.0 | `ThermalEccentricity(e_max=...)` |
+| `e_max` | Roche ceiling of a pair: the eccentricity at which the larger ZAMS star fills its Eggleton lobe at pericentre | dimensionless | 0 (contact when circular) to 1 (wide pairs) | `ThermalEccentricity().e_max(periods, m1, m2)` |
 
 ### Equations
 
 ```{math}
 :label: card-thermal
-f(e) \;=\; 2e,\qquad e \in [0, 1]
+f(e) \;=\; \frac{2e}{e_{\max}^2},\qquad e \in [0, e_{\max}]
 ```
 
-*Symbols:* $e$: orbital eccentricity [dimensionless].
-*Assumes:* ideal full-support law e_max=1; mean 2/3 and draw sqrt(u); released ThermalEccentricity defaults e_max=0.99: draw e_max*sqrt(u), density 2e/e_max^2, mean 2e_max/3.
+*Symbols:* $e$: orbital eccentricity [dimensionless]; $e_{\max}$: Roche ceiling of the pair [dimensionless].
+*Assumes:* thermal shape f = 2e truncated where a star would overfill its lobe at pericentre; draw e_max sqrt(u), mean 2 e_max/3; a pair with e_max <= 0 (in contact even when circular) is drawn circular.
+*Derivation:* [theory page](../10-theory/binaries/eccentricity.md#thermal).
+
+```{math}
+:label: card-roche-ceiling
+e_{\max} \;=\; 1 - \max_i \frac{R_i}{r_L(q_i)\,a},\qquad q_1 = m_1/m_2,\; q_2 = m_2/m_1
+```
+
+*Symbols:* $R_i$: ZAMS radius of star i (Tout et al. 1996, Z = 0.02) [Rsun]; $a$: semi-major axis from Kepler III [Rsun]; $r_L$: Eggleton (1983) Roche-lobe radius in units of the separation [dimensionless].
+*Assumes:* the lobe of a circular, synchronous orbit, applied at the pericentre separation a(1 - e); 1 - e_max is proportional to P^(-2/3) at fixed masses.
 *Derivation:* [theory page](../10-theory/binaries/eccentricity.md#thermal).
 
 ```{math}
@@ -186,15 +195,22 @@ f(e) \;=\; 1,\qquad e \in [0, 1]
 ### Sources
 
 - {cite:t}`Heggie1975` — the thermal/equilibrium f(e) = 2e from energy equipartition (with <e> = 2/3; CDF e^2, PPF sqrt(u)) *(per-paper note (heggie-1975.md), thermal-distribution discussion)*
+- {cite:t}`Eggleton1983` — the Roche-lobe volume radius r_L(q) = 0.49 q^(2/3) / (0.6 q^(2/3) + ln(1 + q^(1/3))), better than 1 per cent for all q *(Eq. 2, p. 368; Table 1, p. 368)*
+- {cite:t}`Tout1996` — the ZAMS radii R(M) that set each star's size against its lobe *(Eq. 2, p. 258)*
 - {cite:t}`MoeDiStefano2017` — the period/mass-dependent eta slope and the Roche e_max ceiling (see the moe_pqe card) *(Eqs. 17-18; Eq. 3, p. 38)*
 
 ### Code & validation
 
 - code: [`ThermalEccentricity`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py) (`src/progenax/binaries/eccentricity.py`)
+- code: [`roche_eccentricity_ceiling`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py) (`src/progenax/binaries/eccentricity.py`)
+- code: [`eggleton_roche_lobe_radius`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py) (`src/progenax/binaries/eccentricity.py`)
 - code: [`UniformEccentricity`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py) (`src/progenax/binaries/eccentricity.py`)
+- code: [`LogisticThermalEccentricity`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py) (`src/progenax/binaries/eccentricity.py`)
 - code: [`MoeEccentricity`](https://github.com/jaxstro/progenax/blob/main/src/progenax/binaries/eccentricity.py) (`src/progenax/binaries/eccentricity.py`)
-- validation: `tests/unit/binaries/test_population.py::TestThermalEccentricity::test_thermal_mean`
-- validation: `tests/unit/binaries/test_population.py::TestThermalEccentricity::test_canonical_moments_emax1`
+- validation: `tests/unit/binaries/test_population.py::TestThermalEccentricity::test_ceiling_is_pericentre_roche_contact`
+- validation: `tests/unit/binaries/test_population.py::TestThermalEccentricity::test_thermal_within_ceiling`
+- validation: `tests/unit/binaries/test_population.py::TestThermalEccentricity::test_canonical_moments_wide`
+- validation: `tests/unit/registry/test_eggleton1983.py::test_eq2_within_one_percent_of_integrated_lobes`
 
 
 (card-kepler_elements)=

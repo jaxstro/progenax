@@ -40,6 +40,8 @@ from .eccentricity import (
     MoeEccentricity,
     ThermalEccentricity,
     UniformEccentricity,
+    eggleton_roche_lobe_radius,
+    roche_eccentricity_ceiling,
 )
 from .kepler import (
     BinaryState,
@@ -100,4 +102,6 @@ __all__ = [
     "primordial_survival",
     "BinaryEnergyBudget",
     "binary_energy_budget",
+    "eggleton_roche_lobe_radius",
+    "roche_eccentricity_ceiling",
 ]

@@ -115,8 +115,9 @@ config = MassDependentBinaryConfig(
     high_mass_eccentricity=MoeEccentricity(),
 )
 
+companion_masses = 0.5 * primary_masses  # each primary's drawn companion
 periods_days, eccentricities = sample_mass_dependent_orbits(
-    primary_masses, config, key
+    primary_masses, companion_masses, config, key
 )
 ```
 

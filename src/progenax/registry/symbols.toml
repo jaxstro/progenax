@@ -1621,3 +1621,11 @@ latex = '\gamma'
 unit = "dimensionless"
 description = "Duchene & Kraus (2013) mass-ratio power-law index f(q) proportional to q^gamma"
 assumptions = ["real"]
+
+[[symbol]]
+id = "SYM-q_rl"
+name = "q_rl"
+latex = 'q'
+unit = "dimensionless"
+description = "Eggleton (1983) mass ratio M_star/M_companion of the star whose Roche lobe is measured"
+assumptions = ["positive"]

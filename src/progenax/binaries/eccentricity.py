@@ -1,13 +1,23 @@
 """Binary orbital-eccentricity distributions.
 
-Eccentricity samplers for binary populations:
+Every law samples one eccentricity per orbit from ``sample(key, periods, m1, m2)``:
+periods in days, primary and companion masses in Msun.
 
-- :class:`ThermalEccentricity` — f(e) = 2e (Ambartsumian energy-only / Heggie 1975).
+- :class:`ThermalEccentricity` — f(e) = 2e up to each pair's Roche-lobe ceiling.
 - :class:`UniformEccentricity` — uniform on [e_min, e_max].
-- :class:`MoeEccentricity`     — smooth period-dependent circular→thermal heuristic.
+- :class:`LogisticThermalEccentricity` — circular→thermal blend in period, up to the
+  Roche-lobe ceiling.
+- :class:`MoeEccentricity` — Moe & Di Stefano (2017) e^η(logP, M1) up to their Eq. 3.
+
+The Roche-lobe ceiling of a pair (:func:`roche_eccentricity_ceiling`) is the largest
+eccentricity at which neither star overfills its Roche lobe at pericentre: with
+separation a(1 - e) there, star i fills its lobe when R_i = r_L(q_i) a (1 - e), where
+r_L is Eggleton's (1983) lobe radius and q_i = M_i / M_other. Radii are the ZAMS
+radii the cluster builders assign (:func:`progenax.zams_radius`).
 
 References:
     Ambartsumian (1937); Jeans (1919); Heggie (1975) MNRAS 173, 729 — thermal f(e)=2e.
+    Eggleton (1983) ApJ 268, 368, Eq. 2 — Roche-lobe radius.
     Duquennoy & Mayor (1991) A&A 248, 485 §6.1/§7.2 — P<10d circular, P>1000d thermal,
         circularization period P_circ ≈ 11.6 d.
     Moe & Di Stefano (2017) ApJS 230, 15 — period-dependent eccentricity statistics.
@@ -18,48 +28,118 @@ from __future__ import annotations
 import equinox as eqx
 import jax
 import jax.numpy as jnp
+from jaxstro.constants import GM_SUN_CGS, RSUN_CM
 from jaxtyping import Array, Float, PRNGKeyArray
+
+from ..stellar import zams_radius
+
+# provenance: IAU day = 86400 s (SI definition).
+_DAY_S = 86400.0
+
+
+def eggleton_roche_lobe_radius(q: Float[Array, "..."]) -> Float[Array, "..."]:
+    """Roche-lobe volume radius in units of the separation (Eggleton 1983 Eq. 2).
+
+        r_L(q) = 0.49 q^(2/3) / (0.6 q^(2/3) + ln(1 + q^(1/3))),   0 < q < inf,
+
+    where q = M_star / M_companion is the mass ratio of the star whose lobe is
+    measured. Within 1% of Eggleton's integrated lobe volumes for all q
+    (r_L(1) = 0.3789 vs 0.3799 integrated; r_L(inf) = 0.8167 vs 0.8149).
+    """
+    q13 = jnp.cbrt(q)
+    q23 = q13 * q13
+    return 0.49 * q23 / (0.6 * q23 + jnp.log1p(q13))
+
+
+def roche_eccentricity_ceiling(
+    periods: Float[Array, "N"],
+    m1: Float[Array, "N"],
+    m2: Float[Array, "N"],
+) -> Float[Array, "N"]:
+    """Largest eccentricity at which neither star overfills its Roche lobe at pericentre.
+
+        e_max = 1 - max_i R_i / (r_L(q_i) a),   q_1 = m1/m2,  q_2 = m2/m1,
+
+    with a from Kepler's third law, a^3 = G (m1 + m2) P^2 / (4 pi^2), and R_i the
+    Tout et al. (1996) ZAMS radii (:func:`progenax.zams_radius`, the radii the
+    builders assign). Eggleton's r_L is the lobe of a circular, synchronous orbit;
+    here it is applied at the pericentre separation a (1 - e).
+
+    A value <= 0 means the pair overfills a lobe even on a circular orbit: no
+    detached orbit of that period exists, and the laws return e = 0 for it.
+
+    Args:
+        periods: Orbital periods [days].
+        m1, m2: Primary and companion masses [Msun], both > 0.
+
+    Returns:
+        e_max, dimensionless, < 1.
+    """
+    P_s = periods * _DAY_S
+    a_cm = jnp.cbrt(GM_SUN_CGS * (m1 + m2) * P_s * P_s / (4.0 * jnp.pi**2))
+    a = a_cm / RSUN_CM
+    fill1 = zams_radius(m1) / (eggleton_roche_lobe_radius(m1 / m2) * a)
+    fill2 = zams_radius(m2) / (eggleton_roche_lobe_radius(m2 / m1) * a)
+    return 1.0 - jnp.maximum(fill1, fill2)
 
 
 class ThermalEccentricity(eqx.Module):
-    """Thermal eccentricity distribution f(e) = 2e.
+    """Thermal eccentricity distribution f(e) = 2e up to each pair's Roche ceiling.
 
-    Arises from energy equipartition in dynamically relaxed systems.
-    CDF: F(e) = e²  =>  PPF: e = √u
+    Energy equipartition in a dynamically relaxed population gives f(e) = 2e on
+    [0, 1]. Orbits with a(1 - e) small enough that a star overfills its Roche lobe
+    at pericentre are not detached binaries, so the law is truncated at the
+    pair's ceiling e_max(P, m1, m2) (:func:`roche_eccentricity_ceiling`):
+
+        f(e) = 2e / e_max^2 on [0, e_max],   F(e) = (e / e_max)^2,   e = e_max sqrt(u).
+
+    A pair with e_max <= 0 overfills a lobe even when circular; it is given e = 0.
 
     Reference:
-        Heggie (1975) MNRAS 173, 729
-        Jeans (1919) "Problems of Cosmogony and Stellar Dynamics"
-
-    Parameters:
-        e_max: Maximum eccentricity (default: 0.99, avoids singularity)
+        Heggie (1975) MNRAS 173, 729; Jeans (1919) "Problems of Cosmogony and
+        Stellar Dynamics" — f(e) = 2e. Eggleton (1983) ApJ 268, 368 — r_L(q).
     """
 
-    e_max: float = 0.99
+    def e_max(self, periods, m1, m2) -> Float[Array, "N"]:
+        """Roche-lobe ceiling e_max(P, m1, m2) (:func:`roche_eccentricity_ceiling`)."""
+        return roche_eccentricity_ceiling(periods, m1, m2)
 
-    def sample(self, key: PRNGKeyArray, n: int) -> Float[Array, "n"]:
-        """Sample n eccentricities from f(e) = 2e."""
-        u = jax.random.uniform(key, (n,))
-        return self.e_max * jnp.sqrt(u)
+    def sample(
+        self,
+        key: PRNGKeyArray,
+        periods: Float[Array, "N"],
+        m1: Float[Array, "N"],
+        m2: Float[Array, "N"],
+    ) -> Float[Array, "N"]:
+        """One eccentricity per orbit (periods [days], masses [Msun])."""
+        u = jax.random.uniform(key, jnp.shape(periods))
+        return self.ppf(u, periods, m1, m2)
 
-    def pdf(self, e: Float[Array, "..."]) -> Float[Array, "..."]:
-        """PDF: p(e) = 2e / e_max²."""
-        in_range = (e >= 0.0) & (e <= self.e_max)
-        return jnp.where(in_range, 2.0 * e / self.e_max**2, 0.0)
+    def pdf(self, e, periods, m1, m2) -> Float[Array, "..."]:
+        """p(e | P, m1, m2) = 2e / e_max^2 on [0, e_max], elementwise.
 
-    def cdf(self, e: Float[Array, "..."]) -> Float[Array, "..."]:
-        """CDF: F(e) = e² / e_max²."""
-        bounded = jnp.clip(e, 0.0, self.e_max)
-        return (bounded / self.e_max) ** 2
+        A pair with e_max <= 0 has an atom at e = 0; the density is 0 there."""
+        cap = self.e_max(periods, m1, m2)
+        active = cap > 0.0
+        safe = jnp.where(active, cap, 1.0)
+        in_range = active & (e >= 0.0) & (e <= cap)
+        return jnp.where(in_range, 2.0 * e / safe**2, 0.0)
 
-    def ppf(self, u: Float[Array, "..."]) -> Float[Array, "..."]:
-        """Inverse CDF: e = e_max × √u, exact on [0, 1].
+    def cdf(self, e, periods, m1, m2) -> Float[Array, "..."]:
+        """F(e | P, m1, m2) = (e / e_max)^2 on [0, e_max], 0 below and 1 above."""
+        cap = self.e_max(periods, m1, m2)
+        active = cap > 0.0
+        safe = jnp.where(active, cap, 1.0)
+        inside = (e / safe) ** 2
+        return jnp.where(e < 0.0, 0.0, jnp.where(active & (e < cap), inside, 1.0))
 
-        Derivatives in e_max are exact everywhere; d e/d u = e_max/(2√u) is
-        infinite at u = 0, as it is for the distribution. (The former clamp of u
-        at 1e-12 moved those draws to e = 1e-6 e_max.)
-        """
-        return self.e_max * jnp.sqrt(u)
+    def ppf(self, u, periods, m1, m2) -> Float[Array, "..."]:
+        """Inverse CDF e = e_max sqrt(u); 0 for a pair with e_max <= 0.
+
+        Derivatives in (P, m1, m2) are exact; de/du = e_max/(2 sqrt(u)) is infinite at
+        u = 0, as it is for the distribution."""
+        cap = self.e_max(periods, m1, m2)
+        return jnp.where(cap > 0.0, cap * jnp.sqrt(u), 0.0)
 
 
 class UniformEccentricity(eqx.Module):
@@ -75,9 +155,16 @@ class UniformEccentricity(eqx.Module):
     e_min: float = 0.0
     e_max: float = 0.9
 
-    def sample(self, key: PRNGKeyArray, n: int) -> Float[Array, "n"]:
-        """Sample n eccentricities uniformly."""
-        u = jax.random.uniform(key, (n,))
+    def sample(
+        self,
+        key: PRNGKeyArray,
+        periods: Float[Array, "N"],
+        m1: Float[Array, "N"] | None = None,
+        m2: Float[Array, "N"] | None = None,
+    ) -> Float[Array, "N"]:
+        """One eccentricity per orbit, uniform on [e_min, e_max]; independent of the
+        period and the masses (accepted for the common law interface)."""
+        u = jax.random.uniform(key, jnp.shape(periods))
         return self.e_min + u * (self.e_max - self.e_min)
 
     def pdf(self, e: Float[Array, "..."]) -> Float[Array, "..."]:
@@ -98,36 +185,39 @@ class UniformEccentricity(eqx.Module):
 class LogisticThermalEccentricity(eqx.Module):
     """Smooth circular->thermal eccentricity heuristic (period-conditional).
 
-    A differentiable heuristic that interpolates a thermal f(e)=2e distribution
-    from near-circular at short P to fully thermal at long P, via a logistic
-    blend in log10(P):  e = blend(P) * e_max * sqrt(u),  u ~ U(0,1).
+    A differentiable heuristic that scales a thermal f(e)=2e distribution from
+    near-circular at short P to fully thermal at long P, via a logistic blend in
+    log10(P), up to each pair's Roche-lobe ceiling (:func:`roche_eccentricity_ceiling`):
+
+        e = blend(P) * e_max(P, m1, m2) * sqrt(u),   u ~ U(0, 1).
 
     This captures the QUALITATIVE three-period structure of solar-type
     eccentricities measured by Duquennoy & Mayor (1991) (§6.1/§7.2): P < ~10 d
     tidally circularized (e ~ 0; their circularization period P_circ ~ 11.6 d),
     P > ~1000 d approaching thermal f(e)=2e (Ambartsumian 1937), with a smooth
     transition between. The logistic midpoint defaults to the geometric mean of
-    P_circ=10 d and P_thermal=1000 d (log10 P = 2.0).
+    P_circ=10 d and P_thermal=1000 d (log10 P = 2.0). A pair with e_max <= 0
+    overfills a Roche lobe even when circular and is given e = 0.
 
     It is NOT Moe & Di Stefano's (2017) f(e) ∝ e^η(P, M1) law — for that, use
     :class:`MoeEccentricity`. This class is a smooth, mass-independent surrogate
-    motivated by the tidal-circularization physics (Zahn 1977).
+    motivated by the tidal-circularization physics (Zahn 1977); the masses enter
+    only through the Roche ceiling.
 
     References:
         Duquennoy & Mayor (1991) A&A 248, 485 §6.1/§7.2 - three-period e model.
         Ambartsumian (1937); Heggie (1975) MNRAS 173, 729 - thermal f(e)=2e.
         Zahn (1977) A&A 57, 383 - tidal circularization.
+        Eggleton (1983) ApJ 268, 368 - Roche-lobe radius.
 
     Parameters:
         P_circ: Circularization period [days] (default: 10.0; DM91 ~11.6 d)
         P_thermal: Thermalization period [days] (default: 1000.0; DM91 wide onset)
-        e_max: Maximum eccentricity (default: 0.99)
         transition_width: Width of transition region in log10(P) (default: 0.5)
     """
 
     P_circ: float = 10.0
     P_thermal: float = 1000.0
-    e_max: float = 0.99
     transition_width: float = 0.5
 
     def _blend(self, periods: Float[Array, "N"]) -> Float[Array, "N"]:
@@ -136,41 +226,31 @@ class LogisticThermalEccentricity(eqx.Module):
         log_P_mid = jnp.log10(jnp.sqrt(self.P_circ * self.P_thermal))
         return 1.0 / (1.0 + jnp.exp(-(log_P - log_P_mid) / self.transition_width))
 
+    def _scale(self, periods, m1, m2):
+        """Upper end c = blend(P) e_max(P, m1, m2) of the support; <= 0 is circular."""
+        return self._blend(periods) * roche_eccentricity_ceiling(periods, m1, m2)
+
     def sample(
         self,
         key: PRNGKeyArray,
         periods: Float[Array, "N"],
-        masses: Float[Array, "N"] | None = None,
+        m1: Float[Array, "N"],
+        m2: Float[Array, "N"],
     ) -> Float[Array, "N"]:
-        """Sample eccentricities given periods (mass-independent; masses ignored).
+        """One eccentricity per orbit (periods [days], masses [Msun])."""
+        u = jax.random.uniform(key, jnp.shape(periods))
+        c = self._scale(periods, m1, m2)
+        return jnp.where(c > 0.0, c * jnp.sqrt(u), 0.0)
 
-        Args:
-            key: JAX random key
-            periods: Orbital periods [days] (shape N,)
-            masses: Ignored; accepted so this is drop-in interchangeable with the
-                mass-conditional :class:`MoeEccentricity` in mass-dependent configs.
+    def pdf(self, e, periods, m1, m2) -> Float[Array, "..."]:
+        """Conditional pdf p(e | P, m1, m2) = 2e / c^2 on [0, c], c = blend(P) e_max.
 
-        Returns:
-            Eccentricities (shape N,), period-dependent.
-        """
-        u = jax.random.uniform(key, periods.shape)
-        e_thermal = self.e_max * jnp.sqrt(u)
-        return self._blend(periods) * e_thermal
-
-    def pdf(
-        self,
-        e: Float[Array, "..."],
-        periods: Float[Array, "N"],
-        masses: Float[Array, "N"] | None = None,
-    ) -> Float[Array, "..."]:
-        """Conditional pdf p(e | P): thermal scaled to [0, blend*e_max].
-
-        With e = c*sqrt(u), c = blend(P)*e_max, the conditional density is
-        p(e|P) = 2e/c^2 for 0 <= e <= c, else 0.
-        """
-        c = self._blend(periods) * self.e_max
-        in_range = (e >= 0.0) & (e <= c)
-        return jnp.where(in_range, 2.0 * e / c**2, 0.0)
+        A pair with c <= 0 has an atom at e = 0; the density is 0 there."""
+        c = self._scale(periods, m1, m2)
+        active = c > 0.0
+        safe = jnp.where(active, c, 1.0)
+        in_range = active & (e >= 0.0) & (e <= c)
+        return jnp.where(in_range, 2.0 * e / safe**2, 0.0)
 
 
 class MoeEccentricity(eqx.Module):
@@ -268,20 +348,24 @@ class MoeEccentricity(eqx.Module):
         self,
         key: PRNGKeyArray,
         periods: Float[Array, "N"],
-        masses: Float[Array, "N"],
+        m1: Float[Array, "N"],
+        m2: Float[Array, "N"] | None = None,
     ) -> Float[Array, "N"]:
         """Sample e ∝ e^η(logP, M1) on [0, e_max(P)] via inverse-CDF.
 
         Args:
             key: JAX random key
             periods: Orbital periods [days] (shape N,)
-            masses: Primary masses [Msun] (shape N,) — sets η via Eqs. 17-18.
+            m1: Primary masses [Msun] (shape N,) — sets η via Eqs. 17-18.
+            m2: Companion masses; not used (the ceiling is Moe & Di Stefano's
+                population Eq. 3, which depends on P only). Accepted for the common
+                law interface.
 
         Returns:
             Eccentricities (shape N,). η <= -1 (very short P) -> circular (e=0).
         """
         u = jax.random.uniform(key, periods.shape)
-        eta = self.eta(periods, masses)
+        eta = self.eta(periods, m1)
         # F(e) = (e/e_max(P))^(η+1) -> e = e_max(P) u^(1/(η+1)) for η > -1;
         # double-where guards η <= -1 (degenerate -> circular) so neither branch
         # produces NaN. e_max(P) is the Roche-lobe ceiling (Eq. 3).
@@ -324,6 +408,8 @@ class MoeEccentricity(eqx.Module):
 
 
 __all__ = [
+    "eggleton_roche_lobe_radius",
+    "roche_eccentricity_ceiling",
     "ThermalEccentricity",
     "UniformEccentricity",
     "LogisticThermalEccentricity",

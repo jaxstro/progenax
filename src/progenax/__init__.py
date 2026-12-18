@@ -123,10 +123,8 @@ from .profiles import (
 from .protocols import (
     BinaryFractionModel,
     CompanionModel,
-    ConditionalEccentricityDistribution,
     EccentricityDistribution,
     IMFProtocol,
-    MassPeriodEccentricityDistribution,
     PeriodDistribution,
     SpatialProfile,
     VelocityDF,
@@ -155,8 +153,6 @@ __all__ = [
     "IMFProtocol",
     "PeriodDistribution",
     "EccentricityDistribution",
-    "ConditionalEccentricityDistribution",
-    "MassPeriodEccentricityDistribution",
     "BinaryFractionModel",
     "CompanionModel",
     # Spatial density profiles

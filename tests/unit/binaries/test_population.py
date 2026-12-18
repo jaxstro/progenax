@@ -62,53 +62,102 @@ class TestLogNormalPeriod:
 
 
 class TestThermalEccentricity:
-    """Test thermal eccentricity distribution f(e) = 2e."""
+    """Thermal f(e) = 2e up to each pair's Roche-lobe ceiling (Eggleton 1983 r_L)."""
 
-    def test_thermal_mean(self):
-        """Mean eccentricity for thermal is (2/3) * e_max."""
-        dist = ThermalEccentricity(e_max=0.99)
-        key = jax.random.PRNGKey(42)
-        samples = dist.sample(key, 100000)
-        mean_e = jnp.mean(samples)
-        expected_mean = (2.0 / 3.0) * 0.99
-        assert jnp.abs(mean_e - expected_mean) < 0.01
+    @staticmethod
+    def _ceiling_numpy(P_days, m1, m2):
+        """Independent float64 evaluation of 1 - max_i R_i / (r_L(q_i) a)."""
+        from jaxstro.constants import GM_SUN_CGS, RSUN_CM
 
-    def test_thermal_cdf(self):
-        """CDF is e² / e_max² for thermal distribution."""
-        dist = ThermalEccentricity(e_max=0.99)
-        e_vals = jnp.array([0.0, 0.5, 0.7, 0.99])
-        expected = (e_vals / 0.99) ** 2
-        computed = dist.cdf(e_vals)
-        assert jnp.allclose(computed, expected, atol=1e-10)
+        from progenax import zams_radius
+
+        def r_l(q):  # Eggleton (1983) Eq. 2
+            return 0.49 * q ** (2 / 3) / (0.6 * q ** (2 / 3) + np.log(1 + q ** (1 / 3)))
+
+        a = (GM_SUN_CGS * (m1 + m2) * (P_days * 86400.0) ** 2 / (4 * np.pi**2)) ** (
+            1 / 3
+        ) / RSUN_CM
+        R1, R2 = np.asarray(zams_radius(jnp.asarray(m1))), np.asarray(
+            zams_radius(jnp.asarray(m2))
+        )
+        return 1 - np.maximum(R1 / (r_l(m1 / m2) * a), R2 / (r_l(m2 / m1) * a))
+
+    def test_ceiling_is_pericentre_roche_contact(self):
+        """At e = e_max the fuller star exactly fills its lobe at pericentre."""
+        from progenax.binaries.eccentricity import roche_eccentricity_ceiling
+
+        P = np.array([3.0, 30.0, 300.0, 3.0e4, 5.0])
+        m1 = np.array([1.0, 1.0, 10.0, 0.3, 60.0])
+        m2 = np.array([1.0, 0.2, 3.0, 0.1, 30.0])
+        got = np.asarray(
+            roche_eccentricity_ceiling(jnp.asarray(P), jnp.asarray(m1), jnp.asarray(m2))
+        )
+        np.testing.assert_allclose(got, self._ceiling_numpy(P, m1, m2), rtol=1e-13)
+        # a 1 + 0.2 Msun ZAMS pair at P = 30 d touches only above e = 0.95
+        assert 0.95 < got[1] < 1.0
+
+    def test_contact_pair_is_circular(self):
+        """A pair that overfills a lobe even when circular gets e = 0."""
+        P, m = jnp.array([0.2]), jnp.array([1.0])
+        dist = ThermalEccentricity()
+        assert float(dist.e_max(P, m, m)[0]) < 0.0
+        e = dist.sample(jax.random.PRNGKey(0), P, m, m)
+        assert float(e[0]) == 0.0
+        assert float(dist.cdf(jnp.array([0.0]), P, m, m)[0]) == 1.0
+
+    def test_thermal_within_ceiling(self):
+        """(e / e_max)^2 is uniform on [0, 1] across mixed pairs (KS, p > 0.01)."""
+        from scipy import stats
+
+        key_p, key_m, key_e = jax.random.split(jax.random.PRNGKey(42), 3)
+        n = 20000
+        P = 10.0 ** jax.random.uniform(key_p, (n,), minval=0.5, maxval=6.0)
+        m1 = 10.0 ** jax.random.uniform(key_m, (n,), minval=-1.0, maxval=1.5)
+        m2 = 0.5 * m1
+        dist = ThermalEccentricity()
+        e = dist.sample(key_e, P, m1, m2)
+        cap = dist.e_max(P, m1, m2)
+        ok = np.asarray(cap > 0.0)
+        assert bool(jnp.all(e <= jnp.where(cap > 0.0, cap, 0.0)))
+        x = np.asarray((e / cap) ** 2)[ok]
+        assert stats.kstest(x, "uniform").pvalue > 0.01
 
     def test_ppf_inverse_cdf(self):
-        """PPF is inverse of CDF."""
+        """CDF(PPF(u)) = u inside the support."""
         dist = ThermalEccentricity()
-        u_vals = jnp.array([0.0, 0.25, 0.49, 0.81, 1.0])
-        e_vals = dist.ppf(u_vals)
-        u_recovered = dist.cdf(e_vals)
-        assert jnp.allclose(u_recovered, u_vals, atol=1e-10)
+        u = jnp.array([0.0, 0.25, 0.49, 0.81, 0.999])
+        P, m1, m2 = jnp.full(5, 100.0), jnp.full(5, 2.0), jnp.full(5, 1.0)
+        e = dist.ppf(u, P, m1, m2)
+        np.testing.assert_allclose(np.asarray(dist.cdf(e, P, m1, m2)), u, atol=1e-14)
 
-    def test_canonical_moments_emax1(self):
-        """Canonical thermal f(e)=2e on [0,1]: <e>=2/3 and <e^2>=1/2.
+    def test_canonical_moments_wide(self):
+        """Wide pairs (e_max -> 1): <e> = 2 e_max / 3 and <e^2> = e_max^2 / 2.
 
-        The existing mean test folds e_max into the expectation; this pins the
-        textbook moments at e_max=1. Checking both moments jointly constrains the
-        f(e)=2e shape (a wrong exponent e^k shifts both). At N=5e4, SEM ~1e-3, so
-        the +/-0.01 bound is ~7-10 sigma.
+        Reference: Jeans (1919); Heggie (1975) MNRAS 173, 729. At N = 5e4 the
+        standard errors are 1.1e-3 and 1.3e-3; the bound 0.01 is about 8 sigma."""
+        n = 50000
+        P, m = jnp.full(n, 1.0e7), jnp.full(n, 1.0)
+        dist = ThermalEccentricity()
+        e = dist.sample(jax.random.PRNGKey(0), P, m, m)
+        cap = float(dist.e_max(P[:1], m[:1], m[:1])[0])
+        assert cap > 0.999
+        assert jnp.abs(jnp.mean(e) - 2.0 * cap / 3.0) < 0.01
+        assert jnp.abs(jnp.mean(e**2) - cap**2 / 2.0) < 0.01
 
-        Reference: Jeans (1919); Heggie (1975) MNRAS 173, 729.
-        """
-        dist = ThermalEccentricity(e_max=1.0)
-        samples = dist.sample(jax.random.PRNGKey(0), 50000)
-        mean_e = jnp.mean(samples)
-        mean_e2 = jnp.mean(samples**2)
-        assert jnp.abs(mean_e - 2.0 / 3.0) < 0.01, (
-            f"<e>={float(mean_e):.4f}, expected 2/3"
-        )
-        assert jnp.abs(mean_e2 - 0.5) < 0.01, (
-            f"<e^2>={float(mean_e2):.4f}, expected 1/2"
-        )
+    def test_eccentricity_gradient_in_period(self):
+        """de/dP = sqrt(u) de_max/dP is finite and matches a central difference."""
+        u = jnp.array([0.36])
+        m1, m2 = jnp.array([1.0]), jnp.array([0.5])
+        dist = ThermalEccentricity()
+
+        def e_of(P):
+            return dist.ppf(u, jnp.array([P]), m1, m2)[0]
+
+        P0 = 20.0
+        g = float(jax.grad(e_of)(P0))
+        fd = [float((e_of(P0 + h) - e_of(P0 - h)) / (2 * h)) for h in (1e-2, 1e-3)]
+        assert np.isfinite(g) and g > 0.0
+        assert abs(g - fd[1]) <= 2.0 * abs(fd[0] - fd[1]) + 1e-12
 
 
 class TestUniformEccentricity:
@@ -118,7 +167,7 @@ class TestUniformEccentricity:
         """Mean eccentricity is (e_min + e_max) / 2."""
         dist = UniformEccentricity(e_min=0.1, e_max=0.9)
         key = jax.random.PRNGKey(42)
-        samples = dist.sample(key, 100000)
+        samples = dist.sample(key, jnp.ones(100000))
         mean_e = jnp.mean(samples)
         assert jnp.abs(mean_e - 0.5) < 0.01
 
@@ -267,12 +316,13 @@ class TestLogisticThermalEccentricity:
 
         # Short periods: P ~ 1-10 days (tidally circularized)
         periods_short = jnp.full(10000, 5.0)
-        e_short = dist.sample(key, periods_short)
+        m = jnp.ones(10000)
+        e_short = dist.sample(key, periods_short, m, m)
 
         # Long periods: P ~ 1000-10000 days (thermal-like)
         key = jax.random.PRNGKey(43)
         periods_long = jnp.full(10000, 5000.0)
-        e_long = dist.sample(key, periods_long)
+        e_long = dist.sample(key, periods_long, m, m)
 
         mean_e_short = jnp.mean(e_short)
         mean_e_long = jnp.mean(e_long)
@@ -472,8 +522,12 @@ class TestMassDependentOrbits:
         key = jax.random.PRNGKey(42)
         key1, key2 = jax.random.split(key)
 
-        periods_low, _ = sample_mass_dependent_orbits(masses_low, config, key1)
-        periods_high, _ = sample_mass_dependent_orbits(masses_high, config, key2)
+        periods_low, _ = sample_mass_dependent_orbits(
+            masses_low, 0.5 * masses_low, config, key1
+        )
+        periods_high, _ = sample_mass_dependent_orbits(
+            masses_high, 0.5 * masses_high, config, key2
+        )
 
         median_period_low = jnp.median(periods_low)
         median_period_high = jnp.median(periods_high)
@@ -532,19 +586,23 @@ class TestBinarySamplingDifferentiability:
         assert jnp.isfinite(g)
         assert jnp.abs(g - 1.0) < 1e-6, f"d<log10P>/dmu={float(g):.6f}, expected 1"
 
-    def test_thermal_scale_gradient_equals_mean_sqrt_u(self):
-        """d<e>/d(e_max) = <sqrt(u)> exactly (e = e_max*sqrt(u)), ~2/3 in the limit."""
+    def test_thermal_period_gradient_is_exact(self):
+        """e = e_max sqrt(u) with 1 - e_max proportional to a^-1, i.e. to P^(-2/3),
+        so d<e>/d ln P = <sqrt(u) (2/3)(1 - e_max)> exactly at a fixed key."""
         from progenax.binaries import ThermalEccentricity
 
         key = jax.random.PRNGKey(2)
-        # Closed form: with the same key, the sampler draws this exact u.
-        expected = jnp.mean(jnp.sqrt(jax.random.uniform(key, (20000,))))
-        g = jax.grad(
-            lambda em: jnp.mean(ThermalEccentricity(e_max=em).sample(key, 20000))
-        )(1.0)
+        n = 20000
+        P = jnp.geomspace(10.0, 1.0e5, n)
+        m1, m2 = jnp.full(n, 1.0), jnp.full(n, 0.4)
+        dist = ThermalEccentricity()
+        u = jax.random.uniform(key, (n,))  # the sampler draws this exact u
+        cap = dist.e_max(P, m1, m2)
+        assert bool(jnp.all(cap > 0.0))
+        expected = jnp.mean(jnp.sqrt(u) * (2.0 / 3.0) * (1.0 - cap))
+        g = jax.grad(lambda s: jnp.mean(dist.sample(key, P * jnp.exp(s), m1, m2)))(0.0)
         assert jnp.isfinite(g)
-        assert jnp.abs(g - expected) < 1e-6, f"d<e>/d(e_max)={float(g):.6f} != <sqrt u>"
-        assert jnp.abs(g - 2.0 / 3.0) < 0.02  # converges to <sqrt u> = 2/3
+        assert jnp.abs(g - expected) <= 1e-13 * jnp.abs(expected)
 
     def test_lognormal_ppf_exact_quantile_and_parameter_grad(self):
         """LogNormalPeriod.ppf inverts the CDF in both tails; parameter derivatives
@@ -564,16 +622,20 @@ class TestBinarySamplingDifferentiability:
         d_mu = jax.jacfwd(ppf_mu)(4.8)
         np.testing.assert_allclose(d_mu, P * jnp.log(10.0), rtol=1e-14)
 
-    def test_thermal_ppf_exact_and_parameter_grad(self):
-        """ThermalEccentricity.ppf = e_max sqrt(u) exactly; d e/d e_max = sqrt(u)
-        everywhere, including u = 0."""
+    def test_thermal_ppf_exact_and_period_grad(self):
+        """ThermalEccentricity.ppf = e_max sqrt(u) exactly; d e/d ln P =
+        sqrt(u) (2/3)(1 - e_max) everywhere, including u = 0."""
         from progenax.binaries import ThermalEccentricity
 
         u = jnp.array([0.0, 1e-300, 0.25, 1 - 2.0**-53])
-        e_max = ThermalEccentricity().e_max
-        np.testing.assert_array_equal(ThermalEccentricity().ppf(u), e_max * jnp.sqrt(u))
-        d = jax.jacfwd(lambda em: ThermalEccentricity(e_max=em).ppf(u))(e_max)
-        np.testing.assert_array_equal(d, jnp.sqrt(u))
+        P, m1, m2 = jnp.full(4, 300.0), jnp.full(4, 3.0), jnp.full(4, 1.0)
+        dist = ThermalEccentricity()
+        cap = dist.e_max(P, m1, m2)
+        np.testing.assert_array_equal(dist.ppf(u, P, m1, m2), cap * jnp.sqrt(u))
+        d = jax.jacfwd(lambda s: dist.ppf(u, P * jnp.exp(s), m1, m2))(0.0)
+        np.testing.assert_allclose(
+            d, jnp.sqrt(u) * (2.0 / 3.0) * (1.0 - cap), rtol=1e-13, atol=0.0
+        )
 
 
 class TestSanaOBPeriodAlphaMinusOne:
@@ -654,26 +716,29 @@ class TestMoreSamplerGradients:
     deterministic loss => autodiff must match a central finite difference.
     """
 
-    def test_logistic_thermal_emax_gradient_matches_fd(self):
+    def test_logistic_thermal_period_gradient_matches_fd(self):
         from progenax.binaries import LogisticThermalEccentricity
 
         key = jax.random.PRNGKey(0)
         periods = jnp.logspace(0.5, 3.5, 4000)  # fixed period grid
+        m1, m2 = jnp.full(4000, 1.0), jnp.full(4000, 0.5)
 
-        def loss(em):
-            return jnp.mean(LogisticThermalEccentricity(e_max=em).sample(key, periods))
+        def loss(s):
+            return jnp.mean(
+                LogisticThermalEccentricity().sample(key, periods * jnp.exp(s), m1, m2)
+            )
 
-        em0 = 0.99
-        g_ad = jax.grad(loss)(em0)
+        s0 = 0.0
+        g_ad = jax.grad(loss)(s0)
         assert jnp.isfinite(g_ad)
         rel = min(
             float(
-                jnp.abs(g_ad - (loss(em0 + h) - loss(em0 - h)) / (2.0 * h))
+                jnp.abs(g_ad - (loss(s0 + h) - loss(s0 - h)) / (2.0 * h))
                 / (jnp.abs(g_ad) + 1e-12)
             )
             for h in (1e-3, 1e-4, 1e-5)
         )
-        assert rel < 1e-5, f"Moe e_max grad FD rel-err {rel:.2e}"
+        assert rel < 1e-5, f"logistic period grad FD rel-err {rel:.2e}"
 
     def test_uniform_eccentricity_emax_gradient(self):
         from progenax.binaries import UniformEccentricity
@@ -683,7 +748,7 @@ class TestMoreSamplerGradients:
         expected = jnp.mean(jax.random.uniform(key, (20000,)))
         g = jax.grad(
             lambda em: jnp.mean(
-                UniformEccentricity(e_min=0.0, e_max=em).sample(key, 20000)
+                UniformEccentricity(e_min=0.0, e_max=em).sample(key, jnp.ones(20000))
             )
         )(0.9)
         assert jnp.isfinite(g) and jnp.abs(g - expected) < 1e-6
@@ -716,26 +781,24 @@ class TestDistributionProtocols:
         for d in (LogUniformPeriod(), LogNormalPeriod(), SanaOBPeriod()):
             assert isinstance(d, PeriodDistribution), type(d).__name__
 
-    def test_unconditional_eccentricity_conform(self):
-        from progenax.binaries import ThermalEccentricity, UniformEccentricity
+    def test_eccentricity_laws_conform(self):
+        """Every eccentricity law draws from (key, periods, m1, m2)."""
+        from progenax.binaries import (
+            LogisticThermalEccentricity,
+            MoeEccentricity,
+            ThermalEccentricity,
+            UniformEccentricity,
+        )
         from progenax.protocols import EccentricityDistribution
 
-        for d in (ThermalEccentricity(), UniformEccentricity()):
+        laws = (
+            ThermalEccentricity(),
+            UniformEccentricity(),
+            LogisticThermalEccentricity(),
+            MoeEccentricity(),
+        )
+        P, m1 = jnp.array([30.0, 3.0e3]), jnp.array([1.0, 10.0])
+        for d in laws:
             assert isinstance(d, EccentricityDistribution), type(d).__name__
-
-    def test_conditional_eccentricity_protocols(self):
-        from progenax.binaries import LogisticThermalEccentricity, MoeEccentricity
-        from progenax.protocols import (
-            ConditionalEccentricityDistribution,
-            EccentricityDistribution,
-            MassPeriodEccentricityDistribution,
-        )
-
-        # Faithful Moe is period+mass conditional; the heuristic is period-conditional.
-        assert isinstance(MoeEccentricity(), MassPeriodEccentricityDistribution)
-        assert isinstance(
-            LogisticThermalEccentricity(), ConditionalEccentricityDistribution
-        )
-        # Neither exposes the full unconditional sample/pdf/cdf/ppf quartet.
-        assert not isinstance(MoeEccentricity(), EccentricityDistribution)
-        assert not isinstance(LogisticThermalEccentricity(), EccentricityDistribution)
+            e = d.sample(jax.random.PRNGKey(0), P, m1, 0.5 * m1)
+            assert e.shape == P.shape and bool(jnp.all((e >= 0.0) & (e < 1.0)))

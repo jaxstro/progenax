@@ -53,8 +53,8 @@ MUST_AUDIT: dict[tuple[str, str], str] = {
     ("IMFParams.log_prob_nll", "alpha3"): "4-segment IMF NLL Fisher channel",
     (
         "IndependentCompanions.sample",
-        "e_max",
-    ): "thermal ecc ceiling THROUGH the full companion assembly (is_binary draw + m2 gate + pytree); complements B5's bare-dist case",
+        "log_P_max",
+    ): "thermal e through the period draw and Roche ceiling, THROUGH the full companion assembly (is_binary draw + m2 gate + pytree); complements B5's bare-dist case",
     ("KeplerElements.from_state", "v_scale"): "state->elements inverse, recovered a",
     ("KeplerElements.to_state", "M0"): "elements->Cartesian M0 column",
     ("KeplerElements.to_state", "a"): "elements->Cartesian a column",
@@ -71,8 +71,8 @@ MUST_AUDIT: dict[tuple[str, str], str] = {
     ("LogUniformPeriod.sample", "log_P_max"): "Opik log-uniform period upper bound",
     (
         "LogisticThermalEccentricity.sample",
-        "e_max",
-    ): "DM91 circular->thermal blend ecc ceiling (FD-target)",
+        "period_scale",
+    ): "DM91 circular->thermal blend times the Roche ceiling, in period (FD-target)",
     ("Maschberger.ppf", "alpha"): "Maschberger inverse-CDF in slope",
     ("Maschberger.ppf", "beta"): "Maschberger inverse-CDF in beta",
     ("Maschberger.ppf", "mu"): "Maschberger inverse-CDF in mu",
@@ -149,8 +149,8 @@ MUST_AUDIT: dict[tuple[str, str], str] = {
     ("Schechter.ppf", "alpha"): "Schechter grid-CDF+Newton inverse in slope",
     (
         "ThermalEccentricity.sample",
-        "e_max",
-    ): "Heggie+1975 thermal f(e)=2e ecc scale (<sqrt u>~2/3 closed-form)",
+        "period_scale",
+    ): "Heggie+1975 thermal f(e)=2e below the Roche ceiling, in period (closed form <sqrt u>(2/3)(1-e_max))",
     (
         "UniformEccentricity.sample",
         "e_max",
@@ -321,8 +321,6 @@ SYMBOL_CATEGORY: dict[str, str] = {
     "IMFProtocol": EXEMPT_PROTOCOL,
     "PeriodDistribution": EXEMPT_PROTOCOL,
     "EccentricityDistribution": EXEMPT_PROTOCOL,
-    "ConditionalEccentricityDistribution": EXEMPT_PROTOCOL,
-    "MassPeriodEccentricityDistribution": EXEMPT_PROTOCOL,
     "BinaryFractionModel": EXEMPT_PROTOCOL,
     "CompanionModel": EXEMPT_PROTOCOL,
     # --- EXEMPT_CONTAINER (dataclass / PyTree containers, not samplers) ---
@@ -385,12 +383,12 @@ SYMBOL_CATEGORY: dict[str, str] = {
     "solve_multimass_limepy": EXEMPT_COVERED_ELSEWHERE,
     "find_alpha_for_masses": EXEMPT_COVERED_ELSEWHERE,
     # Phase-B D4 targets — ALL promoted to AUDITED (B3-B6 cases landed; no holes remain).
-    "LogisticThermalEccentricity": AUDITED,  # B5: DM91 circular->thermal blend ecc ceiling (e_max, Anna A1)
+    "LogisticThermalEccentricity": AUDITED,  # B5: DM91 circular->thermal blend times the Roche ceiling (period scale)
     # SanaOBPeriod / LogNormalPeriod / LogUniformPeriod promoted to AUDITED above (B4)
-    "ThermalEccentricity": AUDITED,  # B5: thermal f(e)=2e ecc scale (e_max, <sqrt u>~2/3 closed-form)
+    "ThermalEccentricity": AUDITED,  # B5: thermal f(e)=2e below the Roche ceiling (period scale, closed form)
     "UniformEccentricity": AUDITED,  # B5: uniform ecc upper bound (e_max, <u>~0.5 closed-form)
     "MoeEccentricity": AUDITED,  # B5: Moe+2017 e through e_max(P) and eta(log P) (period scale, FD-target)
-    "IndependentCompanions": AUDITED,  # B6: thermal e_max through the full companion assembly (FD-target; complements B5)
+    "IndependentCompanions": AUDITED,  # B6: thermal e through the period draw and Roche ceiling in the full assembly (FD-target; complements B5)
     # build_binary_cluster promoted to AUDITED above (B3)
 }
 

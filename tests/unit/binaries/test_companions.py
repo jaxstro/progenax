@@ -23,7 +23,7 @@ DAY = 86400.0 / STELLAR.time_scale_cgs
 G = STELLAR.G
 
 
-def _independent(fbin=0.5, qmin=0.2, e_max=0.99):
+def _independent(fbin=0.5, qmin=0.2):
     from progenax import LogUniformPeriod, ThermalEccentricity
     from progenax.binaries import IndependentCompanions
     from progenax.imf.binary import ConstantBinaryFraction, FlatMassRatio
@@ -32,7 +32,7 @@ def _independent(fbin=0.5, qmin=0.2, e_max=0.99):
         binary_fraction=ConstantBinaryFraction(fbin),
         q_distribution=FlatMassRatio(q_min=qmin),
         period_distribution=LogUniformPeriod(log_P_min=2.0, log_P_max=4.0),
-        eccentricity_distribution=ThermalEccentricity(e_max=e_max),
+        eccentricity_distribution=ThermalEccentricity(),
     )
 
 
@@ -79,7 +79,8 @@ class TestIndependentCompanions:
         Entropy layout: split(key, 5) -> [is_binary, q, P, e, orientation]."""
         from progenax import LogUniformPeriod, ThermalEccentricity
         from progenax.binaries import period_to_semimajor_axis
-        from progenax.imf.binary import ConstantBinaryFraction
+        from progenax.binaries.companions import _sample_mass_ratio
+        from progenax.imf.binary import ConstantBinaryFraction, FlatMassRatio
 
         m1 = jnp.linspace(0.5, 10.0, 64)
         key = jax.random.PRNGKey(7)
@@ -90,10 +91,12 @@ class TestIndependentCompanions:
         # multiplicity
         f_bin = ConstantBinaryFraction(0.5)(m1)
         assert jnp.array_equal(is_binary, jax.random.uniform(kb, (64,)) < f_bin)
-        # eccentricity
-        assert jnp.allclose(el.e, ThermalEccentricity(e_max=0.99).sample(ke, 64))
-        # period -> a (using the SAME m2 the model produced)
+        # period, then the eccentricity up to the Roche ceiling of (m1, m1 q)
         P_exp = LogUniformPeriod(log_P_min=2.0, log_P_max=4.0).sample(kP, 64)
+        q = _sample_mass_ratio(FlatMassRatio(q_min=0.2), kq, m1)
+        e_exp = ThermalEccentricity().sample(ke, P_exp, m1, m1 * q)
+        assert jnp.array_equal(el.e, e_exp)
+        # period -> a (using the SAME m2 the model produced)
         a_exp = period_to_semimajor_axis(P_exp * DAY, m1 + el.m2, G)
         assert jnp.allclose(el.a, a_exp)
 
@@ -124,17 +127,28 @@ class TestIndependentCompanions:
         assert jnp.mean(el_lo.m2 / m_low) > jnp.mean(el_hi.m2 / m_high)
 
     def test_grad_fd_accurate_eccentricity(self):
+        """d mean(e)/d log_P_max runs through the period draw and the Roche ceiling."""
+        from progenax import LogUniformPeriod, ThermalEccentricity
+        from progenax.binaries import IndependentCompanions
+        from progenax.imf.binary import ConstantBinaryFraction, FlatMassRatio
+
         m1 = jnp.full(4000, 2.0)
         key = jax.random.PRNGKey(3)
 
-        def loss(emax):
-            _, el = _independent(e_max=emax).sample(key, m1, G=G, day_in_time_units=DAY)
+        def loss(hi):
+            model = IndependentCompanions(
+                binary_fraction=ConstantBinaryFraction(0.5),
+                q_distribution=FlatMassRatio(q_min=0.2),
+                period_distribution=LogUniformPeriod(log_P_min=2.0, log_P_max=hi),
+                eccentricity_distribution=ThermalEccentricity(),
+            )
+            _, el = model.sample(key, m1, G=G, day_in_time_units=DAY)
             return jnp.mean(el.e)
 
-        ad = jax.grad(loss)(0.9)
-        h = 1e-4
-        fd = (loss(0.9 + h) - loss(0.9 - h)) / (2 * h)
-        assert jnp.abs(ad - fd) / (jnp.abs(ad) + 1e-12) < 1e-3
+        ad = jax.grad(loss)(4.0)
+        fd = [(loss(4.0 + h) - loss(4.0 - h)) / (2 * h) for h in (1e-3, 1e-4)]
+        assert jnp.isfinite(ad) and ad > 0.0
+        assert jnp.abs(ad - fd[1]) <= 2.0 * jnp.abs(fd[0] - fd[1]) + 1e-12
 
     def test_jit(self):
         m1 = jnp.full(100, 1.5)
