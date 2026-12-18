@@ -270,21 +270,28 @@ class EddingtonDF(eqx.Module):
         val = (2.0 * rest) ** (power / 2.0) * self.F(Es) / jnp.sqrt(Es) * dE
         return jnp.where(live[:, None], val, 0.0)
 
-    def speed_moments(self, Psi):
+    def speed_moments(self, Psi, *, fourth: bool = False):
         """``(int w^2 f dw, int w^4 f dw)`` at relative potential ``Psi`` (0 at or
-        below the edge energy). ``rho_DF = 4 pi`` times the first."""
+        below the edge energy). ``rho_DF = 4 pi`` times the first.
+
+        With ``fourth=True`` a third entry ``int w^6 f dw`` follows: the fourth
+        speed moment, which with the second sets the per-star variance of
+        ``w^2`` (the sampling covariance of binned second moments).
+        """
         Psi = jnp.asarray(Psi, dtype=jnp.float64)
         w = jnp.asarray(_GL_W) * jnp.pi / 4.0
+        powers = (1.0, 3.0, 5.0) if fourth else (1.0, 3.0)
 
         def one(P):
             above = P > self.Psi_e
             Ps = jnp.where(above, P, self.cuts[-1])
-            m0 = jnp.sum(self._panel_integrand(Ps, 1.0) @ w)
-            m2 = jnp.sum(self._panel_integrand(Ps, 3.0) @ w)
-            return jnp.where(above, m0, 0.0), jnp.where(above, m2, 0.0)
+            return tuple(
+                jnp.where(above, jnp.sum(self._panel_integrand(Ps, p) @ w), 0.0)
+                for p in powers
+            )
 
-        m0, m2 = jax.vmap(one)(Psi.reshape(-1))
-        return m0.reshape(Psi.shape), m2.reshape(Psi.shape)
+        moments = jax.vmap(one)(Psi.reshape(-1))
+        return tuple(m.reshape(Psi.shape) for m in moments)
 
     def speed_second_moment(self, Psi):
         """``E[w^2 | Psi]`` (0 at or below the edge energy)."""

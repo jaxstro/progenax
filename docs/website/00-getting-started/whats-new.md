@@ -24,6 +24,11 @@ test counts, and PASS statements below should be read with their recorded dates.
   `sample(key, periods, m1, m2)`; the protocols
   `ConditionalEccentricityDistribution` and `MassPeriodEccentricityDistribution`
   are removed, and `sample_mass_dependent_orbits` takes the companion masses.
+- **Fourth speed moment.** `EddingtonDF.speed_moments(Psi, fourth=True)` also
+  returns $\int w^6 f\,dw$, which with the second moment sets the per-star
+  variance of $w^2$ (the sampling covariance of binned second moments, used by
+  the [halo + core demo](../60-science-demos/halo-core.md)). Tested against the
+  exact truncated-Plummer DF to $1.2\times10^{-10}$; the default call is unchanged.
 - **Registry.** Eggleton (1983) Eq. 2 and Table 1 are registered and tested:
   production reproduces the Eq. 2 column to the printed four decimals and the
   integrated lobes to better than 1 per cent.

@@ -75,6 +75,37 @@ def test_plummer_df_reproduces_the_density_above_its_edge_value(plummer10):
     np.testing.assert_allclose(4.0 * np.pi * np.asarray(m0), rho - rho_t, rtol=1e-8)
 
 
+def test_speed_moments_to_fourth_order_match_the_exact_df(plummer10):
+    """int w^{p+1} f dE for p = 1, 3, 5 (int w^2, w^4, w^6 f dw) against adaptive
+    quadrature of the exact truncated-Plummer F, the E^{-1/2} and (Psi - E)^{p/2}
+    end behaviour carried by the quadrature weight, from the centre to 0.8 r_t
+    (measured 1.2e-10, 1.2e-10, 1.1e-10: the DF's own error). The default call is
+    unchanged (two moments)."""
+    pot, df = plummer10
+    Psi = np.asarray(pot.potential(jnp.array([0.05, 0.5, 1.0, 3.0, 8.0])))
+    got = np.stack([np.asarray(m) for m in df.speed_moments(jnp.asarray(Psi), fourth=True)])
+    exact = np.array(
+        [
+            [
+                quad(
+                    lambda E, p=p: 2.0 ** (p / 2.0) * float(_plummer_exact_F(E, 10.0)),
+                    0.0,
+                    P,
+                    weight="alg",
+                    wvar=(-0.5, p / 2.0),
+                    epsabs=0.0,
+                    epsrel=1e-13,
+                    limit=200,
+                )[0]
+                for P in Psi
+            ]
+            for p in (1.0, 3.0, 5.0)
+        ]
+    )
+    np.testing.assert_allclose(got, exact, rtol=1e-9)
+    assert len(df.speed_moments(jnp.asarray(Psi))) == 2
+
+
 @pytest.mark.parametrize("W0", [3.0, 12.0])
 def test_king_df_is_the_lowered_isothermal(W0):
     """King's f ∝ exp(E/s^2) - 1 (shape exact; amplitude free) and its density to

@@ -38,8 +38,8 @@ they are not fresh release qualification. Each demo is a standalone gated CLI in
   - Can IMF slope $\alpha$ be recovered from one cluster’s component counts and kinematics?
   - $(\alpha,\ \delta,\ W_0)$; revised single-catalogue experiment under qualification
 * - [Halo + core](halo-core.md) (B3)
-  - Can a two-family cluster's mass split + anisotropy be recovered?
-  - $(t,\ r_a,\ r_h)$
+  - Can a two-population cluster's mass split, anisotropy radius and halo size be recovered from its stars?
+  - $(t,\ r_a,\ r_h)$ to $0.5$, $0.8$ and $0.5$ per cent from $3\times10^4$ stars; counts set $t$ and $r_h$, velocities $r_a$
 ```
 
 **Batch C** (binaries, environment IMF, structural recovery, diagnostics — paper
@@ -135,7 +135,7 @@ python scripts/demo_cross_engine.py        # B1 (~40 s)
 python scripts/demo_delta_recovery.py      # B2 headline MLE + Fisher (minutes)
 python scripts/demo_delta_recovery.py --run-nuts   # + the ~52 min NUTS corner
 python scripts/demo_delta_recovery_bias.py # B2 wrong-IMF curve + robustness grid
-python scripts/demo_halo_core.py           # B3 (~4 min, MLE-compile-dominated)
+python scripts/demo_halo_core.py           # B3 (~3.5 min; --pulls N adds ~48 s per mock)
 # --- Batch C (binaries, environment IMF, structure, diagnostics) ---
 python scripts/demo_binary_energy_budget.py  # B9 (~2.7 min)
 python scripts/demo_king_concentration.py    # B11 (~6.5 min)

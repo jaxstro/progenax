@@ -109,8 +109,8 @@ estimate hides.
   - The revised single-catalogue count/kinematic experiment remains under its
     stated qualification; older mass-channel gains are historical exposures.
 * - [Halo + core](halo-core.md) (B3)
-  - $(t,\,r_a,\,r_h)$ for a two-family cluster
-  - the three are *near-orthogonal* (Fisher correlations $\sim$0) — a best case, by contrast with B11 below
+  - $(t,\,r_a,\,r_h)$ for a two-population cluster from star counts and shell means of $v_r^2$, $v_t^2$
+  - the three are nearly uncorrelated (largest correlation $+0.008$); for the counts exactly so, since their likelihood factorises into the population split ($t$) and the halo radii ($r_h$). The velocities alone set $r_a$ ($\sigma = 0.023$ pc). A best case, by contrast with B11 below
 * - [King structure and mass](king-concentration.md) (B11)
   - $(W_0,\,r_c)$ from projected **star counts**, $M$ from 500 line-of-sight velocities
   - $\rho(W_0, r_c) = -0.90$: a more-concentrated/smaller-core model mimics the same counts. Tight marginals **hide a strong covariance**, and the velocities do **not** break it: their own ellipse lies along the same ridge and shrinks the counts' ellipse by $0.36\%$. They measure the mass instead
