@@ -34,10 +34,9 @@ step component is below 1e-6 of its standard error.
 Errors of a wrong model: the sampling covariance of the fitted parameters is the
 sandwich H^-1 K H^-1 (H the expected Hessian of -2 ln L at the pseudo-true point,
 K the variance of its gradient under the truth), which equals F^-1 only for a
-correct model. H needs second derivatives of the model; the King and Jeans
-solves allow reverse mode only, so they are central differences of the exact
-reverse-mode Jacobian at steps h and h/2, Richardson-extrapolated, with the
-difference reported as their error.
+correct model. H needs second derivatives of the model: they are exact, forward
+over forward mode through the King and Jeans solves (diffrax.ForwardMode adjoint).
+The fit itself uses the reverse-mode Jacobian.
 
 The proper-motion scan refits the pseudo-true point of the attribution fit for
 N_pm from 200 to 1e5 (500 RVs throughout). A 3 sigma misfit is the N_pm at which
@@ -59,6 +58,7 @@ import shutil
 import sys
 import time
 
+import diffrax
 import equinox as eqx
 import jax
 import jax.numpy as jnp
@@ -92,7 +92,6 @@ W0_TRUE, R_C_TRUE, R_A_TRUE, M_TRUE = 7.0, 1.0, 6.0, 1.0e5
 N_MEM, N_RV, N_PM, EPS_KMS = 1.0e4, 500.0, 2000.0, 1.0
 SEED = 0
 STEP_TOL, MAX_ITER = 1e-6, 100
-H_FD = 1e-3  # difference step in each fitted parameter (W0 and O(1) logarithms)
 P_MIN = 0.01
 P_3SIGMA = 2.0 * stats.norm.sf(3.0)
 N_PM_GRID = np.geomspace(200.0, 1.0e5, 28)
@@ -133,19 +132,24 @@ def weight(W1, n_rv, n_pm):
     return W1 * nmat
 
 
-def make_model(kind, prof_true, edges, e2):
-    """theta -> (ln p_b, mu_b) of an OM model: King density or the true Michie density."""
+def make_model(kind, prof_true, edges, e2, adjoint=None):
+    """theta -> (ln p_b, mu_b) of an OM model: King density or the true Michie density.
+
+    adjoint=None differentiates the ODE solves in reverse mode (the fit);
+    diffrax.ForwardMode() in forward mode, which nests for exact second derivatives
+    (the sandwich)."""
     E = jnp.asarray(edges)
 
     def model(theta):
         if kind == "king":
             W0, ln_rc, ln_ra, ln_M = theta
-            prof = KingProfile.from_W0_rc(W0=W0, r_c=jnp.exp(ln_rc))
+            prof = KingProfile.from_W0_rc(W0=W0, r_c=jnp.exp(ln_rc), adjoint=adjoint)
         else:
             ln_ra, ln_M = theta
             prof = prof_true
         m = binned_sky_moments(
-            jeans_moment_source(prof, jnp.exp(ln_ra), jnp.exp(ln_M), G, N=1.0), E
+            jeans_moment_source(prof, jnp.exp(ln_ra), jnp.exp(ln_M), G, N=1.0,
+                                adjoint=adjoint), E
         )
         return jnp.log(m.number) - jnp.log(jnp.sum(m.number)), m.second + e2
 
@@ -196,19 +200,6 @@ def make_fitter(model):
 # --------------------------------------------------------------------------- #
 # Sandwich covariance of a misspecified fit
 # --------------------------------------------------------------------------- #
-def second_derivatives(jac, theta, h):
-    """Central differences of the exact Jacobian: d/d theta_j of every column,
-    for (ln p, mu), with the new derivative index last."""
-    eye = np.eye(theta.size)
-    plus = [jac(theta + h * e) for e in eye]
-    minus = [jac(theta - h * e) for e in eye]
-    return [
-        np.stack([(np.asarray(a[part]) - np.asarray(b[part])) / (2.0 * h)
-                  for a, b in zip(plus, minus)], axis=-1)
-        for part in range(2)
-    ]
-
-
 def sandwich(model, theta, tr):
     """H^-1 K H^-1 at the pseudo-true point, with the H pieces per channel.
 
@@ -221,10 +212,12 @@ def sandwich(model, theta, tr):
                                        + sum_b p_b J_cb^T W1_cb J_cb],
       H   = -2 N_mem sum_b p_b d2 ln p_b
             + 2 sum_c N_c sum_b p_b [J^T W1 J - (W1 d) . d2 mu]_cb.
-    For a correct model (d = 0, p_hat = p) these are 4F and 2F.
+    For a correct model (d = 0, p_hat = p) these are 4F and 2F. ``model`` must be
+    the forward-mode model: J and d2 are jacfwd and jacfwd(jacfwd), both exact.
     """
-    jac = jax.jit(jax.jacrev(model))
-    Jl, Jm = (np.asarray(x) for x in jac(theta))
+    jac = jax.jacfwd(model)
+    Jl, Jm = (np.asarray(x) for x in jax.jit(jac)(theta))
+    D2l, D2m = (np.asarray(x) for x in jax.jit(jax.jacfwd(jac))(theta))
     _, mu = jax.jit(model)(theta)
     p, W1 = tr["p"], tr["W1"]
     d = tr["mu"] - np.asarray(mu)
@@ -249,18 +242,14 @@ def sandwich(model, theta, tr):
         K = K + Nc * (V(g, g) + V(Jl, g) + V(g, Jl) + JWJ)
     K = 4.0 * K
 
-    th = np.asarray(theta)
-    Dh = second_derivatives(jac, th, H_FD)
-    Dh2 = second_derivatives(jac, th, H_FD / 2.0)
-    rich = [(4.0 * b - a) / 3.0 for a, b in zip(Dh, Dh2)]
-    H_r = pieces(*rich)
-    cov = {}
-    for tag, Hp in (("richardson", H_r), ("h/2", pieces(*Dh2))):
-        Hi = np.linalg.inv(sum(Hp.values()))
-        cov[tag] = Hi @ K @ Hi
-    sd = np.sqrt(np.diag(cov["richardson"]))
-    sd_err = np.abs(np.sqrt(np.diag(cov["h/2"])) - sd)
-    return dict(cov=cov["richardson"], sd=sd, sd_err=sd_err, H=H_r, d=d, Jm=Jm)
+    H = pieces(D2l, D2m)
+    Hi = np.linalg.inv(sum(H.values()))
+    cov = Hi @ K @ Hi
+    # One scale for both arrays: with the density fixed (the Michie-density model)
+    # the counts do not depend on theta and D2l is exactly zero.
+    sym = max(float(np.max(np.abs(x - np.swapaxes(x, -1, -2)))) for x in (D2l, D2m)) / max(
+        float(np.max(np.abs(x))) for x in (D2l, D2m))
+    return dict(cov=cov, sd=np.sqrt(np.diag(cov)), H=H, d=d, Jm=Jm, hess_asym=sym)
 
 
 # --------------------------------------------------------------------------- #
@@ -445,7 +434,7 @@ def main():
                                                   jnp.asarray(tr["mu"]), jnp.asarray(Wn_exp)))
         lam = dict(counts=c - obj_true_counts, los=lo, pm=pm)
         lam["total"] = sum(lam.values())
-        sw = sandwich(models[kind], th, tr)
+        sw = sandwich(make_model(kind, prof, edges, tr["e2"], diffrax.ForwardMode()), th, tr)
         th = np.asarray(th)
         fits[kind] = dict(theta=th, F=np.asarray(F), lam=lam, sw=sw, k=th.size,
                           mu=tr["mu"] - sw["d"])
@@ -453,9 +442,9 @@ def main():
         print(f"\n  pseudo-true, {kind} density: {int(it)} scoring steps, last "
               f"{float(last):.1e} sigma [{'PASS' if conv else 'FAIL'}]  "
               f"({time.perf_counter() - t0:.0f} s)")
-        for nm, v, a, b, be in zip(names[kind], th, sd_f, sw["sd"], sw["sd_err"]):
-            print(f"    {nm:7s} {v:9.4f}   Fisher sd {a:.4f}   sandwich sd {b:.4f} "
-                  f"(difference error {be:.1e})")
+        for nm, v, a, b in zip(names[kind], th, sd_f, sw["sd"]):
+            print(f"    {nm:7s} {v:9.4f}   Fisher sd {a:.4f}   sandwich sd {b:.4f}")
+        print(f"    exact second derivatives: asymmetry {sw['hess_asym']:.1e} of their size")
         print(f"    lambda = {lam['total']:.2f} (counts {lam['counts']:.2f}, los {lam['los']:.2f}, "
               f"pm {lam['pm']:.2f}); expected chi2 = {dof - th.size + lam['total']:.1f} "
               f"for {dof - th.size} dof")

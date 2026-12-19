@@ -117,18 +117,18 @@ degrees of freedom.
 surveys is the sandwich covariance $H^{-1} K H^{-1}$, with $H$ the expected
 Hessian of $-2\ln L$ at $\theta_*$ and $K$ the variance of its gradient under
 the true model; it equals the inverse Fisher matrix only when the model is
-correct. $H$ needs second derivatives of the model. The King and Jeans solves
-are differentiable in reverse mode only, so $H$ is a central difference of the
-exact reverse-mode Jacobian at steps $10^{-3}$ and $5\times10^{-4}$,
-Richardson-extrapolated. The difference between the two changes each standard
-deviation by less than $10^{-8}$.
+correct. $H$ needs second derivatives of the model. They are exact: forward-mode
+differentiation nested twice through the King and Jeans solves. (The fit uses the
+reverse-mode Jacobian, which is cheaper for one derivative.) The second-derivative
+arrays are symmetric to $1.4\times10^{-13}$ of their size, and every standard deviation
+equals the earlier Richardson-extrapolated difference estimate to the digits shown.
 
 All fits are Fisher scoring inside one compiled loop, stopped when every
 component of the step is below $10^{-6}$ of its standard error.
 
 ## Retained result (2026-12-18)
 
-Measured 2026-12-18 (CPU, float64, wall 5.8 min; Progenax
+Measured 2026-12-18 (CPU, float64, wall 4.7 min; Progenax
 `fix/v0.1-hardening-2`, run from `scripts/demo_anisotropy.py`, ALL PASS).
 
 ```{list-table} Pseudo-true fits of the OM model to the Michie cluster

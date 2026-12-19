@@ -145,7 +145,7 @@ python scripts/demo_diff_diagnostics.py      # B10 (~90 s)
 python scripts/demo_birth_environment.py     # B5 (~10 s)
 python scripts/demo_binary_mass_function.py  # B4 (ZAMS relations in-package via progenax.stellar)
 python scripts/demo_binary_dynamical_mass.py # B12 (~90 s; kinematic companion to B4)
-python scripts/demo_anisotropy.py            # B6 (~6 min)
+python scripts/demo_anisotropy.py            # B6 (~5 min)
 python scripts/demo_tidal_radius.py          # B7 (~2.5 min)
 python scripts/demo_rotation.py              # B8 (~30 s)
 ```
