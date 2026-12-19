@@ -259,12 +259,15 @@ class EddingtonDF(eqx.Module):
         v = (jnp.asarray(chebyshev_lobatto(n_df)) + 1.0) / 2.0
         E_nodes = a + (b - a) * v[None] ** 2
         I, Ic = eddington_integral(solution, j, E_nodes, r_a)
-        self.coeffs = chebyshev_coefficients(I)
+        live = (b > a)[:, 0]
+        # a zero-width panel holds no energies: zero coefficients, so an energy
+        # assigned to it (only one below the support, where F is masked to 0) gives
+        # a finite value and not the integral's value at a degenerate node set
+        self.coeffs = jnp.where(live[:, None], chebyshev_coefficients(I), 0.0)
         self.slope = slope
         self.Psi_e = Psi_e
         # Errors relative to each panel's own scale (zero-width panels excluded).
         F = I + slope * self._ratio(E_nodes)
-        live = (b > a)[:, 0]
         scale = jnp.where(live, jnp.max(jnp.abs(F), axis=1), 1.0)
         self.quad_error = jnp.max(
             jnp.where(live, jnp.max(jnp.abs(I - Ic), axis=1) / scale, 0.0)
@@ -291,7 +294,10 @@ class EddingtonDF(eqx.Module):
         p = jnp.clip(jnp.searchsorted(self.cuts, E, side="right") - 1, 0, P - 1)
         a, b = self.cuts[p], self.cuts[p + 1]
         width = jnp.where(b > a, b - a, 1.0)
-        v = jnp.sqrt((E - a) / width)
+        # E below the panel only where it is below the support (masked below);
+        # keep the masked branch finite: XLA may recompute E in another fusion
+        # with different rounding, so a NaN there would reach the kept branch
+        v = jnp.sqrt(jnp.where(E > a, E - a, 0.0) / width)
         val = chebyshev_evaluate(self.coeffs[p], 2.0 * v - 1.0)
         return jnp.where(E > self.Psi_e, val, 0.0)
 
