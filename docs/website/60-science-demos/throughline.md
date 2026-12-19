@@ -97,7 +97,7 @@ estimate hides.
   - $\rho(W_0, r_c) = -0.90$: a more-concentrated/smaller-core model mimics the same counts. Tight marginals **hide a strong covariance**, and the velocities do **not** break it: their own ellipse lies along the same ridge and shrinks the counts' ellipse by $0.36\%$. They measure the mass instead
 * - [Anisotropy](anisotropy.md) (B6)
   - the Osipkov–Merritt $r_a$ from counts, 500 RVs and 2000 proper motions of a *Michie* cluster
-  - the OM fit puts $r_a$ at $11.0$ pc against the Michie $6$ pc ($5.1\sigma$, sandwich errors) while its $\chi^2$ is only $\lambda = 4.4$ above the truth on 41 degrees of freedom; a $3\sigma$ rejection needs $1.5\times10^4$ proper motions. "The cluster has anisotropy radius $X$" is meaningless without naming the DF family
+  - the OM fit recovers the radius where $\beta = 1/2$ ($11.0$ pc against $9.99$, $0.8\sigma$, sandwich errors), but its fixed shape puts $\beta$ at the half-mass radius at $0.13\pm0.03$ against $0.23$ ($3.7\sigma$), while its $\chi^2$ is only $\lambda = 4.4$ above the truth on 41 degrees of freedom; a $3\sigma$ rejection needs $1.5\times10^4$ proper motions. The two families' $r_a$ are different parameters: compare $\beta(r)$, not $r_a$
 ```
 
 ## Degenerate — the Fisher matrix is rank-deficient
@@ -151,7 +151,9 @@ generative physics and the recovered parameter shifts by a quantifiable amount.
 In B2d a slope assumed $0.1$ too steep moves $W_0$ by $16\sigma$ and $\delta$ by
 $3\sigma$ at $10^5$ stars, and the data see it: the component split rejects that
 slope with $1.9\times10^3$ stars. B6 adds that the shift need not show in the goodness of fit: at the demo's
-survey size the wrong anisotropy model fits as well as the true one.
+survey size the wrong anisotropy model fits as well as the true one, recovers the
+radius where orbits turn radial, and still misstates $\beta$ at the half-mass
+radius by $3.7$ of its own standard deviations.
 
 ## Honest diagnostics — what the observables actually carry
 

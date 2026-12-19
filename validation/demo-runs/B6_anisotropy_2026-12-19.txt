@@ -2,29 +2,33 @@
 B6: OSIPKOV-MERRITT FITTED TO A MICHIE CLUSTER
 ==============================================================================
   truth: Michie W0=7.0, r_c=1.0 pc, r_a=6.0 pc, M=1e+05 Msun; r_t = 108.15 pc; 11 annuli; p_b = [0.021 0.052 0.087 0.104 0.117 0.12  0.105 0.103 0.079 0.073 0.138]
-  Michie beta(r): 1/2 at r = 9.99 pc (OM: beta = 1/2 at r = r_a); peak 0.820 at r = 55.3 pc; 0 at r_t
-  pseudo-true, king density: 19 scoring steps, last 4.7e-07 sigma [PASS]  (138 s)
+  Michie beta(r): 1/2 at r_1/2 = 9.988 pc (its own parameter r_a = 6.0 pc; OM: beta = 1/2 at r = r_a); peak 0.820 at r = 55.22 pc (d beta/dr = 0); 0 at r_t
+  mass inside r: 10% at 1.08 pc, 50% at 4.24 pc, 90% at 20.98 pc
+  pseudo-true, king density: 19 scoring steps, last 4.7e-07 sigma [PASS]  (112 s)
     W0         7.7598   Fisher sd 0.0481   sandwich sd 0.0368
     ln r_c    -0.1979   Fisher sd 0.0317   sandwich sd 0.0231
     ln r_a     2.3295   Fisher sd 0.0884   sandwich sd 0.1051
     ln M      11.5322   Fisher sd 0.0236   sandwich sd 0.0235
     exact second derivatives: asymmetry 1.4e-13 of their size
     lambda = 229.56 (counts 221.84, los 1.19, pm 6.54); expected chi2 = 268.6 for 39 dof
-  pseudo-true, michie density: 11 scoring steps, last 2.0e-07 sigma [PASS]  (217 s)
+  pseudo-true, michie density: 11 scoring steps, last 2.0e-07 sigma [PASS]  (173 s)
     ln r_a     2.4006   Fisher sd 0.0981   sandwich sd 0.1188
     ln M      11.5064   Fisher sd 0.0228   sandwich sd 0.0229
     exact second derivatives: asymmetry 2.0e-17 of their size
     lambda = 4.39 (counts 0.00, los 0.36, pm 4.03); expected chi2 = 45.4 for 41 dof
-  king: r_a = 10.27 pc vs 6.0; ln r_a offset 6.1 Fisher sigma, 5.1 sandwich sigma
-  michie: r_a = 11.03 pc vs 6.0; ln r_a offset 6.2 Fisher sigma, 5.1 sandwich sigma
+  the radius where orbits turn radial, and beta(r) where the stars are:
+  OM on the king density: r_a = 10.27 +- 1.08 pc (sandwich) vs r_1/2 = 9.99 pc: ln offset +0.0281 = +0.32 Fisher sigma, +0.27 sandwich sigma
+    beta at r10, r50, r90, r_1/2, r_peak: 0.028 vs 0.011 +- 0.002 (-7.2), 0.228 vs 0.146 +- 0.026 (-3.1), 0.708 vs 0.807 +- 0.033 (+3.0), 0.500 vs 0.486 +- 0.053 (-0.3), 0.820 vs 0.967 +- 0.007 (+21.6)
+  OM on the michie density: r_a = 11.03 +- 1.31 pc (sandwich) vs r_1/2 = 9.99 pc: ln offset +0.0992 = +1.01 Fisher sigma, +0.83 sandwich sigma
+    beta at r10, r50, r90, r_1/2, r_peak: 0.028 vs 0.010 +- 0.002 (-8.0), 0.228 vs 0.129 +- 0.027 (-3.7), 0.708 vs 0.783 +- 0.040 (+1.9), 0.500 vs 0.451 +- 0.059 (-0.8), 0.820 vs 0.962 +- 0.009 (+16.2)
   OM on the Michie density: lambda per PM star 2.02e-03, per RV star 7.10e-04
   scan N_PM = 200-1e+05: lambda = 0.76 at 200, 1.37 at 502, 2.90 at 1261, 6.74 at 3166, 16.39 at 7951, 40.62 at 19965, 101.45 at 50132; pseudo-true r_a 11.01-11.03 pc
   a 3 sigma misfit in half of surveys (median chi2_41 > 70.7) needs lambda = 30.6: N_PM = 1.49e+04 with 500 RVs
-  (243 s)
-  mock drawn (250 s)
+  (192 s)
+  mock drawn (197 s)
   mock (seed 0): truth chi2_43 = 44.6 (counts 13.3, means 31.3), p = 0.406 [PASS]
     king density: 14 steps [PASS]; r_a = 9.99 pc; -2 ln L above the truth by +264.81 (lambda 229.56)
     michie density: 10 steps [PASS]; r_a = 10.78 pc; -2 ln L above the truth by +7.20 (lambda 4.39)
-  (278 s)
-  wall 281 s
+  (213 s)
+  wall 215 s
   B6 DEMO: ALL PASS

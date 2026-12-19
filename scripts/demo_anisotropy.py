@@ -5,8 +5,12 @@ Anisotropy comes in different forms. The Osipkov-Merritt (OM) model makes the DF
 function of Q = E - L^2 / (2 r_a^2) only, so beta(r) = r^2 / (r^2 + r_a^2) for any
 density. The Michie (1963) anisotropic King DF, f ~ exp(-L^2 / (2 r_a^2 s^2))
 [exp(E/s^2) - 1], is not of that form: its beta(r) rises from the centre, peaks
-and falls back to 0 at the tidal radius. This demo asks what an observer infers
-about r_a when they fit the OM form to a Michie cluster.
+and falls back to 0 at the tidal radius. The two r_a are different parameters:
+the Michie r_a = 6 pc of the truth gives beta = 1/2 at r = 9.99 pc, while the OM
+r_a is by definition the radius where beta = 1/2. This demo asks what an observer
+who fits the OM form to a Michie cluster infers about the anisotropy profile: the
+radius r_1/2 where orbits turn from isotropic to radial (beta = 1/2), the profile
+beta(r) where the stars are, and when the data reveal that the OM form is wrong.
 
 Truth: Michie DF, W0 = 7, r_c = 1 pc, r_a = 6 pc, M = 1e5 Msun.
 Data (design of the methods paper, chosen 2026-12-15): N_mem = 1e4 member
@@ -44,6 +48,13 @@ the median goodness-of-fit chi^2 (non-central, lambda) exceeds the 3 sigma point
 of the central chi^2.
 
 One mock catalogue is drawn from the Michie DF and fitted with both models.
+
+Prediction (written before the rebuilt run, from the previous run's pseudo-true
+points, which this design does not change): OM r_a = 11.03 pc on the Michie density
+and 10.27 pc on the King density against r_1/2 = 9.99 pc, i.e. +0.83 and +0.26
+sandwich sigma; beta(r) within about 1 sigma of the truth at the radii holding 10
+to 90 per cent of the mass, and far from it beyond the Michie peak near 55 pc,
+where few stars are.
 
 Gates (exit 0 = all pass):
   * every fit converges (step < 1e-6 sigma within 100 iterations);
@@ -297,6 +308,15 @@ def beta_michie(prof, r):
     return np.asarray(_beta_michie(prof, jnp.asarray(r)))
 
 
+_dbeta_dr = eqx.filter_jit(jax.vmap(jax.grad(lambda r, prof: _beta_michie(prof, r)), in_axes=(0, None)))
+
+
+def beta_om(r, ln_ra):
+    """OM beta(r) = r^2 / (r^2 + r_a^2) and its derivative in ln r_a."""
+    b = r**2 / (r**2 + np.exp(2.0 * ln_ra))
+    return b, -2.0 * b * (1.0 - b)
+
+
 def tex_sci(x, digits=2):
     """x as LaTeX m \\times 10^{e} with `digits` significant figures."""
     e = int(np.floor(np.log10(abs(x))))
@@ -306,7 +326,7 @@ def tex_sci(x, digits=2):
     return rf"{m:.{digits - 1}f}\times10^{{{e}}}"
 
 
-def make_figure(prof, edges, tr, fits, mock, scan):
+def make_figure(prof, edges, tr, fits, mock, scan, radii):
     import matplotlib.pyplot as plt
     from matplotlib.gridspec import GridSpec
 
@@ -321,11 +341,17 @@ def make_figure(prof, edges, tr, fits, mock, scan):
 
     ax = fig.add_subplot(outer[0, 0])
     r = np.geomspace(0.05, 0.995 * float(prof.r_t), 300)
-    ax.semilogx(r, beta_michie(prof, r), color="k", lw=1.8, label="Michie truth\n$r_a=6$ pc")
+    ax.axvspan(radii["r10"], radii["r90"], color="0.92", lw=0)
+    ax.semilogx(r, beta_michie(prof, r), color="k", lw=1.8,
+                label=r"Michie truth" + "\n" + rf"$\beta=1/2$ at ${radii['r_half']:.2f}$ pc")
     for kind, f in fits.items():
-        ra = float(np.exp(f["theta"][-2]))
-        ax.semilogx(r, r**2 / (r**2 + ra**2), color=colors[kind], lw=1.4, ls="--",
-                    label=f"{labels[kind]}\n$r_a={ra:.1f}$ pc")
+        b, db = beta_om(r, f["theta"][-2])
+        sd = f["sw"]["sd"][-2]
+        ax.fill_between(r, b - db * sd, b + db * sd, color=colors[kind], alpha=0.18, lw=0)
+        ax.semilogx(r, b, color=colors[kind], lw=1.4, ls="--",
+                    label=f"{labels[kind]}\n$r_a={np.exp(f['theta'][-2]):.1f}$ pc")
+    ax.axhline(0.5, color="0.6", lw=0.7, ls=":")
+    ax.axvline(radii["r_half"], color="0.4", lw=0.8, ls=":")
     ax.set_xlabel(r"$r$ [pc]")
     ax.set_ylabel(r"$\beta(r)$")
     ax.set_ylim(-0.02, 1.05)
@@ -408,9 +434,19 @@ def main():
     bg = beta_michie(prof, rg)
     i_pk = int(np.argmax(bg))
     r_half = optimize.brentq(lambda r: float(beta_michie(prof, np.array([r]))[0]) - 0.5,
-                             rg[0], rg[i_pk])
-    print(f"  Michie beta(r): 1/2 at r = {r_half:.2f} pc (OM: beta = 1/2 at r = r_a); "
-          f"peak {bg[i_pk]:.3f} at r = {rg[i_pk]:.1f} pc; 0 at r_t")
+                             rg[0], rg[i_pk], xtol=1e-13, rtol=1e-14)
+    r_peak = optimize.brentq(lambda r: float(_dbeta_dr(jnp.array([r]), prof)[0]),
+                             rg[i_pk - 1], rg[i_pk + 1], xtol=1e-13, rtol=1e-14)
+    b_peak = float(beta_michie(prof, np.array([r_peak]))[0])
+    rmass = {f"r{int(100 * q)}": optimize.brentq(lambda r: float(prof.cdf(jnp.asarray(r))) - q,
+                                                 1e-3, float(prof.r_t), xtol=1e-13, rtol=1e-14)
+             for q in (0.1, 0.5, 0.9)}
+    radii = dict(r_half=r_half, r_peak=r_peak, **rmass)
+    print(f"  Michie beta(r): 1/2 at r_1/2 = {r_half:.3f} pc (its own parameter r_a = "
+          f"{R_A_TRUE} pc; OM: beta = 1/2 at r = r_a); peak {b_peak:.3f} at r = {r_peak:.2f} pc "
+          f"(d beta/dr = 0); 0 at r_t")
+    print(f"  mass inside r: 10% at {rmass['r10']:.2f} pc, 50% at {rmass['r50']:.2f} pc, "
+          f"90% at {rmass['r90']:.2f} pc")
     n_exp = N_MEM * tr["p"]
     Wn_exp = weight(tr["W1"], N_RV * tr["p"], N_PM * tr["p"])
     obj_true_counts = -2.0 * np.sum(n_exp * np.log(tr["p"]))
@@ -449,13 +485,23 @@ def main():
               f"pm {lam['pm']:.2f}); expected chi2 = {dof - th.size + lam['total']:.1f} "
               f"for {dof - th.size} dof")
 
+    print("\n  the radius where orbits turn radial, and beta(r) where the stars are:")
+    r_cmp = np.array([rmass["r10"], rmass["r50"], rmass["r90"], r_half, r_peak])
+    b_true = beta_michie(prof, r_cmp)
     for kind in ("king", "michie"):
         f = fits[kind]
         i = names[kind].index("ln r_a")
-        dln = f["theta"][i] - ln(R_A_TRUE)
-        print(f"  {kind}: r_a = {np.exp(f['theta'][i]):.2f} pc vs {R_A_TRUE}; ln r_a offset "
-              f"{dln / np.sqrt(np.linalg.inv(f['F'])[i, i]):.1f} Fisher sigma, "
-              f"{dln / f['sw']['sd'][i]:.1f} sandwich sigma")
+        sd = f["sw"]["sd"][i]
+        dln = f["theta"][i] - ln(r_half)
+        f["half_pull"] = dln / sd
+        print(f"  OM on the {kind} density: r_a = {np.exp(f['theta'][i]):.2f} +- "
+              f"{np.exp(f['theta'][i]) * sd:.2f} pc (sandwich) vs r_1/2 = {r_half:.2f} pc: "
+              f"ln offset {dln:+.4f} = {dln / np.sqrt(np.linalg.inv(f['F'])[i, i]):+.2f} Fisher "
+              f"sigma, {dln / sd:+.2f} sandwich sigma")
+        b, db = beta_om(r_cmp, f["theta"][i])
+        print("    beta at r10, r50, r90, r_1/2, r_peak: "
+              + ", ".join(f"{bt:.3f} vs {bo:.3f} +- {abs(d) * sd:.3f} ({(bo - bt) / (abs(d) * sd):+.1f})"
+                          for bt, bo, d in zip(b_true, b, db)))
     mi = fits["michie"]
     print(f"  OM on the Michie density: lambda per PM star {mi['lam']['pm'] / N_PM:.2e}, "
           f"per RV star {mi['lam']['los'] / N_RV:.2e}")
@@ -511,7 +557,7 @@ def main():
               f"(lambda {fits[kind]['lam']['total']:.2f})")
 
     print(f"  ({time.perf_counter() - t0:.0f} s)")
-    make_figure(prof, edges, tr, fits, mock, scan)
+    make_figure(prof, edges, tr, fits, mock, scan, radii)
     print(f"\n  wall {time.perf_counter() - t0:.0f} s")
     print("  B6 DEMO: ALL PASS" if ok else "  B6 DEMO: FAILED")
     return 0 if ok else 1

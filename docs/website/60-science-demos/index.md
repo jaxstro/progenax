@@ -70,8 +70,8 @@ seeds + methods showcases):
   - Remove the binary-inflated virial-mass bias?
   - yes — from the velocity wings ($1.28\times$ bias removed; dispersion-only is rank-1)
 * - [Anisotropy](anisotropy.md) (B6)
-  - What does an Osipkov–Merritt fit say about a Michie cluster's $r_a$?
-  - $r_a=11.0$ pc vs true $6$ ($5.1\sigma$) with no visible misfit; rejecting OM at $3\sigma$ needs $1.5\times10^4$ proper motions
+  - What does an Osipkov–Merritt fit say about a Michie cluster's anisotropy?
+  - the radius where $\beta=1/2$: $11.0$ pc vs true $10.0$ ($0.8\sigma$); but $\beta$ at the half-mass radius $0.13\pm0.03$ vs true $0.23$ ($3.7\sigma$), with no visible misfit; rejecting OM at $3\sigma$ needs $1.5\times10^4$ proper motions
 * - [Tidal radius](tidal-radius.md) (B7)
   - Recover $r_t$ from the outskirts, edge shape unknown?
   - yes: $\sigma(r_t)/r_t=5.8\%$ ($1.6\%$ if $g$ were known)
