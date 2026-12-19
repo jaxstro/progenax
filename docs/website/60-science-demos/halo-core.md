@@ -350,10 +350,21 @@ $0.0028$ in $t$ and $0.0093$ pc in $r_h$.
   the information in the stars: an unbinned likelihood of each star's radius
   and velocity would also use the shape of the velocity distribution. The fit
   uses all the information these statistics carry.
-- **No tidal boundary.** Both populations extend to infinity, as an isolated
-  cluster would. A cluster in a host galaxy is limited by its tide; modelling
-  that edge as an equilibrium needs a DF-defined lowered model (King, Michie,
-  LIMEPY), not a cut through a prescribed density.
+- **No tidal boundary, and a steep envelope.** Both populations extend to
+  infinity, as an isolated cluster would, and fall as $r^{-5}$. Young clusters
+  are shallower: {cite:t}`ElsonFallFreeman1987` measure projected slopes
+  $2.2 \le \gamma \le 3.2$ (median $2.6$, a 3-D index of $3.6$) and argue that
+  many of these envelopes reach beyond the eventual tidal radius, with up to
+  half the mass unbound. An untruncated equilibrium at the median slope would
+  place 13 per cent of the halo's mass beyond $20$ pc, close to this cluster's
+  Jacobi radius near the Sun ($\approx 36$ pc), and treat it as bound and
+  steady. An equilibrium demo therefore uses the steep Plummer limit. The
+  recovery tested here does not depend on the slope: the counts set $t$ and
+  $r_h$ and the velocities set $r_a$ for any prescribed density. A tidally
+  limited cluster with a shallow envelope inside its edge needs a DF-defined
+  lowered model (King, Michie, LIMEPY) sharing the potential with the other
+  populations, not a cut through a prescribed density; that is planned as a
+  library capability.
 ```
 
 ## How to run
@@ -366,7 +377,7 @@ env -u VIRTUAL_ENV uv run --no-sync python scripts/demo_halo_core.py --pulls 200
 ## References
 
 The Plummer model
-{cite:t}`Plummer1911`; Osipkov–Merritt anisotropy {cite:t}`Merritt1985`; the
+{cite:t}`Plummer1911`; the observed envelope slopes {cite:t}`ElsonFallFreeman1987`; Osipkov–Merritt anisotropy {cite:t}`Merritt1985`; the
 anisotropy parameter {cite:t}`BinneyMamon1982`; Eddington inversion
 {cite:t}`BinneyTremaine2008`. The Engine B construction and its validation are
 documented at [Engine B (Eddington)](../50-validation/engine-b-eddington.md)
