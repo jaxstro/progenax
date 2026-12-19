@@ -32,7 +32,11 @@ from jaxstro.numerics.rootfinding import certified_ppf
 from jaxtyping import Array, Float, PRNGKeyArray
 
 from progenax.kinematics.eddington import assign_om_directions
-from progenax.kinematics.eddington_df import DF_RTOL, EddingtonDF, component_edge
+from progenax.kinematics.eddington_df import (
+    DF_RTOL,
+    EddingtonDF,
+    component_radial_integral,
+)
 from progenax.profiles.density_poisson import _untruncated_mass, derive_r_t
 from progenax.profiles.shared_poisson import SharedPoissonSolution
 
@@ -241,9 +245,33 @@ def engine_b_radii(state: _EngineBState, probabilities, components):
         return 4.0 * jnp.pi * r**2 * rho / jnp.sum(pick * sol.mass_fractions)
 
     zero = jnp.zeros((), dtype=jnp.float64)
-    return jax.vmap(
-        lambda u, pick: certified_ppf(cdf, (pot, pick), u, zero, pot.r_t, pdf=pdf)
+    if not pot.infinite:
+        return jax.vmap(
+            lambda u, pick: certified_ppf(cdf, (pot, pick), u, zero, pot.r_t, pdf=pdf)
+        )(probabilities, selector)
+
+    # Untruncated: solve in t = r/(r + r_s) on [0, 1] (t = 1 is r = inf, where the
+    # CDF is exactly 1 and the density in t, 4 pi r^2 rho (r + r_s)^2/r_s, is 0 for
+    # rho = o(r^-4)).
+    def r_of(t, sol):
+        inner = t < 1.0
+        ts = jnp.where(inner, t, 0.5)
+        return jnp.where(inner, sol.r_s * ts / (1.0 - ts), jnp.inf)
+
+    def cdf_t(t, params):
+        return cdf(r_of(t, params[0]), params)
+
+    def pdf_t(t, params):
+        sol = params[0]
+        inner = t < 1.0
+        r = jnp.where(inner, r_of(t, sol), sol.r_s)
+        return jnp.where(inner, pdf(r, params) * (r + sol.r_s) ** 2 / sol.r_s, 0.0)
+
+    one = jnp.ones((), dtype=jnp.float64)
+    t = jax.vmap(
+        lambda u, pick: certified_ppf(cdf_t, (pot, pick), u, zero, one, pdf=pdf_t)
     )(probabilities, selector)
+    return r_of(t, pot)
 
 
 def engine_b_star_velocities(
@@ -337,16 +365,14 @@ def engine_b_component_virials(
     dimensionless: the velocity scale and the total mass cancel in T_j/|W_j|.
     """
     pot = state.potential
-    J = state.n_comp
-    edges = [component_edge(pot, k) for k in range(J)]
 
     Qs = []
-    for j in range(J):
+    for j in range(state.n_comp):
         finite = jnp.isfinite(state.r_a_j[j])
         ra_safe = jnp.where(finite, state.r_a_j[j], 1.0)
 
         def integrand(r, args):
-            df_j = args
+            df_j, finite, ra_safe = args
             Psi, M = pot.potential_and_mass(r)
             m0, m2 = df_j.speed_moments(Psi)
             inv_st2 = jnp.where(finite, 1.0 / (1.0 + (r / ra_safe) ** 2), 1.0)
@@ -356,12 +382,13 @@ def engine_b_component_virials(
             potential = -4.0 * jnp.pi * m0 * inv_st2 * M * 4.0 * jnp.pi * r
             return jnp.stack([kinetic * shell, potential], axis=-1)
 
+        domain, mapped = component_radial_integral(pot, j, integrand)
         res = quad.integrate(
-            integrand,
+            mapped,
             # Other components' edges only kink Psi'' (M(<r) is continuous), and
             # this component's moments vanish continuously at its own edge.
-            quad.Interval(jnp.zeros(()), edges[j]),
-            args=state.component_df(j),
+            domain,
+            args=(state.component_df(j), finite, ra_safe),
             method=quad.GaussKronrod(21),
             epsabs=0.0,
             epsrel=_VIRIAL_RTOL,

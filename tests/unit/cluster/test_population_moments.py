@@ -50,6 +50,7 @@ def test_engine_b_population_moments_against_polynomial_df(anisotropic):
         potential = SimpleNamespace(
             profiles=(PlummerProfile(r_h=1.0), PlummerProfile(r_h=1.0)),
             r_t=jnp.asarray(1.0),
+            infinite=False,
             mass_fractions=fractions,
             potential=lambda r: jnp.full_like(r, 0.7),
             component_density=lambda r: fractions / (4 * jnp.pi * r[..., None] ** 2),

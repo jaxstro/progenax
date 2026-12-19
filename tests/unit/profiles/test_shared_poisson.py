@@ -195,3 +195,74 @@ def test_solution_is_independent_of_the_length_unit():
     np.testing.assert_allclose(
         np.asarray(s2.potential(r * L)) * L, np.asarray(s1.potential(r)), rtol=1e-12
     )
+
+
+# --------------------------------------------------------------------------- #
+# The untruncated domain (r_t = inf)
+# --------------------------------------------------------------------------- #
+def test_untruncated_plummer_potential_mass_and_inverse():
+    """r_t = inf: Psi = (r^2 + 1)^{-1/2}, M = r^3/(r^2 + 1)^{3/2} from the centre to
+    1e8 scale radii, and r(Psi) down to Psi = 1e-30, to 1e-9 relative (measured
+    4e-11, 2e-11, 1.2e-11): the tails carry Psi ~ M/r with no cancellation."""
+    pot = SharedPoissonSolution([PlummerProfile(r_h=_A_PLUMMER)], [1.0], jnp.inf)
+    assert pot.infinite
+    r = np.geomspace(1e-4, 1e8, 61)
+    Psi = np.asarray(pot.potential(jnp.asarray(r)))
+    M = np.asarray(pot.component_mass(jnp.asarray(r))[:, 0])
+    np.testing.assert_allclose(Psi, (r**2 + 1.0) ** -0.5, rtol=1e-9)
+    np.testing.assert_allclose(M, r**3 / (r**2 + 1.0) ** 1.5, rtol=1e-9)
+    P = np.geomspace(1e-30, 0.5, 31)
+    np.testing.assert_allclose(
+        np.asarray(pot.radius_of_potential(jnp.asarray(P))),
+        np.sqrt(P**-2 - 1.0),
+        rtol=1e-9,
+    )
+    assert float(pot.radius_of_potential(jnp.zeros(()))) == np.inf
+
+
+def test_untruncated_potential_and_inverse_derivatives():
+    """d Psi(r = 5)/da = -a (25 + a^2)^{-3/2} and d r(Psi = 0.01)/da = -a/r through
+    the tail ODE and the certified inverse (measured to 1e-10)."""
+    k = np.sqrt(2.0 ** (2.0 / 3.0) - 1.0)
+
+    def build(a):
+        return SharedPoissonSolution([PlummerProfile(r_h=a / k)], [1.0], jnp.inf)
+
+    a = 1.3
+    dPsi = jax.grad(lambda q: build(q).potential(jnp.asarray(5.0)))(a)
+    dr = jax.grad(lambda q: build(q).radius_of_potential(jnp.asarray(0.01)))(a)
+    np.testing.assert_allclose(float(dPsi), -a * (25.0 + a * a) ** -1.5, rtol=1e-8)
+    np.testing.assert_allclose(float(dr), -a / np.sqrt(1e4 - a * a), rtol=1e-8)
+
+
+def test_untruncated_two_plummer_potential():
+    """Two untruncated Plummers in one potential: Psi = sum_j f_j (r^2 + a_j^2)^{-1/2}
+    to 1e-9 relative from 1e-3 to 1e5 (measured 9e-11)."""
+    k = np.sqrt(2.0 ** (2.0 / 3.0) - 1.0)
+    a = (2.0 * k, 0.8)
+    pot = SharedPoissonSolution(
+        [PlummerProfile(r_h=a[0] / k), PlummerProfile(r_h=a[1] / k)],
+        [0.6, 0.4],
+        jnp.inf,
+    )
+    r = np.geomspace(1e-3, 1e5, 33)
+    exact = 0.6 / np.sqrt(r**2 + a[0] ** 2) + 0.4 / np.sqrt(r**2 + a[1] ** 2)
+    np.testing.assert_allclose(
+        np.asarray(pot.potential(jnp.asarray(r))), exact, rtol=1e-9
+    )
+
+
+def test_untruncated_domain_refuses_what_it_cannot_represent():
+    """<r^2> of an untruncated Plummer diverges; a truncated family has no
+    untruncated limit in this engine."""
+    from progenax.profiles import EFFProfile
+
+    pot = SharedPoissonSolution([PlummerProfile(r_h=1.0)], [1.0], jnp.inf)
+    with pytest.raises(ValueError, match="diverges"):
+        pot.component_r2()
+    with pytest.raises(ValueError, match="PlummerProfile"):
+        SharedPoissonSolution(
+            [PlummerProfile(r_h=1.0), EFFProfile(a=0.8, gamma=5.0, r_t=9.0)],
+            [0.6, 0.4],
+            jnp.inf,
+        )

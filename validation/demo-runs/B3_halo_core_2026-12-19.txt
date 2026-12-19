@@ -1,0 +1,54 @@
+B3 halo + core, two untruncated Plummers (Anna's choice b, 2026-12-19)
+Run on fix/v0.1-hardening-2 with the untruncated Engine B (uncommitted at run time; committed with this record), CPU float64, nice 19.
+Supersedes B3_halo_core_2026-12-18.txt (both populations cut at 9 pc; non-equilibrium edge).
+
+==============================================================================
+B3: HALO + CORE -- (t, r_a, r_h) FROM COUNTS AND VELOCITY SECOND MOMENTS
+==============================================================================
+  truth t = 0.6, r_a = 3.0 pc, r_h = 2.0 pc; core Plummer a = 0.8 pc (r_h = 1.0438 pc), both untruncated; m_j = (0.5, 1.0) Msun; N = 30000; number fractions [0.75 0.25]
+  f_min_j at the truth [2.55405444e-18 4.01702426e-37]
+  shell edges [pc] 0.000 0.510 0.700 0.864 1.022 1.181 1.348 1.527 1.725 1.950 2.215 2.539 2.959 3.551 4.505 6.586 inf
+  expected counts per cell: halo 709 902 1052 1176 1279 1363 1432 1488 1535 1575 1608 1635 1659 1679 1697 1712; core 1166 973 823 699 596 512 443 387 340 300 267 240 216 196 178 163
+  FORECAST at the truth (expected data; compile + run 45.6 s)
+  counts alone: sigma_t 0.0032, sigma_r_h 0.01021 pc (no information on r_a: I_counts[r_a, r_a] = 0.0e+00)
+  kinematics alone: sigma = t 0.005609, r_a 0.02442, r_h 0.02289; corr(t,r_a) -0.009, corr(t,r_h) -0.010, corr(r_a,r_h) +0.013
+  both: sigma = t 0.002779, r_a 0.02441, r_h 0.009322; corr(t,r_a) -0.005, corr(t,r_h) -0.002, corr(r_a,r_h) +0.005
+  prediction: t 0.0032, r_a 0.038, r_h 0.0102
+  MOCK (seed 0, drawn in 5.7 s): N_halo = 22538, N_core = 7462, M = 18731.0 Msun; min cell count 175
+  1. quadrature 32 vs 64 nodes: means 3.3e-11 of their errors, covariances 1.7e-12 relative (< 0.001) [PASS]
+  2. truth vs mock: counts G = 32.0 (31 dof), means chi2 = 79.6 (64 dof); total 111.6 on 95, p = 0.118 [PASS]
+     largest single mean residual: halo shell 0 v_r^2, z = -2.53; one at least this large among 64 means has probability 0.52
+     shell  r_lo-r_hi [pc]   n_halo n_core   halo sigma_r, sigma_t/sqrt2 (mock | truth) [km/s]   core (mock | truth)
+         0  0.000-0.510      708   1144   4.027 4.269 | 4.255 4.221   2.816 2.964 | 2.890 2.890
+         1  0.510-0.700      878    963   3.936 3.960 | 3.966 3.886   2.739 2.717 | 2.795 2.795
+         2  0.700-0.864     1097    837   3.808 3.592 | 3.748 3.626   2.790 2.700 | 2.721 2.721
+         3  0.864-1.022     1150    674   3.599 3.348 | 3.563 3.398   2.513 2.624 | 2.654 2.654
+         4  1.022-1.181     1343    619   3.459 3.145 | 3.399 3.191   2.669 2.647 | 2.590 2.590
+         5  1.181-1.348     1325    483   3.251 3.028 | 3.250 2.995   2.474 2.527 | 2.525 2.525
+         6  1.348-1.527     1442    448   3.085 2.805 | 3.112 2.807   2.467 2.370 | 2.459 2.459
+         7  1.527-1.725     1433    355   2.929 2.634 | 2.981 2.622   2.415 2.406 | 2.390 2.390
+         8  1.725-1.950     1543    340   2.889 2.455 | 2.853 2.435   2.446 2.325 | 2.316 2.316
+         9  1.950-2.215     1603    324   2.736 2.258 | 2.726 2.242   2.320 2.234 | 2.235 2.235
+        10  2.215-2.539     1554    275   2.579 2.023 | 2.596 2.038   1.999 2.276 | 2.144 2.144
+        11  2.539-2.959     1645    231   2.378 1.817 | 2.458 1.817   1.970 2.071 | 2.040 2.040
+        12  2.959-3.551     1595    206   2.286 1.573 | 2.304 1.569   1.874 1.841 | 1.917 1.917
+        13  3.551-4.505     1700    212   2.145 1.289 | 2.120 1.281   1.941 1.680 | 1.764 1.764
+        14  4.505-6.586     1789    175   1.895 0.925 | 1.872 0.928   1.406 1.599 | 1.552 1.552
+        15  6.586-  inf     1733    176   1.394 0.447 | 1.395 0.455   1.226 1.164 | 1.152 1.152
+  3. Fisher scoring from the truth: 5 steps, last step 2.6e-11 sigma (48.1 s with compile) [PASS]
+     warm refit 6.0 s; one mock in the pull test ~ 12 s (draw + fit)
+  mock, at theta_hat: sigma = t 0.002777, r_a 0.02417, r_h 0.009343; corr(t,r_a) -0.005, corr(t,r_h) -0.001, corr(r_a,r_h) +0.006
+     counts alone: sigma_t 0.003201, sigma_r_h 0.01023
+       kinematics alone: sigma = t 0.005579, r_a 0.02417, r_h 0.02299; corr(t,r_a) -0.010, corr(t,r_h) -0.007, corr(r_a,r_h) +0.014
+     score at theta_hat [ 5.19051468e-11 -1.53488333e-13  4.27191615e-11] (in sigma units [ 1.43586744e-13 -2.21504807e-15  3.98920339e-13])
+     param   truth   theta_hat   sigma    pull    forecast sigma   predicted
+     t       0.600    0.60194  0.00278   +0.70      0.00278     0.0032
+     r_a     3.000    2.99595  0.02417   -0.17      0.02441     0.0380
+     r_h     2.000    2.00582  0.00934   +0.62      0.00932     0.0102
+     at theta_hat: counts G = 31.4, means chi2 = 79.5; total 110.9 on 92 dof, p = 0.087
+     f_min_j at theta_hat [2.58215122e-18 3.95096422e-37]
+  4. score at the truth: U^T I^-1 U = 0.90 (chi2_3), p = 0.825 [PASS]
+  5. recovery: Wald (theta_hat - theta_0)^T I (theta_hat - theta_0) = 0.91 (chi2_3), p = 0.824 [PASS]
+  figure -> validation/plots/demo_halo_core.png, docs/website/60-science-demos/figures/halo_core.png
+  wall 424 s
+  B3 DEMO: ALL PASS

@@ -523,7 +523,10 @@ class MultiComponentCluster(eqx.Module):
         via `r_a_j` (per-component anisotropy radii; None/inf = isotropic).
         The domain r_t is DERIVED from the component extents (max finite
         extent, else the f_enc summed-mass radius; explicit `r_t=` override
-        available -- see `derive_r_t`); provenance + realizability diagnostics
+        available -- see `derive_r_t`). `r_t=jnp.inf` builds the untruncated
+        cluster (Plummer components only): no edge, so each DF reproduces its
+        whole density and vanishes at escape; `<r^2>` then diverges and the r^2
+        population moments refuse. Provenance + realizability diagnostics
         live on `self.engine_b`. A genuinely unrealizable mix (negative DF)
         raises naming the component, including under JIT and AD. Each raw DF
         must be finite and non-negative within its quadrature error. Concrete

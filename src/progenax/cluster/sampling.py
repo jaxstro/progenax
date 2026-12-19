@@ -27,7 +27,7 @@ from progenax.kinematics._speed_kernels import (
     sample_isotropic_unit_speed,
 )
 from progenax.kinematics.eddington import assign_om_directions
-from progenax.kinematics.eddington_df import component_edge
+from progenax.kinematics.eddington_df import component_radial_integral
 from progenax.profiles.limepy_multimass import _isotropic_dirs
 from progenax.stellar import zams_radius
 
@@ -630,8 +630,10 @@ def _engine_b_component_speed_moments(model):
         finite = jnp.isfinite(state.r_a_j[j])
         radius = jnp.where(finite, state.r_a_j[j], 1.0)
 
-        def integrand(r, args):
-            df_j = args
+        # The anisotropy radius goes through args: the integrator refuses a traced
+        # value captured from an outer transformation (jacfwd over r_a).
+        def integrand(r, args, j=j):
+            df_j, finite, radius = args
             second = df_j.speed_second_moment(pot.potential(r))
             angular = 1 / 3 + 2 / 3 * jnp.where(
                 finite, 1 / (1 + (r / radius) ** 2), 1.0
@@ -639,10 +641,11 @@ def _engine_b_component_speed_moments(model):
             weight = 4.0 * jnp.pi * r**2 * pot.component_density(r)[..., j]
             return weight * second * angular / pot.mass_fractions[j]
 
+        domain, mapped = component_radial_integral(pot, j, integrand)
         res = quad.integrate(
-            integrand,
-            quad.Interval(jnp.zeros(()), component_edge(pot, j)),
-            args=state.component_df(j),
+            mapped,
+            domain,
+            args=(state.component_df(j), finite, radius),
             method=quad.GaussKronrod(21),
             epsabs=0.0,
             epsrel=_SPEED_MOMENT_RTOL,

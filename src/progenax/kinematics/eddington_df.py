@@ -10,7 +10,11 @@ and King families):
 
 * below the component's own edge energy ``Psi_e`` it vanishes;
 * just above ``Psi_e`` it carries the closed-form boundary term
-  ``(d rho_Q/dPsi)_e sqrt(E/(E - Psi_e))`` (``Psi_e = 0``: a constant);
+  ``(d rho_Q/dPsi)_e sqrt(E/(E - Psi_e))`` (``Psi_e = 0``: a constant). On the
+  untruncated domain (``r_t = inf``) every edge is at infinity, ``Psi_e = 0``, and
+  the term vanishes: ``rho = o(r^-4)`` and ``Psi ~ M/r`` give
+  ``d rho_Q/dPsi ~ r^2 rho_Q / M -> 0`` (Plummer, Osipkov-Merritt:
+  ``rho_Q ~ Psi^3``), so ``f`` itself vanishes at escape;
 * its integral part has square-root branch points where another component's edge
   makes the total density jump, ``E = Psi_k``.
 
@@ -27,6 +31,7 @@ import equinox as eqx
 import jax
 import jax.numpy as jnp
 import numpy as np
+from jaxstro import quad
 from jaxstro.numerics.rootfinding import certified_ppf
 from jaxstro.quad import gauss_legendre_nodes, tanh_sinh_nodes
 from jaxtyping import Array, Float
@@ -46,6 +51,17 @@ _TS_XC, _TS_WC = (np.asarray(a) for a in tanh_sinh_nodes(4))
 _TS_WC_ON_FINE = np.zeros_like(_TS_W)
 for _x, _w in zip(_TS_XC, _TS_WC):
     _TS_WC_ON_FINE[np.argmin(np.abs(_TS_X - _x))] = _w
+# Untruncated domain: the integrand of the Eddington integral is analytic at both
+# ends of the theta range (no edge singularity; d^2 rho_Q/dPsi^2 -> 0 smoothly as
+# Psi -> 0), so Gauss-Legendre converges geometrically, and its nodes stay a finite
+# distance from Psi = 0 (tanh-sinh's endpoint clustering would put nodes at
+# Psi ~ 1e-31 E, r ~ 1e31 r_s, where the x-derivatives underflow). 48 points; the
+# 24-point rule on its own nodes is the error estimate.
+_GL48_X, _GL48_W = (np.asarray(a) for a in gauss_legendre_nodes(48))
+_GL24_X, _GL24_W = (np.asarray(a) for a in gauss_legendre_nodes(24))
+_INF_X = np.concatenate([_GL48_X, _GL24_X])
+_INF_W = np.concatenate([_GL48_W, np.zeros_like(_GL24_W)])
+_INF_WC = np.concatenate([np.zeros_like(_GL48_W), _GL24_W])
 
 # Chebyshev-Lobatto points of the DF representation per panel (in v on [0, 1]).
 _N_DF = 33
@@ -61,9 +77,37 @@ DF_RTOL = 1e-9
 
 
 def component_edge(solution: SharedPoissonSolution, j: int):
-    """Outer edge of component ``j`` inside the cluster: ``min(extent_j, r_t)``."""
+    """Outer edge of component ``j`` inside the cluster: ``min(extent_j, r_t)``
+    (``inf`` on the untruncated domain)."""
     e = component_extent(solution.profiles[j])
     return solution.r_t if e is None else jnp.minimum(e, solution.r_t)
+
+
+def component_radial_integral(solution: SharedPoissonSolution, j: int, integrand):
+    """``(domain, mapped)``: a finite interval and integrand whose integral is
+    ``int integrand(r, args) dr`` over component ``j``'s radii.
+
+    ``[0, edge_j]`` as it is; on the untruncated domain ``[0, inf)`` becomes
+    ``t = r/(r + r_s)`` on ``[0, 1]``, ``dr/dt = (r + r_s)^2/r_s``, and the mapped
+    integrand is 0 at ``t = 1``: the limit for the radial moments of a density
+    ``o(r^-4)``, whose integrands fall faster than ``r^-2``.
+    """
+    zero = jnp.zeros((), dtype=jnp.float64)
+    if not solution.infinite:
+        return quad.Interval(zero, component_edge(solution, j)), integrand
+
+    def mapped(t, args):
+        r_s = solution.r_s
+        inner = t < 1.0
+        ts = jnp.where(inner, t, 0.5)
+        r = r_s * ts / (1.0 - ts)
+        jac = (r + r_s) ** 2 / r_s
+        val = integrand(r, args)
+        tail = (1,) * (val.ndim - jac.ndim)  # integrands may carry trailing components
+        keep = inner.reshape(inner.shape + tail)
+        return jnp.where(keep, val * jac.reshape(jac.shape + tail), 0.0)
+
+    return quad.Interval(zero, jnp.ones((), dtype=jnp.float64)), mapped
 
 
 def _om_inverse_square(r_a):
@@ -80,8 +124,6 @@ def _edge_data(solution, j, r_a):
     J = solution.n_comp
     w_j = solution.weights[j]
     inv_a2 = _om_inverse_square(r_a)
-    edges_r = jnp.stack([component_edge(solution, k) for k in range(J)])
-    Psi_edges = solution.potential(edges_r)
 
     def h_hx(r):
         rho, rx, rxx = solution.component_x(j, r)
@@ -90,6 +132,13 @@ def _edge_data(solution, j, r_a):
         hx = w_j * (2.0 * inv_a2 * rx + weight * rxx)
         return h, hx
 
+    if solution.infinite:
+        # Every edge at r = inf: Psi_e = 0 and the boundary slope is its limit 0.
+        zero = jnp.zeros((), dtype=jnp.float64)
+        return jnp.zeros(J, dtype=jnp.float64), zero, zero, h_hx
+
+    edges_r = jnp.stack([component_edge(solution, k) for k in range(J)])
+    Psi_edges = solution.potential(edges_r)
     h_e, _ = h_hx(edges_r[j])
     p_e, _ = solution.x_derivatives(edges_r[j])
     return Psi_edges, Psi_edges[j], h_e / p_e / _NORM, h_hx
@@ -108,6 +157,8 @@ def eddington_integral(solution: SharedPoissonSolution, j: int, E, r_a=None):
     ``1/sqrt(E - Psi)`` and a King edge's ``(Psi - Psi_e)^{-1/2}``; panels in
     ``theta`` are split at every other component's edge energy (where the total
     density jumps). Tanh-sinh level 5; level 4 on the same values is the estimate.
+    On the untruncated domain (no edges, integrand analytic at both ends):
+    48-point Gauss-Legendre, with the 24-point rule as the estimate.
     """
     E = jnp.asarray(E, dtype=jnp.float64)
     Psi_edges, Psi_e, _, h_hx = _edge_data(solution, j, r_a)
@@ -117,7 +168,10 @@ def eddington_integral(solution: SharedPoissonSolution, j: int, E, r_a=None):
         h, hx = h_hx(r)
         return (hx * p - h * px) / p**3
 
-    x, W, Wc = jnp.asarray(_TS_X), jnp.asarray(_TS_W), jnp.asarray(_TS_WC_ON_FINE)
+    if solution.infinite:
+        x, W, Wc = (jnp.asarray(q) for q in (_INF_X, _INF_W, _INF_WC))
+    else:
+        x, W, Wc = (jnp.asarray(q) for q in (_TS_X, _TS_W, _TS_WC_ON_FINE))
 
     def one(Ek):
         D = Ek - Psi_e
@@ -133,9 +187,14 @@ def eddington_integral(solution: SharedPoissonSolution, j: int, E, r_a=None):
             jnp.arccos(jnp.sqrt(ratio)),
             jnp.where(Psi_edges >= Ek, 0.0, jnp.pi / 2),
         )
-        cuts = jnp.sort(
-            jnp.concatenate([jnp.zeros(1), theta_k, jnp.full(1, jnp.pi / 2)])
-        )
+        if solution.infinite:
+            # No edges: one panel, theta in [0, pi/2] (a zero-width panel at
+            # pi/2 would evaluate the integrand at Psi = 0, r = inf).
+            cuts = jnp.asarray([0.0, jnp.pi / 2])
+        else:
+            cuts = jnp.sort(
+                jnp.concatenate([jnp.zeros(1), theta_k, jnp.full(1, jnp.pi / 2)])
+            )
         a, b = cuts[:-1, None], cuts[1:, None]
         theta = a + (b - a) * (x[None] + 1.0) / 2.0
         c = jnp.cos(theta)
@@ -380,5 +439,6 @@ __all__ = [
     "DF_RTOL",
     "EddingtonDF",
     "component_edge",
+    "component_radial_integral",
     "eddington_integral",
 ]

@@ -7,12 +7,14 @@ r_t. The cluster edge r_t is the max over finite component extents; if ALL
 components are infinite, the radius enclosing ``f_enc`` of the summed analytic
 mass. An explicit ``r_t=`` override wins, but a King component whose natural r_t
 exceeds the override raises (no silent re-truncation of a lowered-Maxwellian edge).
+``r_t = inf`` is the untruncated cluster (Plummer components only).
 
 The shared potential itself is :class:`progenax.profiles.shared_poisson.SharedPoissonSolution`.
 """
 
 import jax
 import jax.numpy as jnp
+import numpy as np
 from jaxtyping import Array, Float
 
 from progenax.profiles.eff import EFFProfile
@@ -20,6 +22,15 @@ from progenax.profiles.king import KingProfile
 from progenax.profiles.plummer import PlummerProfile
 
 _SUPPORTED = "PlummerProfile, EFFProfile, KingProfile"
+
+
+def _is_infinite(r_t) -> bool:
+    """``True`` for a concrete ``r_t = inf``. The untruncated domain is a construction
+    choice, decided on the caller's value before any conversion: inside ``jit`` even
+    ``jnp.asarray(inf)`` is a tracer, and a traced ``r_t`` is a finite radius."""
+    if r_t is None or isinstance(r_t, jax.core.Tracer):
+        return False
+    return bool(np.isinf(np.asarray(r_t)))
 
 
 def component_extent(profile) -> Float[Array, ""] | None:
@@ -72,6 +83,9 @@ def derive_r_t(profiles, mass_fractions, r_t=None, f_enc: float = 0.995):
     """
     extents = [component_extent(p) for p in profiles]
 
+    if _is_infinite(r_t):
+        # Kept a Python float, so the shared solve still sees it as concrete.
+        return float("inf"), "untruncated (explicit r_t = inf)"
     if r_t is not None:
         rt_arr = jnp.asarray(r_t)
         for j, (p, ext) in enumerate(zip(profiles, extents)):

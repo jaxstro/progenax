@@ -11,7 +11,9 @@ profile ODE), inverts each component's DF in that shared $\Psi$ into a certified
 smooth representation (`EddingtonDF`, optionally Osipkov-Merritt per component,
 $r_{a,j}$), and samples component positions and velocities
 with **no external virial rescale**. Hard truncation introduces the edge
-approximation quantified below. It complements
+approximation quantified below; an all-Plummer cluster built with `r_t=jnp.inf`
+has no edge and is an exact equilibrium (see
+[the untruncated domain](#engine-b-untruncated)). It complements
 [Engine A](multimass-equilibrium.md) (DF-defined lowered-isothermal/LIMEPY): A
 starts from a DF family, B from prescribed densities — and the two engines must
 agree where they overlap. Test file:
@@ -199,6 +201,40 @@ $36\,\mu$s per star). The population moments are the DF's exact moments of
 that same distribution (`EddingtonDF.speed_moments`), so the sampler and its
 expectation agree to the DF's certified accuracy, with no shared table.
 
+(engine-b-untruncated)=
+## The untruncated domain ($r_t = \infty$)
+
+A sharply truncated density with $\rho(r_t) > 0$ has no non-negative DF behind
+its outer part. For components whose density falls faster than $r^{-4}$ (the
+Plummer family), `from_density_profiles(..., r_t=jnp.inf)` removes the edge:
+
+- **Potential.** The shared solve runs in $z = r_s/r$ from $z = 0$ ($r = \infty$)
+  to $z = 1$ and carries the tails $T_m = 4\pi\int_r^\infty \rho s^2\,ds$ and
+  $T_n = 4\pi\int_r^\infty\rho s\,ds$, so $\Psi = M/r + T_n$ and
+  $M = m_{\rm tot} - T_m$ are sums of non-negative terms with no cancellation at
+  large $r$. The inverse $r(\Psi)$ is solved in
+  $s = r_s/\sqrt{r_s^2 + r^2}$, regular at the centre and at infinity.
+- **DF.** Every edge energy is $0$ and the boundary term vanishes
+  ($\rho_Q \propto \Psi^3$ for an Osipkov–Merritt Plummer), so $f \to 0$ at
+  escape. The Eddington integrand is analytic at both ends, and it is integrated
+  by 48-point Gauss–Legendre quadrature, with the 24-point rule as the error estimate.
+- **Draws and radial integrals** run in $t = r/(r + r_s)$ on $[0, 1]$.
+
+Measured 2026-12-19 (`tests/unit/profiles/test_shared_poisson.py`,
+`tests/unit/kinematics/test_eddington_df.py`). For one Plummer, $\Psi$, $M$ and
+$r(\Psi)$ match the closed forms to $4\times10^{-11}$ from $10^{-4}a$ to $10^8 a$
+(down to $\Psi = 10^{-30}$). $\sqrt{\mathcal E}f$ matches the closed-form DF to
+$2.5\times10^{-10}$ for $r_a = 2a$ and $0.8a$, and isotropically to
+$10^{-9}$ of its maximum. $\rho_{\rm DF} = \rho$ to $2\times10^{-10}$ out to
+$10^4 a$. For an Osipkov–Merritt Plummer halo ($r_h = 2$ pc, $r_a = 3$ pc) with an
+isotropic Plummer core ($a = 0.8$ pc), $\Psi$ matches the analytic sum to
+$9\times10^{-11}$, and each $\rho_{\rm DF} = \rho$ to $5.5\times10^{-10}$ out to
+$10^5$ pc. The virial ratios are $1/2$ to $3\times10^{-11}$, and the radii of
+$3\times10^4$ sampled stars pass Kolmogorov–Smirnov tests ($p = 0.58$, $0.92$).
+$\partial(\sqrt{\mathcal E}f)/\partial a$ by forward mode matches the closed form
+to $4\times10^{-9}$. $\langle r^2\rangle$ diverges for an untruncated Plummer,
+so `component_r2` refuses on this domain.
+
 ## How to run
 
 ```bash
@@ -216,7 +252,8 @@ env -u VIRTUAL_ENV uv run --no-sync python scripts/validate_multicomponent_eddin
   cross-engine and DF-moment checks constrain selected continuum/numerical
   properties. They do not establish dynamical stationarity of every finite
   hybrid realization.
-- **The hard-truncation edge approximation is quantified, not eliminated** — a
+- **The hard-truncation edge approximation is quantified, not eliminated** (for
+  truncated components; the untruncated Plummer domain has no edge) — a
   hard-truncated prescribed density is only approximately stationary at the
   edge ($\rho(r_t)>0$ cannot be carried by any ergodic $f(E)$); the sampled
   global-$Q$ gate is $0.02$ (not $0.002$) for this reason, and the

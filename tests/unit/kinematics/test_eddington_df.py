@@ -83,7 +83,9 @@ def test_speed_moments_to_fourth_order_match_the_exact_df(plummer10):
     unchanged (two moments)."""
     pot, df = plummer10
     Psi = np.asarray(pot.potential(jnp.array([0.05, 0.5, 1.0, 3.0, 8.0])))
-    got = np.stack([np.asarray(m) for m in df.speed_moments(jnp.asarray(Psi), fourth=True)])
+    got = np.stack(
+        [np.asarray(m) for m in df.speed_moments(jnp.asarray(Psi), fourth=True)]
+    )
     exact = np.array(
         [
             [
@@ -133,9 +135,7 @@ def test_mixture_dfs_reproduce_each_component_density(mixture):
         m0, _ = df.speed_moments(pot.potential(r))
         rho = np.asarray(pot.component_density(r)[:, j])
         rho_e = float(pot.component_density(jnp.asarray(e))[j])
-        np.testing.assert_allclose(
-            4.0 * np.pi * np.asarray(m0), rho - rho_e, rtol=5e-8
-        )
+        np.testing.assert_allclose(4.0 * np.pi * np.asarray(m0), rho - rho_e, rtol=5e-8)
         assert float(df.margin) >= 0.0
 
 
@@ -220,3 +220,81 @@ def test_eff_gamma5_df_is_the_truncated_plummer():
     rel = np.abs(np.asarray(df.F(jnp.asarray(E))) / _plummer_exact_F(E, 10.0) - 1.0)
     assert rel.max() < DF_RTOL
     assert float(df.margin) >= 0.0
+
+
+# --------------------------------------------------------------------------- #
+# The untruncated domain (r_t = inf)
+# --------------------------------------------------------------------------- #
+def _untruncated_plummer_F(E, r_a):
+    """sqrt(E) f(E) of the untruncated unit Plummer (scale radius 1, G = M = 1) with
+    Osipkov-Merritt radius r_a: rho_Q = (3/4pi)[(1 - 1/r_a^2) Psi^5 + Psi^3/r_a^2],
+    and each term c Psi^n gives c n (n - 1/2) B(n, 1/2) E^(n-1)/(sqrt 8 pi^2)."""
+    E = np.asarray(E, dtype=float)
+    c = 3.0 / (4.0 * np.pi)
+    terms = ((c * (1.0 - 1.0 / r_a**2), 5), (c / r_a**2, 3))
+    return sum(cn * n * (n - 0.5) * beta(n, 0.5) * E ** (n - 1) for cn, n in terms) / (
+        np.sqrt(8.0) * np.pi**2
+    )
+
+
+@pytest.mark.parametrize("r_a", [np.inf, 2.0, 0.8])
+def test_untruncated_plummer_matches_exact_df(r_a):
+    """r_t = inf: F(E) against the closed form to 1e-9 of max F, the DF vanishing at
+    escape (no boundary term), and rho_DF = rho from 1e-3 to 1e4 scale radii to
+    1e-8 (measured 2e-10): every star of the prescribed density has orbits."""
+    pot = SharedPoissonSolution([PlummerProfile(r_h=_A_PLUMMER)], [1.0], jnp.inf)
+    df = EddingtonDF(pot, 0, r_a=r_a)
+    assert float(df.slope) == 0.0 and float(df.Psi_e) == 0.0
+    assert float(df.quad_error) <= DF_RTOL and float(df.cheb_error) <= DF_RTOL
+    E = np.geomspace(1e-6, 1.0, 40)
+    exact = _untruncated_plummer_F(E, r_a)
+    got = np.asarray(df.F(jnp.asarray(E)))
+    assert np.max(np.abs(got - exact)) <= 1e-9 * exact.max()
+    r = np.geomspace(1e-3, 1e4, 29)
+    m0, _ = df.speed_moments(pot.potential(jnp.asarray(r)))
+    rho_df = 4.0 * np.pi * np.asarray(m0) / (1.0 + (r / r_a) ** 2)
+    rho = np.asarray(pot.component_density(jnp.asarray(r))[:, 0])
+    np.testing.assert_allclose(rho_df, rho, rtol=1e-8)
+
+
+def test_untruncated_df_derivative_matches_the_closed_form():
+    """dF/da at fixed E (r_a = 3) by forward mode through the tail ODE, the inverse
+    potential and the Eddington integral, against the closed form's derivative
+    (measured 4e-9). For scale radius a, F_a(E) = F_1(a E; r_a/a)."""
+    k = np.sqrt(2.0 ** (2.0 / 3.0) - 1.0)
+    E = jnp.asarray([0.05, 0.2, 0.5])
+
+    def F(a):
+        pot = SharedPoissonSolution([PlummerProfile(r_h=a / k)], [1.0], jnp.inf)
+        return EddingtonDF(pot, 0, r_a=3.0).F(E)
+
+    def exact(a):
+        # rho = (3 a^2/4pi) Psi^5 [(1 - a^2/r_a^2) + Psi^-2/r_a^2]: closed form in a
+        c = 3.0 * a * a / (4.0 * np.pi)
+        terms = ((c * (1.0 - a * a / 9.0), 5), (c / 9.0, 3))
+        En = np.asarray(E)
+        return sum(
+            cn * n * (n - 0.5) * beta(n, 0.5) * En ** (n - 1) for cn, n in terms
+        ) / (np.sqrt(8.0) * np.pi**2)
+
+    a, h = 2.0 * k, 1e-5
+    fd = (exact(a + h) - exact(a - h)) / (2.0 * h)
+    np.testing.assert_allclose(np.asarray(jax.jacfwd(F)(a)), fd, rtol=1e-7)
+
+
+def test_untruncated_two_plummer_dfs_reproduce_their_densities():
+    """An Osipkov-Merritt Plummer halo and an isotropic Plummer core, both untruncated:
+    each rho_DF equals its prescribed density from 1e-3 to 1e5 to 1e-8 (measured
+    3e-10 and 5.5e-10), and both DFs are non-negative."""
+    k = np.sqrt(2.0 ** (2.0 / 3.0) - 1.0)
+    pot = SharedPoissonSolution(
+        [PlummerProfile(r_h=2.0), PlummerProfile(r_h=0.8 / k)], [0.6, 0.4], jnp.inf
+    )
+    r = np.geomspace(1e-3, 1e5, 33)
+    for j, r_a in enumerate((3.0, np.inf)):
+        df = EddingtonDF(pot, j, r_a=r_a)
+        assert float(df.margin) >= 0.0
+        m0, _ = df.speed_moments(pot.potential(jnp.asarray(r)))
+        rho_df = 4.0 * np.pi * np.asarray(m0) / (1.0 + (r / r_a) ** 2)
+        rho = np.asarray(pot.component_density(jnp.asarray(r))[:, j])
+        np.testing.assert_allclose(rho_df, rho, rtol=1e-8)

@@ -1,6 +1,6 @@
 ---
 title: Halo + core recovery (B3)
-description: "Engine B inference: a Plummer halo with Osipkov-Merritt anisotropy and an isotropic EFF core in one shared potential. From 30,000 stars, the star counts and the shell means of the squared radial and tangential velocities recover the halo mass fraction, anisotropy radius and half-mass radius to 0.5, 0.8 and 0.5 per cent, by Fisher scoring. The counts set the mass fraction and the halo size; the velocities set the anisotropy radius."
+description: "Engine B inference: a Plummer halo with Osipkov-Merritt anisotropy and an isotropic Plummer core, both untruncated, in one shared potential. From 30,000 stars, the star counts and the shell means of the squared radial and tangential velocities recover the halo mass fraction, anisotropy radius and half-mass radius to 0.5, 0.8 and 0.5 per cent, by Fisher scoring. The counts set the mass fraction and the halo size; the velocities set the anisotropy radius."
 ---
 
 # Halo + core recovery (B3)
@@ -21,12 +21,25 @@ The truth model:
 :label: b3-truth
 \underbrace{\text{Plummer}(r_h=2\,\text{pc})}_{\text{halo, } t = 0.6,\ m_j=0.5\,M_\odot,\ r_a=3\,\text{pc}}
 \ +\
-\underbrace{\text{EFF}(a=0.8\,\text{pc},\,\gamma=5,\,r_t=9\,\text{pc})}_{\text{core, } 1-t = 0.4,\ m_j=1.0\,M_\odot,\ \text{isotropic}}
+\underbrace{\text{Plummer}(a=0.8\,\text{pc})}_{\text{core, } 1-t = 0.4,\ m_j=1.0\,M_\odot,\ \text{isotropic}}
 ```
 
-sampled with $N=3\times10^4$ stars. Both populations end at the cluster radius
-$r_t = 9$ pc. The core's shape, the two stellar masses, the core's isotropy and
-$r_t$ are held fixed; only $(t, r_a, r_h)$ are fitted.
+sampled with $N=3\times10^4$ stars. Neither population is truncated, so the
+cluster is an equilibrium all the way out: each population's distribution
+function reproduces its whole density and vanishes at the escape energy. The
+core's shape, the two stellar masses and the core's isotropy are held fixed;
+only $(t, r_a, r_h)$ are fitted.
+
+```{note}
+Until 2026-12-19 both populations were cut off at $r_t = 9$ pc. A density that
+is still non-zero where it is cut has no non-negative distribution function
+behind its outer part: there $5.5$ per cent of the halo's mass, and $43$ per
+cent of the halo stars in the outermost shell, had no orbits, and the halo's
+DF diverged as $\mathcal E^{-1/2}$ at escape. The untruncated model removes
+the edge: Engine B now solves the shared potential to infinity, and the
+Eddington DF reproduces each density to $6\times10^{-10}$ out to $10^5$ pc
+([Engine B validation](../50-validation/engine-b-eddington.md)).
+```
 
 ## The physics
 
@@ -45,6 +58,13 @@ $Q = \mathcal E - L^2/2r_a^2$ {cite:p}`Merritt1985`, which gives the anisotropy
 
 isotropic in the centre and radial far out {cite:p}`BinneyMamon1982`. Here
 $v_t$ is the full tangential speed. The core has $\beta \equiv 0$.
+
+**An equilibrium without an edge.** A Plummer density falls as $r^{-5}$ and its
+potential as $M/r$, so $\rho_Q = (1 + r^2/r_a^2)\rho$ falls as $\Psi^3$ and
+$d\rho_Q/d\Psi \to 0$ at $\Psi = 0$: the Eddington DF has no boundary term and
+goes to zero at escape. Each population's DF then reproduces its whole
+prescribed density, so the stars drawn from the density and the velocities
+drawn from the DF describe one steady state at every radius.
 
 **Velocity moments from the DF.** In the stretched frame
 $\mathbf u = (v_r,\ S v_t)$ with $S^2 = 1 + r^2/r_a^2$ ($S = 1$ in the core), the
@@ -97,11 +117,11 @@ potential, they carry some information on $t$ and $r_h$ as well.
   - Halo Plummer half-mass radius
   - **fitted** (truth $2$ pc)
 * - core
-  - EFF, $a = 0.8$ pc, $\gamma = 5$, isotropic
+  - Plummer, scale radius $a = 0.8$ pc ($r_h = 1.044$ pc), isotropic
   - fixed
-* - $r_t$
-  - Cluster radius, where both populations end
-  - fixed, $9$ pc
+* - extent
+  - Both populations untruncated
+  - fixed
 * - $m_j$
   - Stellar masses, halo $0.5\,M_\odot$, core $1.0\,M_\odot$
   - fixed
@@ -115,11 +135,11 @@ potential, they carry some information on $t$ and $r_h$ as well.
 
 **Shells and statistics.** The stars are grouped in sixteen spherical shells
 whose edges are fixed before the mock is drawn: the radii enclosing $k/16$ of
-the true model's stars, $0$, $0.505$, $0.691$, $0.851$, $1.005$, $1.158$,
-$1.318$, $1.488$, $1.674$, $1.883$, $2.125$, $2.415$, $2.778$, $3.265$, $3.986$,
-$5.268$ and $9.000$ pc. Shells at the mock's own quantiles would fix the shell
+the true model's stars, $0$, $0.510$, $0.700$, $0.864$, $1.022$, $1.181$,
+$1.348$, $1.527$, $1.725$, $1.950$, $2.215$, $2.539$, $2.959$, $3.551$, $4.505$,
+$6.586$ pc and $\infty$. Shells at the mock's own quantiles would fix the shell
 totals and break the multinomial law of the counts. The expected occupancy is
-$720$ to $1709$ halo stars and $166$ to $1155$ core stars per shell. In each
+$709$ to $1712$ halo stars and $163$ to $1166$ core stars per shell. In each
 population $j$ and shell $k$ the data are the count $n_{jk}$ and the two means
 $\bar{\mathbf q}_{jk} = \bigl(\overline{v_r^2},\ \overline{v_t^2}\bigr)$. The
 measured anisotropy $\hat\beta = 1 - \overline{v_t^2}/2\overline{v_r^2}$ is a
@@ -131,7 +151,8 @@ and shell $k$ is $P_{jk} = \pi_j\,p_{jk}$, with $p_{jk}$ the share of population
 $j$'s stars in shell $k$, from its exact mass profile. Positions are drawn from
 the prescribed densities, so the shell averages of the moments in
 {eq}`b3-moments` are weighted by $r^2\rho_j(r)$ (32-point Gauss–Legendre
-quadrature per shell). They give the expected means $\boldsymbol\mu_{jk}$ and the
+quadrature per shell, in $z = r_{15}/r$ for the outermost shell, which runs to
+infinity). They give the expected means $\boldsymbol\mu_{jk}$ and the
 per-star covariance
 $C_{jk} = \bigl\langle (v_r^2, v_t^2)^{\rm T}(v_r^2, v_t^2)\bigr\rangle_{jk} - \boldsymbol\mu_{jk}\boldsymbol\mu_{jk}^{\rm T}$,
 which includes the spread of $\langle v^2\rangle(r)$ across the shell and the
@@ -180,18 +201,22 @@ $\chi^2_3$, $p > 0.01$. (5) The fitted point is consistent with the truth: the
 Wald statistic $(\hat\theta-\theta_0)^{\rm T} I\,(\hat\theta-\theta_0)$ against
 $\chi^2_3$, $p > 0.01$.
 
-**Prediction, written before the first run.** The component split alone gives
-the binomial error $\sigma_t = \sqrt{\pi_0(1-\pi_0)/N}\,/\,(d\pi_0/dt) = 0.0032$.
-The halo radii alone, unbinned, give $\sigma(r_h) = 0.0105$ pc. For $r_a$, the
-information in $\beta$ alone with Gaussian velocities, $4\beta^2/3$ per halo
-star in $\ln r_a$, gives $\sigma(r_a) = 0.041$ pc, an overestimate if the OM
-velocity distribution has lighter tails than a Gaussian. All three errors scale
-as $N^{-1/2}$.
+**Prediction, written 2026-12-19 before the first run of the untruncated model.**
+The component split alone gives the binomial error
+$\sigma_t = \sqrt{\pi_0(1-\pi_0)/N}\,/\,(d\pi_0/dt) = 0.0032$. The halo radii
+alone, unbinned, give $\sigma(r_h) = 0.0102$ pc: the score of one star in
+$\ln a$ is $2 - 5a^2/(r^2+a^2)$, with variance $12/7$. For $r_a$, the information
+in $\beta$ alone with Gaussian velocities, $4\langle\beta^2\rangle/3$ per halo
+star in $\ln r_a$ with $\langle\beta^2\rangle = 0.205$ over the untruncated
+halo, gives $\sigma(r_a) = 0.038$ pc, an overestimate if the OM velocity
+distribution has lighter tails than a Gaussian. All three errors scale as
+$N^{-1/2}$.
 
-## Retained result (2026-12-18)
+## Retained result (2026-12-19)
 
-Measured 2026-12-18 (CPU, float64, wall 213 s; Progenax `fix/v0.1-hardening-2`,
-run from `scripts/demo_halo_core.py`, ALL PASS).
+Measured 2026-12-19 (CPU, float64, wall 424 s at the lowest priority beside
+other jobs; Progenax `fix/v0.1-hardening-2`, run from
+`scripts/demo_halo_core.py`, ALL PASS).
 
 ```{list-table} Recovery from one mock of $3\times10^4$ stars
 :header-rows: 1
@@ -205,22 +230,22 @@ run from `scripts/demo_halo_core.py`, ALL PASS).
   - $\sigma$ predicted
 * - $t$
   - $0.6$
-  - $0.6020 \pm 0.0028$
-  - $+0.72$
+  - $0.6019 \pm 0.0028$
+  - $+0.70$
   - $0.0028$
   - $0.0032$
 * - $r_a$
   - $3$ pc
-  - $2.997 \pm 0.023$ pc
-  - $-0.11$
-  - $0.023$ pc
-  - $0.041$ pc
+  - $2.996 \pm 0.024$ pc
+  - $-0.17$
+  - $0.024$ pc
+  - $0.038$ pc
 * - $r_h$
   - $2$ pc
-  - $2.0060 \pm 0.0096$ pc
-  - $+0.63$
-  - $0.0095$ pc
-  - $0.0105$ pc
+  - $2.0058 \pm 0.0093$ pc
+  - $+0.62$
+  - $0.0093$ pc
+  - $0.0102$ pc
 ```
 
 The forecast is the inverse information at the truth for the expected data,
@@ -238,54 +263,52 @@ per cent.
 * - counts alone
   - $0.0032$
   - none
-  - $0.0105$ pc
+  - $0.0102$ pc
 * - velocities alone
   - $0.0056$
-  - $0.023$ pc
+  - $0.024$ pc
   - $0.023$ pc
 * - both
   - $0.0028$
-  - $0.023$ pc
-  - $0.0096$ pc
+  - $0.024$ pc
+  - $0.0093$ pc
 ```
 
 **The counts set $t$ and $r_h$.** The component split alone gives
 $\sigma_t = 0.0032$, the binomial value, and the halo radii alone give
-$\sigma(r_h) = 0.0105$ pc, the unbinned value to the three digits quoted:
+$\sigma(r_h) = 0.0102$ pc, the unbinned value to the three digits quoted:
 sixteen shells lose almost none of the radial information. The velocities alone
-measure $t$ a factor $1.8$ and $r_h$ a factor $2.2$ less well; combined with the
+measure $t$ a factor $1.7$ and $r_h$ a factor $2.3$ less well; combined with the
 counts they reduce $\sigma_t$ by 13 per cent and $\sigma(r_h)$ by 9 per cent.
 
-**The velocities set $r_a$**, to $0.023$ pc, $0.8$ per cent. That is 1.8 times
-better than predicted. I think two effects make the difference, not separated
-here: the OM velocity distribution has lighter tails than a Gaussian, so each
-star's $v^2$ scatters less about its mean; and the means of $v_r^2$ and
-$v_t^2$ each depend on $r_a$ through the Jeans equation, not only through their
-ratio $\beta$.
+**The velocities set $r_a$**, to $0.024$ pc, $0.8$ per cent. That is 1.6 times
+better than predicted, the same factor as in the truncated model. I think two
+effects make the difference, not separated here: the OM velocity distribution
+has lighter tails than a Gaussian, so each star's $v^2$ scatters less about its
+mean; and the means of $v_r^2$ and $v_t^2$ each depend on $r_a$ through the
+Jeans equation, not only through their ratio $\beta$.
 
 **The three parameters are nearly uncorrelated.** The correlation coefficients
-are $+0.003$ $(t, r_a)$, $+0.008$ $(t, r_h)$ and $+0.001$ $(r_a, r_h)$. For the
+are $-0.005$ $(t, r_a)$, $-0.001$ $(t, r_h)$ and $+0.006$ $(r_a, r_h)$. For the
 counts this is exact: $P_{jk} = \pi_j(t)\,p_{jk}(r_h)$ factorizes, so their
 information matrix has no $(t, r_h)$ term and no $r_a$ row. A degenerate case,
 by contrast, is [King structure and mass](king-concentration.md) (B11).
 
 **Checks.** (1) Doubling the quadrature nodes changes the shell means by
-$7.6\times10^{-10}$ of their statistical errors and the covariances by
-$3.0\times10^{-11}$. (2) At the truth the counts give $G = 30.1$ on 31 degrees
-of freedom and the means $\chi^2 = 73.9$ on 64; together $104.0$ on 95,
-$p = 0.248$. The largest single deviation is the innermost halo shell's
-$\overline{v_r^2}$, $z = -2.71$; one at least this large among the 64 means
-happens with probability $0.35$. At $\hat\theta$ the total is $103.3$ on 92,
-$p = 0.197$. (3) Fisher scoring took 5 steps; the last was
-$2.8\times10^{-11}$ of a standard error. (4) The score at the truth gives
-$\mathbf U^{\rm T} I^{-1}\mathbf U = 0.92$, $p = 0.822$. (5) The Wald statistic
-is $0.92$, $p = 0.821$.
+$3.3\times10^{-11}$ of their statistical errors and the covariances by
+$1.7\times10^{-12}$. (2) At the truth the counts give $G = 32.0$ on 31 degrees
+of freedom and the means $\chi^2 = 79.6$ on 64; together $111.6$ on 95,
+$p = 0.118$. The largest single deviation is the innermost halo shell's
+$\overline{v_r^2}$, $z = -2.53$; one at least this large among the 64 means
+happens with probability $0.52$. At $\hat\theta$ the total is $110.9$ on 92,
+$p = 0.087$. (3) Fisher scoring took 5 steps; the last was
+$2.6\times10^{-11}$ of a standard error. (4) The score at the truth gives
+$\mathbf U^{\rm T} I^{-1}\mathbf U = 0.90$, $p = 0.825$. (5) The Wald statistic
+is $0.91$, $p = 0.824$.
 
 The mock holds 22,538 halo and 7,462 core stars, $M = 18{,}731.0\,M_\odot$; its
-emptiest cell holds 175 stars. Both DFs are non-negative at the truth and at
-$\hat\theta$: the smallest value of $\sqrt{\mathcal E} f$ relative to its maximum
-is $8.9\times10^{-3}$ for the halo and $6.9\times10^{-6}$ for the core at
-$\hat\theta$.
+emptiest cell holds 175 stars. Both DFs are positive everywhere at the truth and
+at $\hat\theta$, and each vanishes smoothly at the escape energy.
 
 ## Figure
 
@@ -295,15 +318,16 @@ $\hat\theta$.
 
 **Halo and core recovered from counts and velocity second moments**
 (`scripts/demo_halo_core.py`, ALL PASS). **(a, b)** Radial dispersion
-$\sigma_r$ and $\sigma_t/\sqrt2$ of the halo and the core in the sixteen shells:
-the mock (points, with errors $\sqrt{C/n}$ at $\hat\theta$) and the model at
-$\hat\theta$ (bars: shell averages, as fitted; thin lines: the profiles). For
-the isotropic core the two model curves coincide. **(c)** $\beta$ from the two
-shell means: the halo rises along the OM form with $\hat r_a = 2.997$ pc; the
-core scatters about zero. **(d)** 68 per cent regions in $(t, r_h)$ from the
-counts alone, the velocities alone ("kinematics", marginalized over $r_a$) and both, with the
-fitted point (dot) and the truth (star); the joint region's standard deviations
-are $0.0028$ in $t$ and $0.0096$ pc in $r_h$.
+$\sigma_r$ and $\sigma_t/\sqrt2$ of the halo and the core in the sixteen shells
+(the outermost, $r > 6.59$ pc, drawn to $30$ pc): the mock (points, with errors
+$\sqrt{C/n}$ at $\hat\theta$) and the model at $\hat\theta$ (bars: shell
+averages, as fitted; thin lines: the profiles). For the isotropic core the two
+model curves coincide. **(c)** $\beta$ from the two shell means: the halo rises
+along the OM form with $\hat r_a = 2.996$ pc; the core scatters about zero.
+**(d)** 68 per cent regions in $(t, r_h)$ from the counts alone, the velocities
+alone ("kinematics", marginalized over $r_a$) and both, with the fitted point
+(dot) and the truth (star); the joint region's standard deviations are
+$0.0028$ in $t$ and $0.0093$ pc in $r_h$.
 :::
 
 ## Caveats
@@ -315,34 +339,33 @@ are $0.0028$ in $t$ and $0.0096$ pc in $r_h$.
   observational recovery. In a real cluster the populations must be separated,
   for example by mass or colour, with their own uncertainty, and the counts
   that here set $t$ and $r_h$ would carry it.
-- **Fixed quantities.** The cluster radius $r_t = 9$ pc, the core's shape and
-  isotropy, and the stellar masses are known exactly; so is the cluster mass,
+- **Fixed quantities.** The core's shape and isotropy and the stellar masses
+  are known exactly; so is the cluster mass,
   which sets the velocity scale. In a real cluster $M$ is uncertain and is
   partly what one wants.
 - **One mock.** The pulls of a single mock do not test whether the errors are
   calibrated. The script has a pull test (`--pulls N`, mocks with seeds 1 to
-  $N$, criterion frozen in its header, about 48 s per mock), not yet run.
+  $N$, criterion frozen in its header, about 12 s per mock), not yet run.
 - **Binned statistics.** The shell counts and second-moment means are not all
   the information in the stars: an unbinned likelihood of each star's radius
   and velocity would also use the shape of the velocity distribution. The fit
   uses all the information these statistics carry.
-- **Truncated densities.** Both populations are cut off at $r_t$ with a
-  non-zero density there, an edge no DF of energy alone reproduces exactly
-  ([Engine B validation](../50-validation/engine-b-eddington.md)). The mock
-  and the likelihood share that construction, so the recovery is unaffected;
-  the cluster itself is not an exact equilibrium at its edge.
+- **No tidal boundary.** Both populations extend to infinity, as an isolated
+  cluster would. A cluster in a host galaxy is limited by its tide; modelling
+  that edge as an equilibrium needs a DF-defined lowered model (King, Michie,
+  LIMEPY), not a cut through a prescribed density.
 ```
 
 ## How to run
 
 ```bash
-env -u VIRTUAL_ENV uv run --no-sync python scripts/demo_halo_core.py              # about 3.5 min
-env -u VIRTUAL_ENV uv run --no-sync python scripts/demo_halo_core.py --pulls 200  # plus about 48 s per mock
+env -u VIRTUAL_ENV uv run --no-sync python scripts/demo_halo_core.py              # about 4 to 7 min
+env -u VIRTUAL_ENV uv run --no-sync python scripts/demo_halo_core.py --pulls 200  # plus about 12 s per mock
 ```
 
 ## References
 
-The EFF profile is {cite:t}`ElsonFallFreeman1987`; the Plummer model
+The Plummer model
 {cite:t}`Plummer1911`; Osipkov–Merritt anisotropy {cite:t}`Merritt1985`; the
 anisotropy parameter {cite:t}`BinneyMamon1982`; Eddington inversion
 {cite:t}`BinneyTremaine2008`. The Engine B construction and its validation are

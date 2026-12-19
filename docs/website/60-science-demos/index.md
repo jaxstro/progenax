@@ -38,7 +38,7 @@ they are not fresh release qualification. Each demo is a standalone gated CLI in
   - Can a cluster's IMF slope and equipartition be recovered from its stars' component labels, radii and speeds?
   - $(\alpha,\ \delta,\ W_0)$ to $0.0038$, $0.010$ and $0.012$ from $10^5$ stars; the component split sets $\alpha$, the radial distributions most of $\delta$
 * - [Halo + core](halo-core.md) (B3)
-  - Can a two-population cluster's mass split, anisotropy radius and halo size be recovered from its stars?
+  - Can a two-population cluster's mass split, anisotropy radius and halo size be recovered from its stars? (two untruncated Plummers, an exact equilibrium)
   - $(t,\ r_a,\ r_h)$ to $0.5$, $0.8$ and $0.5$ per cent from $3\times10^4$ stars; counts set $t$ and $r_h$, velocities $r_a$
 ```
 
@@ -137,7 +137,7 @@ env -u VIRTUAL_ENV uv pip install -e ".[dev,experimental]"
 python scripts/demo_cross_engine.py        # B1 (~40 s)
 python scripts/demo_delta_recovery.py      # B2 Fisher-scoring fit, 7 frozen checks (~1.5 min; --pulls N adds ~3 s per mock)
 python scripts/demo_delta_recovery_bias.py # B2d pseudo-true (delta*, W0*) for a wrong IMF slope (~7.5 min)
-python scripts/demo_halo_core.py           # B3 (~3.5 min; --pulls N adds ~48 s per mock)
+python scripts/demo_halo_core.py           # B3 (~4-7 min; --pulls N adds ~12 s per mock)
 # --- Batch C (binaries, environment IMF, structure, diagnostics) ---
 python scripts/demo_binary_energy_budget.py  # B9 (~2.6 min)
 python scripts/demo_king_concentration.py    # B11 (~6.5 min)
