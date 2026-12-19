@@ -489,9 +489,19 @@ the main fit does, and failed check 1: at $\alpha_a = 2.10$ it did not converge 
 100 steps. The cause is numerical, not statistical. Near that point the score
 jitters between evaluations $10^{-10}$ apart in $\delta$, by the equivalent of a
 parameter shift of $1.5\times10^{-6}$ standard errors, while $0.05$ away in $\alpha_a$
-it is smooth to $2\times10^{-11}$. The jitter is not in the central-fraction solve,
-whose iteration count (27) and residual stay fixed across the scan; its source in
-the Poisson solve or the tidal-radius root is not yet found. Newton's method met
+it is smooth to $2\times10^{-11}$. Its source is the adaptive Poisson solve. Over
+$\pm10^{-10}$ in $\delta$ at $\alpha_a = 2.10$, every output of the solve (component
+masses, kinetic energies, $r_t$, and through the central-fraction fit the velocity
+scales) scatters about a straight line by $10^{-12}$ to $10^{-11}$ of its size, and
+their forward-mode derivatives by up to $1.5\times10^{-8}$; the shell
+probabilities, differences of cumulative masses, carry this into their derivatives
+at $7\times10^{-6}$. At $\alpha_a = 2.15$ the same scatter is $10^{-15}$ in the values
+and $10^{-13}$ in the derivatives. With the Poisson tolerance tightened from
+$10^{-10}$ to $10^{-12}$ the scatter at $\alpha_a = 2.10$ disappears, but derivative
+scatter of $9\times10^{-8}$ appears in the shell means at $\alpha_a = 2.15$. This
+is consistent with a change in the sequence of accepted steps between neighbouring
+parameter values: the step sizes control the error of the values, not of their
+derivatives, so the derivatives jump by more than the tolerance. Newton's method met
 the stop at $10^{-10}$ standard errors there after 22 steps, against 6 to 10
 elsewhere, but below the floor that stop is met by chance: the pseudo-true point
 at $\alpha_a = 2.10$ is fixed to about $10^{-6}$ of its error, which leaves every
