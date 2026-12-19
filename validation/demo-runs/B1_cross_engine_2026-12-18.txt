@@ -1,0 +1,18 @@
+==============================================================================
+CROSS-ENGINE AGREEMENT (B1): King W0=5, r_c=1 pc built two ways
+==============================================================================
+  r_t = 10.697050 pc; analytic comparisons (gate <= 1e-09):
+    [PASS] tidal radius r_t (relative)          9.05e-12
+    [PASS] enclosed mass fraction (absolute)    1.58e-10
+    [PASS] density, in units of the central density 1.97e-11
+    [PASS] sigma_1d(r), in units of its central value 3.41e-10
+    [PASS] f(E) (absolute, central units)       4.46e-11
+    [PASS] virial ratio, Engine A |Q - 1/2|     9.41e-12
+    [PASS] virial ratio, Engine B |Q - 1/2|     4.96e-11
+  sampling tests, N = 20000 per engine (gate p > 0.01):
+    [PASS] Engine A radii vs its M(<r) (KS)             p = 0.186
+    [PASS] Engine B radii vs its M(<r) (KS)             p = 0.516
+    [PASS] Engine A <v^2> in 10 bins (chi2 = 3.5)       p = 0.968
+    [PASS] Engine B <v^2> in 10 bins (chi2 = 19.3)      p = 0.037
+  same key, star by star: max |r_B/r_A - 1| = 4.9e-09, max |v2_B/v2_A - 1| = 8.7e-08 (diagnostic)
+  CROSS-ENGINE DEMO: ALL PASS

@@ -1,0 +1,25 @@
+==============================================================================
+KING STRUCTURE AND MASS FROM PROJECTED COUNTS AND VELOCITIES (B11)
+==============================================================================
+  truth: King W0=7.0, r_c=1.0 pc (r_t=33.71 pc), M=1e+05 Msun; 10000 members, field 10% (1111 stars); 500 velocities at 1.0 km/s
+  forecast (W0, r_c):
+    counts only          sigma(W0)=0.0515  sigma(r_c)=0.0262 pc  rho=-0.902
+    velocities only      sigma(W0)=1.5181  sigma(r_c)=0.7590 pc  rho=-0.981
+    counts + velocities  sigma(W0)=0.0515  sigma(r_c)=0.0261 pc  rho=-0.902
+    adding the velocities shrinks the (W0, r_c) ellipse area by 0.36%
+    sigma(ln M): velocities only 0.1170, joint 0.0626
+  quadrature: doubling every node count changes the sigmas by 4.2e-08; LOSVD normalization error 4.7e-10
+  (forecast 109 s, doubled-node check 110 s)
+  counts information on ln M / velocity information: 1.4e-29
+  mock: 10039 members, 1026 field stars; fit in 8 scoring steps (last step 2.7e-07 sigma, 83 s)
+    W0    truth    7.0000  fit    6.9489 +- 0.0519  pull -0.98
+    r_c   truth    1.0000  fit    1.0246 +- 0.0265  pull +0.93
+    ln A  truth    9.2103  fit    9.2089 +- 0.0103  pull -0.14
+    ln M  truth   11.5129  fit   11.5263 +- 0.0625  pull +0.21
+  joint chi2_4 = 1.03 (gate < 18.467)
+  [PASS] quadrature converged (< 1e-6) and LOSVD normalized (< 1e-8)
+  [PASS] fit converged
+  [PASS] recovery chi2_4 < 18.5
+  [PASS] counts carry no information on M
+  wall 487 s
+  KING CONCENTRATION DEMO: ALL PASS
