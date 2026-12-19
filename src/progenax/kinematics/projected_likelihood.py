@@ -39,8 +39,6 @@ Requires distribution functions that vanish at the escape energy (no boundary
 term): the untruncated (``r_t = inf``) Engine B domain.
 """
 
-import functools
-
 import equinox as eqx
 import jax
 import jax.numpy as jnp
@@ -51,7 +49,9 @@ from progenax.numerics import chebyshev_coefficients, chebyshev_lobatto
 
 __all__ = [
     "sight_line_nodes",
+    "sight_line_nodes_from",
     "projected_log_density",
+    "projected_log_density_from",
     "mixture_log_likelihood",
 ]
 
@@ -122,13 +122,15 @@ def _polish(pot, r_a, x_start, R, s, w, A):
 
 #: Gauss-Legendre ladder per bound stretch: each star takes the first level whose
 #: integral agrees with the next to ``rtol``; past the last, the call raises.
-_LADDER = (24, 48, 96, 192, 384)
+_LADDER = (24, 48, 96, 192, 384, 768, 1536)
 
 #: Newton tolerance on a crossing, in the mapped coordinate x (order one)
 _ROOT_TOL = 1e-14
 
 
-def sight_line_nodes(state, j, R, s, *, n_cheb: int = 64, rtol: float = 1e-8):
+def sight_line_nodes(
+    state, j, R, s, *, n_cheb: int = 64, rtol: float = 1e-8, start=None
+):
     """Quadrature nodes and weights in ``z`` for population ``j`` (no derivatives).
 
     Each sight line is cut where ``Q`` crosses zero, the ends of the bound
@@ -145,6 +147,10 @@ def sight_line_nodes(state, j, R, s, *, n_cheb: int = 64, rtol: float = 1e-8):
         s: velocities ``(v_R, v_T, v_z)/sqrt(G M)``, shape ``(N, 3)``.
         n_cheb: Chebyshev terms representing ``Q`` along each anisotropic sight
             line (the isotropic ends ``|z| = z_E`` are exact).
+        start: the result of a previous call for the same stars and population at
+            a nearby parameter point: its stretch ends start Newton's method, and
+            only stars whose crossing count no longer matches the sign changes of
+            ``Q`` on the Chebyshev nodes get the full root search.
         rtol: relative accuracy of each star's line-of-sight integral. Each star
             takes the first level of ``_LADDER`` (nodes per stretch) whose integral
             agrees with the next level's to ``rtol`` and keeps the finer of the two.
@@ -153,24 +159,42 @@ def sight_line_nodes(state, j, R, s, *, n_cheb: int = 64, rtol: float = 1e-8):
             by at most ``N rtol``: 1e-8 keeps that below 1e-3 for 1e5 stars.
 
     Returns:
-        ``dict(groups, n_pieces, cheb_error, levels)``. ``groups`` is a tuple of
-        ``(index, z, w)``, one per level used: the stars ``index`` and their nodes
-        and weights ``(n, K, n_gl)`` (``K`` the largest number of bound stretches; unused
-        slots have weight 0). ``cheb_error`` is the largest ratio of the last two
-        Chebyshev coefficients of ``Q`` to the series' largest, over the
-        anisotropic sight lines; ``levels`` the nodes per stretch each star uses. A
-        star with no bound stretch has zero weights (its density is zero).
+        ``dict(star, z, w, n_pieces, cheb_error, levels)``: one flat list of nodes
+        over all stars (``star`` the star each belongs to, ``z`` and ``w`` its
+        position and weight), padded with zero-weight nodes to a bucket length so
+        that a compiled likelihood is reused from one parameter point and data set
+        to the next. ``n_pieces`` is each star's number of bound stretches;
+        ``cheb_error`` the largest ratio of the last two Chebyshev coefficients of
+        ``Q`` to the series' largest, over the anisotropic sight lines; ``levels``
+        the nodes per stretch each star uses. A star with no bound stretch has no
+        nodes (its density is zero).
     """
-    pot = state.potential
+    return sight_line_nodes_from(
+        state.potential,
+        state.component_df(j),
+        state.r_a_j[j],
+        R,
+        s,
+        n_cheb=n_cheb,
+        rtol=rtol,
+        start=start,
+    )
+
+
+def sight_line_nodes_from(
+    pot, df, r_a, R, s, *, n_cheb: int = 64, rtol: float = 1e-8, start=None
+):
+    """:func:`sight_line_nodes` from the potential, the population's DF and its
+    anisotropy radius, e.g. built once by a compiled function: building them
+    eagerly costs far more than the node pass itself."""
     if not pot.infinite:
         raise ValueError(
             "sight_line_nodes needs the untruncated Engine B domain (r_t = inf): a "
             "truncated component's DF does not vanish at its escape energy."
         )
-    df = state.component_df(j)
     if float(df.slope) != 0.0:
-        raise ValueError("population %d's DF has a boundary term at escape" % j)
-    r_a_j = jax.lax.stop_gradient(state.r_a_j[j])
+        raise ValueError("the population's DF has a boundary term at escape")
+    r_a_j = jax.lax.stop_gradient(jnp.asarray(r_a))
     r_a = float(r_a_j)
     Psi0 = float(pot.Psi0)
     R = np.asarray(R, dtype=float)
@@ -196,27 +220,65 @@ def sight_line_nodes(state, j, R, s, *, n_cheb: int = 64, rtol: float = 1e-8):
         c = np.asarray(chebyshev_coefficients(jnp.asarray(Qn)))
         scale = np.max(np.abs(c), axis=1)
         cheb_error = float(np.max(np.max(np.abs(c[:, -2:]), axis=1) / scale))
+
         # the crossings Q = 0 inside (-1, 1): roots of the series, polished by
         # Newton's method on Q itself; the converged ones are kept (the real part
         # of a complex pair, with no crossing nearby, fails or lands on a real
         # crossing that is found anyway)
-        roots = _colleague_roots(c)  # (N, n_cheb)
-        x0 = np.where(np.abs(roots.real) < 1.0, roots.real, np.nan)
-        ii, kk = np.nonzero(np.isfinite(x0))
-
-        if ii.size:
-            x0[ii, kk] = np.asarray(
-                _polish(
-                    pot,
-                    r_a_j,
-                    jnp.asarray(x0[ii, kk]),
-                    jnp.asarray(R[ii]),
-                    jnp.asarray(s[ii]),
-                    jnp.asarray(w_scale[ii]),
-                    jnp.asarray(Ac[ii]),
+        def polished(x0, rows):
+            ii, kk = np.nonzero(np.isfinite(x0))
+            if ii.size:
+                # padded to a bucket length (repeating the first candidate) so the
+                # compiled Newton solve is reused as the candidate count changes
+                idx = np.concatenate(
+                    [np.arange(ii.size), np.zeros(_bucket(ii.size) - ii.size, int)]
                 )
+                rr = rows[ii][idx]
+                x0[ii, kk] = np.asarray(
+                    _polish(
+                        pot,
+                        r_a_j,
+                        jnp.asarray(x0[ii, kk][idx]),
+                        jnp.asarray(R[rr]),
+                        jnp.asarray(s[rr]),
+                        jnp.asarray(w_scale[rr]),
+                        jnp.asarray(Ac[rr]),
+                    )
+                )[: ii.size]
+            return x0
+
+        def search(rows):
+            roots = _colleague_roots(c[rows])  # (n, n_cheb)
+            return polished(
+                np.where(np.abs(roots.real) < 1.0, roots.real, np.nan), rows
             )
-        cand = x0
+
+        if start is None:
+            cand = search(np.arange(N))
+        else:
+            # warm start (a Fisher step moves the parameters by a fraction of a
+            # standard error): polish the previous crossings, mapped to this
+            # point's coordinate; a star whose number of crossings differs from the
+            # sign changes of Q on the Chebyshev nodes gets the full search
+            ez = start["ends_z"]
+            x_prev = np.arcsinh(ez / w_scale[:, None]) / Ac[:, None]
+            x_prev = np.where(np.abs(x_prev) < 1.0, x_prev, np.nan)
+            cand = polished(x_prev, np.arange(N))
+            xs = np.sort(cand, axis=1)
+            distinct = np.isfinite(xs) & ~np.concatenate(
+                [np.zeros((N, 1), bool), np.diff(xs, axis=1) <= 8.0 * _ROOT_TOL], axis=1
+            )
+            pos_n = Qn > 0.0
+            changes = np.sum(pos_n[:, 1:] != pos_n[:, :-1], axis=1)
+            redo = np.nonzero(distinct.sum(axis=1) != changes)[0]
+            if redo.size:
+                full = search(redo)
+                width = max(cand.shape[1], full.shape[1])
+                cand = np.pad(
+                    cand, ((0, 0), (0, width - cand.shape[1])), constant_values=np.nan
+                )
+                cand[redo] = np.nan
+                cand[redo, : full.shape[1]] = full
 
     # pieces: between consecutive cuts, kept where Q > 0 at the midpoint
     pts = np.sort(
@@ -246,58 +308,120 @@ def sight_line_nodes(state, j, R, s, *, n_cheb: int = 64, rtol: float = 1e-8):
     wc = w_scale[:, None, None]
     Ab = Ac[:, None, None]
 
-    def nodes(n_gl):
+    def nodes(n_gl, rows):
         # Gauss-Legendre in u, clustered at both ends of each piece, in the star's
         # mapped coordinate: x = x_a + (x_b - x_a)(1 - cos(pi u))/2 (so a square-root
         # or Q^{3/2} end becomes smooth in u), then z = w sinh(A x), which resolves
         # the potential's core (scale w) and its tail out to z_E on the same nodes
         u, wu = np.polynomial.legendre.leggauss(n_gl)
         u, wu = (u + 1.0) / 2.0, wu / 2.0
-        a, b = lo[..., None], hi[..., None]
+        a, b = lo[rows][..., None], hi[rows][..., None]
         x = a + (b - a) * (1.0 - np.cos(np.pi * u)) / 2.0
         dx = (b - a) * np.pi * np.sin(np.pi * u) / 2.0 * wu
-        z = np.where(used, wc * np.sinh(Ab * x), 0.0)
-        w = np.where(used, dx * wc * Ab * np.cosh(Ab * x), 0.0)
+        z = np.where(used[rows], wc[rows] * np.sinh(Ab[rows] * x), 0.0)
+        w = np.where(used[rows], dx * wc[rows] * Ab[rows] * np.cosh(Ab[rows] * x), 0.0)
         return z, w
 
-    def integral(RR, ss, zz, ww):
-        return _integral_compiled(pot, df, r_a_j, RR, ss, zz, ww)
-
-    ladder = [nodes(n) for n in _LADDER]
-    values = np.stack(
-        [
-            np.asarray(
-                integral(jnp.asarray(R), jnp.asarray(s), jnp.asarray(z), jnp.asarray(w))
-            )
-            for z, w in ladder
-        ]
-    )  # (L, N)
-    agree = np.abs(values[:-1] - values[1:]) <= rtol * np.abs(values[1:])
-    if not np.all(np.any(agree, axis=0)):
-        bad = int(np.sum(~np.any(agree, axis=0)))
-        raise ValueError(
-            f"{bad} sight lines did not converge to rtol = {rtol:g} with "
-            f"{_LADDER[-1]} nodes per stretch"
+    def integral(k, rows):
+        # rows padded to a bucket length (repeating the first) so the compiled
+        # integral is reused as the number of unconverged stars shrinks
+        idx = np.concatenate([rows, np.full(_bucket(rows.size) - rows.size, rows[0])])
+        z, w = nodes(_LADDER[k], idx)
+        out = _integral_compiled(
+            pot,
+            df,
+            r_a_j,
+            jnp.asarray(R[idx]),
+            jnp.asarray(s[idx]),
+            jnp.asarray(z),
+            jnp.asarray(w),
         )
-    level = np.argmax(agree, axis=0) + 1  # the finer of the first agreeing pair
-    groups = tuple(
-        (np.nonzero(level == k)[0], ladder[k][0][level == k], ladder[k][1][level == k])
-        for k in range(1, len(_LADDER))
-        if np.any(level == k)
-    )
+        return np.asarray(out)[: rows.size]
+
+    # Progressive refinement: each star climbs the ladder (doubling the nodes per
+    # stretch) until two successive levels agree to rtol; only the stars not yet
+    # converged are evaluated at the next level, and the finer of the agreeing pair
+    # is kept.
+    L = len(_LADDER)
+    values = np.full((L, N), np.nan)
+    level = np.full(N, -1)
+    everyone = np.arange(N)
+    values[0] = integral(0, everyone)
+    values[1] = integral(1, everyone)
+
+    def climb(k, rows):
+        ok = np.abs(values[k - 1, rows] - values[k, rows]) <= rtol * np.abs(
+            values[k, rows]
+        )
+        level[rows[ok]] = k
+        rest = rows[~ok]
+        if rest.size and k + 1 < L:
+            values[k + 1, rest] = integral(k + 1, rest)
+            climb(k + 1, rest)
+
+    climb(1, everyone)
+    if np.any(level < 0):
+        miss = np.nonzero(level < 0)[0]
+        rel = np.abs(np.diff(values[:, miss], axis=0)) / np.abs(values[1:, miss])
+        detail = "; ".join(
+            f"star {i}: R = {R[i]:.4g}, |s| = {np.sqrt(s2[i]):.4g}, z_E = {zE[i]:.4g}, "
+            f"stretches {n_pieces[i]}, successive differences "
+            + " ".join(f"{x:.1e}" for x in rel[:, k])
+            for k, i in enumerate(miss[:3])
+        )
+        raise ValueError(
+            f"{miss.size} sight lines did not converge to rtol = {rtol:g} with "
+            f"{_LADDER[-1]} nodes per stretch ({detail})"
+        )
+    # one flat node list over all stars (each at its own level), padded with
+    # zero-weight nodes to a bucket length, so that a likelihood compiled for one
+    # data set and parameter point serves the next unless the bucket changes
+    ladder = {
+        k: (np.nonzero(level == k)[0],) for k in range(1, L) if np.any(level == k)
+    }
+    parts = [
+        (np.broadcast_to(rows[:, None, None], zw[0].shape), zw[0], zw[1])
+        for rows, zw in (
+            (ladder[k][0], nodes(_LADDER[k], ladder[k][0])) for k in sorted(ladder)
+        )
+    ]
+    star, z, w = (np.concatenate([p[i].ravel() for p in parts]) for i in range(3))
+    live = w > 0.0
+    star, z, w = star[live], z[live], w[live]
+    T = _bucket(star.size)
+    pad = T - star.size
     return dict(
-        groups=groups,
+        star=np.concatenate([star, np.zeros(pad, int)]),
+        z=np.concatenate([z, np.zeros(pad)]),
+        w=np.concatenate([w, np.zeros(pad)]),
         n_pieces=n_pieces,
+        # interior stretch ends in z (NaN at the domain ends +-z_E and in unused
+        # slots): the start of the next node pass at a nearby parameter point
+        ends_z=np.where(
+            (np.abs(np.stack([lo, hi], axis=2)) < 1.0) & used,
+            w_scale[:, None, None]
+            * np.sinh(Ac[:, None, None] * np.stack([lo, hi], axis=2)),
+            np.nan,
+        ).reshape(N, -1),
+        warm_redone=redo.size if start is not None and np.isfinite(r_a) else None,
         cheb_error=cheb_error,
         levels=np.asarray(_LADDER)[level],
     )
 
 
-def _integral(state, j, R, s, z, w):
-    """``int f_j(Q) dz`` per star at the given nodes."""
-    return _integral_with(
-        state.potential, state.component_df(j), state.r_a_j[j], R, s, z, w
-    )
+def _bucket(n):
+    """The smallest of 2^k (1, 5/4, 3/2, 7/4) at or above n (at most 25% padding)."""
+    k = max(int(np.ceil(np.log2(max(n, 1)))) - 1, 0)
+    return int(min(m * 2**k for m in (1.0, 1.25, 1.5, 1.75, 2.0) if m * 2**k >= n))
+
+
+def _integral_flat(pot, df, r_a, R, s, star, z, w):
+    """``int f_j(Q) dz`` per star from a flat node list (star index, z, weight)."""
+    Q = _Q(pot, R[star][:, None], s[star], z[:, None], r_a)[:, 0]
+    pos = Q > 0.0
+    Qs = jnp.where(pos, Q, 1.0)
+    f = jnp.where(pos, df.F(Qs) / jnp.sqrt(Qs), 0.0)
+    return jax.ops.segment_sum(f * w, star, num_segments=R.shape[0])
 
 
 def _integral_with(pot, df, r_a, R, s, z, w):
@@ -320,15 +444,34 @@ def projected_log_density(state, j, R, s, nodes):
     velocities in physical units. ``nodes`` from :func:`sight_line_nodes` at the same
     parameters. A star with no bound interval returns ``-inf``.
     """
+    return projected_log_density_from(
+        state.potential,
+        state.component_df(j),
+        state.r_a_j[j],
+        state.potential.mass_fractions[j],
+        R,
+        s,
+        nodes,
+    )
+
+
+def projected_log_density_from(pot, df, r_a, m_j, R, s, nodes):
+    """:func:`projected_log_density` from the potential, population ``j``'s DF, its
+    anisotropy radius and mass fraction. Building these is the costly, data-free
+    part of a likelihood: computing them (and their tangents) apart from the
+    per-star sum keeps the compiled per-star part small."""
     R = jnp.asarray(R)
     s = jnp.asarray(s)
-    integral = jnp.zeros(R.shape, dtype=jnp.float64)
-    parts = [
-        (idx, _integral(state, j, R[idx], s[idx], jnp.asarray(z), jnp.asarray(w)))
-        for idx, z, w in nodes["groups"]
-    ]
-    integral = functools.reduce(lambda acc, p: acc.at[p[0]].set(p[1]), parts, integral)
-    m_j = state.potential.mass_fractions[j]
+    integral = _integral_flat(
+        pot,
+        df,
+        r_a,
+        R,
+        s,
+        jnp.asarray(nodes["star"]),
+        jnp.asarray(nodes["z"]),
+        jnp.asarray(nodes["w"]),
+    )
     safe = jnp.where(integral > 0.0, integral, 1.0)
     return jnp.where(
         integral > 0.0,
