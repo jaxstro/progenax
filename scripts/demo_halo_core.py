@@ -32,14 +32,14 @@ point and certified per star to 1e-8; the derivatives at fixed nodes are exact b
 f vanishes at the stretch ends. The number of stars N is fixed: the likelihood is
 conditional on it, and M is measured by the velocities through G M alone.
 
-Fit: Fisher scoring with the outer-product-of-gradients information
-I = sum_i g_i g_i^T, g_i = d ln L_i/d theta (forward mode), theta <- theta + I^{-1} U,
-the nodes found again at every step (warm-started from the previous step's); started at
-the truth, stopped when every step component is below 1e-3 of its standard error, at
-most 30 steps. The numerical floor sits below that: each star's ln p is certified to
-1e-8, and re-finding the nodes moves the maximum by about sqrt(2 N 1e-8) sigma at most,
-0.008 sigma for 3,000 stars if every error pointed the same way. Errors are
-I(theta_hat)^{-1/2}.
+Fit: BFGS on -ln L, started from the outer-product-of-gradients information
+I = sum_i g_i g_i^T, g_i = d ln L_i/d theta (forward mode) and updated with each step's
+change in the score U; the nodes found again at every step (warm-started from the
+previous step's); started at the truth, stopped when every component of the next step
+is below 1e-3 of its standard error, at most 30 steps (4 to 7 at 3,000 stars). The
+numerical floor sits below that: each star's ln p is certified to 1e-8, and re-finding
+the nodes moves the maximum by about sqrt(2 N 1e-8) sigma at most, 0.008 sigma for
+3,000 stars if every error pointed the same way. Errors are I(theta_hat)^{-1/2}.
 
 Prediction (written 2026-12-19 before the first fit, from the score test at the truth
 on a 3,000-star mock: outer-product information at the truth). sigma(t, r_a, r_h, M):
@@ -164,10 +164,12 @@ def mock(model, seed, n_stars):
     )
 
 
-def nodes_at(theta, d, start=None):
+def nodes_at(theta, d, start=None, parts=None):
     """Bound-stretch nodes per population; ``start``: the nodes of the previous
-    Fisher step (warm start). The model comes from the compiled build."""
-    pot, dfs, r_a_j, _, _ = model_parts_jit(jnp.asarray(theta[:3]))
+    Fisher step (warm start); ``parts``: the model at theta if already built."""
+    if parts is None:
+        parts = model_parts_jit(jnp.asarray(theta[:3]))
+    pot, dfs, r_a_j, _, _ = parts
     s = d["V"] / np.sqrt(G * theta[3])
     return [
         sight_line_nodes_from(
@@ -246,11 +248,11 @@ def _jnodes(nodes):
 
 
 def info_and_score(theta, d, case, start=None):
-    raw = nodes_at(theta, d, start)
+    parts, dparts = parts_and_tangents(jnp.asarray(theta[:3]))
+    raw = nodes_at(theta, d, start, parts)
     nodes = _jnodes(raw)
     lm = d["log_membership"][case]
     lm = None if lm is None else jnp.asarray(lm)
-    parts, dparts = parts_and_tangents(jnp.asarray(theta[:3]))
     val, J = per_star_and_jac(
         parts,
         dparts,
@@ -264,13 +266,32 @@ def info_and_score(theta, d, case, start=None):
     return J.T @ J, J.sum(axis=0), float(np.sum(np.asarray(val))), raw
 
 
-def fit(theta0, d, case, it=1, start=None):
-    """Fisher scoring with the outer-product information; nodes re-found each step,
-    warm-started from the previous step's (on the host, so each step is one call: a
-    recursion of at most MAX_ITER)."""
+def fit(theta0, d, case, it=1, start=None, prev=None):
+    """Maximum likelihood by BFGS on -ln L, started from the outer-product
+    information I (the scoring matrix) and updated with each step's change in the
+    score; nodes re-found each step, warm-started from the previous step's.
+
+    Stops when every component of the next step is below STEP_TOL of its standard
+    error, and returns that point with the information there (the maximum lies
+    within STEP_TOL sigma of it). Recursion on the host: one call per step, at
+    most MAX_ITER.
+    """
     th = np.array(theta0, dtype=float)
-    I, U, _, raw = info_and_score(th, d, case, start)
-    step = np.linalg.solve(I, U)
+    I, U, lnL, raw = info_and_score(th, d, case, start)
+    if prev is None:
+        B = I
+    else:
+        ds, U_prev, B_prev = prev
+        y = U_prev - U  # change in the gradient of -ln L
+        Bs = B_prev @ ds
+        # the BFGS update keeps B positive definite when y.ds > 0, which holds
+        # wherever ln L is concave along the step; otherwise the update is skipped
+        B = (
+            B_prev + np.outer(y, y) / (y @ ds) - np.outer(Bs, Bs) / (ds @ Bs)
+            if y @ ds > 0.0
+            else B_prev
+        )
+    step = np.linalg.solve(B, U)
     rel = float(np.max(np.abs(step) / np.sqrt(np.diag(np.linalg.inv(I)))))
     if VERBOSE:
         print(
@@ -278,9 +299,7 @@ def fit(theta0, d, case, it=1, start=None):
             flush=True,
         )
     if rel >= STEP_TOL and it < MAX_ITER:
-        return fit(th + step, d, case, it + 1, raw)
-    th = th + step
-    I, U, lnL, _ = info_and_score(th, d, case, raw)
+        return fit(th + step, d, case, it + 1, raw, (step, U, B))
     return dict(
         theta=th,
         I=I,
@@ -406,8 +425,8 @@ def pull_test(n_mocks, model, n_stars, out):
     rows = []
     t0 = time.perf_counter()
 
-    def one_case(d, th0, case):
-        f = fit(th0, d, case)
+    def one_case(d, th0, case, start):
+        f = fit(th0, d, case, start=start)
         sig = np.sqrt(np.diag(np.linalg.inv(f["I"])))
         dth = f["theta"] - th0
         return dict(
@@ -422,10 +441,16 @@ def pull_test(n_mocks, model, n_stars, out):
     def one_mock(seed):
         d = mock(model, seed, n_stars)
         th0 = np.array([T_TRUE, R_A_TRUE, R_H_TRUE, d["M"]])
+        # the three fits start at the same point: one full root search serves all
+        start = nodes_at(th0, d)
         rows.append(
-            dict(seed=seed, M_true=d["M"], **{c: one_case(d, th0, c) for c in CASES})
+            dict(
+                seed=seed,
+                M_true=d["M"],
+                **{c: one_case(d, th0, c, start) for c in CASES},
+            )
         )
-        if seed % 5 == 0:
+        if seed % 5 == 0 or seed <= 3:
             print(
                 f"  pulls: {seed}/{n_mocks} ({time.perf_counter() - t0:.0f} s)",
                 flush=True,
