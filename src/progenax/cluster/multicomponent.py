@@ -153,8 +153,9 @@ class MultiComponentCluster(eqx.Module):
     Statistical precision is observable-dependent; full population-gradient
     qualification and higher derivatives remain open.
 
-    Engine A constructors accept ``adjoint=None`` for checkpointed reverse AD,
-    ``diffrax.ForwardMode()`` for forward AD.
+    Engine A constructors give first derivatives (forward or reverse mode) from the
+    Poisson solve's error-controlled sensitivities with either ``adjoint``;
+    ``diffrax.ForwardMode()`` also allows second derivatives (nested forward mode).
     Keep this choice static under JIT. ``from_imf`` differentiates
     its central-fraction constraint implicitly in either mode and requires
     ``residual <= fit_tol`` at construction (default 1e-10 in mass fraction, the
@@ -342,9 +343,11 @@ class MultiComponentCluster(eqx.Module):
         solve's relative tolerance. A model whose potential never reaches zero
         (no finite tidal radius) raises.
 
-        Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode()
-        for forward AD. Keep this choice
-        static under JIT; it does not change the physical equations or tolerances.
+        First derivatives (forward or reverse mode) are the solve's error-controlled
+        forward sensitivities whatever the adjoint; adjoint=diffrax.ForwardMode() also
+        allows second derivatives (nested forward mode), which raise with the default
+        adjoint=None. Keep this choice static under JIT; it does not change the physical
+        equations or tolerances.
         """
         _validate_component_shapes(
             alpha_j=alpha_j,
@@ -381,9 +384,11 @@ class MultiComponentCluster(eqx.Module):
         default). delta=0 is the unsegregated single-mass corner.
         ``rtol`` is the Poisson solve's relative tolerance.
 
-        Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode()
-        for forward AD. Keep this choice
-        static under JIT; it does not change the physical equations or tolerances.
+        First derivatives (forward or reverse mode) are the solve's error-controlled
+        forward sensitivities whatever the adjoint; adjoint=diffrax.ForwardMode() also
+        allows second derivatives (nested forward mode), which raise with the default
+        adjoint=None. Keep this choice static under JIT; it does not change the physical
+        equations or tolerances.
         """
         _validate_component_shapes(alpha_j=alpha_j, m_j=m_j)
         alpha_arr = jnp.asarray(alpha_j, dtype=jnp.float64)
@@ -440,8 +445,8 @@ class MultiComponentCluster(eqx.Module):
         The keyword-only rtol is the Poisson tolerance of the fit, its implicit
         derivative, residual check and final solve. Keep it static under JIT; it
         does not replace fit_tol, which controls the mass-fraction residual.
-        The adjoint keyword selects the ODE mode: None for checkpointed reverse (default),
-        diffrax.ForwardMode() for forward.
+        The adjoint keyword: None (default) for first derivatives in either mode,
+        diffrax.ForwardMode() also for second derivatives.
         """
         m_j, M_j = _bin_imf(imf, n_comp, m_range)
         return cls._from_mass_budgets(

@@ -316,9 +316,11 @@ def solve_michie_profile(
     References:
         Michie (1963), MNRAS 125, 127 (Eq. 5.8); King (1966), AJ 71, 64.
 
-    Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode()
-    for forward AD. Keep this choice
-    static under JIT; it does not change the physical equations or tolerances.
+    First derivatives (forward or reverse mode) are the solve's error-controlled
+    forward sensitivities whatever the adjoint; adjoint=diffrax.ForwardMode() also
+    allows second derivatives (nested forward mode), which raise with the default
+    adjoint=None. Keep this choice static under JIT; it does not change the physical
+    equations or tolerances.
     """
     xi_start = 1e-6
     return solve_to_tidal_radius(
@@ -377,9 +379,11 @@ class MichieProfile(eqx.Module):
         derivatives by the implicit-function theorem. Raises ValueError, eagerly and
         under JIT, when the model has no finite tidal radius.
 
-        Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode()
-        for forward AD. Keep this choice
-        static under JIT; it does not change the physical equations or tolerances.
+        First derivatives (forward or reverse mode) are the solve's error-controlled
+        forward sensitivities whatever the adjoint; adjoint=diffrax.ForwardMode() also
+        allows second derivatives (nested forward mode), which raise with the default
+        adjoint=None. Keep this choice static under JIT; it does not change the physical
+        equations or tolerances.
         """
         return cls(W0, r_c, r_a, solve_michie_profile(W0, r_a / r_c, adjoint=adjoint))
 

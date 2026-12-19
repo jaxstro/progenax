@@ -181,15 +181,18 @@ def solve_king_profile(W0: ArrayLike, *, adjoint=None) -> TidalPoissonSolution:
 
     Measured against an independent DOP853 solve at rtol 1e-13 for W0 = 0.5-16:
     xi_t to 8e-11, rho/rho_0 to 3e-11, mu to 5e-10, in 121-344 adaptive steps;
-    d xi_t/dW0 and d mu/dW0 to 4e-7 in forward and reverse AD.
+    d xi_t/dW0 and d mu/dW0 agree with a fourth-order central difference to 3e-10
+    (the difference's own error), forward and reverse to 4e-15 (W0 = 5, 2026-12-19).
 
     References:
         King (1966), AJ, 71, 64
         Binney & Tremaine (2008), Section 4.3.2
 
-    Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode()
-    for forward AD. Keep this choice
-    static under JIT; it does not change the physical equations or tolerances.
+    First derivatives (forward or reverse mode) are the solve's error-controlled
+    forward sensitivities whatever the adjoint; adjoint=diffrax.ForwardMode() also
+    allows second derivatives (nested forward mode), which raise with the default
+    adjoint=None. Keep this choice static under JIT; it does not change the physical
+    equations or tolerances.
     """
     xi_start = 1e-6
     return solve_to_tidal_radius(
@@ -275,9 +278,11 @@ class KingProfile(eqx.Module):
             >>> profile = KingProfile.from_W0_rc(W0=7.0, r_c=1.0)
             >>> print(f"Tidal radius: {profile.r_t:.2f}")
 
-        Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode()
-        for forward AD. Keep this choice
-        static under JIT; it does not change the physical equations or tolerances.
+        First derivatives (forward or reverse mode) are the solve's error-controlled
+        forward sensitivities whatever the adjoint; adjoint=diffrax.ForwardMode() also
+        allows second derivatives (nested forward mode), which raise with the default
+        adjoint=None. Keep this choice static under JIT; it does not change the physical
+        equations or tolerances.
         """
         require_positive(W0, "KingProfile W0")
         require_positive(r_c, "KingProfile r_c")

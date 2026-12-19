@@ -1,10 +1,14 @@
 """Regular centre limits and the continuous solution of the King-radius spherical Poisson equation."""
 
+import functools
+
 import diffrax
 import equinox as eqx
 import jax
 import jax.numpy as jnp
+import numpy as np
 import optimistix as optx
+from jax.flatten_util import ravel_pytree
 from jaxtyping import Array, Float
 
 
@@ -151,51 +155,39 @@ def _raise_if_no_tidal_crossing(no_event) -> None:
         )
 
 
-def solve_to_tidal_radius(
-    rhs,
-    y0,
-    args,
-    W0,
-    *,
-    xi_start: float = 1e-6,
-    xi_bound: float = 1e8,
-    central_source=1.0,
-    extra_powers: tuple = (),
-    adjoint=None,
-    rtol: float = 1e-10,
-    atol=None,
-    max_steps: int = _MAX_STEPS,
-) -> TidalPoissonSolution:
-    """Integrate ``rhs`` from ``xi_start`` until W = y[0] falls to zero.
+def _split_rms_norm(error):
+    """Error norm of the sensitivity-augmented state ``(y, S)``: the larger of the RMS
+    norms of the state and of its scaled sensitivities, so that the step control
+    bounds both (the "full" error control of CVODES; Hindmarsh et al. 2005)."""
+    return jnp.maximum(*(optx.rms_norm(e) for e in error))
 
-    The tidal radius is located on the solver's own continuous solution (diffrax
-    event with a Newton root find to a few ulp); its parameter derivative follows by
-    the implicit-function theorem through that solution. ``xi_bound`` is the radius
-    past which the model is declared untruncated (an error), not an accuracy setting.
-    The absolute tolerance defaults to ``1e-4 rtol W0``: the potential's own scale is
-    W0, so shallow models (W0 << 1) keep the relative accuracy rtol.
-    ``extra_powers`` gives, for each state after (W, W'), its leading power in xi at
-    the centre (3 for a mass integral int rho xi^2 dxi); one per extra state.
 
-    Use adjoint=None for reverse AD (default) or diffrax.ForwardMode() for forward
-    AD; keep it static under JIT. The default reverse pass stores every step
-    (``RecursiveCheckpointAdjoint(checkpoints=max_steps)``) instead of recomputing
-    steps from a few checkpoints: with the tidal event, diffrax's recomputed steps do
-    not reproduce the forward pass, and the gradient picked up a relative error that
-    grew as the tolerance tightened (Michie W0 = 6, r_a = 5 r_c: d psi(1)/d W0 off by
-    1.7e-8 at rtol 1e-10 and 1.3e-6 at 1e-12, against forward mode and a central
-    difference; zero for King). Storing every step costs a few MB at the step
-    capacity and makes reverse mode equal forward mode to rounding. Event-free solves
-    are unaffected (bitwise equal either way). diffrax.DirectAdjoint() is not
-    recommended: its reverse pass differs by up to 2e-7 on anisotropic multimass
-    models (measured 2026-12-10).
+def _event_W(t, y, args, **kwargs):
+    return (y[0] if isinstance(y, tuple) else y)[0]
+
+
+def _atol(cfg, W0):
+    """The absolute tolerance: given, or 1e-4 rtol W0 (the potential's own scale)."""
+    if cfg[4] is not None:
+        return cfg[4]
+    return 1e-4 * cfg[0] * jax.lax.stop_gradient(W0)
+
+
+def _dense_solve(rhs, y0, args, atol, cfg, norm, adjoint):
+    """Solve from the centre to W = 0 and re-integrate the crossing step.
+
+    Returns ``(interpolation, tail, xi_a, xi_t)``. ``y0`` may be a pytree whose first
+    leaf holds (W, W', ...); the event and the step control act on the whole state.
     """
-    if len(extra_powers) != jnp.shape(y0)[0] - 2:
-        raise ValueError("extra_powers needs one leading power per extra ODE state")
+    rtol, xi_start, xi_bound, max_steps = cfg
     event = diffrax.Event(
-        lambda t, y, args, **kw: y[0],
-        optx.Newton(rtol=1e-14, atol=1e-14),
-        direction=False,
+        _event_W, optx.Newton(rtol=1e-14, atol=1e-14), direction=False
+    )
+    controller = diffrax.PIDController(rtol=rtol, atol=atol, norm=norm)
+    adj = (
+        diffrax.RecursiveCheckpointAdjoint(checkpoints=max_steps)
+        if adjoint is None
+        else adjoint
     )
     sol = diffrax.diffeqsolve(
         diffrax.ODETerm(rhs),
@@ -206,12 +198,8 @@ def solve_to_tidal_radius(
         y0=y0,
         args=args,
         saveat=diffrax.SaveAt(t1=True, dense=True),
-        stepsize_controller=diffrax.PIDController(
-            rtol=rtol, atol=1e-4 * rtol * W0 if atol is None else atol
-        ),
-        adjoint=diffrax.RecursiveCheckpointAdjoint(checkpoints=max_steps)
-        if adjoint is None
-        else adjoint,
+        stepsize_controller=controller,
+        adjoint=adj,
         event=event,
         max_steps=max_steps,
     )
@@ -243,23 +231,195 @@ def solve_to_tidal_radius(
         y0=sol.interpolation.evaluate(xi_a),
         args=args,
         saveat=diffrax.SaveAt(t1=True, dense=True),
-        stepsize_controller=diffrax.PIDController(
-            rtol=rtol, atol=1e-4 * rtol * W0 if atol is None else atol
-        ),
-        adjoint=diffrax.RecursiveCheckpointAdjoint(checkpoints=max_steps)
-        if adjoint is None
-        else adjoint,
+        stepsize_controller=controller,
+        adjoint=adj,
         max_steps=max_steps,
     )
+    return sol.interpolation, tail.interpolation, xi_a, xi_t
+
+
+def _part(interp, k):
+    """Leaf ``k`` of a dense interpolation of a tuple-valued state."""
+    return eqx.tree_at(
+        lambda d: (d.infos, d.y0_if_trivial),
+        interp,
+        (
+            {key: value[k] for key, value in interp.infos.items()},
+            interp.y0_if_trivial[k],
+        ),
+    )
+
+
+def _tangent(interp, infos, y0_trivial):
+    """A tangent of ``interp`` on its fixed step grid: the given coefficients, zero
+    for the grid (the solution at a fixed radius does not move with the steps)."""
+
+    def zero(leaf):
+        leaf = jnp.asarray(leaf)
+        if jnp.issubdtype(leaf.dtype, jnp.inexact):
+            return jnp.zeros_like(leaf)
+        return np.zeros(leaf.shape, dtype=jax.dtypes.float0)
+
+    out = jax.tree_util.tree_map(zero, interp)
+    return eqx.tree_at(lambda d: (d.infos, d.y0_if_trivial), out, (infos, y0_trivial))
+
+
+@jax.custom_jvp
+def _first_order_only(x):
+    return x
+
+
+@_first_order_only.defjvp
+def _first_order_only_jvp(primals, tangents):
+    raise ValueError(
+        "Second derivatives of a tidal Poisson solve need adjoint=diffrax.ForwardMode() "
+        "(its sensitivities are then differentiated in forward mode); with the default "
+        "adjoint the solve gives first derivatives only."
+    )
+
+
+@functools.partial(jax.custom_jvp, nondiff_argnums=(0, 4, 5))
+def _tidal_core(rhs, y0, args, W0, cfg, adjoint):
+    return _dense_solve(rhs, y0, args, _atol(cfg, W0), cfg[:4], optx.rms_norm, adjoint)
+
+
+@_tidal_core.defjvp
+def _tidal_core_jvp(rhs, cfg, adjoint, primals, tangents):
+    """Error-controlled forward sensitivities (Hindmarsh et al. 2005, CVODES).
+
+    With q = (W(xi_start), W'(xi_start), args) and S = dy/dq, the sensitivities obey
+    S' = (df/dy) S + df/dq, S(xi_start) = dy0/dq. They are integrated with the state,
+    scaled to S q_bar with q_bar the magnitude of each parameter (the state's own
+    scale for the two initial values), under one step control that bounds the error
+    of both (``_split_rms_norm``). The returned solution is the state part of that
+    solve and its tangent S q_dot on the same step grid. The extra states (radial
+    integrals) do not enter the right-hand side, so their sensitivity to their own
+    initial values is the identity: a constant shift. The tidal radius moves by
+    -dW(xi_t)/W'(xi_t) (implicit-function theorem on the sensitivity solution).
+    """
+    y0, args, W0 = primals
+    dy0, dargs, _ = tangents
+    if adjoint is None:
+        y0, args, W0 = jax.lax.stop_gradient(_first_order_only((y0, args, W0)))
+    n = y0.shape[0]
+    flat, unravel = ravel_pytree(args)
+    dflat = ravel_pytree(dargs)[0]
+    na = flat.shape[0]
+    K = 2 + na
+    scale = jax.lax.stop_gradient(
+        jnp.concatenate(
+            [
+                jnp.full((2,), jnp.abs(W0)),
+                jnp.where(jnp.isfinite(flat) & (flat != 0.0), jnp.abs(flat), 1.0),
+            ]
+        )
+    )
+    # A[:, k] = scale_k e_(k-2): the args direction of sensitivity k
+    A = jnp.concatenate([jnp.zeros((na, 2), flat.dtype), jnp.diag(scale[2:])], axis=1)
+
+    def rhs_aug(xi, z, a):
+        y, S = z
+
+        def f(yy, aa):
+            return rhs(xi, yy, unravel(aa))
+
+        fy, jvp_lin = jax.linearize(f, y, a)
+        dS = jax.vmap(jvp_lin, in_axes=(1, 1), out_axes=1)(S, A)
+        return fy, dS
+
+    S0 = jnp.zeros((n, K), y0.dtype).at[0, 0].set(scale[0]).at[1, 1].set(scale[1])
+    interp, tail, xi_a, xi_t = _dense_solve(
+        rhs_aug, (y0, S0), flat, _atol(cfg, W0), cfg[:4], _split_rms_norm, adjoint
+    )
+    qdot = jnp.concatenate([dy0[:2], dflat]) / scale
+    shift = jnp.concatenate([jnp.zeros((2,), y0.dtype), dy0[2:]])
+
+    def tangent_of(dense):
+        S_infos = dense.infos
+        infos = {}
+        for key, (_, S_leaf) in S_infos.items():
+            # rows past the last step are padding (not finite); they are never
+            # evaluated, and zeroing them keeps the reverse pass finite
+            S_leaf = jnp.where(jnp.isfinite(S_leaf), S_leaf, 0.0)
+            value = jnp.einsum("...nk,k->...n", S_leaf, qdot)
+            if key in ("y0", "y1"):
+                value = value + shift
+            infos[key] = value
+        y0_triv = dense.y0_if_trivial[1] @ qdot + shift
+        return _tangent(_part(dense, 0), infos, y0_triv)
+
+    y_t, S_t = tail.evaluate(xi_t)
+    dxi_t = -(S_t[0] @ qdot) / y_t[1]
+    primal_out = (_part(interp, 0), _part(tail, 0), xi_a, xi_t)
+    tangent_out = (
+        tangent_of(interp),
+        tangent_of(tail),
+        jnp.zeros_like(xi_a),
+        dxi_t,
+    )
+    return primal_out, tangent_out
+
+
+def solve_to_tidal_radius(
+    rhs,
+    y0,
+    args,
+    W0,
+    *,
+    xi_start: float = 1e-6,
+    xi_bound: float = 1e8,
+    central_source=1.0,
+    extra_powers: tuple = (),
+    adjoint=None,
+    rtol: float = 1e-10,
+    atol=None,
+    max_steps: int = _MAX_STEPS,
+) -> TidalPoissonSolution:
+    """Integrate ``rhs`` from ``xi_start`` until W = y[0] falls to zero.
+
+    The tidal radius is located on the solver's own continuous solution (diffrax
+    event with a Newton root find to a few ulp). ``xi_bound`` is the radius past
+    which the model is declared untruncated (an error), not an accuracy setting.
+    The absolute tolerance defaults to ``1e-4 rtol W0``: the potential's own scale is
+    W0, so shallow models (W0 << 1) keep the relative accuracy rtol.
+    ``extra_powers`` gives, for each state after (W, W'), its leading power in xi at
+    the centre (3 for a mass integral int rho xi^2 dxi); one per extra state. The
+    extra states must not enter ``rhs`` (radial integrals of the sources).
+
+    Derivatives. First derivatives with respect to ``y0`` and ``args`` (and so to
+    whatever they are built from) are the error-controlled forward sensitivities of
+    the solve: when the solve is differentiated, the sensitivity equations are
+    integrated with the state under one step control that bounds the error of both
+    (Hindmarsh et al. 2005), instead of differentiating the solver's steps, whose
+    derivative is not error controlled (in B2, 2026-12-18: tangents scattered by
+    1.5e-8 relative while the values scattered by 1e-11). The same first
+    derivatives serve forward and reverse mode; neither differentiates through the
+    integrator. The solution returned under differentiation is the state part of
+    that solve, so it can differ from the undifferentiated one within the
+    tolerance. ``adjoint=diffrax.ForwardMode()`` additionally differentiates the
+    sensitivity solve in forward mode, for second derivatives (nested ``jacfwd``);
+    with the default ``adjoint=None`` a second derivative raises.
+    """
+    if len(extra_powers) != jnp.shape(y0)[0] - 2:
+        raise ValueError("extra_powers needs one leading power per extra ODE state")
     dtype = jnp.result_type(float)
+    W0 = jnp.asarray(W0, dtype=dtype)
+    cfg = (
+        float(rtol),
+        float(xi_start),
+        float(xi_bound),
+        int(max_steps),
+        None if atol is None else float(atol),
+    )
+    interp, tail, xi_a, xi_t = _tidal_core(rhs, y0, args, W0, cfg, adjoint)
     return TidalPoissonSolution(
-        interpolation=sol.interpolation,
-        tail=tail.interpolation,
+        interpolation=interp,
+        tail=tail,
         xi_a=xi_a,
-        W0=jnp.asarray(W0, dtype=dtype),
+        W0=W0,
         xi_start=jnp.asarray(xi_start, dtype=dtype),
         xi_t=xi_t,
-        state_t=tail.ys[-1],
+        state_t=tail.evaluate(xi_t),
         central_source=jnp.asarray(central_source, dtype=dtype),
         extra_powers=tuple(float(q) for q in extra_powers),
     )

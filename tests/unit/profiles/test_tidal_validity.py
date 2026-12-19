@@ -81,19 +81,29 @@ def _root_and_scale_derivatives(w, *, family):
 
     return (
         radius(2.0),
-        jax.jacfwd(lambda r: radius(r, True))(2.0),
-        jax.grad(radius)(2.0),
+        jax.jvp(lambda r: radius(r, True), (2.0,), (1.0,)),
+        jax.value_and_grad(radius)(2.0),
     )
 
 
 @pytest.mark.parametrize("family", _FAMILIES)
 def test_root_and_unit_homology(family):
     """r_t = r_c xi_t and d r_t / d r_c = xi_t (the root is found in xi; Michie's
-    anisotropy radius scales with r_c here, so xi_t is independent of r_c)."""
-    value, forward, reverse = _root_and_scale_derivatives(3.0, family=family)
+    anisotropy radius scales with r_c here, so xi_t is independent of r_c).
+
+    A differentiated solve integrates the sensitivities with the state under one
+    step control, so its xi_t may differ from the undifferentiated one within the
+    ODE tolerance (Michie, whose anisotropy radius is then traced: 1.2e-11); the
+    homology holds exactly within each."""
+    value, (v_fwd, forward), (v_rev, reverse) = _root_and_scale_derivatives(
+        3.0, family=family
+    )
     xi_t = float(_make_profile(3.0, family=family).r_t)
     np.testing.assert_allclose(value, 2.0 * xi_t, rtol=1e-14, atol=0)
-    np.testing.assert_allclose([forward, reverse], xi_t, rtol=1e-12, atol=0)
+    np.testing.assert_allclose([v_fwd, v_rev], value, rtol=1e-10, atol=0)
+    np.testing.assert_allclose(
+        [forward, reverse], [v_fwd / 2.0, v_rev / 2.0], rtol=1e-12, atol=0
+    )
 
 
 @partial(jax.jit, static_argnames=("family", "forward"))

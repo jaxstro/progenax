@@ -361,9 +361,11 @@ def solve_limepy_profile(
     Measured: W0 = 3-9, g = 0-2.5 (isotropic and r_a/r_c = 10-20) in 146-388
     adaptive steps (W0 = 9, g = 2: xi_t = 2132).
 
-    Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode()
-    for forward AD. Keep this choice
-    static under JIT; it does not change the physical equations or tolerances.
+    First derivatives (forward or reverse mode) are the solve's error-controlled
+    forward sensitivities whatever the adjoint; adjoint=diffrax.ForwardMode() also
+    allows second derivatives (nested forward mode), which raise with the default
+    adjoint=None. Keep this choice static under JIT; it does not change the physical
+    equations or tolerances.
     """
     isotropic = ra_hat is None  # static (Python) -> picks the RHS at trace time
     xi_start = 1e-6
@@ -462,9 +464,11 @@ class LIMEPYProfile(eqx.Module):
         theorem. Raises ValueError, eagerly and under JIT, when the model has no
         finite truncation radius.
 
-        Use adjoint=None for checkpointed reverse AD (default), diffrax.ForwardMode()
-        for forward AD. Keep this choice
-        static under JIT; it does not change the physical equations or tolerances.
+        First derivatives (forward or reverse mode) are the solve's error-controlled
+        forward sensitivities whatever the adjoint; adjoint=diffrax.ForwardMode() also
+        allows second derivatives (nested forward mode), which raise with the default
+        adjoint=None. Keep this choice static under JIT; it does not change the physical
+        equations or tolerances.
         """
         ra_hat = None if r_a is None else r_a / r_c
         solution = solve_limepy_profile(W0, g, ra_hat, adjoint=adjoint)

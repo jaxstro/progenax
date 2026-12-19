@@ -293,9 +293,9 @@ def solve_multicomponent_limepy(
     Zocchi (2015) Eq. 28, so sum_j alpha_j = 1 and xi is in King radii (Eq. 5).
 
     ``rtol`` is the relative tolerance of the adaptive integration (absolute
-    1e-4 rtol W0). Use adjoint=None for checkpointed reverse AD (default),
-    diffrax.ForwardMode() for forward AD; keep it
-    static under JIT.
+    1e-4 rtol W0). First derivatives are the solve's error-controlled forward
+    sensitivities whatever the adjoint; adjoint=diffrax.ForwardMode() also allows
+    second derivatives (nested forward mode). Keep it static under JIT.
     """
     alpha_j = jnp.asarray(alpha_j, dtype=jnp.result_type(float))
     alpha_j = alpha_j / jnp.sum(alpha_j)  # Eq. 28: alpha_j = rho_0j / rho_0
@@ -440,7 +440,7 @@ def _iterate_alpha(m_j, M_j, W0, g, delta, ra_hat, eta, tol, max_iter, rtol):
 def _implicit_alpha_tangent(residual, alpha, parameters, tangents):
     """Solve R_alpha d_alpha = -R_theta d_theta at the fitted fractions.
 
-    Dense residual Jacobians use the existing checkpointed reverse ODE path.
+    Dense residual Jacobians come from the solve's error-controlled sensitivities.
     Only their linear contraction depends on tangents, so JAX can transpose
     this rule for reverse AD without transposing an adaptive while_loop.
     The least-squares solve fixes the tangent convention at numerical rank loss.
