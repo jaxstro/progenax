@@ -93,10 +93,6 @@
       "slowest_test": "tests/validation/test_dashboard_gen.py::test_build_dashboard_preserves_inventory_and_registry_contract",
       "seconds": 46.45
     },
-    "test_demo_oed_binary": {
-      "slowest_test": "tests/unit/test_demo_oed_binary.py::test_vbin_and_sigma_ratio_bites",
-      "seconds": 3.52
-    },
     "test_dispersion_physics": {
       "slowest_test": "tests/validation/test_dispersion_physics.py::test_projection_empirical_los_and_pm",
       "seconds": 11.15

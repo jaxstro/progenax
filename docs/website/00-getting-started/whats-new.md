@@ -12,6 +12,14 @@ qualification or a complete account of later changes. The
 coverage record, with explicit freshness limits. Historical timings, grades,
 test counts, and PASS statements below should be read with their recorded dates.
 
+## 2026-12-18 — Optimal-design demos leave progenax
+
+- **Not released with progenax.** The optimal-experimental-design demos (the
+  `optimal-design` pages and `scripts/demo_oed*.py`) are removed from this
+  repository; they are rebuilt in informax, the inference and design package
+  that consumes progenax forward models. progenax keeps what those designs
+  need: differentiable forward models whose Fisher information is exact.
+
 ## 2026-12-18 — Eccentricity laws stop at Roche contact
 
 - **Per-pair ceiling.** `ThermalEccentricity` and `LogisticThermalEccentricity`
@@ -91,9 +99,8 @@ A scripts-only optimal experimental design (OED) demonstration (held out of the
 released `v0.1.0` wheel) showing the cost of a binary-blind survey design: a
 binary-free fit of binary-contaminated mock clusters biases the inferred
 dynamical mass high while reporting a far-too-tight uncertainty, and a
-binary-aware fit removes the bias and recovers the binary fraction. Worked-design
-detail page at [](../60-science-demos/optimal-design/binary-robustness.md)
-(see the [unlisted index](../_unlisted/index.md)).
+binary-aware fit removes the bias and recovers the binary fraction. The demo
+moved to informax on 2026-12-18 (see that day's entry).
 
 ## 2026-06-14 — ZAMS stellar relations internalized
 

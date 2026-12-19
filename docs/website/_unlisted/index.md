@@ -1,8 +1,8 @@
 ---
 title: Unlisted pages (internal / preview)
 description: >-
-  In-repo pages intentionally kept out of the public navigation: OED detail
-  pages, the experimental gravoturbulence theory, and the development log.
+  In-repo pages intentionally kept out of the public navigation: the
+  experimental gravoturbulence theory and the development log.
 ---
 
 # Unlisted pages
@@ -31,35 +31,9 @@ This landing page is registered as:
   hidden: true
 ```
 
-The OED detail pages, the consolidated gravoturbulence theory pages, and the
-development log are all `hidden: true` (built and reachable, but out of the
+The consolidated gravoturbulence theory pages and the development log are `hidden: true` (built and reachable, but out of the
 public navigation) and are linked below.
 :::
-
-## Optimal experimental design (detail pages)
-
-The science-demos section keeps a single
-[public OED overview](../60-science-demos/optimal-design/index.md). The longer
-worked-example detail pages are `hidden: true` in the toc (built and
-URL-reachable, kept out of the public navigation). The OED tooling itself is
-planned for a separate package and is not part of v0.1.0; these pages document
-the prototyped worked designs:
-
-- [](../60-science-demos/optimal-design/background.md) — the shared OED formalism:
-  Fisher information, the additive design-linear backbone, the c/D/A optimality
-  criteria, and the sky-projection geometry, built once for the worked examples.
-- [](../60-science-demos/optimal-design/anisotropy.md) — Stage 1: allocating a star
-  budget across radius and RV/PM channels for an anisotropy-radius measurement
-  in the reported worked design.
-- [](../60-science-demos/optimal-design/dynamical-mass.md) — Stage 2: promoting survey
-  depth (limiting magnitude) to a design variable for the dynamical mass $M$; the
-  Fisher peaks at an interior optimal depth.
-- [](../60-science-demos/optimal-design/concentration.md) — Stage 1 redux: the same
-  channel-allocation machinery targeting the concentration $W_0$; proper motions go
-  to the core (the mirror image of anisotropy).
-- [](../60-science-demos/optimal-design/binary-robustness.md) — Stage 4: comparison
-  of binary-blind and binary-aware designs on the reported mock configuration.
-  Read the exposure and limitations on the owning page.
 
 ## Gravoturbulence (experimental, repo-only)
 

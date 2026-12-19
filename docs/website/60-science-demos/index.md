@@ -78,9 +78,6 @@ seeds + methods showcases):
 * - [Rotation + projection](rotation.md) (B8)
   - Recover the rotation strength from $\langle v_{\rm los}\rangle$?
   - only $\lambda\sin i=0.507\pm0.012$ (truth $0.520$); $\lambda\le1$ gives $i>30.5^\circ$
-* - [Optimal experimental design](optimal-design/index.md) (B14)
-  - *Pre-data:* where to spend a star budget to pin $r_a$, and how deep to weigh $M$?
-  - PMs to the outskirts ($3.66\times$ fewer stars); an **interior** optimal survey depth for $M_{\rm dyn}$
 ```
 
 ## The shared method: physics-direct differentiable inference

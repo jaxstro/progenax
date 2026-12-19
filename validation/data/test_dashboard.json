@@ -92,10 +92,6 @@
       "seconds": 46.45,
       "slowest_test": "tests/validation/test_dashboard_gen.py::test_build_dashboard_preserves_inventory_and_registry_contract"
     },
-    "test_demo_oed_binary": {
-      "seconds": 3.52,
-      "slowest_test": "tests/unit/test_demo_oed_binary.py::test_vbin_and_sigma_ratio_bites"
-    },
     "test_dispersion_physics": {
       "seconds": 11.15,
       "slowest_test": "tests/validation/test_dispersion_physics.py::test_projection_empirical_los_and_pm"
@@ -223,7 +219,7 @@
     "line_cov_measured": 96.63594470046083,
     "registries_full": true
   },
-  "generated_utc": "2026-12-14T16:21:46.597137+00:00",
+  "generated_utc": "2026-12-19T00:03:30.695158+00:00",
   "line_coverage": {
     "coverage_provenance": {
       "git_sha": "a148127c5bdfa3f5a9901813c19fb98ecd7bbe8c",
@@ -679,7 +675,7 @@
     "binaries": {
       "integration": 0,
       "line_cov": 94.41340782122904,
-      "unit": 139,
+      "unit": 137,
       "validation": 0
     },
     "builders": {
@@ -691,7 +687,7 @@
     "cluster": {
       "integration": 0,
       "line_cov": 98.66071428571429,
-      "unit": 181,
+      "unit": 182,
       "validation": 0
     },
     "diagnostics": {
@@ -703,7 +699,7 @@
     "dynamics": {
       "integration": 0,
       "line_cov": 97.75280898876404,
-      "unit": 28,
+      "unit": 27,
       "validation": 0
     },
     "grad_audit": {
@@ -715,13 +711,13 @@
     "imf": {
       "integration": 0,
       "line_cov": 98.18181818181819,
-      "unit": 364,
+      "unit": 353,
       "validation": 0
     },
     "kinematics": {
       "integration": 0,
       "line_cov": 99.51456310679612,
-      "unit": 200,
+      "unit": 248,
       "validation": 0
     },
     "physics_registry": {
@@ -733,7 +729,7 @@
     "profiles": {
       "integration": 0,
       "line_cov": 99.13644214162349,
-      "unit": 294,
+      "unit": 290,
       "validation": 0
     },
     "provenance_cards": {
@@ -751,13 +747,13 @@
     "registry": {
       "integration": 0,
       "line_cov": 100.0,
-      "unit": 464,
+      "unit": 474,
       "validation": 0
     },
     "stellar": {
       "integration": 0,
       "line_cov": 100.0,
-      "unit": 22,
+      "unit": 20,
       "validation": 0
     },
     "substructure": {
@@ -796,6 +792,12 @@
       "unit": 0,
       "validation": 19
     },
+    "test_binned_moments_mock": {
+      "integration": 0,
+      "line_cov": null,
+      "unit": 0,
+      "validation": 1
+    },
     "test_builders": {
       "integration": 0,
       "line_cov": null,
@@ -819,12 +821,6 @@
       "line_cov": null,
       "unit": 0,
       "validation": 12
-    },
-    "test_demo_oed_binary": {
-      "integration": 0,
-      "line_cov": null,
-      "unit": 5,
-      "validation": 0
     },
     "test_dispersion_physics": {
       "integration": 0,
@@ -878,7 +874,7 @@
       "integration": 0,
       "line_cov": null,
       "unit": 0,
-      "validation": 99
+      "validation": 103
     },
     "test_imf_physics": {
       "integration": 0,
@@ -887,9 +883,15 @@
       "validation": 23
     },
     "test_jax_compatibility": {
-      "integration": 6,
+      "integration": 4,
       "line_cov": null,
       "unit": 0,
+      "validation": 0
+    },
+    "test_jit_contract": {
+      "integration": 0,
+      "line_cov": null,
+      "unit": 21,
       "validation": 0
     },
     "test_king_physics": {
@@ -1033,35 +1035,34 @@
   },
   "registries": {
     "api_coverage": {
-      "exempt": 2,
+      "exempt": 1,
       "full": true,
       "status": "built",
-      "symbol_tests": 123,
+      "symbol_tests": 108,
       "untested": 0
     },
     "differentiability": {
-      "audited": 40,
+      "audited": 41,
       "exempt": {
-        "EXEMPT_ANALYTICAL_IC": 14,
-        "EXEMPT_CONTAINER": 17,
+        "EXEMPT_CONTAINER": 16,
         "EXEMPT_COVERED_ELSEWHERE": 22,
         "EXEMPT_HELPER": 11,
         "EXEMPT_NON_FISHER_DIAGNOSTIC": 12,
-        "EXEMPT_PROTOCOL": 9
+        "EXEMPT_PROTOCOL": 7
       },
       "full": true,
       "hazards": 0,
-      "json_rows": 97,
-      "must_audit": 86,
+      "json_rows": 101,
+      "must_audit": 90,
       "status": "built",
       "status_histogram": {
-        "clean": 96,
+        "clean": 100,
         "known-limitation": 1
       }
     },
     "physics_validation": {
       "exempt_non_equilibrium": 3,
-      "exempt_non_model": 99,
+      "exempt_non_model": 83,
       "full": true,
       "models": 23,
       "status": "built",

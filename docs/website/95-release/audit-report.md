@@ -290,6 +290,8 @@ Two scoping calls were referred to the maintainer and **decided**:
   `60-science-demos/optimal-design/` pages) are the CAREER Aim-1 prototype slated
   to migrate to the planned **informax** package. **Decision: hold them out of the
   v0.1.0 release scope** (tracked in the [checklist](#release-checklist)).
+  Carried out 2026-12-18: the pages and scripts were removed from progenax and
+  imported into informax for rebuilding.
 - The experimental **`gravoturb`** subsystem stays repo-only, excluded from the
   wheel and the public API, and is correctly labelled experimental throughout the
   docs. It may be mentioned in release notes as future work.

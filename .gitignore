@@ -235,8 +235,6 @@ docs/core-papers/
 # rendered pages reference these PNGs, so a clean checkout / deploy build needs them.
 !docs/website/60-science-demos/figures/
 !docs/website/60-science-demos/figures/*.png
-!docs/website/60-science-demos/optimal-design/figures/
-!docs/website/60-science-demos/optimal-design/figures/*.png
 
 # Maintainer-local working documents. Preserve them on disk; publish only the
 # curated source, documentation, and deliberately selected test fixtures.
@@ -254,7 +252,7 @@ papers/
 !/docs/reviews/site-ownership.md
 /research/
 
-# JAX persistent compilation cache (scripts-only demo cache; opt#3 in _demo_oed_concentration.py)
+# JAX persistent compilation cache (scripts-only demo cache)
 .jax_cache/
 
 # ADR-0034: Brain equation-digest STAGING (Anna reviews + commits to ~/brain herself)

@@ -15,7 +15,7 @@ This page is generated. Display-only regeneration from the unchanged stored JSON
 Updating the census with `--emit` is separate. Neither operation reruns coverage, gradient checks, or validation scripts.
 ```
 
-Census generated at `2026-12-14T16:21:46.597137+00:00`. Recorded combined statement/branch coverage: 96.6% (floor 90%). Coverage, durations and validation PASS entries come from stored artifacts; regenerating this page does not rerun those checks. Per-module `Line-cov %` cells show statement-only coverage, weighted by statement counts across each directory; they exclude branch coverage. They show **not recorded** when no value is present. A missing value does not imply a pending measurement for a test-only module. The gradient column reports the stored repo-wide differentiability registry (audited / audited+exempt, hazard count). Built registries: differentiability, API-coverage, physics-validation, provenance.
+Census generated at `2026-12-19T00:03:30.695158+00:00`. Recorded combined statement/branch coverage: 96.6% (floor 90%). Coverage, durations and validation PASS entries come from stored artifacts; regenerating this page does not rerun those checks. Per-module `Line-cov %` cells show statement-only coverage, weighted by statement counts across each directory; they exclude branch coverage. They show **not recorded** when no value is present. A missing value does not imply a pending measurement for a test-only module. The gradient column reports the stored repo-wide differentiability registry (audited / audited+exempt, hazard count). Built registries: differentiability, API-coverage, physics-validation, provenance.
 
 Coverage measurement recorded at `2026-12-08T04:48:41.735615+00:00` for commit `a148127c5bdfa3f5a9901813c19fb98ecd7bbe8c`. A commit stamp does not identify different dirty-tree inputs. See [testing architecture](testing-architecture.md) for current input-freshness requirements. The stored census and recorded measurements can have different dates.
 
@@ -36,7 +36,7 @@ Coverage measurement recorded at `2026-12-08T04:48:41.735615+00:00` for commit `
   - 0
   - 0
   - 93.2
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_analytic_metadata_retains_traced_periods_and_energies (0.7s)
   - PASS
 * - `api_coverage`
@@ -44,15 +44,15 @@ Coverage measurement recorded at `2026-12-08T04:48:41.735615+00:00` for commit `
   - 0
   - 5
   - not recorded
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - —
   - —
 * - `binaries`
-  - 139
+  - 137
   - 0
   - 0
   - 94.4
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_cluster_groups_primordial_binaries (10.6s)
   - PASS
 * - `builders`
@@ -60,15 +60,15 @@ Coverage measurement recorded at `2026-12-08T04:48:41.735615+00:00` for commit `
   - 0
   - 0
   - 95.2
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_binary_imf_derivatives_preserve_mass_units[units0] (19.8s)
   - —
 * - `cluster`
-  - 181
+  - 182
   - 0
   - 0
   - 98.7
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_antithetic_pairing_parity_odd_even_and_variance_reduction (125.5s)
   - —
 * - `diagnostics`
@@ -76,15 +76,15 @@ Coverage measurement recorded at `2026-12-08T04:48:41.735615+00:00` for commit `
   - 0
   - 0
   - 95.4
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_missing_scipy_diagnostic_modules_give_actionable_error (7.5s)
   - —
 * - `dynamics`
-  - 28
+  - 27
   - 0
   - 0
   - 97.8
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_single_group_reproduces_global_virial (4.3s)
   - —
 * - `grad_audit`
@@ -92,23 +92,23 @@ Coverage measurement recorded at `2026-12-08T04:48:41.735615+00:00` for commit `
   - 0
   - 26
   - not recorded
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_mean_radius_gradient_finite_on_zeros (0.6s)
   - —
 * - `imf`
-  - 364
+  - 353
   - 0
   - 0
   - 98.2
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_p_q_interrelation (10.6s)
   - —
 * - `kinematics`
-  - 200
+  - 248
   - 0
   - 0
   - 99.5
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_velocity_sampling_differentiable_in_g (34.0s)
   - —
 * - `physics_registry`
@@ -116,15 +116,15 @@ Coverage measurement recorded at `2026-12-08T04:48:41.735615+00:00` for commit `
   - 0
   - 6
   - not recorded
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_every_cited_test_node_id_resolves (19.5s)
   - —
 * - `profiles`
-  - 294
+  - 290
   - 0
   - 0
   - 99.1
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_grad_ra_hat_vs_fd_quadrature (150.9s)
   - —
 * - `provenance_cards`
@@ -132,7 +132,7 @@ Coverage measurement recorded at `2026-12-08T04:48:41.735615+00:00` for commit `
   - 0
   - 6
   - not recorded
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_validation_node_ids_resolve_and_assert (21.6s)
   - —
 * - `provenance_registry`
@@ -140,23 +140,23 @@ Coverage measurement recorded at `2026-12-08T04:48:41.735615+00:00` for commit `
   - 0
   - 7
   - not recorded
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_no_new_unprovenanced_literal_in_allowlist_modules (1.7s)
   - —
 * - `registry`
-  - 464
+  - 474
   - 0
   - 0
   - 100.0
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - —
   - —
 * - `stellar`
-  - 22
+  - 20
   - 0
   - 0
   - 100.0
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_inverse_zams_preserves_matrix_shape_and_inverse_derivatives (2.5s)
   - —
 * - `substructure`
@@ -164,7 +164,7 @@ Coverage measurement recorded at `2026-12-08T04:48:41.735615+00:00` for commit `
   - 0
   - 0
   - not recorded
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_calibration_produces_valid_factors (48.1s)
   - —
 * - `test_analytical_physics`
@@ -172,7 +172,7 @@ Coverage measurement recorded at `2026-12-08T04:48:41.735615+00:00` for commit `
   - 0
   - 28
   - not recorded
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_barycentric_and_finite[solar_system_inner_4-5] (1.8s)
   - —
 * - `test_api_reference`
@@ -180,7 +180,7 @@ Coverage measurement recorded at `2026-12-08T04:48:41.735615+00:00` for commit `
   - 0
   - 0
   - not recorded
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_check_detects_staleness_without_writing (2.0s)
   - —
 * - `test_azimuthal_variation_physics`
@@ -188,7 +188,7 @@ Coverage measurement recorded at `2026-12-08T04:48:41.735615+00:00` for commit `
   - 0
   - 5
   - not recorded
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_anticorrelates_with_cw04_Q (0.6s)
   - —
 * - `test_binary_cluster`
@@ -196,7 +196,7 @@ Coverage measurement recorded at `2026-12-08T04:48:41.735615+00:00` for commit `
   - 19
   - 0
   - not recorded
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_legacy_equivalence_for_compact_targets[target2] (28.9s)
   - —
 * - `test_binary_physics`
@@ -204,15 +204,23 @@ Coverage measurement recorded at `2026-12-08T04:48:41.735615+00:00` for commit `
   - 0
   - 19
   - not recorded
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_near_unit_eccentricity_gradient_matches_implicit_kepler_law (1.3s)
+  - —
+* - `test_binned_moments_mock`
+  - 0
+  - 0
+  - 1
+  - not recorded
+  - 41/109 audited, 0 haz
+  - —
   - —
 * - `test_builders`
   - 14
   - 0
   - 0
   - not recorded
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_build_with_plummer (2.4s)
   - —
 * - `test_cluster_builders_integration`
@@ -220,7 +228,7 @@ Coverage measurement recorded at `2026-12-08T04:48:41.735615+00:00` for commit `
   - 7
   - 0
   - not recorded
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_grad_through_build_cluster_from_params_bites_each_channel (7.0s)
   - —
 * - `test_dashboard_fresh`
@@ -228,7 +236,7 @@ Coverage measurement recorded at `2026-12-08T04:48:41.735615+00:00` for commit `
   - 0
   - 16
   - not recorded
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - —
   - —
 * - `test_dashboard_gen`
@@ -236,23 +244,15 @@ Coverage measurement recorded at `2026-12-08T04:48:41.735615+00:00` for commit `
   - 0
   - 12
   - not recorded
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_build_dashboard_preserves_inventory_and_registry_contract (46.5s)
-  - —
-* - `test_demo_oed_binary`
-  - 5
-  - 0
-  - 0
-  - not recorded
-  - 40/125 audited, 0 haz
-  - test_vbin_and_sigma_ratio_bites (3.5s)
   - —
 * - `test_dispersion_physics`
   - 0
   - 0
   - 40
   - not recorded
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_projection_empirical_los_and_pm (11.2s)
   - —
 * - `test_documented_api`
@@ -260,7 +260,7 @@ Coverage measurement recorded at `2026-12-08T04:48:41.735615+00:00` for commit `
   - 0
   - 0
   - not recorded
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - —
   - —
 * - `test_eff_physics`
@@ -268,7 +268,7 @@ Coverage measurement recorded at `2026-12-08T04:48:41.735615+00:00` for commit `
   - 0
   - 28
   - not recorded
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_gamma3_default_subvirial_offset_is_pinned (7.8s)
   - —
 * - `test_end_to_end`
@@ -276,7 +276,7 @@ Coverage measurement recorded at `2026-12-08T04:48:41.735615+00:00` for commit `
   - 9
   - 0
   - not recorded
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_chabrier_to_king_ic (4.7s)
   - —
 * - `test_engine_a_ad_modes`
@@ -284,7 +284,7 @@ Coverage measurement recorded at `2026-12-08T04:48:41.735615+00:00` for commit `
   - 0
   - 2
   - not recorded
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_engine_a_forward_reverse_and_finite_difference[0.0] (100.2s)
   - —
 * - `test_engine_a_radial_derivatives`
@@ -292,7 +292,7 @@ Coverage measurement recorded at `2026-12-08T04:48:41.735615+00:00` for commit `
   - 0
   - 1
   - not recorded
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_radial_derivatives_with_potential_boundaries (21.1s)
   - —
 * - `test_engine_b_physics`
@@ -300,7 +300,7 @@ Coverage measurement recorded at `2026-12-08T04:48:41.735615+00:00` for commit `
   - 0
   - 6
   - not recorded
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_plummer_halo_eff_core_equilibrium (103.9s)
   - —
 * - `test_environment_physics`
@@ -308,15 +308,15 @@ Coverage measurement recorded at `2026-12-08T04:48:41.735615+00:00` for commit `
   - 0
   - 16
   - not recorded
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_slopes_steepen_with_metallicity (0.4s)
   - —
 * - `test_grad_audit`
   - 0
   - 0
-  - 99
+  - 103
   - not recorded
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_gradient_audit[MultiComponentCluster.from_mass_segregation[EngineA]] (61.7s)
   - —
 * - `test_imf_physics`
@@ -324,23 +324,31 @@ Coverage measurement recorded at `2026-12-08T04:48:41.735615+00:00` for commit `
   - 0
   - 23
   - not recorded
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_mean_mass_resolution_converged[imf0] (1.9s)
   - —
 * - `test_jax_compatibility`
   - 0
-  - 6
+  - 4
   - 0
   - not recorded
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_powerlaw_grad (1.8s)
+  - —
+* - `test_jit_contract`
+  - 21
+  - 0
+  - 0
+  - not recorded
+  - 41/109 audited, 0 haz
+  - —
   - —
 * - `test_king_physics`
   - 0
   - 0
   - 30
   - not recorded
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_auto_domain_recovers_high_W0_concentration[12.0-2.739] (5.9s)
   - —
 * - `test_limepy_reference_adapter`
@@ -348,7 +356,7 @@ Coverage measurement recorded at `2026-12-08T04:48:41.735615+00:00` for commit `
   - 0
   - 0
   - not recorded
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - —
   - —
 * - `test_limepy_reference_parity`
@@ -356,7 +364,7 @@ Coverage measurement recorded at `2026-12-08T04:48:41.735615+00:00` for commit `
   - 0
   - 5
   - not recorded
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_parity_with_reference_limepy[imf4] (36.6s)
   - —
 * - `test_mass_segregation_physics`
@@ -364,7 +372,7 @@ Coverage measurement recorded at `2026-12-08T04:48:41.735615+00:00` for commit `
   - 0
   - 9
   - not recorded
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_estimator_converges_with_random_samples (56.4s)
   - —
 * - `test_michie_physics`
@@ -372,7 +380,7 @@ Coverage measurement recorded at `2026-12-08T04:48:41.735615+00:00` for commit `
   - 0
   - 10
   - not recorded
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_grad_wrt_mass_velocity_scale (9.3s)
   - —
 * - `test_multimass_equilibrium_physics`
@@ -380,7 +388,7 @@ Coverage measurement recorded at `2026-12-08T04:48:41.735615+00:00` for commit `
   - 0
   - 6
   - not recorded
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_sampled_per_group_virial_converges_to_theory (31.7s)
   - —
 * - `test_multimass_figure_helpers`
@@ -388,7 +396,7 @@ Coverage measurement recorded at `2026-12-08T04:48:41.735615+00:00` for commit `
   - 0
   - 2
   - not recorded
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_half_mass_radius_uses_each_interval_width[radii1] (0.7s)
   - —
 * - `test_numerics`
@@ -396,7 +404,7 @@ Coverage measurement recorded at `2026-12-08T04:48:41.735615+00:00` for commit `
   - 0
   - 0
   - not recorded
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_differentiable_in_weight_parameter (1.8s)
   - —
 * - `test_phase2_hardening`
@@ -404,7 +412,7 @@ Coverage measurement recorded at `2026-12-08T04:48:41.735615+00:00` for commit `
   - 0
   - 0
   - not recorded
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_find_alpha_for_masses_diagnostics (96.1s)
   - —
 * - `test_plummer_physics`
@@ -412,7 +420,7 @@ Coverage measurement recorded at `2026-12-08T04:48:41.735615+00:00` for commit `
   - 0
   - 19
   - not recorded
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_all_particles_bound (2.5s)
   - —
 * - `test_protocols`
@@ -420,7 +428,7 @@ Coverage measurement recorded at `2026-12-08T04:48:41.735615+00:00` for commit `
   - 0
   - 0
   - not recorded
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - —
   - —
 * - `test_public_api`
@@ -428,7 +436,7 @@ Coverage measurement recorded at `2026-12-08T04:48:41.735615+00:00` for commit `
   - 0
   - 0
   - not recorded
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - —
   - —
 * - `test_ratchet_characterization`
@@ -436,7 +444,7 @@ Coverage measurement recorded at `2026-12-08T04:48:41.735615+00:00` for commit `
   - 0
   - 9
   - not recorded
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_representative_node_id_resolves_and_asserts (2.1s)
   - —
 * - `test_readme_examples`
@@ -444,7 +452,7 @@ Coverage measurement recorded at `2026-12-08T04:48:41.735615+00:00` for commit `
   - 10
   - 0
   - not recorded
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_readme_block_executes[3] (6.4s)
   - —
 * - `test_release_gate_status`
@@ -452,7 +460,7 @@ Coverage measurement recorded at `2026-12-08T04:48:41.735615+00:00` for commit `
   - 0
   - 13
   - not recorded
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - —
   - —
 * - `test_rotation_anisotropy_physics`
@@ -460,7 +468,7 @@ Coverage measurement recorded at `2026-12-08T04:48:41.735615+00:00` for commit `
   - 0
   - 5
   - not recorded
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_plummer_beta_matches_exact_om (3.8s)
   - —
 * - `test_segregation_equilibrium_physics`
@@ -468,7 +476,7 @@ Coverage measurement recorded at `2026-12-08T04:48:41.735615+00:00` for commit `
   - 0
   - 4
   - not recorded
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_primordial_full_segregation_is_per_group_equilibrium (11.6s)
   - —
 * - `test_strict_refs`
@@ -476,7 +484,7 @@ Coverage measurement recorded at `2026-12-08T04:48:41.735615+00:00` for commit `
   - 0
   - 1
   - not recorded
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_limepy_reference_cache_present (0.1s)
   - —
 * - `test_substructure_q_physics`
@@ -484,7 +492,7 @@ Coverage measurement recorded at `2026-12-08T04:48:41.735615+00:00` for commit `
   - 0
   - 5
   - not recorded
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_q_roughly_n_independent (1.8s)
   - —
 * - `test_tidal`
@@ -492,7 +500,7 @@ Coverage measurement recorded at `2026-12-08T04:48:41.735615+00:00` for commit `
   - 0
   - 0
   - not recorded
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_vmap_over_r_t_monotone (0.9s)
   - —
 * - `test_tidal_physics`
@@ -500,7 +508,7 @@ Coverage measurement recorded at `2026-12-08T04:48:41.735615+00:00` for commit `
   - 0
   - 10
   - not recorded
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_bound_mass_equals_mass_within_rt (1.2s)
   - —
 * - `test_units_through_pipeline`
@@ -508,7 +516,7 @@ Coverage measurement recorded at `2026-12-08T04:48:41.735615+00:00` for commit `
   - 2
   - 0
   - not recorded
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_build_spatial_ic_respects_G_without_virial_rescale (2.4s)
   - —
 * - `test_zams_physics`
@@ -516,7 +524,7 @@ Coverage measurement recorded at `2026-12-08T04:48:41.735615+00:00` for commit `
   - 0
   - 34
   - not recorded
-  - 40/125 audited, 0 haz
+  - 41/109 audited, 0 haz
   - test_inverse_differentiable (1.9s)
   - —
 ```
