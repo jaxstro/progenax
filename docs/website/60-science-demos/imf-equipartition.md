@@ -173,9 +173,10 @@ not regular. At $g = 1$ the DF falls linearly to zero at the escape energy, and
 every parameter moves the escape energy $s^2 W(r)$ at fixed $(r, v)$. A star at a
 distance $x$ from that edge, in units of $s_j^2$, has a score of order $1/x$, and the
 stars' density near the edge is of order $x$, so the Fisher information
-$\propto \int dx/x$ diverges logarithmically. The maximum-likelihood estimate then
-converges as $(N \ln N)^{-1/2}$, and neither a Fisher forecast nor the
-$\chi^2$ checks below exist. Here the edge is not a tail: the light components sit
+$\propto \int dx/x$ diverges logarithmically. In a sample of $N$ stars the closest
+lies at $x \sim 1/N$; cutting the integral there gives information growing as
+$N\ln N$, so on this scaling argument the error would fall as $(N\ln N)^{-1/2}$, not
+$N^{-1/2}$. Neither a Fisher forecast nor the $\chi^2$ checks below then hold. Here the edge is not a tail: the light components sit
 in shallow wells, and $43$ per cent of the stars of the mock lie within $0.1\,s_j^2$
 of their escape energy. The demo therefore uses cell statistics whose information
 is finite and does not rest on the sharpness of the King truncation.
