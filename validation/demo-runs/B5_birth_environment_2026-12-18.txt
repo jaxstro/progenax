@@ -1,0 +1,32 @@
+==============================================================================
+BIRTH ENVIRONMENT (B5): the high-mass slope and the priors sfe needs
+==============================================================================
+  truth [Fe/H] = -1.5, log10 M_ecl = 6.5, eps = 0.3: x = 0.7690, alpha_3 = 1.6247 (canonical 2.3); log10 rho_cl/1e6 = 0.565 (domain <= 2.412)
+  per-star Fisher I_1 = 4.667142e-01 (128 nodes: rel. change 2.8e-15); IMF normalisation 1.000000000000000
+  of it, the shape above 1 Msun carries 2.1330e-01 per star (46 per cent; fraction above 1 Msun 0.1746); the count above 1 Msun carries the rest. sigma(alpha_3) at N = 100000: complete census 0.0046, shape above 1 Msun only 0.0068
+  fiducial N = 100000 (17319 above 1 Msun): alpha_3 = 1.6267 +- 0.0046 (observed-information error 0.0046); pull +0.44; 8 Newton steps
+  pull test: 400 catalogues of 10000 stars, 1.6 s; pull mean +0.096 (gate 0.150), sd 1.021 (gate 0.106); KS p = 0.046; Newton steps 8-8
+  sigma(alpha_3) at N = 10000: forecast 0.0146, measured 0.0149
+  d alpha_3 / d([Fe/H], log10 M_ecl, log10 eps) = [ 0.0574   -0.247599  0.4059  ] (closed form, max rel. difference 2.2e-16)
+  environment Fisher eigenvalues at N = 100000: 1.0704e+04 and two of 1.6e-16 of it (rank one)
+  iso-alpha_3 directions: d log10 M_ecl / d[Fe/H] = +0.2318, d log10 eps / d log10 M_ecl = +0.6100
+  top-heavy branch margin: x - (-0.87) = 1.639 = 145 sigma(x); the branch is left at |d log10 eps| = 1.66 dex
+  sweep: sigma(log10 eps) floor (exact priors) 0.0114 dex at N = 100000; formula vs matrix inverse max rel. difference 4.5e-13
+    one dex of prior width costs 0.141 dex in log10 eps for [Fe/H], 0.610 dex for log10 M_ecl
+    sigma_[Fe/H] = 0.1, sigma_logM = 0.1 dex -> sigma(log10 eps) = 0.064 dex (eps known to a factor 1.16)
+    sigma_[Fe/H] = 0.1, sigma_logM = 0.2 dex -> sigma(log10 eps) = 0.123 dex (eps known to a factor 1.33)
+    sigma_[Fe/H] = 0.1, sigma_logM = 0.3 dex -> sigma(log10 eps) = 0.184 dex (eps known to a factor 1.53)
+    sigma_[Fe/H] = 0.2, sigma_logM = 0.3 dex -> sigma(log10 eps) = 0.186 dex (eps known to a factor 1.53)
+    sigma_[Fe/H] = 0.1, sigma_logM = 0.5 dex -> sigma(log10 eps) = 0.306 dex (eps known to a factor 2.02)
+    sigma(log10 eps) = 0.1 dex needs sigma_logM <= 0.161 dex (with sigma_[Fe/H] = 0.1 dex)
+------------------------------------------------------------------------------
+  [PASS] alpha_3 pulls ~ N(0,1) (KS)                     p = 0.046
+  [PASS] pull mean                                          +0.096
+  [PASS] pull sd                                             1.021
+  [PASS] every Newton fit converged                        401/401
+  [PASS] AD gradient = closed form (rel.)                  2.2e-16
+  [PASS] sweep formula = matrix inverse (rel.)             4.5e-13
+  [PASS] truth on the top-heavy branch (sigma(x))              145
+------------------------------------------------------------------------------
+  wall 10 s
+  B5 DEMO: ALL PASS

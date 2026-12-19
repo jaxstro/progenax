@@ -76,7 +76,8 @@ def compute_lambda_msr(
         error: Standard error estimate (σ_random / L_massive)
 
     Raises:
-        ValueError: If N_massive < 2 or N_massive >= N
+        ValueError: If N_massive < 2 or N_massive >= N, or if the N_massive most
+            massive stars all coincide (zero MST length: Lambda_MSR undefined)
 
     Example:
         >>> import numpy as np
@@ -113,9 +114,11 @@ def compute_lambda_msr(
     massive_positions = positions[massive_indices]
     l_massive = _compute_mst_length(massive_positions)
 
-    # Handle edge case: zero length (shouldn't happen with real data)
-    if l_massive < 1e-10:
-        return 1.0, 0.0
+    if l_massive == 0.0:
+        raise ValueError(
+            f"the {N_massive} most massive stars all coincide: their MST length is 0, "
+            "so Lambda_MSR is undefined"
+        )
 
     # MSTs of random subsets
     l_random = []

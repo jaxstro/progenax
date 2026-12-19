@@ -3,6 +3,7 @@
 import jax
 import jax.numpy as jnp
 import numpy as np
+import pytest
 from jaxstro.registry import load_source
 
 from progenax.diagnostics.mass_segregation import compute_lambda_msr
@@ -112,3 +113,15 @@ def test_jax_production_matches_registered_ratio_with_ddof1_dispersion():
         abs(l_rand.std(ddof=1) / l_rand.std(ddof=0) - np.sqrt(nrand / (nrand - 1)))
         < 1e-12
     )
+
+
+def test_numpy_reference_raises_when_the_massive_stars_coincide():
+    """A massive set of zero MST length has no Lambda_MSR; the reference must say so,
+    not report 'no segregation'."""
+    rng = np.random.default_rng(0)
+    positions = rng.normal(size=(50, 3))
+    masses = np.ones(50)
+    masses[:5] = 10.0
+    positions[:5] = positions[0]
+    with pytest.raises(ValueError, match="coincide"):
+        compute_lambda_msr(positions, masses, N_massive=5, N_random_samples=10, seed=0)

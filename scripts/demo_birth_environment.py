@@ -357,14 +357,14 @@ def make_figure(a_hat, sig_fid, pulls, a_fits, SF, SL, S, floor, I1):
 
     # (d) sigma(alpha_3) against N
     ax = axes[1, 1]
-    n = np.geomspace(1e2, 1e7, 50)
+    n = np.geomspace(1e1, 1e7, 61)
     ax.loglog(n, 1.0 / np.sqrt(n * I1), color=OI["green"], label="Cramér–Rao bound")
     sd = np.std(a_fits, ddof=1)
     ax.errorbar([N_PULL], [sd], yerr=[sd / np.sqrt(2 * (a_fits.size - 1))], fmt="s",
                 color="k", ms=4, label="pull test")
     ax.axhline(abs(ALPHA3_TRUE - ALPHA3_CANON) / 3.0, color=OI["vermilion"], ls="--",
                label=r"$|\alpha_3 - 2.3|/3$")
-    ax.set_xlim(1e2, 1e7)
+    ax.set_xlim(1e1, 1e7)
     ax.set_ylim(2e-4, 1.0)
     ax.set_xlabel(r"stars in the catalogue $N$")
     ax.set_ylabel(r"$\sigma(\alpha_3)$")

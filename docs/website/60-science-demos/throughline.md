@@ -8,10 +8,9 @@ description: "The unifying idea behind the science demos: a differentiable forwa
 Every demo in this section is the **same inverse problem**: *given a present-day
 snapshot of a star cluster, which birth and structural parameters can you actually
 recover, and what are the fundamental limits?* That is the inverse of what progenax
-does in the forward direction (parameters → initial conditions), run through one
-[physics-direct differentiable inference engine](#sec-shared-method):
-forward model → analytic predicted statistic → Gaussian/Poisson likelihood → MLE +
-**Fisher information**.
+does in the forward direction (from parameters to initial conditions), run through one
+[method](#sec-shared-method): the exact likelihood of the data under the forward
+model, its maximum, and its **Fisher information**.
 
 The quoted measurements are retained demonstrations, not a fresh release
 qualification. Fisher information describes local sensitivity under a specified
@@ -22,76 +21,57 @@ observation model, globally identified parameters or calibrated uncertainties.
 The demos sort onto three axes.
 
 (sec-shared-method)=
-## The shared method: physics-direct differentiable inference
+## The shared method: exact likelihoods, differentiated
 
-The demos share one inference layer (`scripts/_demo_inference.py`). The
-design avoids both expensive likelihood-free / simulation-based inference and
-any non-differentiable resampling inside the loss. The recipe:
+Each demo follows the same four steps; what changes from demo to demo is the data
+and therefore the likelihood.
 
-1. **Forward-sample mock stars at truth.** Draw $N$ positions+velocities from a
-   progenax model (here $N = 3\times10^4$ to $10^5$). This is done *once*, to
-   make the data; it is **not** repeated inside the optimizer.
+1. **Mock data at the truth, once.** Draw $N$ stars from a progenax model and
+   reduce them to what an observer would have: projected radii, line-of-sight
+   velocities, proper motions, masses, or 3-D phase-space coordinates, as the page
+   states. The draw is made once; the fit never resamples.
 
-2. **Compress to binned kinematic summaries.** Reduce the stars to per-group (or
-   per-component) binned 1-D velocity dispersions $\hat\sigma_{1\mathrm D,j}(r)$
-   on a frozen set of radial bins, each carrying a finite-$N$ standard error.
-   For an isotropic pooled estimator over the three velocity components,
-
+2. **The likelihood of those data.** The model fixes the probability of the
+   data, so the demo writes it down instead of choosing a summary statistic, exactly
+   except where noted below. For
+   stars at projected radii $R_i$ against a uniform field (B7, B11) it is the
+   Poisson point process
    ```{math}
-   :label: sci-sigma-estimator
-   \hat\sigma_{1\mathrm D}^2 = \frac{1}{3}\,\overline{|\mathbf v|^2}
-   = \frac{\sigma_r^2 + \sigma_t^2}{3},
+   :label: sci-point-process
+   \ln L(\theta) = \sum_i \ln\lambda(R_i;\theta) - \int_0^{R_{\max}}\lambda(R;\theta)\,dR,
    \qquad
-   \mathrm{SE}(\hat\sigma) = \frac{\hat\sigma}{\sqrt{6 n}},
+   \lambda(R) = 2\pi R\,[N\,\hat\Sigma(R) + \Sigma_f],
    ```
+   with $\hat\Sigma$ the member surface density per star. For a mass census (B5)
+   it is the product of the IMF over the stars; for star counts in shells with
+   their velocity moments (B3, B6), multinomial counts (exact) times a normal
+   approximation for the shell means of the squared velocities, whose covariance
+   comes from the distribution function's fourth velocity moment; for line-of-sight velocities with unresolved binaries (B12), the
+   cluster's velocity distribution convolved with the binaries' orbital velocities
+   and the measurement errors. Integrals over radius are done by Gauss–Legendre
+   panels whose convergence is checked by doubling the order.
 
-   Here $\sigma_t^2$ sums both tangential components. The stated standard
-   error is a Gaussian, independent, equal-variance component approximation:
-   only under those assumptions does the pooled sum have a $\chi^2_{3n}$ law.
-   Non-Gaussian DFs, anisotropy and within-bin dispersion variation require
-   separate uncertainty checks. **This compression is what
-   makes the cost $N$-independent:** the likelihood sees a few hundred binned
-   numbers, never the $10^5$ stars.
+3. **Fit and Fisher information by differentiation.** The Fisher information
+   $F_{jk} = \mathbb E[\partial_j\ln L\,\partial_k\ln L]$ is computed from the
+   model's derivatives (forward-mode through the Poisson solve and the
+   distribution function); for the point process it is
+   $F = \int \partial\lambda\,\partial\lambda^{\mathsf T}/\lambda\,dR$. The fit is
+   Newton's method or Fisher scoring, $\theta \leftarrow \theta + F^{-1}\nabla\ln L$,
+   inside one compiled loop, stopped when every component of the step is below a
+   set fraction of its own standard error. The quoted error bar is $F^{-1/2}$ at
+   the estimate, or the sandwich $H^{-1}KH^{-1}$ when the fitted model is not the
+   one that made the data (B6).
 
-3. **Likelihood against analytic predictions.** Compare the binned data to the
-   model's *analytic* expectation with a Gaussian (χ²) likelihood,
+4. **Calibration by mocks.** Where a page quotes a calibrated error bar, the same
+   fit was repeated on hundreds of fresh mock catalogues and the pulls
+   $(\hat\theta-\theta_{\rm true})/\sigma$ compared with a unit normal, against a
+   criterion frozen in the script header before the run. A forecast that has not
+   been through this check says so.
 
-   ```{math}
-   :label: sci-loglike
-   \ln \mathcal L(\theta) = -\tfrac12 \sum_{j,k} w_{jk}
-   \left(\frac{\hat\sigma_{jk} - \sigma_{jk}^{\rm pred}(\theta)}{\mathrm{SE}_{jk}}\right)^2 ,
-   ```
-
-   with $w_{jk}\in\{0,1\}$ masking under-occupied bins. **Gradients flow only
-   through the analytic prediction** $\sigma^{\rm pred}(\theta)$ — the data side
-   is a fixed constant — so $\nabla_\theta \ln\mathcal L$ is a derivative of that numerical prediction and adopted likelihood.
-   Its accuracy still depends on numerical convergence and the likelihood
-   assumptions; freezing data avoids resampling noise inside this loss.
-
-4. **Optimize and quantify.** Adam (`mle_adam`, a fixed-step `lax.scan` —
-   deterministic and differentiable-friendly) from several dispersed starts;
-   the Fisher information from the Gauss-Newton $J^{\mathsf T}J$ of the residual
-   vector (`fisher_information_gn` via `jax.jacrev`, which is robust through the
-   ODE/quadrature `custom_vjp`s, unlike a full Hessian); and, where affordable,
-   posterior sampling through the installed BlackJAX NUTS implementation.
-   Convergence and calibration require their own recorded diagnostics.
-
-:::{important}
-**The predictor averages the binned squared-velocity moment.** Where the dispersion and number density vary steeply across a wide
-outer bin, evaluating $\sigma(\theta)$ at the bin center is biased. Instead each
-demo predicts the number-weighted bin average
-
-```{math}
-\mathbb E[\hat\sigma_{jk}^2] = \frac{\int_{\rm bin} n_j(r)\,\sigma_j^2(r)\,dr}{\int_{\rm bin} n_j(r)\,dr}.
-```
-
-with $n_j(r)=4\pi r^2\nu_j(r)$ the radial shell number weight and
-$\nu_j$ the three-dimensional number density. The displayed measure must
-include that shell factor. The prediction uses the square root of this
-mean squared moment, not exactly the expectation of the finite-sample
-$\hat\sigma$ itself. That square-root bias and the Gaussian error approximation
-are separate from bin-centering and numerical quadrature error.
-:::
+The gates of every demo, and the numbers they must meet, are written in the script
+header before the run; each page reports them with the run that produced them.
+[B4](binary-mass-function.md) still uses the older binned working likelihood and
+is being rebuilt to this standard.
 
 ## Measurable — clean recovery, then the catch
 
@@ -105,9 +85,10 @@ estimate hides.
   - Recovered
   - The catch
 * - [IMF + equipartition](imf-equipartition.md) (B2)
-  - $(\alpha,\,\delta,\,W_0)$ from masses **and** kinematics
-  - The revised single-catalogue count/kinematic experiment remains under its
-    stated qualification; older mass-channel gains are historical exposures.
+  - $(\alpha,\,\delta,\,W_0)$ from component counts in shells and shell means of $v^2$
+  - $\delta$ and $W_0$ trade off ($\rho=-0.72$); the exact per-star King likelihood
+    is not regular (its information diverges at the escape edge), so the demo uses
+    cell statistics
 * - [Halo + core](halo-core.md) (B3)
   - $(t,\,r_a,\,r_h)$ for a two-population cluster from star counts and shell means of $v_r^2$, $v_t^2$
   - the three are nearly uncorrelated (largest correlation $+0.008$); for the counts exactly so, since their likelihood factorises into the population split ($t$) and the halo radii ($r_h$). The velocities alone set $r_a$ ($\sigma = 0.023$ pc). A best case, by contrast with B11 below
@@ -138,15 +119,18 @@ each dex of uncertainty in $\log_{10}M_{\rm ecl}$ costs $0.61$ dex in
 $\log_{10}\epsilon$, against $0.14$ dex per dex of $[{\rm Fe/H}]$, so $\epsilon$ to
 $0.1$ dex needs the cluster mass to $0.16$ dex.
 
-[**Rotation + projection**](rotation.md) (B8) is the same rank-deficiency from
-*geometry*: a cluster with Lynden-Bell rotation of strength $\lambda$ viewed at
-inclination $i$ has a mean line-of-sight velocity along the sky $x$-axis of
-$\lambda\sin i$ times a fixed profile, so $\langle v_{\rm los}\rangle$ constrains
-only the **product**; the $(\lambda, i)$ Fisher is rank 1. Because $\lambda\le1$,
-the measured product is also a lower limit on the inclination ($i>30.5^\circ$ in the
-demo). Independent inclination information
-would need another model/observable; inferring it from flattening additionally
-requires an intrinsic-shape model.
+[**Rotation + projection**](rotation.md) (B8) shows that the observable, not the
+model, sets the rank. A cluster with Lynden-Bell rotation of strength $\lambda$
+seen at inclination $i$ has a mean line-of-sight velocity along one sky axis equal
+to $\lambda\sin i$ times a fixed profile, for any spherical $f(E,L^2)$. That
+profile measures only the product ($0.508\pm0.012$, truth $0.520$), and
+$\lambda\le1$ turns it into $i>29.2^\circ$ at 95 per cent. The two-dimensional map
+of the same $2\times10^4$ stars has a rank-2 Fisher matrix (eigenvalue ratio
+$119$), because the inclination also sets where sight lines cross the rotating
+cylinders. It gives $\lambda=0.541\pm0.041$ and $i>53.6^\circ$ at 95 per cent, and
+it excludes the far end of the degeneracy, $(1,31.3^\circ)$, at $5.7\sigma$
+(expected $4.9\sigma$; $3\sigma$ needs $7.6\times10^3$ stars). Edge-on stays
+allowed, because the map's derivative in $i$ vanishes at $90^\circ$.
 
 ## Biased — wrong-physics systematics
 
@@ -164,7 +148,9 @@ and selection; it is not a universal bias for every independent-$q$ model.
 The [wrong-IMF curve](imf-equipartition.md) (B2d) and the OM-vs-Michie misfit
 ([B6](anisotropy.md)) are the same lesson in other channels: assume the wrong
 generative physics and the recovered parameter shifts by a quantifiable amount.
-B6 adds that the shift need not show in the goodness of fit: at the demo's
+In B2d a slope assumed $0.1$ too steep moves $W_0$ by $16\sigma$ and $\delta$ by
+$3\sigma$ at $10^5$ stars, and the data see it: the component split rejects that
+slope with $1.9\times10^3$ stars. B6 adds that the shift need not show in the goodness of fit: at the demo's
 survey size the wrong anisotropy model fits as well as the true one.
 
 ## Honest diagnostics — what the observables actually carry
@@ -172,14 +158,15 @@ survey size the wrong anisotropy model fits as well as the true one.
 - [**Binary energy budget**](binary-energy-budget.md) (B9): the binaries' orbital
   binding is a *separate store* that the virial scaling of the system centres
   never touches ($Q_{\rm com} = 1/2$ to $4\times10^{-16}$). At $N_{\rm sys} = 2000$
-  it exceeds the cluster's binding $12$–$2200$ times, a ratio that scales as
-  $1/N_{\rm sys}$. The resolved stars' $T/|W|$ ($0.32$–$0.76$) is set by the
+  it is $12$–$2200$ times $|W_{\rm com}|$, or $23$–$4400$ times the cluster's own
+  binding energy $|W_{\rm com}|/2$, a ratio that scales as $1/N_{\rm sys}$. The resolved stars' $T/|W|$ ($0.32$–$0.76$) is set by the
   orbital phases of the few most bound binaries and is **not** the cluster's $Q$.
 - [**Differentiable diagnostics**](diff-diagnostics.md) (B10): the CW04 substructure
   $\mathcal{Q}$ {cite:p}`Cartwright2004` and the Allison mass-segregation ratio
   {cite:p}`Allison2009` are computed exactly in JAX (equal to SciPy to
-  $4\times10^{-16}$), and their derivatives match finite differences within the
-  differences' own error bound wherever the minimum spanning tree does not change.
+  $4\times10^{-16}$), and their derivatives equal Richardson-extrapolated finite
+  differences to $2\times10^{-11}$ wherever the minimum spanning trees, and the star
+  that sets the cluster radius, do not change.
 - [**Tidal radius**](tidal-radius.md) (B7): the shape of the edge matters as much
   as its position. Fitting the LIMEPY truncation $g$ alongside $r_t$ raises
   $\sigma(r_t)/r_t$ from $1.6\%$ to $5.8\%$ ($r_t$ and $g$ correlated at $+0.96$),
@@ -187,7 +174,7 @@ survey size the wrong anisotropy model fits as well as the true one.
   Galactocentric radius additionally assumes tidal filling, known masses, a
   circular orbit and a point-mass host; counts alone do not measure an orbit.
 - [**Cross-engine agreement**](cross-engine.md) (B1): the DF-defined and the
-  density-defined constructions build the same King model to $2\times10^{-11}$–$3\times10^{-10}$,
+  density-defined constructions build the same King model to $2\times10^{-11}$–$3.4\times10^{-10}$,
   inside the $10^{-9}$ accuracy each is solved to: the consistency check the
   recoveries rest on.
 
@@ -220,6 +207,7 @@ forecasting instrument**: for a given observable and sample size, it tells you w
 cluster survey can and cannot claim. These demos are a first map of that information
 content for star-cluster observables — and the most valuable entries on the map are
 the ones that say *"this is degenerate"* (birth environment $\not\leftrightarrow$ IMF
-slope; rotation $\not\leftrightarrow$ inclination) and *"this is biased if you assume
+slope; rotation $\not\leftrightarrow$ inclination in a one-axis profile, broken by
+the 2-D map) and *"this is biased if you assume
 the wrong physics"* (binary fraction under the wrong $P$–$q$ coupling; anisotropy under
 the wrong DF). Those are cautions an observer can carry to real data.

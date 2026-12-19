@@ -49,7 +49,9 @@ x = -0.14\,[{\rm Fe/H}] + 0.99\log_{10}\!\left(\frac{\rho_{\rm cl}}{10^6\,M_\odo
 \alpha_3 = \begin{cases} 1.94 - 0.41\,x, & x \ge -0.87,\\ 2.3, & x < -0.87. \end{cases}
 ```
 
-Below $1\,M_\odot$ the IMF keeps its canonical slopes $1.3$ and $2.3$
+The branch point $x = -0.87$ is the corrected range of {cite:t}`Marks2014`, whose
+erratum restores the minus sign missing from the original paper. Below
+$1\,M_\odot$ the IMF keeps its canonical slopes $1.3$ and $2.3$
 {cite:p}`Kroupa2001` on $0.08$–$1\,M_\odot$; the upper mass limit is
 $100\,M_\odot$. The constant $0.2161$ follows from the $8\pi$ half-mass density of
 {cite:t}`MarksKroupa2012`, which reproduces the densities the

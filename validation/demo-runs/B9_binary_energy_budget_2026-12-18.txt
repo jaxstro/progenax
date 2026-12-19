@@ -1,0 +1,38 @@
+==============================================================================
+BINARY ENERGY BUDGET (B9): cluster virial balance and binary binding
+==============================================================================
+  EFF a=1.0 pc, gamma=2.5, r_t=15.0 pc; N_sys=2000; Maschberger alpha=2.3 [0.08, 100.0] Msun
+         cluster n_bin  Q_com-1/2   Q_res  Q_res|phase 68%  N_eff |E_int| erg |W_com| erg   ratio    tidal
+        logP=1.5   994   -1.7e-16  0.4764   0.444-0.551      26.7   2.318e+49   1.208e+46  1918.6  4.5e-14
+        logP=2.5   993    0.0e+00  0.4222   0.431-0.555       8.7   1.603e+49   1.977e+46   811.1  4.5e-14
+        logP=3.5   962   -1.1e-16  0.5118   0.425-0.537      28.8   7.847e+47   9.979e+45    78.6  1.0e-11
+        logP=4.5   960    0.0e+00  0.4905   0.449-0.541      18.2   2.746e+47   1.220e+46    22.5 -2.5e-10
+        logP=5.5  1045    0.0e+00  0.3237   0.311-0.612       2.8   1.352e+47   1.167e+46    11.6  2.8e-10
+         f_b=0.1   203    0.0e+00  0.7594   0.321-0.608       5.2   1.498e+48   8.187e+45   183.0  1.1e-11
+         f_b=0.3   597    4.4e-16  0.5975   0.412-0.578       6.8   3.921e+48   1.341e+46   292.4 -2.9e-10
+         f_b=0.5   980    1.1e-16  0.5891   0.440-0.550      30.8   2.509e+48   1.275e+46   196.8 -2.5e-11
+         f_b=0.7  1431    2.2e-16  0.5073   0.421-0.567      17.4   5.728e+48   1.634e+46   350.6 -8.8e-10
+         f_b=1.0  2000   -1.1e-16  0.4356   0.397-0.549      11.9   8.669e+48   2.110e+46   410.8 -1.5e-09
+       EFF (Moe)   468   -1.1e-16  0.5002   0.355-0.629       1.5   2.786e+49   1.277e+46  2181.6 -3.2e-09
+      King (Moe)   468    2.2e-16  0.5002   0.353-0.625       1.5   2.786e+49   1.883e+46  1479.3 -5.3e-09
+  soft binaries, |E_b| < kT with (3/2) kT = T_com / N_sys: 0.0%, 0.0%, 0.0%, 0.1%, 28.6%, 0.0%, 4.0%, 2.6%, 3.4%, 6.3%, 6.0%, 9.2%; sigma_1D 0.33-0.47 km/s
+  binaries whose stars touch at pericentre, a(1-e) < R_1 + R_2: 0.0%, 0.0%, 0.0%, 0.0%, 0.0%, 0.0%, 0.0%, 0.0%, 0.0%, 0.0%, 0.0%, 0.0%
+  M_tot = 1430 Msun (EFF, Moe); r_h EFF 5.52 pc, King 3.37 pc; build times 2.0-19.1 s
+  Roche ceilings e_max = 0.862-1.0000; 0 pairs in contact when circular (all circular to 1e-9: True)
+  pooled: 10165 binaries; log P outside band by at most 0.0e+00 of the band width
+  Q_res placements in their phase distributions: 0.40, 0.12, 0.73, 0.50, 0.20, 0.97, 0.89, 0.95, 0.62, 0.38, 0.61
+------------------------------------------------------------------------------
+  [PASS] Q_com = 1/2 (12 clusters), in units of its rounding bound      1.00e-06
+  [PASS] T = T_com + T_int, in units of its rounding bound              1.43e-03
+  [PASS] same key: E_int(EFF) = E_int(King), units of rounding bound    5.82e-04
+  [PASS] budget E_internal = sum of per-binary energies (rounding units) 1.58e-05
+  [PASS] every binary bound: max E_b [Msun pc^2 Myr^-2]                 -7.54e-03
+  [PASS] E - E_com - E_int = direct tidal energy (rounding units)       4.31e-05
+  [PASS] log P uniform in its band (KS)                                 p = 0.193
+  [PASS] (e/e_max)^2 uniform below each pair's Roche ceiling (KS)       p = 0.468
+  [PASS] q uniform on [0.3, 1] (KS)                                     p = 0.718
+  [PASS] n_bin binomial (chi2_9 = 13.5); f_b=1 full: True               p = 0.143
+  [PASS] Q_res explained by orbital phases (KS of 11)                   p = 0.739
+------------------------------------------------------------------------------
+  wall 154 s
+  BINARY ENERGY BUDGET DEMO: ALL PASS

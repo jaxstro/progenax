@@ -17,10 +17,18 @@ Panels / gates
     every random set (bound gamma_{n_mst+2}); Lambda_MSR rises as the massive stars
     concentrate (core scale 1 -> 0.05).
 (c) **Derivatives.** Q(p) = Q(u^p D) at p = 0.5 and Lambda(s) at core scale
-    s = 0.25 (fixed random sets): with the MST edge sets checked unchanged on
-    [x - h, x + h] (as undirected edge sets), AD agrees with the central difference D_{h/2} within that
-    difference's own truncation estimate |D_{h/2} - R| (R the Richardson value from
-    h and h/2) plus its rounding bound 2 gamma_n |f| / h.
+    s = 0.25 (fixed random sets). The statistics are smooth only while the MST edge
+    sets and, for Q, the farthest star from the centre stay the same, so both are
+    checked unchanged at every point of the stencil [x - h, x + h]. With central
+    differences D_k at steps h, h/2, h/4 and the Richardson values R_1 (h, h/2) and
+    R_2 (h/2, h/4), AD must equal R_2 within |R_1 - R_2| (its O(h^4) remainder
+    estimate) plus the rounding of R_2, 6 g |f| / h. g is the probabilistic
+    rounding constant of Higham & Mary (2019, SIAM J. Sci. Comput. 41, A2815, eq. 2.1
+    and Theorem 3.1), exp(lam sqrt(n) u + n u^2 / (1 - u)) - 1 for a path of n
+    operations, with lam chosen so that the bound fails with probability below
+    1e-3 over all terms of the six evaluations (rounding errors independent and of
+    mean zero, their Model 2.1). The worst-case bound gamma_n is kept for the
+    JAX-vs-SciPy value checks.
 
 The substructure end uses a simple Gaussian-clump generator, not the experimental
 ``gravoturb`` fractal field.
@@ -64,6 +72,20 @@ def gamma(n):
 
 
 Q_OPS = N_POINTS * (N_POINTS - 1) + N_POINTS + 8  # pair sum, MST sum, scalar ops
+# Lambda: each of the 1 + N_RANDOM MSTs sums N_MASSIVE - 1 edges of 6-operation 3-D
+# lengths, then a mean over N_RANDOM and a ratio
+LAM_PATH = (N_MASSIVE - 1) + 6 + N_RANDOM + 2
+LAM_TERMS = (N_RANDOM + 1) * (N_MASSIVE - 1)
+P_FAIL = 1e-3  # probability that the rounding bound of a derivative check fails
+
+
+def gamma_prob(n_path, n_terms):
+    """Higham & Mary (2019) eq. 2.1: the relative rounding error of every term on a
+    path of n_path operations is below this with probability >= 1 - P_FAIL, for
+    n_terms terms (their Theorem 3.1 union bound, Q(lam, n) = 1 - n (1 - P(lam)))."""
+    u = EPS / 2.0
+    lam = np.sqrt(2.0 * np.log(2.0 * n_terms / P_FAIL)) / (1.0 - u)
+    return np.expm1(lam * np.sqrt(n_path) * u + n_path * u**2 / (1.0 - u))
 
 
 # --------------------------------------------------------------------------- #
@@ -95,7 +117,7 @@ def _concentrated(n, seed):
 def _clumpy(n, seed, k=8, spread=0.06):
     rng = np.random.default_rng(seed)
     centers = rng.uniform(-1, 1, (k, 3))
-    centers /= np.maximum(np.linalg.norm(centers, axis=1, keepdims=True), 1e-9)
+    centers /= np.linalg.norm(centers, axis=1, keepdims=True)
     centers *= rng.uniform(0.2, 1.0, (k, 1))
     which = rng.integers(0, k, n)
     return centers[which] + rng.normal(0, spread, (n, 3))
@@ -189,22 +211,29 @@ def _same_trees(a, b):
     return all(np.array_equal(x, y) for x, y in zip(_tree(a), _tree(b)))
 
 
-def _derivative_check(f, x0, h, edge_sets):
-    """AD vs central differences at h and h/2, with the MST edge sets checked fixed."""
+def _derivative_check(f, x0, h, edge_sets, g, branch=None):
+    """AD against the Richardson value R_2 of an h, h/2, h/4 central-difference
+    ladder, with the non-smooth sets checked fixed over the whole stencil."""
+    ks = (-1.0, -0.5, -0.25, 0.25, 0.5, 1.0)
     e0 = edge_sets(x0)
-    same = all(_same_trees(edge_sets(x0 + k * h), e0) for k in (-1, -0.5, 0.5, 1))
+    same = all(_same_trees(edge_sets(x0 + k * h), e0) for k in ks)
+    if branch is not None:  # e.g. the farthest star, which sets R_cluster
+        same = same and all(branch(x0 + k * h) == branch(x0) for k in ks)
+    fv = {k: float(f(x0 + k * h)) for k in ks}
+    d = {k: (fv[k] - fv[-k]) / (2 * k * h) for k in (1.0, 0.5, 0.25)}
+    r1 = (4 * d[0.5] - d[1.0]) / 3
+    r2 = (4 * d[0.25] - d[0.5]) / 3
     ad = float(jax.grad(f)(x0))
-    d1 = float((f(x0 + h) - f(x0 - h)) / (2 * h))
-    d2 = float((f(x0 + h / 2) - f(x0 - h / 2)) / h)
-    rich = (4 * d2 - d1) / 3
-    bound = abs(d2 - rich) + 2 * gamma(Q_OPS) * abs(float(f(x0))) / (h / 2)
+    rounding = 6.0 * g * max(abs(v) for v in fv.values()) / h
     return dict(
         f0=float(f(x0)),
         ad=ad,
-        fd=d2,
-        rich=rich,
-        bound=bound,
-        err=abs(ad - d2),
+        fd=d[0.5],
+        rich=r2,
+        remainder=abs(r1 - r2),
+        rounding=rounding,
+        bound=abs(r1 - r2) + rounding,
+        err=abs(ad - r2),
         edges_fixed=same,
     )
 
@@ -218,8 +247,13 @@ def derivatives():
     def q_of_p(p):
         return q_parameter((u**p)[:, None] * D)
 
+    def farthest(p):
+        x = np.asarray((u**p)[:, None] * D)[:, :2]
+        return int(np.argmax(np.linalg.norm(x - x.mean(axis=0), axis=1)))
+
     q_check = _derivative_check(
-        q_of_p, 0.5, 1e-4, lambda p: mst_edges(((u**p)[:, None] * D)[:, :2])
+        q_of_p, 0.5, 1e-4, lambda p: mst_edges(((u**p)[:, None] * D)[:, :2]),
+        gamma_prob(Q_OPS, 6 * Q_OPS), farthest,
     )
     ps = np.linspace(0.3, 1.6, 53)
     q_curve = np.array([float(q_of_p(p)) for p in ps])
@@ -247,7 +281,11 @@ def derivatives():
             [massive, jax.vmap(lambda i: mst_edges(x[i]))(subsets)], 0
         )
 
-    lam_check = _derivative_check(lam_of_s, 0.25, 1e-4, lam_edges)
+    lam_check = _derivative_check(
+        lam_of_s, 0.25, 1e-4, lam_edges, gamma_prob(LAM_PATH, 6 * LAM_TERMS)
+    )
+    lam_check["mc_stderr"] = float(lambda_msr(
+        positions(0.25), jnp.asarray(m), N_MASSIVE, key, n_random=N_RANDOM)["mc_stderr"])
     return ps, q_curve, q_check, lam_check
 
 
@@ -331,11 +369,11 @@ def make_figure(q_rows, lam_rows, mst_worst, deriv):
     ax.text(
         0.97,
         0.05,
-        rf"$d\mathcal{{Q}}/dp$: AD$-$FD $={_tex(qc['err'])}$"
+        rf"$d\mathcal{{Q}}/dp$: AD$-R$ $={_tex(qc['err'])}$"
         "\n"
         rf"(bound ${_tex(qc['bound'])}$)"
         "\n"
-        rf"$d\Lambda/ds$: AD$-$FD $={_tex(lc['err'])}$"
+        rf"$d\Lambda/ds$: AD$-R$ $={_tex(lc['err'])}$"
         "\n"
         rf"(bound ${_tex(lc['bound'])}$)",
         transform=ax.transAxes,
@@ -379,9 +417,16 @@ def main():
     _, _, qc, lc = deriv
     for lab, c in (("dQ/dp at p=0.5", qc), ("dLambda/ds at s=0.25", lc)):
         print(
-            f"\n  {lab}: AD {c['ad']:.10f}  FD(h/2) {c['fd']:.10f}  Richardson {c['rich']:.10f}"
-            f"\n    |AD-FD| {c['err']:.2e}  bound {c['bound']:.2e}  edge sets fixed: {c['edges_fixed']}"
+            f"\n  {lab}: AD {c['ad']:.12f}  Richardson R_2 {c['rich']:.12f}  "
+            f"FD(h/2) {c['fd']:.12f}"
+            f"\n    |AD-R_2| {c['err']:.2e}  bound {c['bound']:.2e} (remainder |R_1-R_2| "
+            f"{c['remainder']:.2e} + rounding {c['rounding']:.2e});  smooth sets fixed: "
+            f"{c['edges_fixed']}"
         )
+    print(
+        f"    Lambda(s=0.25) = {lc['f0']:.4f}, Monte Carlo error of its {N_RANDOM} random "
+        f"sets {lc['mc_stderr']:.4f}; dLambda/ds is the derivative of this fixed-key estimator"
+    )
     qd_ok = qc["edges_fixed"] and qc["err"] <= qc["bound"]
     ld_ok = lc["edges_fixed"] and lc["err"] <= lc["bound"]
 
@@ -391,8 +436,8 @@ def main():
         ("Q: JAX = SciPy", q_ok, f"<= {q_bound:.1e}"),
         ("Q ordering clumpy<unif<r^-2", order_ok, "CW04"),
         ("MST length: JAX = SciPy", mst_ok, f"<= {gamma(N_MASSIVE + 2):.1e}"),
-        ("dQ/dp: AD vs FD", qd_ok, "trunc + round"),
-        ("dLambda/ds: AD vs FD", ld_ok, "trunc + round"),
+        ("dQ/dp: AD = Richardson", qd_ok, f"<= {qc['bound']:.1e}"),
+        ("dLambda/ds: AD = Richardson", ld_ok, f"<= {lc['bound']:.1e}"),
     ]
     print("\n" + "-" * 78)
     all_ok = True

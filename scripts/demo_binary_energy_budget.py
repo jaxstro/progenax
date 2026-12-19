@@ -89,6 +89,7 @@ DOCS_FIG = "docs/website/60-science-demos/figures"
 G = STELLAR.G  # pc^3 Msun^-1 Myr^-2 -> lengths pc, masses Msun, velocities pc/Myr
 ERG = STELLAR.mass_scale_cgs * STELLAR.velocity_scale_cgs**2  # erg per Msun pc^2 Myr^-2
 DAYS_PER_TIME_UNIT = STELLAR.time_scale_cgs / 86400.0
+KMS_PER_PC_MYR = STELLAR.velocity_scale_cgs / 1.0e5  # km s^-1 per pc Myr^-1
 EPS = np.finfo(np.float64).eps
 RSUN = RSUN_CM / STELLAR.length_scale_cgs  # pc
 
@@ -107,7 +108,7 @@ Q_MIN = 0.3
 Q_DIST = FlatMassRatio(q_min=Q_MIN)
 ECC_DIST = ThermalEccentricity()
 
-# Hardness sweep (EFF, f_b=0.5): log10(P/day) band centres, hard -> soft.
+# Period sweep (EFF, f_b=0.5): log10(P/day) band centres, tight -> wide.
 LOGP_CENTERS = [1.5, 2.5, 3.5, 4.5, 5.5]
 LOGP_BAND = 0.25  # half-width of the log-uniform period band [dex]
 HARDNESS_FB = 0.5
@@ -176,7 +177,7 @@ def _half_mass_radius(ic):
 # Sweeps
 # --------------------------------------------------------------------------- #
 def hardness_sweep():
-    """EFF, f_b=0.5: vary the period-band centre (hard -> soft)."""
+    """EFF, f_b=0.5: vary the period-band centre (tight -> wide)."""
     prof, df = _eff()
     out = []
     for i, c in enumerate(LOGP_CENTERS):
@@ -254,6 +255,44 @@ def binary_state(ic):
     )
 
 
+def tidal_energy(ic, chunk=100):
+    """Tidal (quadrupole and higher) energy, computed directly: the sum over pairs of
+    systems (a, b), at least one a binary, of sum_{i in a, j in b} -G m_i m_j / r_ij
+    + G M_a M_b / R_ab. Each pair's difference is (separation/R)^2 of its own size,
+    so this keeps the digits that E - E_com - E_internal loses to cancellation.
+    Returns the energy and a rounding bound for it."""
+    sid = np.asarray(ic.primordial_system_id)
+    m = np.asarray(ic.masses)
+    x = np.asarray(ic.positions)
+    order = np.argsort(sid, kind="stable")
+    _, start, count = np.unique(sid[order], return_index=True, return_counts=True)
+    i1 = order[start]
+    i2 = order[start + (count - 1)]  # = i1 for a single star (given zero mass below)
+    P = np.stack([x[i1], x[i2]], axis=1)  # (S, 2, 3)
+    Mm = np.stack([m[i1], np.where(count == 2, m[i2], 0.0)], axis=1)  # (S, 2)
+    Ms = Mm.sum(axis=1)
+    X = np.einsum("sk,skc->sc", Mm, P) / Ms[:, None]
+    binary = count == 2
+    S = Ms.size
+    total, bound = 0.0, 0.0
+    starts = np.arange(0, S, chunk)
+    for a0 in starts:
+        A = np.arange(a0, min(a0 + chunk, S))
+        keep = (np.arange(S)[None, :] > A[:, None]) & (binary[A][:, None] | binary[None, :])
+        d = P[A][:, :, None, None, :] - P[None, None, :, :, :]  # (c, 2, S, 2, 3)
+        r = np.linalg.norm(d, axis=-1)
+        r = np.where(keep[:, None, :, None], r, 1.0)  # pairs outside the sum: never used
+        stars = np.einsum("ci,sj,cisj->cs", Mm[A], Mm, 1.0 / r)
+        Rab = np.linalg.norm(X[A][:, None, :] - X[None, :, :], axis=-1)
+        Rab = np.where(keep, Rab, 1.0)
+        com = Ms[A][:, None] * Ms[None, :] / Rab
+        diff = np.where(keep, -G * (stars - com), 0.0)
+        total += float(diff.sum())
+        # each pair: rounding of its five terms, eps times their size, plus the sum
+        bound += float(np.where(keep, 6.0 * EPS * G * com, 0.0).sum())
+    return total, bound + EPS * S * abs(total)
+
+
 def solve_kepler(M, e):
     """Eccentric anomaly for mean anomaly M in [0, pi]. Newton from E = pi: on
     [0, pi] the residual E - e sin E - M is increasing and convex and is >= 0 at
@@ -300,6 +339,11 @@ def analyse(ic, band, f_b, seed):
     W_rest = W_res - float(np.sum(b["W_int"]))  # COM + tidal, held fixed over phases
     Qdist = phase_distribution(b, T_com, W_rest, seed)
     Q_res = T_res / abs(W_res)
+    W_tidal, W_tidal_bound = tidal_energy(ic)
+    # Heggie (1975) hardness: |E_b| against kT, the mean kinetic energy per system
+    # (the particles a binary meets are systems): (3/2) kT = T_com / N_sys
+    kT = 2.0 * T_com / (3.0 * N_SYSTEMS)
+    m_all = np.asarray(ic.masses)
     return dict(
         bud=bud, b=b, band=band, f_b=f_b, n_bin=int(b["E"].size),
         Q_com=float(bud.Q_com), Q_res=Q_res, T_com=T_com, W_com=W_com, E_int=E_int,
@@ -307,12 +351,17 @@ def analyse(ic, band, f_b, seed):
         T_split=abs(T_res - T_com - float(np.sum(b["T_int"]))) / T_res,
         T_split_tol=(n_res - 1) * EPS,
         Q_com_tol=(N_SYSTEMS * (N_SYSTEMS - 1) // 2) * EPS,
-        tidal=((T_res + W_res) - (T_com + W_com) - E_int) / abs(W_com),
+        tidal=W_tidal / abs(W_com),
+        tidal_by_subtraction=((T_res + W_res) - (T_com + W_com) - E_int) / abs(W_com),
+        tidal_subtraction_bound=(float(np.sum(b["E_round"])) + W_tidal_bound
+                                 + n_res * EPS * (abs(T_res) + abs(W_res))) / abs(W_com),
         Q_pit=float(np.mean(Qdist <= Q_res)),
         Q_band=np.percentile(Qdist, [2.5, 16, 50, 84, 97.5]),
         N_eff=float(np.sum(np.abs(b["E"])) ** 2 / np.sum(b["E"] ** 2)),
         M_tot=float(np.sum(np.asarray(ic.masses))),
         r_h=_half_mass_radius(ic),
+        soft_frac=float(np.mean(np.abs(b["E"]) < kT)),
+        sigma_1d_kms=float(np.sqrt(2.0 * T_com / (3.0 * np.sum(m_all)))) * KMS_PER_PC_MYR,
     )
 
 
@@ -340,7 +389,7 @@ def make_sweep_figure(hardness, fbs, moe_eff):
     fig, axes = plt.subplots(2, 2, figsize=(7.2, 5.8))
     logp = np.array(LOGP_CENTERS)
     _q_panel(axes[0, 0], logp, hardness,
-             r"period band centre $\log_{10}(P/{\rm day})$ (hard $\rightarrow$ soft)")
+             r"period band centre $\log_{10}(P/{\rm day})$ (tight $\rightarrow$ wide)")
     axes[0, 0].legend(fontsize=6.5, loc="lower left", frameon=False)
     panel_label(axes[0, 0], "(a)", loc="upper right")
 
@@ -433,6 +482,10 @@ def main():
               f"{lo:>7.3f}-{hi:<8.3f} {p['N_eff']:>6.1f} {abs(p['E_int']) * ERG:>11.3e} "
               f"{abs(p['W_com']) * ERG:>11.3e} {abs(p['E_int'] / p['W_com']):>7.1f} "
               f"{p['tidal']:>8.1e}")
+    print("  soft binaries, |E_b| < kT with (3/2) kT = T_com / N_sys: "
+          + ", ".join(f"{100 * p['soft_frac']:.1f}%" for p in every)
+          + f"; sigma_1D {min(p['sigma_1d_kms'] for p in every):.2f}-"
+          f"{max(p['sigma_1d_kms'] for p in every):.2f} km/s")
     print("  binaries whose stars touch at pericentre, a(1-e) < R_1 + R_2: "
           + ", ".join(f"{100 * np.mean(p['b']['contact']):.1f}%" for p in every))
     print(f"  M_tot = {eff['M_tot']:.0f} Msun (EFF, Moe); r_h EFF {eff['r_h']:.2f} pc, "
@@ -455,6 +508,9 @@ def main():
     checks.append(("budget E_internal = sum of per-binary energies (rounding units)", dbud, dbud <= 1.0))
     worst = max(float(np.max(p["b"]["E"])) for p in every)
     checks.append(("every binary bound: max E_b [Msun pc^2 Myr^-2]", worst, worst < 0.0))
+    worst = max(abs(p["tidal_by_subtraction"] - p["tidal"]) / p["tidal_subtraction_bound"]
+                for p in every)
+    checks.append(("E - E_com - E_int = direct tidal energy (rounding units)", worst, worst <= 1.0))
 
     # --- statistical tests ---
     u = np.concatenate([(p["b"]["logP"] - p["band"][0]) / (p["band"][1] - p["band"][0])

@@ -1,0 +1,66 @@
+free: System-wide memory free percentage: 82%
+==============================================================================
+B2: IMF SLOPE, EQUIPARTITION AND CONCENTRATION FROM COUNTS AND <v^2>
+==============================================================================
+  truth alpha = 2.3, delta = 0.4, W0 = 5.0; g = 1.0, N = 100000, r_c = 1.0, r_t = 7.1770
+  m_j = [0.1974 0.6792 2.4692 9.2172] Msun; pi_j = [0.65499 0.2712  0.06213 0.01169]; w_j = s_j/s = [3.7883 2.3111 1.3791 0.8143]; central depth W0/w_j^2 = [0.348 0.936 2.629 7.541]; mu_tot = 0.99511; central-fraction residual 6.7e-11
+  shell edges, component 0 [r_c]: 0.800 1.062 1.274 1.465 1.646 1.825 2.005 2.191 2.386 2.596 2.827 3.089 3.400 3.795 4.375
+  shell edges, component 1 [r_c]: 0.775 1.031 1.237 1.423 1.601 1.777 1.955 2.138 2.332 2.540 2.770 3.031 3.342 3.738 4.323
+  shell edges, component 2 [r_c]: 0.693 0.925 1.113 1.285 1.451 1.616 1.784 1.959 2.146 2.348 2.573 2.831 3.142 3.542 4.141
+  shell edges, component 3 [r_c]: 0.438 0.582 0.700 0.809 0.915 1.023 1.136 1.257 1.390 1.540 1.715 1.926 2.194 2.568 3.183
+
+  FORECAST at the truth (expected data; compile + run 16.3 s)
+  expected stars per shell: j=0 4094; j=1 1695; j=2 388; j=3 73
+  counts alone: sigma = alpha 0.004439, delta 0.0128, W0 0.01537; corr(alpha,delta) -0.093, corr(alpha,W0) +0.444, corr(delta,W0) -0.803
+  velocities alone: sigma = alpha 0.007272, delta 0.02731, W0 0.01878; corr(alpha,delta) -0.198, corr(alpha,W0) +0.615, corr(delta,W0) -0.456
+  both: sigma = alpha 0.00378, delta 0.01028, W0 0.01169; corr(alpha,delta) -0.116, corr(alpha,W0) +0.505, corr(delta,W0) -0.727
+  predicted: alpha 0.0044, delta 0.012, W0 0.007
+  per-star information (both)/N, diagonal: [1.1429 0.2441 0.2502]
+
+  MOCK (seed 0, drawn in 3.6 s with compile): counts [65557 26992  6272  1179], M = 57629.737 Msun (= sum n_j m_j: 57629.737); emptiest cell 59 stars; largest r 6.9153 (r_t 7.1770)
+
+  1. -2 ln L at the truth 725848.537327: 64 nodes changes it by -1.2e-10, tolerance 1e-12 by -3.4e-08 (< 0.001); quadrature vs solve-state shell means 9.2e-08 of their errors (< 0.001) [PASS]
+     (64 vs 32 nodes: means 2.1e-09 of their errors, variances 2.2e-11 relative)
+  2. truth vs mock: counts G = 89.5 (63 dof), means chi2 = 61.5 (64 dof); total 151.0 on 127, p = 0.072 [PASS]
+     largest mean residual: component 0 shell 11, z = -2.55; one at least this large among 64 has probability 0.50
+     component split alone: G = 1.30 (3 dof), p = 0.728
+
+  3. Fisher scoring from the truth: 5 steps, last step 8.5e-11 sigma (22.9 s with compile) [PASS]
+  expected information at theta_hat: sigma = alpha 0.003777, delta 0.01016, W0 0.01153; corr(alpha,delta) -0.115, corr(alpha,W0) +0.508, corr(delta,W0) -0.718
+     observed information H = -dU/dtheta (2.3 s): asymmetry 2.1e-04, Richardson correction 5.7e-04 of H
+  observed information at theta_hat (quoted): sigma = alpha 0.003779, delta 0.01015, W0 0.01152; corr(alpha,delta) -0.116, corr(alpha,W0) +0.509, corr(delta,W0) -0.718
+     H vs I(theta_hat): sigma differ by at most 0.15%
+       counts alone at theta_hat: sigma = alpha 0.004434, delta 0.01265, W0 0.01516; corr(alpha,delta) -0.092, corr(alpha,W0) +0.447, corr(delta,W0) -0.797
+       velocities alone at theta_hat: sigma = alpha 0.007269, delta 0.02709, W0 0.01851; corr(alpha,delta) -0.197, corr(alpha,W0) +0.616, corr(delta,W0) -0.433
+     param   truth    theta_hat     sigma      pull   forecast sigma   predicted
+     alpha   2.300    2.298529  0.003779   -0.39     0.003780     0.0044
+     delta   0.400    0.397470  0.010149   -0.25     0.010283     0.0120
+     W0      5.000    5.006040  0.011521   +0.52     0.011686     0.0070
+
+  4. score at the truth: U^T I^-1 U = 1.16 (chi2_3), p = 0.763 [PASS]
+  5. recovery: Wald (theta_hat - theta_0)^T H (theta_hat - theta_0) = 1.16 (chi2_3), p = 0.763 [PASS]
+  6. at theta_hat: counts G = 88.0, means chi2 = 61.8; total 149.8 on 124 dof, p = 0.057 [PASS]
+  7. second mock (seed 1): 7 steps, last 3.2e-12 sigma; fitter executables 1; draw 1.9 s + fit 0.9 s = 2.8 s per mock warm [PASS]
+
+  figure -> validation/plots/demo_delta_recovery.png, docs/website/60-science-demos/figures/imf_equip_fit.png
+
+  wall 80 s
+  B2 DEMO: ALL PASS
+       90.47 real       127.81 user         4.93 sys
+          4167974912  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              909314  page reclaims
+                 459  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                  72  signals received
+                3443  voluntary context switches
+              347618  involuntary context switches
+            70996595  instructions retired
+            57267558  cycles elapsed
+             1524048  peak memory footprint

@@ -1,0 +1,30 @@
+==============================================================================
+EXACT DIFFERENTIABLE STRUCTURE DIAGNOSTICS (B10): Q and Lambda_MSR
+==============================================================================
+  Q, JAX vs SciPy (N = 400, 6 draws):
+        clumpy  Q = 0.4089 +- 0.0435  max rel diff 3.33e-16
+       uniform  Q = 0.7738 +- 0.0131  max rel diff 3.33e-16
+      $r^{-2}$  Q = 0.9243 +- 0.0240  max rel diff 3.33e-16
+  Lambda_MSR (exact) vs core scale:
+    1.00     0.999 +- 0.095
+    0.60     1.636 +- 0.162
+    0.40     2.442 +- 0.245
+    0.25     3.896 +- 0.390
+    0.15     6.481 +- 0.650
+    0.08    12.136 +- 1.221
+    0.05    19.409 +- 1.954
+  MST length JAX vs SciPy: max rel diff 4.44e-16 (bound 4.88e-15)
+  dQ/dp at p=0.5: AD 0.240733472584  Richardson R_2 0.240733472589  FD(h/2) 0.240733631912
+    |AD-R_2| 4.96e-12  bound 1.48e-08 (remainder |R_1-R_2| 4.63e-12 + rounding 1.48e-08);  smooth sets fixed: True
+  dLambda/ds at s=0.25: AD -16.426853943666  Richardson R_2 -16.426853943689  FD(h/2) -16.426854607916
+    |AD-R_2| 2.29e-11  bound 2.49e-09 (remainder |R_1-R_2| 2.96e-11 + rounding 2.46e-09);  smooth sets fixed: True
+    Lambda(s=0.25) = 4.1267, Monte Carlo error of its 200 random sets 0.0353; dLambda/ds is the derivative of this fixed-key estimator
+------------------------------------------------------------------------------
+  Q: JAX = SciPy                     PASS       <= 3.6e-11
+  Q ordering clumpy<unif<r^-2        PASS             CW04
+  MST length: JAX = SciPy            PASS       <= 4.9e-15
+  dQ/dp: AD = Richardson             PASS       <= 1.5e-08
+  dLambda/ds: AD = Richardson        PASS       <= 2.5e-09
+------------------------------------------------------------------------------
+  saved validation/plots/demo_diff_diagnostics.{png,pdf}
+  B10: ALL PASS

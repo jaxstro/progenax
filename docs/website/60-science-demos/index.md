@@ -33,10 +33,10 @@ they are not fresh release qualification. Each demo is a standalone gated CLI in
   - Recovered
 * - [Cross-engine agreement](cross-engine.md) (B1)
   - Do the DF-defined and density-defined engines build the *same* cluster?
-  - yes, to $\le3\times10^{-10}$ (a consistency check)
+  - yes, to $\le3.4\times10^{-10}$ (a consistency check)
 * - [IMF + equipartition](imf-equipartition.md) (B2)
-  - Can IMF slope $\alpha$ be recovered from one cluster’s component counts and kinematics?
-  - $(\alpha,\ \delta,\ W_0)$; revised single-catalogue experiment under qualification
+  - Can a cluster's IMF slope and equipartition be recovered from its stars' component labels, radii and speeds?
+  - $(\alpha,\ \delta,\ W_0)$ to $0.0038$, $0.010$ and $0.012$ from $10^5$ stars; the component split sets $\alpha$, the radial distributions most of $\delta$
 * - [Halo + core](halo-core.md) (B3)
   - Can a two-population cluster's mass split, anisotropy radius and halo size be recovered from its stars?
   - $(t,\ r_a,\ r_h)$ to $0.5$, $0.8$ and $0.5$ per cent from $3\times10^4$ stars; counts set $t$ and $r_h$, velocities $r_a$
@@ -53,13 +53,13 @@ seeds + methods showcases):
   - Result
 * - [Binary energy budget](binary-energy-budget.md) (B9)
   - Is the binaries' orbital binding kept apart from the cluster's virial balance?
-  - exactly ($Q_{\rm com}=1/2$ to $4\times10^{-16}$); binding $12$–$2200\times|W_{\rm com}|$ at $N_{\rm sys}=2000$, scaling as $1/N_{\rm sys}$
+  - exactly ($Q_{\rm com}=1/2$ to $4\times10^{-16}$); binaries hold $23$–$4400$ times the cluster's binding energy at $N_{\rm sys}=2000$, scaling as $1/N_{\rm sys}$
 * - [King structure and mass](king-concentration.md) (B11)
   - What do star counts and velocities each measure?
   - counts fix $(W_0, r_c)$ ($\rho=-0.90$); velocities fix $M$ ($\sigma(\ln M)=0.063$) but not that ridge
 * - [Differentiable diagnostics](diff-diagnostics.md) (B10)
   - Can the substructure $\mathcal{Q}$ and mass segregation $\Lambda_{\rm MSR}$ be computed exactly and differentiated?
-  - yes: equal to SciPy to $4\times10^{-16}$; derivatives match finite differences within their error bound
+  - yes: equal to SciPy to $4\times10^{-16}$; derivatives equal extrapolated finite differences to $2\times10^{-11}$
 * - [Birth environment](birth-environment.md) (B5)
   - What does a birth-mass census say about the star-formation efficiency?
   - $\alpha_3$ to $0.0046$ from $10^5$ stars (calibrated over 400 catalogues); it fixes one combination of the birth parameters, so $\epsilon$ to $0.1$ dex needs $\log_{10}M_{\rm ecl}$ to $0.16$ dex
@@ -76,52 +76,58 @@ seeds + methods showcases):
   - Recover $r_t$ from the outskirts, edge shape unknown?
   - yes: $\sigma(r_t)/r_t=5.8\%$ ($1.6\%$ if $g$ were known)
 * - [Rotation + projection](rotation.md) (B8)
-  - Recover the rotation strength from $\langle v_{\rm los}\rangle$?
-  - only $\lambda\sin i=0.507\pm0.012$ (truth $0.520$); $\lambda\le1$ gives $i>30.5^\circ$
+  - Recover rotation strength and inclination from $\langle v_{\rm los}\rangle$?
+  - one sky axis: only $\lambda\sin i=0.508\pm0.012$ (truth $0.520$), $i>29.2^\circ$ (95%, from $\lambda\le1$); 2-D map: $\lambda=0.541\pm0.041$, $i>53.6^\circ$ (95%), far end of the ridge excluded at $5.7\sigma$
 ```
 
-## The shared method: physics-direct differentiable inference
+## How the demos infer
 
-The demos share one inference layer (`scripts/_demo_inference.py`): forward-sample
-mock stars at truth *once*, compress them to binned kinematic summaries with honest
-finite-$N$ standard errors, evaluate a Gaussian/Poisson likelihood against the
-model's *analytic* prediction (so gradients flow only through the prediction, not a
-resampled data side), then optimize with Adam and quantify with the Gauss-Newton
-Fisher (and, where affordable, blackjax NUTS). The full four-step recipe — with the
-$\sqrt{6n}$ pooled-dispersion estimator, the likelihood, and the binned-expectation
-predictor — is derived once in
-[**The scientific throughline → the shared method**](throughline.md#sec-shared-method).
+Each rebuilt demo writes down the exact likelihood of its own data under the model
+that made them: an unbinned point process for projected star counts against a
+field ([B7](tidal-radius.md), [B11](king-concentration.md)), the exact per-star
+mass likelihood ([B5](birth-environment.md)), multinomial counts with the
+distribution-function moments of the velocities ([B3](halo-core.md),
+[B6](anisotropy.md)), or the convolved velocity distribution of binaries and
+measurement errors ([B12](binary-dynamical-mass.md)). The Fisher information comes
+from the model by forward-mode differentiation, the fit is Newton's method or
+Fisher scoring inside one compiled loop, stopped when every step is below a set
+fraction of its own error, and the error bars are checked against the scatter of
+many mock catalogues where the page says so. Every criterion is written in the
+script header before the run. The method is derived once in
+[The scientific throughline](throughline.md#sec-shared-method).
 
-## Honest scope — these are clean-mock methods showcases
+[B4](binary-mass-function.md) still uses the older binned working likelihood and
+is being rebuilt.
+
+## Honest scope: these are clean-mock methods demonstrations
 
 ```{warning}
-The demos demonstrate the **inference machinery on mock data drawn from the same
-model family**, with deliberately idealized observations. They do **not** claim
-recovery from real data. With few exceptions, the demos do not model:
+The demos demonstrate inference on **mock data drawn from the same model family**,
+with idealized observations. They do **not** claim recovery from real data.
 
-- **line-of-sight projection** — most kinematic observables are the full 3-D
-  $\sigma_{1\mathrm D}(r)$ and $\beta(r)$, not projected/proper-motion quantities
-  ([B8](rotation.md) is the exception that *introduces* a projection helper — the
-  realism-axis bridge);
-- **measurement errors or selection / incompleteness** — every star is observed
-  with its exact phase-space coordinates;
-- **model misspecification of the family** — truth and fit usually share the same
-  generative model (the deliberate exceptions are [B2d](imf-equipartition.md)'s
-  wrong-IMF curve, [B4](binary-mass-function.md)'s wrong $P$–$q$ coupling, and
-  [B6](anisotropy.md)'s OM-vs-Michie misfit — each *reported* as the result);
-- **Calibrated posteriors** — a non-divergent NUTS run or agreement of its mean
-  with an MLE does not establish mixing or calibration. Each posterior claim
-  needs its own chain diagnostics; simulation-based calibration remains separate.
+- **Projection.** [B6](anisotropy.md), [B7](tidal-radius.md),
+  [B8](rotation.md), [B11](king-concentration.md) and
+  [B12](binary-dynamical-mass.md) work with projected radii and line-of-sight or
+  proper-motion velocities; [B2](imf-equipartition.md) and [B3](halo-core.md)
+  use 3-D positions and velocities.
+- **Measurement errors and selection.** [B11](king-concentration.md) and
+  [B12](binary-dynamical-mass.md) include Gaussian velocity errors of known size,
+  and [B7](tidal-radius.md) and [B11](king-concentration.md) a uniform field;
+  no demo models incompleteness or a membership selection function.
+- **Misspecification.** Truth and fit share the model family except where the
+  page says otherwise: [B6](anisotropy.md) fits an Osipkov–Merritt model to a
+  Michie cluster, and [B4](binary-mass-function.md) ignores the period–mass-ratio
+  coupling of its truth.
 
-Adding full observational realism (projection, errors, incompleteness) across all
-demos is the natural next arc; see [the throughline](throughline.md) for why the
-*degeneracies* survive it while the *measurable* numbers are optimistic ceilings.
+Adding observational realism (errors, incompleteness, membership) across the
+demos is the next step; see [the throughline](throughline.md) for why the
+degeneracies survive it while the measured error bars are optimistic ceilings.
 ```
 
 ## Running the demos
 
-The inference layer needs the `experimental` optional dependencies (blackjax for
-NUTS, optax for Adam):
+[B4](binary-mass-function.md), until its rebuild, needs the `experimental`
+optional dependencies (optax):
 
 ```bash
 env -u VIRTUAL_ENV uv pip install -e ".[dev,experimental]"
@@ -129,12 +135,11 @@ env -u VIRTUAL_ENV uv pip install -e ".[dev,experimental]"
 # each demo is a gated CLI (exits nonzero on a recovery-gate failure)
 # --- Batch B (kinematic recovery) ---
 python scripts/demo_cross_engine.py        # B1 (~40 s)
-python scripts/demo_delta_recovery.py      # B2 headline MLE + Fisher (minutes)
-python scripts/demo_delta_recovery.py --run-nuts   # + the ~52 min NUTS corner
-python scripts/demo_delta_recovery_bias.py # B2 wrong-IMF curve + robustness grid
+python scripts/demo_delta_recovery.py      # B2 Fisher-scoring fit, 7 frozen checks (~1.5 min; --pulls N adds ~3 s per mock)
+python scripts/demo_delta_recovery_bias.py # B2d pseudo-true (delta*, W0*) for a wrong IMF slope (~7.5 min)
 python scripts/demo_halo_core.py           # B3 (~3.5 min; --pulls N adds ~48 s per mock)
 # --- Batch C (binaries, environment IMF, structure, diagnostics) ---
-python scripts/demo_binary_energy_budget.py  # B9 (~2.7 min)
+python scripts/demo_binary_energy_budget.py  # B9 (~2.6 min)
 python scripts/demo_king_concentration.py    # B11 (~6.5 min)
 python scripts/demo_diff_diagnostics.py      # B10 (~90 s)
 python scripts/demo_birth_environment.py     # B5 (~10 s)
@@ -142,7 +147,7 @@ python scripts/demo_binary_mass_function.py  # B4 (ZAMS relations in-package via
 python scripts/demo_binary_dynamical_mass.py # B12 (~90 s; kinematic companion to B4)
 python scripts/demo_anisotropy.py            # B6 (~6 min)
 python scripts/demo_tidal_radius.py          # B7 (~2.5 min)
-python scripts/demo_rotation.py              # B8 (~20 s)
+python scripts/demo_rotation.py              # B8 (~30 s)
 ```
 
 Figures are written to `validation/plots/` (a gitignored, regeneratable

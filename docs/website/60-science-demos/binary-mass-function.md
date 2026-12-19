@@ -130,7 +130,7 @@ not a complete causal decomposition.
   - $+0.22\sigma$  ✓
 * - independent template (wrong)
   - $0.4749 \pm 0.0070$
-  - $-3.6\sigma$  (≈5% low)
+  - $-3.6\sigma$ ($\approx5\%$ low)
 ```
 
 The globally shuffled template gives a retained $f_b$ estimate about 5% lower. This is a *systematic*

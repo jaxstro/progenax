@@ -151,17 +151,38 @@ def sigma_rt(F, J, free=(0, 1, 2, 3, 4)):
     return float(np.sqrt(j @ C @ j))
 
 
-def footprint_curve(fi, X_grid):
-    """sigma(r_t)/r_t when the data stop at R = X r_t (g fitted and g known)."""
-    out = {"free": [], "g_known": []}
-    for X in X_grid:
-        keep = fi["R"] <= X * fi["r_t"]
-        FX = np.einsum("i,ijk->jk", fi["W"][keep], fi["density"][keep])
-        if X > 1.0:
-            FX[4, 4] += np.pi * fi["sigma_f"] * (X**2 - 1.0) * fi["r_t"] ** 2
-        out["free"].append(sigma_rt(FX, fi["J"]) / fi["r_t"])
-        out["g_known"].append(sigma_rt(FX, fi["J"], (0, 1, 3, 4)) / fi["r_t"])
-    return {k: np.array(v) for k, v in out.items()}
+def footprint_curve(theta, fi, X_grid, n_gl):
+    """sigma(r_t)/r_t when the data stop at R = X r_t (g fitted and g known).
+
+    The member information is integrated over [0, min(X, 1) r_t] with the panels of
+    ``quadrature`` cut at that radius (a panel beyond it gets zero width), so every
+    footprint has its own Gauss-Legendre rule ending exactly at its edge; beyond r_t
+    the field-only annulus adds pi Sigma_f (X^2 - 1) r_t^2 to F[ln Sigma_f]."""
+    r_t = fi["r_t"]
+    core = np.geomspace(1e-3, 0.5, N_PANELS // 2) * r_t
+    edge = r_t - np.geomspace(0.5, 1e-4, N_PANELS // 2) * r_t
+    e = np.unique(np.concatenate([[0.0], core, edge[1:], [r_t]]))
+    x, w = leggauss(n_gl)
+    x, w = 0.5 * (x + 1.0), 0.5 * w
+    cut = np.minimum(X_grid, 1.0)[:, None] * r_t
+    lo, hi = np.minimum(e[None, :-1], cut), np.minimum(e[None, 1:], cut)
+    R = (lo[..., None] + (hi - lo)[..., None] * x).reshape(X_grid.size, -1)
+    W = ((hi - lo)[..., None] * w).reshape(X_grid.size, -1)
+    Rj = jnp.asarray(R.ravel())
+    lam, dlam = jax.jit(lambda th: (intensity(th, Rj), jax.jacfwd(intensity)(th, Rj)))(
+        jnp.asarray(theta)
+    )
+    lam, dlam = np.asarray(lam).reshape(R.shape), np.asarray(dlam).reshape(*R.shape, -1)
+    FX = np.einsum("xi,xij,xik->xjk", W / lam, dlam, dlam)
+    FX[:, 4, 4] += np.pi * fi["sigma_f"] * (np.maximum(X_grid, 1.0) ** 2 - 1.0) * r_t**2  # annulus r_t..max(X,1) r_t
+
+    def sig(free):
+        k = np.asarray(free)
+        C = np.linalg.inv(FX[:, k][:, :, k])
+        j = fi["J"][k]
+        return np.sqrt(np.einsum("j,xjk,k->x", j, C, j)) / r_t
+
+    return {"free": sig((0, 1, 2, 3, 4)), "g_known": sig((0, 1, 3, 4))}
 
 
 def draw_catalogue(sigma_f, R_max):
@@ -238,7 +259,11 @@ def main():
     )
     print(f"  quadrature: doubling the order changes sigma(r_t) by {quad_change:.1e}")
     X_grid = np.array([0.25, 0.5, 0.75, 0.9, 1.0, 1.25, 1.5, 1.75, 2.0])
-    fp = footprint_curve(fi, X_grid)
+    fp = footprint_curve(theta0, fi, X_grid, N_GL)
+    fp2 = footprint_curve(theta0, fi, X_grid, 2 * N_GL)
+    fp_change = float(np.max(np.abs(np.concatenate(
+        [fp2["free"] / fp["free"], fp2["g_known"] / fp["g_known"]]) - 1.0)))
+    print(f"  footprint curve: doubling the order changes it by at most {fp_change:.1e}")
     for X, a, b in zip(X_grid, fp["free"], fp["g_known"]):
         print(
             f"    data to R = {X:4.2f} r_t: sigma(r_t)/r_t = {100 * a:6.2f}% "
@@ -288,6 +313,7 @@ def main():
 
     gates = [
         ("quadrature converged (< 1e-6)", quad_change < 1e-6),
+        ("footprint-curve quadrature converged (< 1e-6)", fp_change < 1e-6),
         ("fit converged, r_t inside footprint", fit_ok and inside),
         ("recovery chi2_5 < 20.5", chi2 < CHI2_5_Q999),
         ("Jacobi round trip", jacobi_ok),

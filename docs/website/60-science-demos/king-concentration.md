@@ -1,6 +1,6 @@
 ---
 title: King structure and mass from counts and velocities (B11)
-description: "A King cluster's concentration W0, core radius r_c and mass M from projected star counts against a field and 500 line-of-sight velocities, with the exact projected likelihoods. Counts fix the structure (sigma(W0)=0.052, sigma(r_c)=0.026 pc, correlation -0.90) and carry no information on the mass; the velocities measure the mass (sigma(ln M)=0.063) but their own (W0, r_c) ellipse lies along the same ridge, so they shrink the structural ellipse by only 0.4%."
+description: "A King cluster's concentration, core radius and mass from projected star counts against a field and 500 line-of-sight velocities, with the exact projected likelihoods. Counts fix the structure (concentration to 0.052, core radius to 0.026 pc, correlation -0.90) and carry no information on the mass; the velocities measure the mass to 6.3 per cent, but their own concentration-core radius ellipse lies along the same ridge, so they shrink the structural ellipse by only 0.4 per cent."
 ---
 
 # King structure and mass from counts and velocities (B11)

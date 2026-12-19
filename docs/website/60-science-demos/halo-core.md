@@ -1,6 +1,6 @@
 ---
 title: Halo + core recovery (B3)
-description: "Engine B inference: a Plummer halo with Osipkov-Merritt anisotropy and an isotropic EFF core in one shared potential. From 30,000 stars, the star counts and the shell means of v_r^2 and v_t^2 recover the halo mass fraction, anisotropy radius and half-mass radius to 0.5, 0.8 and 0.5 per cent, by Fisher scoring on the multinomial-plus-Gaussian likelihood of those statistics. The counts set the mass fraction and the halo size; the velocities set the anisotropy radius."
+description: "Engine B inference: a Plummer halo with Osipkov-Merritt anisotropy and an isotropic EFF core in one shared potential. From 30,000 stars, the star counts and the shell means of the squared radial and tangential velocities recover the halo mass fraction, anisotropy radius and half-mass radius to 0.5, 0.8 and 0.5 per cent, by Fisher scoring. The counts set the mass fraction and the halo size; the velocities set the anisotropy radius."
 ---
 
 # Halo + core recovery (B3)

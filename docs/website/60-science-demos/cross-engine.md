@@ -1,6 +1,6 @@
 ---
 title: Cross-engine agreement (B1)
-description: "One King model built two ways: Engine A (lowered isothermal DF + coupled Poisson ODE) and Engine B (prescribed density + Eddington inversion). They agree on r_t, M(<r), rho(r), sigma(r), f(E) and the virial ratio to 2e-11 to 3e-10, inside the 1e-9 accuracy each is solved to, and samples from each pass KS and chi^2 tests against their own analytic profiles."
+description: "One King model built two ways: from its lowered-isothermal distribution function with the Poisson equation, and from its prescribed density by Eddington inversion. They agree on the tidal radius, enclosed mass, density, velocity dispersion, distribution function and virial ratio to at most 3.4 parts in ten billion, inside the one part in a billion to which each is solved, and samples from each pass Kolmogorov-Smirnov and chi-squared tests against their own analytic profiles."
 ---
 
 # Cross-engine agreement (B1)
@@ -16,9 +16,10 @@ first demo checks that they describe the *same physical cluster*.
   **prescribed density** (here a `KingProfile`), solves Poisson's equation for the
   shared potential as one error-controlled ODE solution (relative tolerance
   $10^{-10}$), and recovers the DF by **Eddington inversion**, stored as
-  piecewise Chebyshev series certified to a relative accuracy of $10^{-9}$.
+  piecewise Chebyshev series whose nested-rule error estimate is below a relative
+  $10^{-9}$.
 
-If both engines are correct, the King model `(W₀=5, g=1, r_c=1 pc)` built either
+If both engines are correct, the King model ($W_0=5$, $g=1$, $r_c=1$ pc) built either
 way must sample the same radial profile, the same dispersion profile, and the
 same energy distribution. The DF-to-density and density-to-DF routes provide a useful consistency
 check, but are not independent of every input: Engine B starts from the
@@ -50,9 +51,9 @@ in $(\Psi, d\Psi/dr)$ — full derivation on the
 page.
 
 **Engine B — Eddington inversion.** Given the *same* King density as a
-prescribed shape, the shared potential $\Psi(r)$ follows from Poisson's equation
-by quadrature, and the ergodic DF is recovered by the Eddington formula (Binney
-& Tremaine 2008, eq. 4.46b),
+prescribed shape, the shared potential $\Psi(r)$ follows from Poisson's equation,
+solved as one error-controlled ODE, and the ergodic DF is recovered by the
+Eddington formula ({cite:t}`BinneyTremaine2008`, eq. 4.46b),
 
 ```{math}
 :label: b1-eddington
@@ -201,7 +202,7 @@ env -u VIRTUAL_ENV uv run --no-sync python scripts/demo_cross_engine.py
 ## References
 
 The lowered-isothermal / LIMEPY family is {cite:t}`Gieles2015`; the King model
-{cite:t}`King1966`; Eddington inversion and the ergodic DF follow Binney &
-Tremaine (2008). Engine internals: the
+{cite:t}`King1966`; Eddington inversion and the ergodic DF follow
+{cite:t}`BinneyTremaine2008`. Engine internals: the
 [multi-component theory pages](../10-theory/populations/index.md) and the
 [Engine B validation suite](../50-validation/engine-b-eddington.md).

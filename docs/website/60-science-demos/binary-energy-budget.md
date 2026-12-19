@@ -1,6 +1,6 @@
 ---
 title: Binary energy budget (B9)
-description: "A cluster with primordial binaries carries two energies: the virial balance of the system centres of mass, and the orbital binding of the binaries. build_binary_cluster sets the first to Q = 1/2 exactly (to float64 rounding) and leaves the second untouched; the resolved stars' T/|W| scatters about 1/2 only through the binaries' orbital phases (11 placements, KS p = 0.74). Binary binding exceeds the cluster's binding by 12 to 2200 times at N_sys = 2000, a ratio that scales as 1/N_sys."
+description: "A cluster with primordial binaries carries two energies: the virial balance of the system centres of mass, and the orbital binding of the binaries. build_binary_cluster sets the virial ratio of the centres to one half exactly (to float64 rounding) and leaves the binaries untouched; the virial ratio of the resolved stars scatters about one half only through the binaries' orbital phases (11 placements, KS p = 0.74). With 2000 systems the binaries hold 23 to 4400 times the cluster's own binding energy, a ratio that falls inversely with the number of systems."
 ---
 
 # Binary energy budget (B9)
@@ -10,7 +10,7 @@ the cluster itself, carried by the motions of the system centres of mass; the
 other is the orbital binding of the binaries. `build_binary_cluster` treats each
 binary as a point mass at its centre of mass, scales those centres to the
 requested virial ratio $Q = 1/2$, and then places the two stars on their Kepler
-orbit about the centre {cite:p}`Kuepper2011_McLuster`. The orbital binding is
+orbit about the centre {cite:p}`Kuepper2011`. The orbital binding is
 therefore a separate store that the virial scaling never touches. This demo
 checks that separation exactly, checks that the binaries recovered from the
 stars' phase-space coordinates follow the laws they were drawn from, and
@@ -102,7 +102,7 @@ Runge–Lenz vector. Each test is gated at $p > 0.01$:
 
 ## Retained result (2026-12-18)
 
-Measured 2026-12-18 (CPU, float64, wall 2.7 min; Progenax `fix/v0.1-hardening-2`,
+Measured 2026-12-18 (CPU, float64, wall 2.6 min; Progenax `fix/v0.1-hardening-2`,
 run from `scripts/demo_binary_energy_budget.py`, ALL PASS). Energies are in erg.
 
 ```{list-table} The two energies in each cluster ($N_{\rm sys} = 2000$)
@@ -209,9 +209,10 @@ binaries that carry the orbital binding.
 4.4\times10^{-16}$, at $10^{-6}$ of the rounding bound; the kinetic split holds at
 $1.4\times10^{-3}$ of its bound; the EFF and King clusters built with the same key
 have the same $E_{\rm int}$ to $5.8\times10^{-4}$ of the rounding of the stars'
-separations. The tidal term is at most $5.3\times10^{-9}$ of $|W_{\rm com}|$:
-the binaries are far smaller than the distances over which the cluster
-potential changes.
+separations. The tidal term, computed directly pair by pair over systems, is at
+most $5.3\times10^{-9}$ of $|W_{\rm com}|$ and equals $E - E_{\rm com} - E_{\rm int}$
+to $4\times10^{-5}$ of that difference's rounding bound: the binaries are far
+smaller than the distances over which the cluster potential changes.
 
 **The binaries are the ones that were asked for.** Pooled over the 10 sweep
 clusters (10165 binaries), the recovered periods fill their bands with no
@@ -232,7 +233,9 @@ not the dynamical state of the cluster.
 **The binaries hold more energy than the cluster.** $|E_{\rm int}|/|W_{\rm com}|$
 runs from $11.6$ (wide binaries, $\log P = 5.5$) to $2182$ (the Moe & Di Stefano
 population) at $N_{\rm sys} = 2000$; the Moe & Di Stefano cluster has
-$1430\,M_\odot$. By the
+$1430\,M_\odot$. At $Q_{\rm com} = 1/2$ the cluster's own binding energy is
+$|E_{\rm com}| = |W_{\rm com}|/2$, so the binaries hold $23$ to $4400$ times
+it. By the
 $1/N_{\rm sys}$ scaling, a cluster of the same radius with 50 times more systems
 would have ratios 50 times smaller.
 
@@ -244,9 +247,16 @@ binaries are identical, so $|E_{\rm int}| = 2.79\times10^{49}$ erg in both; the
 King cluster is more compact, so $|W_{\rm com}|$ is $1.47$ times larger and the
 binding ratio falls from $2182$ to $1479$. The two clusters differ in both
 profile and size: the comparison shows how the ratio follows $|W_{\rm com}|$,
-not an effect of age or profile family at fixed size. The per-binary question,
-whether a binary is hard or soft against the local kinetic energy of the stars
-{cite:p}`Heggie1975`, is a separate quantity and is not computed here.
+not an effect of age or profile family at fixed size.
+
+**Hard and soft binaries.** A binary is soft when its binding $|E_b|$ is below the
+mean kinetic energy of the systems it meets, $kT$ with $\tfrac32 kT = T_{\rm com}/N_{\rm sys}$
+{cite:p}`Heggie1975`; the one-dimensional dispersion of the centres is
+$0.33$–$0.47\ {\rm km\,s^{-1}}$. The period bands centred on $\log P = 1.5$ to
+$4.5$ are hard (at most $0.1\%$ soft); the widest band, $\log P = 5.5$, is $28.6\%$
+soft. The broad band of the binary-fraction sweep is $0$ to $6.3\%$ soft, and the
+Moe & Di Stefano population $6.0\%$ (EFF) and $9.2\%$ (King). Encounters tend to
+widen and disrupt soft binaries; that evolution is not followed here.
 
 ## Figures
 
@@ -289,7 +299,15 @@ $2182$ and $1479$.
   Di Stefano law, whose eccentricity ceiling is its own period-only relation.
 - **ZAMS radii.** The contact check and the Roche ceilings use zero-age
   main-sequence radii {cite:p}`Tout1996`; evolved stars would need radii from an
-  evolution model.
+  evolution model. Tout's fit covers $0.1$–$100\,M_\odot$ and is extrapolated
+  down to the hydrogen-burning limit, $0.08\,M_\odot$.
+- **The Roche ceiling is approximate for eccentric orbits.** It applies
+  {cite:t}`Eggleton1983`'s lobe, derived for circular orbits, at pericentre. A pair
+  that would overfill its lobe even on a circular orbit is drawn circular; none
+  occurs here (the smallest ceiling is $0.862$).
+- **Moe & Di Stefano below $0.8\,M_\odot$.** Their statistics are fitted from
+  $0.8\,M_\odot$ upward; for lighter primaries the environment pair uses the
+  $0.8\,M_\odot$ values.
 ```
 
 ## How to run
@@ -303,7 +321,7 @@ env -u VIRTUAL_ENV uv run --no-sync python scripts/demo_binary_energy_budget.py
 The EFF profile is {cite:t}`ElsonFallFreeman1987` and the King model
 {cite:t}`King1966`; the coupled binary statistics are {cite:t}`MoeDiStefano2017`;
 the separation of the centres' virial scaling from the binaries' orbits is the
-McLuster convention {cite:p}`Kuepper2011_McLuster`; the Roche ceiling uses
+McLuster convention {cite:p}`Kuepper2011`; the Roche ceiling uses
 {cite:t}`Eggleton1983` lobes and {cite:t}`Tout1996` radii; hard and soft binaries
 are {cite:t}`Heggie1975`. The budget is computed by `binary_energy_budget` in
 `progenax.binaries`.

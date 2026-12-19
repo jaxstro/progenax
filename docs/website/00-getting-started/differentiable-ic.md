@@ -128,9 +128,9 @@ A usable likelihood, a prior, and a checked gradient are needed before an IC
 generator can enter a posterior calculation. A differentiable generator alone
 does not define a likelihood for observed stars.
 
-The existing [IMF and equipartition demo](../60-science-demos/imf-equipartition.md)
-owns the BlackJAX example, its opt-in posterior route, and its stated limits.
-It separates deterministic engineering checks from posterior recovery. Any new
+No demo in this release runs posterior sampling; the
+[IMF and equipartition demo](../60-science-demos/imf-equipartition.md) and the others
+report frequentist errors from the Fisher information. Any new
 recovery claim requires convergence diagnostics, including R-hat and effective
 sample size, and representative synthetic populations. No posterior result is
 claimed by the fixed-key gradient examples on this page.

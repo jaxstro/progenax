@@ -1,0 +1,62 @@
+==============================================================================
+ROTATION AND PROJECTION (B8): lambda and i from the mean line-of-sight velocity
+==============================================================================
+  Plummer r_h = 1.0 pc (a = 0.7664 pc), M = 20000 Msun, G = 4.498502e-03 pc^3/(Msun Myr^2); 1 pc/Myr = 0.9778 km/s
+  truth lam = 0.6, i = 60.0 deg, A = lam sin i = 0.5196; far end of the ridge lam = 1.0, i = 31.31 deg
+  central projected dispersion 4.065 km/s
+  quadrature: sky weights sum to 1 +1.3e-15, sky-x weights -1.8e-09
+  2-D map integrated over sky Y vs the 1-D formula (X/a = 1e-4 ... 3): mean 5.7e-14, second moment 5.8e-14, Sigma 5.7e-14 (relative)
+  library samples, 1000000 stars each (9 s):
+    (0.6, 60 deg): own map chi2_512 = 555.6 (p = 0.089); other end of the ridge chi2_512 = 1699 (p = 3.9e-127); sky-x profile chi2_16 = 11.7 (p = 0.767); a 0.98 per cent amplitude error would show at Delta chi2 = 9
+    (1.0, 31.3 deg): own map chi2_512 = 520.3 (p = 0.390); other end of the ridge chi2_512 = 1729 (p = 1.2e-131); sky-x profile chi2_16 = 8.3 (p = 0.939); a 0.97 per cent amplitude error would show at Delta chi2 = 9
+  [10 s]
+  2-D map, expected Fisher matrix of (lam, i[rad]) at N = 20000:
+    [[5205.83, 1783.07], [1783.07, 665.46]]; halving every quadrature step changes it by 6.0e-15 (relative)
+    eigenvalues 5822.4 and 48.94 (ratio 119); stiff eigenvector (-0.9451, -0.3268), 0.03 deg from grad(lam sin i); soft (+0.3268, -0.9451)
+    forecast sigma(lam) = 0.0483, sigma(i) = 7.74 deg, rho = -0.9580; sigma(lam) at fixed i = 0.0139
+  sky-x profile: forecast sigma(A) = 0.01204 at N = 20000 (information per star in A: 0.3447)
+  expected Delta chi^2 at N = 20000, 2-D map per star, against the truth:
+    (lam, i) = (0.900,  35.3 deg):  16.74 (4.09 sigma); 3 sigma (Delta chi^2 = 9) at N = 10751
+    (lam, i) = (1.000,  31.3 deg):  23.62 (4.86 sigma); 3 sigma (Delta chi^2 = 9) at N = 7621
+    (lam, i) = (0.520,  90.0 deg):   4.08 (2.02 sigma); 3 sigma (Delta chi^2 = 9) at N = 44125
+  [12 s]
+  mock: 20000 stars (seed 0); halving the s-step and widening its range changes mu by at most 5.6e-16 of sqrt(V)
+  sky-x profile: A = 0.5083 +- 0.0121 (truth 0.5196, pull -0.93); 4 Newton steps
+    score chi2_1 = 0.88 (p = 0.349), Wald chi2_1 = 0.87 (p = 0.352); goodness of fit chi2_16 = 13.4 (p = 0.640)
+    lam <= 1 -> sin i >= A: i > 30.6 deg at the point estimate; one-sided 95 per cent limit sin i >= A - 1.645 sigma -> i > 29.2 deg
+  [15 s]
+  2-D map, curvature of Q along the soft Fisher direction at the truth: Fisher 49.2, observed 1.5 (the difference is sampling noise of the same order as the information)
+  profile of Q over i = 25-90 deg (1 deg): every lam fit converged True; grid maximum at i = 70 deg; joint Newton from there: 4 steps, largest Hessian eigenvalue -23.62 (< 0: a maximum); smallest profile deviance on the grid 0.001
+  profile-deviance intervals for i: 68 per cent [60.79, 90 (edge-on)] deg; 95 per cent [53.62, 90 (edge-on)] deg; lam on the profile at the 68 per cent ends: [0.5830050078987703, None]
+  profile deviance in i at 35.3 deg: 24.78, 31.3 deg: 32.30, 90.0 deg: 0.75
+  quasi-likelihood deviance at the truth 2[Q(hat) - Q(truth)] = 2.02 (chi2_2: p = 0.365)
+  2-D map: lam = 0.5408 +- 0.0406, i = 70.33 +- 11.44 deg, rho = -0.949 (Fisher at the estimate); observed-curvature errors 0.0411, 11.57 deg
+    pulls lam -1.46, i +0.90; lam sin i = 0.5092 +- 0.0121
+    realised J at the truth / expected (lam-lam, lam-i, i-i): [0.99520403 0.99685098 0.99914335]
+    score chi2_2 = 1.99 (p = 0.370), Wald chi2_2 = 4.44 (p = 0.109); goodness of fit chi2_64 = 64.1 (p = 0.471)
+  realised Delta chi^2 at the mock's positions (per star | 16 x 4 cells):
+    (0.900,  35.3 deg):  16.79 |  10.61; binned 3 sigma at N = 16963
+    (1.000,  31.3 deg):  23.67 |  15.05; binned 3 sigma at N = 11960
+    (0.520,  90.0 deg):   4.11 |   2.23; binned 3 sigma at N = 80692
+  [27 s]
+------------------------------------------------------------------------------
+  [PASS] forward model, truth (chi2_512)                 p = 0.089
+  [PASS] forward model, far end (chi2_512)               p = 0.390
+  [PASS] sky-x profile, truth sample (chi2_16)           p = 0.767
+  [PASS] sky-x profile, far-end sample (chi2_16)         p = 0.939
+  [PASS] check rejects the other map (truth)          p = 3.9e-127
+  [PASS] check rejects the other map (far end)        p = 1.2e-131
+  [PASS] quadrature: mu per star (of sqrt V)               5.6e-16
+  [PASS] quadrature: 2-D map over Y = 1-D                  5.8e-14
+  [PASS] quadrature: expected information                  6.0e-15
+  [PASS] sky-x fit converged                                 8e-16
+  [PASS] 2-D map fit converged, a maximum of Q               4e-12
+  [PASS] score at truth, sky-x (chi2_1)                  p = 0.349
+  [PASS] Wald at truth, sky-x (chi2_1)                   p = 0.352
+  [PASS] score at truth, 2-D map (chi2_2)                p = 0.370
+  [PASS] Wald at truth, 2-D map (chi2_2)                 p = 0.109
+  [PASS] goodness of fit, sky-x (chi2_16)                p = 0.640
+  [PASS] goodness of fit, 2-D map (chi2_64)              p = 0.471
+------------------------------------------------------------------------------
+  wall 29 s
+  B8 DEMO: ALL PASS

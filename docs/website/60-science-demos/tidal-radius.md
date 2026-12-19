@@ -1,6 +1,6 @@
 ---
 title: Tidal radius from the outskirts (B7)
-description: "The truncation radius r_t of a King-like (LIMEPY) cluster measured from unbinned on-sky positions against a uniform field, with the edge shape g fitted at the same time. Fitting g raises sigma(r_t)/r_t from 1.6% to 5.8% (r_t and g correlated at 0.96); data inside half of r_t say almost nothing about it."
+description: "The truncation radius of a King-like (LIMEPY) cluster measured from unbinned on-sky positions against a uniform field, with the shape of the edge fitted at the same time. Fitting the edge shape raises the fractional error of the tidal radius from 1.6 to 5.8 per cent (the two are correlated at 0.96); data inside half the tidal radius say almost nothing about it."
 ---
 
 # Tidal radius from the outskirts (B7)
@@ -98,8 +98,9 @@ below $10^{-6}\sigma$. The quoted error bar uses $F$ evaluated at the estimate.
 
 ## Retained result (2026-12-18)
 
-Measured 2026-12-18 (CPU, float64, one mock, wall $\approx 2.5$ min; Progenax
-88ae1fdf, run from `scripts/demo_tidal_radius.py`, ALL PASS).
+Measured 2026-12-18 (CPU, float64, one mock, wall 2.5 to 5 min depending on the
+machine's load; Progenax `fix/v0.1-hardening-2` after bfdf8b21, run from
+`scripts/demo_tidal_radius.py`, ALL PASS).
 
 ```{list-table}
 :header-rows: 1
@@ -112,14 +113,17 @@ Measured 2026-12-18 (CPU, float64, one mock, wall $\approx 2.5$ min; Progenax
 * - forecast $\sigma(r_t)/r_t$, $g$ known
   - 1.62%
 * - quadrature
-  - doubling the Gauss–Legendre order changes $\sigma(r_t)$ by $6\times10^{-10}$
+  - doubling the Gauss–Legendre order changes $\sigma(r_t)$ by $6\times10^{-10}$, and
+    the footprint table below by at most $7\times10^{-8}$
 * - fit of the mock ($10039$ members, $4273$ field stars)
   - $r_t = 34.67\pm2.04$ pc (truth 33.71, pull $+0.47$); $g=1.040\pm0.078$; converged in 7 steps
 * - joint check
   - $\chi^2_5 = 7.87$ against the truth (gate $<20.5$)
 ```
 
-How far out the data must reach (forecast, 10% field):
+How far out the data must reach (forecast, 10% field). Each footprint has its own
+quadrature: the panels of the full-footprint rule are cut at $R = X r_t$, so the
+member information is integrated exactly to the survey edge:
 
 ```{list-table}
 :header-rows: 1
@@ -134,7 +138,7 @@ How far out the data must reach (forecast, 10% field):
   - 2.0
 * - $\sigma(r_t)/r_t$, $g$ fitted
   - 37.7%
-  - 11.8%
+  - 12.0%
   - 8.2%
   - 7.1%
   - 6.0%

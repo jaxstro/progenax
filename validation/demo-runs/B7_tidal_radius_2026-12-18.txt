@@ -1,0 +1,27 @@
+==============================================================================
+TIDAL RADIUS FROM THE OUTSKIRTS: LIMEPY EDGE, g FREE (B7)
+==============================================================================
+  truth: King g=1, W0=7.0, r_c=1.0 pc -> r_t=33.709 pc (r_t/r_c=33.71); N=10000; field 10% inside r_t (Sigma_f=0.3113 pc^-2); R_max=67.4 pc
+  forecast sigma(r_t)/r_t: 5.75% with g fitted, 1.62% with g known; sigma(g)=0.078, rho(r_t, g)=+0.960
+  quadrature: doubling the order changes sigma(r_t) by 6.0e-10
+  footprint curve: doubling the order changes it by at most 6.9e-08
+    data to R = 0.25 r_t: sigma(r_t)/r_t = 379.15% (g known 19.47%)
+    data to R = 0.50 r_t: sigma(r_t)/r_t =  37.69% (g known  4.30%)
+    data to R = 0.75 r_t: sigma(r_t)/r_t =  11.96% (g known  2.31%)
+    data to R = 0.90 r_t: sigma(r_t)/r_t =   8.20% (g known  1.94%)
+    data to R = 1.00 r_t: sigma(r_t)/r_t =   7.08% (g known  1.82%)
+    data to R = 1.25 r_t: sigma(r_t)/r_t =   6.21% (g known  1.70%)
+    data to R = 1.50 r_t: sigma(r_t)/r_t =   5.95% (g known  1.65%)
+    data to R = 1.75 r_t: sigma(r_t)/r_t =   5.82% (g known  1.63%)
+    data to R = 2.00 r_t: sigma(r_t)/r_t =   5.75% (g known  1.62%)
+  mock: 10039 members + 4273 field stars; start pulls [-3.03  1.64  2.56  0.82 -3.08]
+  fit: 7 scoring steps, last step 2.5e-07 sigma; r_t = 34.668 +- 2.042 pc (truth 33.709, pull +0.47); g = 1.040 +- 0.078
+  pulls [-0.45  0.43  0.51  0.58 -2.71]; joint chi2_5 = 7.87 (gate < 20.515)
+  Jacobi (circular orbit, point-mass host 5e+10 Msun, M_cl=1e+05 Msun): R_gal = 3.97 +- 0.23 kpc; round trip r_t = 34.667669
+  [PASS] quadrature converged (< 1e-6)
+  [PASS] footprint-curve quadrature converged (< 1e-6)
+  [PASS] fit converged, r_t inside footprint
+  [PASS] recovery chi2_5 < 20.5
+  [PASS] Jacobi round trip
+  wall 308 s
+  TIDAL RADIUS DEMO: ALL PASS

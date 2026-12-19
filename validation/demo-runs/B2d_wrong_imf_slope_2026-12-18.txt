@@ -1,0 +1,55 @@
+free: System-wide memory free percentage: 82%
+==============================================================================
+B2d: PSEUDO-TRUE (delta, W0) WHEN THE IMF SLOPE IS FROZEN AT A WRONG VALUE
+==============================================================================
+  N = 100000: sigma(alpha) = 0.00378; alpha frozen: sigma(delta) = 0.01021, sigma(W0) = 0.01009
+  slope at the truth (implicit function): d delta*/d alpha = -0.31659, d W0*/d alpha = +1.56017
+  small-offset delta bias non-centrality: lambda_1 = 9.6095e-03 (alpha_a - alpha_0)^2 per star; N_3sigma = 9.3657e+02 / (alpha_a - alpha_0)^2
+  small-offset W0 bias non-centrality: lambda_1 = 2.3914e-01 (alpha_a - alpha_0)^2 per star; N_3sigma = 3.7635e+01 / (alpha_a - alpha_0)^2
+  small-offset component-split non-centrality: 0.4987 (alpha_a - alpha_0)^2 per star; N_3sigma = 18.05 / (alpha_a - alpha_0)^2
+  17 pseudo-true fits in 235.1 s (with compile)
+   alpha_a   delta*     W0*    Newton  scoring rate  (delta*-d0)/sig  (W0*-W0)/sig  N3sig(delta)  N3sig(W0)  N3sig(label split)  N3sig(radii+vel)
+     1.90   0.37649   4.59519    7        0.491         -2.30      -40.12     1.699e+05   5.590e+02     9.336e+01     3.375e+02
+     1.95   0.40854   4.61521    7        0.409         +0.84      -38.14     1.287e+06   6.187e+02     1.247e+02     4.250e+02
+     2.00   0.43004   4.64302    6        0.329         +2.94      -35.38     1.040e+05   7.189e+02     1.738e+02     5.602e+02
+     2.05   0.44169   4.68019    6        0.264         +4.08      -31.70     5.401e+04   8.957e+02     2.562e+02     7.843e+02
+     2.10   0.44450   4.72750   22        0.211         +4.36      -27.01     4.741e+04   1.234e+03     4.100e+02     1.196e+03
+     2.15   0.43979   4.78481    6        0.164         +3.90      -21.33     5.930e+04   1.978e+03     7.465e+02     2.081e+03
+     2.20   0.42941   4.85082    6        0.112         +2.88      -14.79     1.085e+05   4.116e+03     1.720e+03     4.600e+03
+     2.25   0.41552   4.92334    7        0.056         +1.52       -7.60     3.899e+05   1.559e+04     7.049e+03     1.813e+04
+     2.30   0.40000   5.00000    1        0.003         +0.00       +0.00     7.925e+30   9.597e+29           inf     1.148e+17
+     2.35   0.38420   5.07876   10        0.059         -1.55       +7.81     3.761e+05   1.477e+04     7.393e+03     1.772e+04
+     2.40   0.36890   5.15804    9        0.110         -3.05      +15.66     9.706e+04   3.668e+03     1.893e+03     4.395e+03
+     2.45   0.35448   5.23663    9        0.151         -4.46      +23.45     4.530e+04   1.636e+03     8.612e+02     1.942e+03
+     2.50   0.34108   5.31351    8        0.184         -5.77      +31.07     2.704e+04   9.320e+02     4.958e+02     1.088e+03
+     2.55   0.32872   5.38776   10        0.206         -6.98      +38.43     1.848e+04   6.093e+02     3.247e+02     6.943e+02
+     2.60   0.31734   5.45851   10        0.219         -8.09      +45.45     1.374e+04   4.357e+02     2.307e+02     4.818e+02
+     2.65   0.30684   5.52485    9        0.223         -9.12      +52.02     1.082e+04   3.325e+02     1.734e+02     3.543e+02
+     2.70   0.29710   5.58584    8        0.220        -10.08      +58.07     8.865e+03   2.669e+02     1.357e+02     2.718e+02
+  1. every pseudo-true fit converged: True [PASS]
+  2. at alpha_a = alpha_0: |eta* - eta_0| = 3.4e-13, 9.7e-13 sigma (< 1e-6) [PASS]
+  3. slope by central differences: d delta*/d alpha = -0.31646, d W0*/d alpha = +1.55993; difference x sigma(alpha) = 5.1e-05, 9.0e-05 of the conditional sigma (< 0.001) [PASS]
+  4. 20 mocks at alpha_a = 2.4 (151 s): mean delta_hat 0.36995 vs delta* 0.36890, mean W0_hat 5.15603 vs W0* 5.15804; T^2 = 1.31, p = 0.549 [PASS]
+     mock scatter: sd(delta_hat) 0.00877, sd(W0_hat) 0.00830 (Fisher, alpha frozen: 0.01021, 0.01009)
+
+  figure -> validation/plots/demo_delta_recovery_bias.png, docs/website/60-science-demos/figures/imf_equip_bias.png
+  wall 452 s
+  B2d BIAS: ALL PASS
+      463.57 real       575.89 user        20.88 sys
+          5744656384  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+             1502453  page reclaims
+                 363  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                 351  signals received
+                4329  voluntary context switches
+             2247947  involuntary context switches
+           293958623  instructions retired
+           275613796  cycles elapsed
+             1524048  peak memory footprint
