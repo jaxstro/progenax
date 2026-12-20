@@ -422,8 +422,15 @@ def halo_posterior(theta, d, case):
 # Pull test
 # --------------------------------------------------------------------------- #
 def pull_test(n_mocks, model, n_stars, out):
+    rows = fit_mocks(range(1, n_mocks + 1), model, n_stars, out)
+    return summarize_pulls(rows, out)
+
+
+def fit_mocks(seeds, model, n_stars, out):
+    """Fit each seed's mock in all cases; rows saved to ``out`` as they come."""
     rows = []
     t0 = time.perf_counter()
+    seeds = list(seeds)
 
     def one_case(d, th0, case, start):
         f = fit(th0, d, case, start=start)
@@ -450,16 +457,22 @@ def pull_test(n_mocks, model, n_stars, out):
                 **{c: one_case(d, th0, c, start) for c in CASES},
             )
         )
-        if seed % 5 == 0 or seed <= 3:
-            print(
-                f"  pulls: {seed}/{n_mocks} ({time.perf_counter() - t0:.0f} s)",
-                flush=True,
-            )
-            with open(out, "w") as fh:
-                json.dump(dict(mocks=rows, partial=True), fh)
+        print(
+            f"  pulls: seed {seed}, {len(rows)}/{len(seeds)} "
+            f"({time.perf_counter() - t0:.0f} s)",
+            flush=True,
+        )
+        with open(out, "w") as fh:
+            json.dump(dict(mocks=rows, partial=True), fh)
 
-    [one_mock(seed) for seed in range(1, n_mocks + 1)]
-    K = n_mocks
+    [one_mock(seed) for seed in seeds]
+    return rows
+
+
+def summarize_pulls(rows, out):
+    """Pull statistics per case and parameter against the frozen criteria."""
+    rows = sorted(rows, key=lambda r: r["seed"])
+    K = len(rows)
     mean_tol, sd_tol = 3.0 / np.sqrt(K), 3.0 / np.sqrt(2.0 * (K - 1))
 
     def parameter(case, pulls, i, nm):
@@ -504,11 +517,38 @@ def main():
     ap.add_argument("--n-stars", type=int, default=N_STARS)
     ap.add_argument("--pulls", type=int, default=0, help="run the pull test on K mocks")
     ap.add_argument("--pulls-out", default=f"{OUTPUT_DIR}/demo_halo_core_pulls.json")
+    ap.add_argument(
+        "--pull-seeds",
+        default=None,
+        help="worker: fit the mocks with seeds A..B (inclusive, 'A:B') and save rows "
+        "to --pulls-out; nothing else runs",
+    )
+    ap.add_argument(
+        "--pulls-merge",
+        nargs="+",
+        default=None,
+        help="summarize the rows of worker files (must cover seeds 1..K once each) "
+        "into --pulls-out",
+    )
     ap.add_argument("--no-figure", action="store_true")
     ap.add_argument("--verbose", action="store_true", help="print every Fisher step")
     args = ap.parse_args()
     global VERBOSE
     VERBOSE = args.verbose
+    if args.pull_seeds:
+        a, b = (int(x) for x in args.pull_seeds.split(":"))
+        model = build(jnp.asarray([T_TRUE, R_A_TRUE, R_H_TRUE]))
+        fit_mocks(range(a, b + 1), model, args.n_stars, args.pulls_out)
+        return 0
+    if args.pulls_merge:
+        rows = [r for f in args.pulls_merge for r in json.load(open(f))["mocks"]]
+        seeds = sorted(r["seed"] for r in rows)
+        if seeds != list(range(1, len(seeds) + 1)):
+            raise ValueError(f"worker files do not cover seeds 1..K once: {seeds}")
+        print(
+            f"\n  PULL TEST ({len(rows)} mocks, seeds 1-{len(rows)}, three cases each)"
+        )
+        return 0 if summarize_pulls(rows, args.pulls_out) else 1
 
     t0 = time.perf_counter()
     print("=" * 78)
