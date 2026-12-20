@@ -38,8 +38,8 @@ they are not fresh release qualification. Each demo is a standalone gated CLI in
   - Can a cluster's IMF slope and equipartition be recovered from its stars' component labels, radii and speeds?
   - $(\alpha,\ \delta,\ W_0)$ to $0.0038$, $0.010$ and $0.012$ from $10^5$ stars; the component split sets $\alpha$, the radial distributions most of $\delta$
 * - [Halo + core](halo-core.md) (B3)
-  - Can a two-population cluster's mass split, anisotropy radius and halo size be recovered from its stars? (two untruncated Plummers, an exact equilibrium)
-  - $(t,\ r_a,\ r_h)$ to $0.5$, $0.8$ and $0.5$ per cent from $3\times10^4$ stars; counts set $t$ and $r_h$, velocities $r_a$
+  - Can a two-population cluster's mass split, anisotropy radius, halo size and mass be recovered from projected stars whose membership is unknown, noisy or known? (two untruncated Plummers, an exact equilibrium)
+  - from 3000 stars, $t$ to $9$ per cent with no membership information, $2.2$ per cent with a colour $2\sigma$ apart and $1.6$ per cent with labels; $M$ to $1.3$ to $1.7$ and $r_a$ to $3.1$ to $3.4$ per cent in every case; errors calibrated by 200 mocks
 ```
 
 **Batch C** (binaries, environment IMF, structural recovery, diagnostics — paper
@@ -85,12 +85,13 @@ seeds + methods showcases):
 Each rebuilt demo writes down the exact likelihood of its own data under the model
 that made them: an unbinned point process for projected star counts against a
 field ([B7](tidal-radius.md), [B11](king-concentration.md)), the exact per-star
-mass likelihood ([B5](birth-environment.md)), multinomial counts with the
-distribution-function moments of the velocities ([B3](halo-core.md),
-[B6](anisotropy.md)), or the convolved velocity distribution of binaries and
+mass likelihood ([B5](birth-environment.md)), a per-star mixture over
+populations of the distribution function projected along the line of sight
+([B3](halo-core.md)), multinomial counts with the distribution-function moments
+of the velocities ([B6](anisotropy.md)), or the convolved velocity distribution of binaries and
 measurement errors ([B12](binary-dynamical-mass.md)). The Fisher information comes
-from the model by forward-mode differentiation, the fit is Newton's method or
-Fisher scoring inside one compiled loop, stopped when every step is below a set
+from the model by forward-mode differentiation, the fit is Newton's method,
+Fisher scoring or BFGS, stopped when every step is below a set
 fraction of its own error, and the error bars are checked against the scatter of
 many mock catalogues where the page says so. Every criterion is written in the
 script header before the run. The method is derived once in
@@ -106,20 +107,22 @@ The demos demonstrate inference on **mock data drawn from the same model family*
 with idealized observations. They do **not** claim recovery from real data.
 
 - **Projection.** [B6](anisotropy.md), [B7](tidal-radius.md),
-  [B8](rotation.md), [B11](king-concentration.md) and
-  [B12](binary-dynamical-mass.md) work with projected radii and line-of-sight or
-  proper-motion velocities; [B2](imf-equipartition.md) and [B3](halo-core.md)
-  use 3-D positions and velocities.
+  [B8](rotation.md), [B11](king-concentration.md), [B12](binary-dynamical-mass.md)
+  and [B3](halo-core.md) work with projected radii and line-of-sight or
+  proper-motion velocities; [B2](imf-equipartition.md) uses 3-D positions and
+  velocities.
 - **Measurement errors and selection.** [B11](king-concentration.md) and
   [B12](binary-dynamical-mass.md) include Gaussian velocity errors of known size,
   and [B7](tidal-radius.md) and [B11](king-concentration.md) a uniform field;
-  no demo models incompleteness or a membership selection function.
+  [B3](halo-core.md) separates two populations whose membership is unknown or
+  known only from a noisy colour. No demo models incompleteness or a membership
+  selection function.
 - **Misspecification.** Truth and fit share the model family except where the
   page says otherwise: [B6](anisotropy.md) fits an Osipkov–Merritt model to a
   Michie cluster, and [B4](binary-mass-function.md) ignores the period–mass-ratio
   coupling of its truth.
 
-Adding observational realism (errors, incompleteness, membership) across the
+Adding observational realism (errors, incompleteness, field membership) across the
 demos is the next step; see [the throughline](throughline.md) for why the
 degeneracies survive it while the measured error bars are optimistic ceilings.
 ```
@@ -137,7 +140,7 @@ env -u VIRTUAL_ENV uv pip install -e ".[dev,experimental]"
 python scripts/demo_cross_engine.py        # B1 (~40 s)
 python scripts/demo_delta_recovery.py      # B2 Fisher-scoring fit, 7 frozen checks (~1.5 min; --pulls N adds ~3 s per mock)
 python scripts/demo_delta_recovery_bias.py # B2d pseudo-true (delta*, W0*) for a wrong IMF slope (~7.5 min)
-python scripts/demo_halo_core.py           # B3 (~4-7 min; --pulls N adds ~12 s per mock)
+python scripts/demo_halo_core.py           # B3 (~4-7 min; --pulls N adds ~33 s per mock)
 # --- Batch C (binaries, environment IMF, structure, diagnostics) ---
 python scripts/demo_binary_energy_budget.py  # B9 (~2.6 min)
 python scripts/demo_king_concentration.py    # B11 (~6.5 min)

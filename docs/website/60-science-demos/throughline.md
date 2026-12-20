@@ -43,8 +43,11 @@ and therefore the likelihood.
    \lambda(R) = 2\pi R\,[N\,\hat\Sigma(R) + \Sigma_f],
    ```
    with $\hat\Sigma$ the member surface density per star. For a mass census (B5)
-   it is the product of the IMF over the stars; for star counts in shells with
-   their velocity moments (B3, B6), multinomial counts (exact) times a normal
+   it is the product of the IMF over the stars; for projected stars of unknown
+   membership (B3), a per-star mixture over the populations of each one's
+   distribution function integrated along the line of sight, times the likelihood
+   of the star's colour or label under each; for star counts in shells with
+   their velocity moments (B6), multinomial counts (exact) times a normal
    approximation for the shell means of the squared velocities, whose covariance
    comes from the distribution function's fourth velocity moment; for line-of-sight velocities with unresolved binaries (B12), the
    cluster's velocity distribution convolved with the binaries' orbital velocities
@@ -57,7 +60,7 @@ and therefore the likelihood.
    distribution function); for the point process it is
    $F = \int \partial\lambda\,\partial\lambda^{\mathsf T}/\lambda\,dR$. The fit is
    Newton's method or Fisher scoring, $\theta \leftarrow \theta + F^{-1}\nabla\ln L$,
-   inside one compiled loop, stopped when every component of the step is below a
+   or BFGS started from $F$ (B3), stopped when every component of the step is below a
    set fraction of its own standard error. The quoted error bar is $F^{-1/2}$ at
    the estimate, or the sandwich $H^{-1}KH^{-1}$ when the fitted model is not the
    one that made the data (B6).
@@ -90,8 +93,8 @@ estimate hides.
     is not regular (its information diverges at the escape edge), so the demo uses
     cell statistics
 * - [Halo + core](halo-core.md) (B3)
-  - $(t,\,r_a,\,r_h)$ for a two-population cluster from star counts and shell means of $v_r^2$, $v_t^2$
-  - the three are nearly uncorrelated (largest correlation $+0.006$); for the counts exactly so, since their likelihood factorises into the population split ($t$) and the halo radii ($r_h$). The velocities alone set $r_a$ ($\sigma = 0.024$ pc). A best case, by contrast with B11 below
+  - $(t,\,r_a,\,r_h,\,M)$ for a two-population cluster from projected radii and velocities, with membership unknown, from a colour, or known
+  - without membership the positions trade a larger halo share against a more compact halo ($\rho_{t r_h} = -0.84$, $\sigma_t = 0.053$); a colour $2\sigma$ apart breaks it ($\rho = -0.16$, $\sigma_t = 0.013$, against $0.0097$ with labels). $M$ and $r_a$ barely depend on membership
 * - [King structure and mass](king-concentration.md) (B11)
   - $(W_0,\,r_c)$ from projected **star counts**, $M$ from 500 line-of-sight velocities
   - $\rho(W_0, r_c) = -0.90$: a more-concentrated/smaller-core model mimics the same counts. Tight marginals **hide a strong covariance**, and the velocities do **not** break it: their own ellipse lies along the same ridge and shrinks the counts' ellipse by $0.36\%$. They measure the mass instead
